@@ -87,22 +87,22 @@ ruby_binary(
 
 ruby_test(
     name = "pass_subject_test",
-    srcs = ["pass_test.rb"],
+    srcs = ["test/pass_test.rb"],
     tags = ["manual"],
     deps = [":conformance"],
 )
 
 ruby_test(
     name = "fail_subject_test",
-    srcs = ["fail_test.rb"],
+    srcs = ["test/fail_test.rb"],
     tags = ["manual"],
     deps = [":conformance"],
 )
 
 ruby_test(
     name = "empty_subject_test",
-    srcs = ["empty_spec.rb"],
-    args = ["$(rootpath empty_spec.rb)"],
+    srcs = ["spec/empty_spec.rb"],
+    args = ["$(rootpath spec/empty_spec.rb)"],
     main = "@gems//bin:rspec",
     tags = ["manual"],
     deps = ["@gems"],
@@ -110,7 +110,7 @@ ruby_test(
 
 ruby_test(
     name = "early_exit_subject_test",
-    srcs = ["early_exit_spec.rb"],
+    srcs = ["spec/early_exit_spec.rb"],
     main = "@gems//bin:rspec",
     tags = ["manual"],
     deps = ["@gems"],
@@ -118,7 +118,7 @@ ruby_test(
 
 ruby_test(
     name = "exit_now_subject_test",
-    srcs = ["exit_now_spec.rb"],
+    srcs = ["spec/exit_now_spec.rb"],
     main = "@gems//bin:rspec",
     tags = ["manual"],
     deps = ["@gems"],
@@ -126,16 +126,16 @@ ruby_test(
 
 ruby_test(
     name = "minitest_early_exit_subject_test",
-    srcs = ["early_exit_minitest_test.rb"],
-    main = "early_exit_minitest_test.rb",
+    srcs = ["test/early_exit_minitest_test.rb"],
+    main = "test/early_exit_minitest_test.rb",
     tags = ["manual"],
     deps = ["@gems//minitest"],
 )
 
 ruby_test(
     name = "empty_minitest_subject_test",
-    srcs = ["empty_minitest_test.rb"],
-    main = "empty_minitest_test.rb",
+    srcs = ["test/empty_minitest_test.rb"],
+    main = "test/empty_minitest_test.rb",
     tags = ["manual"],
     deps = ["@gems//minitest"],
 )
@@ -148,22 +148,22 @@ dx_conformance_fail_test(
 
 ruby_test(
     name = "minitest_runner_test",
-    srcs = ["minitest_runner_test.rb"],
-    main = "minitest_runner_test.rb",
+    srcs = ["test/minitest_runner_test.rb"],
+    main = "test/minitest_runner_test.rb",
     deps = ["@gems//minitest"],
 )
 
 ruby_test(
     name = "realpath_stub_test",
-    srcs = ["realpath_stub_test.rb"],
-    main = "realpath_stub_test.rb",
+    srcs = ["test/realpath_stub_test.rb"],
+    main = "test/realpath_stub_test.rb",
     deps = ["@gems//minitest"],
 )
 
 ruby_test(
     name = "empty_benchmark_subject_test",
-    srcs = ["empty_benchmark_test.rb"],
-    main = "empty_benchmark_test.rb",
+    srcs = ["test/empty_benchmark_test.rb"],
+    main = "test/empty_benchmark_test.rb",
     tags = ["manual"],
     deps = ["@gems//minitest"],
 )
@@ -176,8 +176,8 @@ dx_conformance_fail_test(
 
 ruby_test(
     name = "unreadable_subject_test",
-    srcs = ["unreadable_spec.rb"],
-    args = ["$(rootpath unreadable_spec.rb)"],
+    srcs = ["spec/unreadable_spec.rb"],
+    args = ["$(rootpath spec/unreadable_spec.rb)"],
     main = "@gems//bin:rspec",
     tags = ["manual"],
     deps = ["@gems"],
@@ -185,25 +185,25 @@ ruby_test(
 
 dx_conformance_fail_test(
     name = "unreadable_test",
-    args = [package_name() + "/unreadable_spec.rb"],
+    args = [package_name() + "/spec/unreadable_spec.rb"],
     subject = ":unreadable_subject_test",
     text = "rules_dx cannot read the tests that RSpec or Minitest registered",
 )
 
 ruby_test(
     name = "benchmark_test",
-    srcs = ["benchmark_test.rb"],
-    main = "benchmark_test.rb",
+    srcs = ["test/benchmark_test.rb"],
+    main = "test/benchmark_test.rb",
     deps = ["@gems//minitest"],
 )
 
 ruby_test(
     name = "filtered_spec_test",
-    srcs = ["registered_spec.rb"],
+    srcs = ["spec/registered_spec.rb"],
     args = [
         "--tag",
         "absent",
-        "$(rootpath registered_spec.rb)",
+        "$(rootpath spec/registered_spec.rb)",
     ],
     main = "@gems//bin:rspec",
     deps = ["@gems"],
@@ -211,37 +211,37 @@ ruby_test(
 
 ruby_test(
     name = "skipped_minitest_test",
-    srcs = ["skipped_minitest_test.rb"],
-    main = "skipped_minitest_test.rb",
+    srcs = ["test/skipped_minitest_test.rb"],
+    main = "test/skipped_minitest_test.rb",
     deps = ["@gems//minitest"],
 )
 
 ruby_test(
     name = "minitest_loaded_spec_test",
-    srcs = ["minitest_loaded_spec.rb"],
-    args = ["$(rootpath minitest_loaded_spec.rb)"],
+    srcs = ["spec/minitest_loaded_spec.rb"],
+    args = ["$(rootpath spec/minitest_loaded_spec.rb)"],
     main = "@gems//bin:rspec",
     deps = ["@gems"],
 )
 
 ruby_test(
     name = "rspec_loaded_test",
-    srcs = ["rspec_loaded_test.rb"],
-    main = "rspec_loaded_test.rb",
+    srcs = ["test/rspec_loaded_test.rb"],
+    main = "test/rspec_loaded_test.rb",
     deps = ["@gems"],
 )
 
 ruby_test(
     name = "minitest_spec_test",
-    srcs = ["minitest_describe_test.rb"],
-    main = "minitest_describe_test.rb",
+    srcs = ["test/minitest_describe_test.rb"],
+    main = "test/minitest_describe_test.rb",
     deps = ["@gems//minitest"],
 )
 
 ruby_test(
     name = "own_methods_test",
-    srcs = ["own_methods_test.rb"],
-    main = "own_methods_test.rb",
+    srcs = ["test/own_methods_test.rb"],
+    main = "test/own_methods_test.rb",
     deps = ["@gems//minitest"],
 )
 
@@ -251,11 +251,11 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.rb",
     early_exit = {
-        "args": [package_name() + "/early_exit_spec.rb"],
+        "args": [package_name() + "/spec/early_exit_spec.rb"],
         "subject": ":early_exit_subject_test",
     },
     empty = {
-        "args": [package_name() + "/empty_spec.rb"],
+        "args": [package_name() + "/spec/empty_spec.rb"],
         "subject": ":empty_subject_test",
     },
     expected = "hello world",
@@ -341,7 +341,7 @@ starlark_library(
 
 dx_conformance_early_exit_test(
     name = "exit_now_test",
-    args = [package_name() + "/exit_now_spec.rb"],
+    args = [package_name() + "/spec/exit_now_spec.rb"],
     subject = ":exit_now_subject_test",
 )
 

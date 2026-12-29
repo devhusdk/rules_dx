@@ -234,6 +234,7 @@ fn go_mod_nonselected_replacement_reports_the_original_version() {
     )
     .expect("parses");
     let advisory = Advisory {
+        aliases: Vec::new(),
         id: "GHSA-go-0000".to_owned(),
         package: "example.com/lib".to_owned(),
         versions: ">=1.2.0, <1.3.0".to_owned(),

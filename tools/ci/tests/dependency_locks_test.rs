@@ -73,6 +73,10 @@ mod tests {
             "the Maven pin tests copy it into a consumer workspace",
         ),
         (
+            "tools/testing/consumer/python_version_uv.lock",
+            "the Python version test copies it into a consumer workspace",
+        ),
+        (
             "tools/docs/components/tests/fixture/",
             "tests only read it, and no build fetches its packages",
         ),

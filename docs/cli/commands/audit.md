@@ -132,6 +132,7 @@ A relative destination is relative to the workspace root, and its parent directo
 - `cargo`, `go`, `maven`, `npm`, `nuget`, `pypi` (`uv` sets), `rubygems` (`ruby` sets) and the families named in [Dependency Sets](dependency-sets.md) have advisory data.
 - `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `powershell` have none. The run passes, names them as not checked and doesn't say `clean`.
 - Each advisory is a `vulnerability`, `unsound`, `unmaintained`, `notice` or `yanked`. Every kind fails the run unless `fail_on` in `security.toml` says otherwise.
+- Databases often publish one vulnerability under several IDs, such as a `GHSA` and a `PYSEC`. These are one finding with the rated severity, listed as `GHSA-... (also CVE-..., PYSEC-...; severity ...)`. You can accept it by any of those IDs.
 - Critical, high and unscored advisories are errors, medium and moderate are warnings, low is info.
 - A stale, missing or unreadable lock file, or one with merge conflict markers, fails the run. For a stale lock, run `dx generate --apply`.
 - A package dx can't assess (unparsable version, or not from a public registry) makes the run exit `1`. See [Packages outside a registry](#packages-outside-a-registry). Directories inside the workspace are skipped.

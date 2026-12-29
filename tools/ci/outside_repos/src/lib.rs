@@ -555,10 +555,12 @@ impl Runner {
             .keep();
         let workspace = Workspace { root, deadline };
         let result = self.run_in(repo, &workspace, save);
-        if dx_process::remove_tree(&workspace.root) {
-            result
-        } else {
-            Err(format!("cannot remove {}", workspace.root.display()))
+        match dx_process::remove_tree(&workspace.root) {
+            Ok(()) => result,
+            Err(error) => Err(format!(
+                "cannot remove {}: {error}",
+                workspace.root.display()
+            )),
         }
     }
 
@@ -599,7 +601,7 @@ impl Runner {
             if passed(&steps) {
                 self.use_dx(repo, workspace, &mut steps, save)?;
             }
-            let counted = self.fetched(workspace);
+            let counted = self.after_steps(repo, workspace, &steps);
             drop(run_checked(
                 self.command("bazel", workspace).arg("shutdown"),
                 DEFAULT_TIMEOUT,
@@ -1049,28 +1051,59 @@ impl Runner {
         )
     }
 
-    fn fetched(&self, workspace: &Workspace) -> Result<Option<Fetched>, String> {
-        let mut command = self.command("bazel", workspace);
-        let _configured: &mut Command = command.args(["info", "output_base", "repository_cache"]);
-        let Ok(output) = run_checked(&mut command, DEFAULT_TIMEOUT) else {
+    fn after_steps(
+        &self,
+        repo: &Repo,
+        workspace: &Workspace,
+        steps: &[StepResult],
+    ) -> Result<Option<Fetched>, String> {
+        let Some((output_base, repository_cache)) = self.bazel_dirs(workspace) else {
             return Ok(None);
         };
+        if !passed(steps) {
+            let logs = self.out.join("logs").join(repo.name());
+            keep_worker_logs(&output_base, &logs.join("bazel-workers"))?;
+        }
+        Ok(Some(Fetched {
+            external_repos: count_repos(&output_base.join("external"))?,
+            downloaded_bytes: size_of_tree(&repository_cache.join("content_addressable")),
+        }))
+    }
+
+    fn bazel_dirs(&self, workspace: &Workspace) -> Option<(PathBuf, PathBuf)> {
+        let mut command = self.command("bazel", workspace);
+        let _configured: &mut Command = command.args(["info", "output_base", "repository_cache"]);
+        let output = run_checked(&mut command, DEFAULT_TIMEOUT).ok()?;
         let info = output.stdout_text();
         let dir = |key: &str| {
             info.lines()
                 .find_map(|line| line.strip_prefix(key)?.strip_prefix(": "))
                 .map(PathBuf::from)
         };
-        let (Some(output_base), Some(repository_cache)) =
-            (dir("output_base"), dir("repository_cache"))
-        else {
-            return Ok(None);
-        };
-        Ok(Some(Fetched {
-            external_repos: count_repos(&output_base.join("external"))?,
-            downloaded_bytes: size_of_tree(&repository_cache.join("content_addressable")),
-        }))
+        dir("output_base").zip(dir("repository_cache"))
     }
+}
+
+fn keep_worker_logs(output_base: &Path, into: &Path) -> Result<(), String> {
+    let workers = output_base.join("bazel-workers");
+    let unreadable = |error: io::Error| format!("read {}: {error}", workers.display());
+    let entries = match fs::read_dir(&workers) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(unreadable(error)),
+    };
+    for entry in entries {
+        let path = entry.map_err(unreadable)?.path();
+        let Some(name) = path.file_name() else {
+            continue;
+        };
+        if path.extension().is_some_and(|extension| extension == "log") {
+            create_dir(into)?;
+            let _bytes = fs::copy(&path, into.join(name))
+                .map_err(|error| format!("copy {}: {error}", path.display()))?;
+        }
+    }
+    Ok(())
 }
 
 fn repo_result(

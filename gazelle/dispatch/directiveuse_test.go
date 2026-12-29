@@ -307,8 +307,8 @@ func TestUnusedDirectivesAreNamed(t *testing.T) {
 			name: "Ruby uses the line that names the gem running a spec",
 			run:  directiveRun{lang: "ruby"},
 			files: files{
-				"app/BUILD.bazel": "# gazelle:resolve ruby rspec @gems\n# gazelle:resolve ruby gone @gems\n",
-				"app/a_spec.rb":   "describe(\"a\") {}\n",
+				"app/BUILD.bazel":    "# gazelle:resolve ruby rspec @gems\n# gazelle:resolve ruby gone @gems\n",
+				"app/spec/a_spec.rb": "describe(\"a\") {}\n",
 			},
 			want: []unused{{Path: "app/BUILD.bazel", Line: 2, Directive: "# gazelle:resolve ruby gone @gems"}},
 		},

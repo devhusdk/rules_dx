@@ -14,7 +14,7 @@ php_library(
 
 php_test(
     name = "row_test",
-    srcs = ["RowTest.php"],
+    srcs = ["tests/RowTest.php"],
     deps = [":checks"],
 )
 

@@ -92,7 +92,7 @@ fn prune_lines_name_unpinned_bazel_versions() {
     let skipped = [ops::PruneKeptBase::new(
         PathBuf::from("/bazelisk/downloads/sha256/abc"),
         ops::BaseOwner::Bazel,
-        "pinned",
+        "pinned".into(),
         PathBuf::from("/bazelisk/downloads/metadata/bazelbuild/bazel-8.1.0-linux-x86_64"),
     )];
     assert_eq!(
@@ -119,7 +119,7 @@ fn stale_configs_print_slot_size_and_skip_reason() {
     let skipped = [ops::PruneKeptBase::new(
         config,
         ops::BaseOwner::Config(2),
-        "server",
+        "server".into(),
         PathBuf::from("/cache/slots/2"),
     )];
     assert_eq!(
@@ -145,7 +145,7 @@ fn caches_print_slot_size_and_skip_reason() {
     );
     let skipped = [ops::PruneSkippedCache::new(
         PathBuf::from("/cache/slots/2/.dx/c"),
-        "held",
+        "held".into(),
         2,
     )];
     assert_eq!(
@@ -159,7 +159,7 @@ fn skipped_bases_print_slot_and_reason() {
     let skipped = [ops::PruneKeptBase::new(
         PathBuf::from("/bazel/bbb"),
         ops::BaseOwner::Slot(2),
-        "server",
+        "server".into(),
         PathBuf::from("/cache/slots/2"),
     )];
     assert_eq!(
@@ -173,7 +173,7 @@ fn a_kept_base_of_a_free_slot_names_the_slot() {
     let base = ops::PruneKeptBase::new(
         PathBuf::from("/mnt/big/out"),
         ops::BaseOwner::Slot(2),
-        "custom path",
+        "custom path".into(),
         PathBuf::from("/cache/slots/2"),
     );
     assert_eq!(
@@ -196,7 +196,7 @@ fn an_unreadable_bazelisk_download_prints_why_every_version_stays() {
     let base = ops::PruneKeptBase::new(
         file.clone(),
         ops::BaseOwner::Bazel,
-        "unreadable",
+        "unreadable".into(),
         file.clone(),
     );
     assert_eq!(
@@ -215,7 +215,7 @@ fn skipped_slots_and_orphaned_bases_print_reason() {
     let bases = [ops::PruneKeptBase::new(
         PathBuf::from("/bazel/ooo"),
         ops::BaseOwner::Orphan,
-        "busy",
+        "busy".into(),
         PathBuf::from("/gone"),
     )];
     assert_eq!(
@@ -232,7 +232,7 @@ pub(super) fn pruned() -> ops::Pruned {
         vec![ops::PruneKept::new(
             Some("k".to_owned()),
             PathBuf::from("/kept"),
-            "server",
+            "server".into(),
         )],
         built(|item1: &mut PrunePlan| {
             item1.slots = vec![ops::PruneSlot::new(
@@ -266,12 +266,16 @@ pub(super) fn pruned() -> ops::Pruned {
             item1.kept_bases = vec![ops::PruneKeptBase::new(
                 PathBuf::from("/bazel/kkk"),
                 ops::BaseOwner::Orphan,
-                "locked",
+                "locked".into(),
                 PathBuf::from("/moved"),
             )];
             item1.kept_externals = vec![
-                ops::PruneKept::new(None, PathBuf::from("/agent"), "recent"),
-                ops::PruneKept::new(Some("o".to_owned()), PathBuf::from("/open"), "unmerged"),
+                ops::PruneKept::new(None, PathBuf::from("/agent"), "recent".into()),
+                ops::PruneKept::new(
+                    Some("o".to_owned()),
+                    PathBuf::from("/open"),
+                    "unmerged".into(),
+                ),
             ];
             item1.downloads = vec![ops::PruneDownloads::new(
                 30,
@@ -295,7 +299,7 @@ pub(super) fn pruned() -> ops::Pruned {
         vec![ops::PruneKeptBase::new(
             PathBuf::from("/bazel/sss"),
             ops::BaseOwner::Slot(2),
-            "server",
+            "server".into(),
             PathBuf::from("/cache/slots/2"),
         )],
         Vec::new(),
@@ -356,7 +360,7 @@ fn cache_events_carry_slot_state_and_bytes() {
     ));
     pruned.skipped_caches.push(ops::PruneSkippedCache::new(
         PathBuf::from("/cache/slots/3/.dx/c"),
-        "busy",
+        "busy".into(),
         3,
     ));
     let events = prune_events(&pruned);
@@ -533,7 +537,7 @@ fn downloads_that_could_not_be_deleted_print_as_skipped() {
         .push(ops::PruneSkippedDownloads::new(
             PathBuf::from("/bazel/cache"),
             2,
-            "cannot delete",
+            "cannot delete".into(),
         ));
     let (_, text) = run_prune_output(&["clean", "--disk", "--apply"], &pruned);
     assert_eq!(
@@ -546,4 +550,28 @@ fn downloads_that_could_not_be_deleted_print_as_skipped() {
     assert_eq!(events[0]["state"], "skipped");
     assert_eq!(events[0]["reason"], "cannot delete");
     assert_eq!(events[0]["entries"], 2u64);
+}
+
+#[test]
+fn a_failed_delete_under_apply_exits_36_in_every_output() {
+    let mut pruned = ops::Pruned::default();
+    pruned
+        .skipped_downloads
+        .push(ops::PruneSkippedDownloads::new(
+            PathBuf::from("/bazel/cache"),
+            1,
+            "cannot delete: permission denied".into(),
+        ));
+    for flags in [&[][..], &["--output=json"], &["-q"]] {
+        let words: Vec<&str> = ["clean", "--disk", "--apply"]
+            .iter()
+            .chain(flags)
+            .copied()
+            .collect();
+        assert_eq!(
+            run_prune_output(&words, &pruned).0,
+            dx_error::EXIT_INFRA,
+            "{words:?}"
+        );
+    }
 }

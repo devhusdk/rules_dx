@@ -21,7 +21,7 @@ const (
 
 var importedDataKinds = slices.Concat([]string{"javascript_library", "zig_test"}, componentLibraries, typescriptKinds)
 
-var quotedFile = regexp.MustCompile("[\"']([^\"'`\n]+\\.\\w+(?:\\?[^\"'`\n]*)?)[\"']")
+var quotedFile = regexp.MustCompile("[\"'`]([^\"'`\n]+\\.\\w+(?:\\?[^\"'`\n]*)?)[\"'`]")
 
 func IsScript(name string) bool { return HasExt(name, JSModuleExts) }
 

@@ -70,6 +70,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if !ok {
 		return language.GenerateResult{}
 	}
+	requireTestFolders(args, rep)
 	required := requiredInPackage(args, rep)
 	var data []string
 	if group, found := common.TestDataLabel(args.Config, testData, args.Rel); found {
@@ -151,10 +152,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 func requiredInPackage(args language.GenerateArgs, rep common.Reporter) func(id string) bool {
 	required := sync.OnceValue(func() []string {
 		var ids []string
-		for _, file := range args.RegularFiles {
-			if !isSupported(file) {
-				continue
-			}
+		for _, file := range common.TestFiles(args, TestKind, args.RegularFiles, isSupported) {
 			dir := path.Join(args.Rel, path.Dir(file))
 			ids = append(ids, common.ReadImports(args, languageName, []string{file}, func(content []byte) []string { return requiredFiles(content, dir) }, rep)...)
 		}

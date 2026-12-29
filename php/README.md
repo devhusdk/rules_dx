@@ -119,9 +119,13 @@ need directives for Composer packages.
 
 - A package gets its own `.php` files and everything under `src/` without a
   `BUILD` file. Folders that use each other in a circle are merged.
-- Each `*Test.php` outside `src/` that declares a test class, or calls Pest's
-  `test()`, `it()`, `describe()`, `arch()` or `todo()`, gets a `php_test`.
-  Other files under `tests/` and `test/` go to `<package>_test_support`.
+- Tests go in a `tests/` or `test/` folder. Each `*Test.php` there that declares
+  a test class, or calls Pest's `test()`, `it()`, `describe()`, `arch()` or
+  `todo()`, gets a `php_test`. Other files under `tests/` and `test/` go to
+  `<package>_test_support`.
+- `dx generate` fails on such a test elsewhere and names the `git mv` to run. This
+  includes a `*Test.php` under `src/` that extends a `*TestCase` class or uses
+  Pest.
 - `autoload-dev.files` and the `bootstrap` of `phpunit.xml` are wired into your
   tests. Each `php_test` gets the nearest `phpunit.xml` as `config`, unless you set
   another one.

@@ -324,6 +324,7 @@ fn project_osv_affected(
     scopes
         .into_iter()
         .map(|versions| Advisory {
+            aliases: vuln.aliases.clone().unwrap_or_default(),
             fixed: fixed.clone(),
             id: id.to_owned(),
             kind,

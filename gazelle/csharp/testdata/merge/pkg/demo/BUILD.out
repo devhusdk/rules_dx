@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
 
 filegroup(
     name = "assets",
@@ -14,7 +14,6 @@ csharp_library(
         "extra/Kept.cs",  # keep
     ],
     data = ["README.txt"],
-    internals_visible_to = ["demo_test"],
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )
@@ -23,12 +22,6 @@ csharp_library(
 filegroup(
     name = "retained",
     srcs = ["removed.txt"],
-)
-
-csharp_test(
-    name = "demo_test",
-    srcs = ["DemoTest.cs"],
-    deps = [":demo"],
 )
 
 starlark_library(

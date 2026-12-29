@@ -1,6 +1,7 @@
 use crate::exception::{ExceptionTarget, RiskException};
 use crate::vuln::{Advisory, AdvisoryKind, LockedPackage};
 
+mod aliases;
 mod exceptions;
 mod incomplete;
 mod matching;
@@ -13,6 +14,7 @@ mod scopes;
 
 pub(super) fn advisory(set: &str, id: &str, package: &str, versions: &str) -> Advisory {
     Advisory {
+        aliases: Vec::new(),
         fixed: vec![],
         id: id.to_owned(),
         kind: AdvisoryKind::default(),
@@ -45,11 +47,13 @@ pub(super) fn packages() -> Vec<LockedPackage> {
 pub(super) fn advisories() -> Vec<Advisory> {
     vec![
         Advisory {
+            aliases: Vec::new(),
             fixed: vec!["1.0.150".to_owned()],
             severity: "high".to_owned(),
             ..advisory("cargo", "GHSA-aaaa-bbbb-cccc", "serde", ">=1.0.0, <1.0.150")
         },
         Advisory {
+            aliases: Vec::new(),
             severity: String::new(),
             ..advisory("npm", "GHSA-nofix-0000", "react", ">=18.0.0, <18.3.0")
         },

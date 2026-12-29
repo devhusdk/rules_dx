@@ -1,4 +1,4 @@
-namespace Acme.Tested;
+namespace Acme.Shared;
 
 static class Greeter
 {

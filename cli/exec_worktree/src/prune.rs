@@ -285,17 +285,17 @@ pub(crate) fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
     }
     for item in plan.kept_externals.iter().chain(kept) {
         let mut event = simple_event("prune", None, &item.path, item.branch.clone(), "kept");
-        set_field(&mut event, "reason", item.reason);
+        set_field(&mut event, "reason", item.reason.as_ref());
         events.push(event);
     }
     for base in &plan.kept_bases {
         let mut event = simple_event("prune_base", base.owner.slot(), &base.dir, None, "kept");
-        set_field(&mut event, "reason", base.reason);
+        set_field(&mut event, "reason", base.reason.as_ref());
         events.push(event);
     }
     for base in skipped_bases {
         let mut event = simple_event("prune_base", base.owner.slot(), &base.dir, None, "skipped");
-        set_field(&mut event, "reason", base.reason);
+        set_field(&mut event, "reason", base.reason.as_ref());
         events.push(event);
     }
     for base in &plan.bases {
@@ -324,7 +324,7 @@ pub(crate) fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
             None,
             "skipped",
         );
-        set_field(&mut event, "reason", cache.reason);
+        set_field(&mut event, "reason", cache.reason.as_ref());
         events.push(event);
     }
     for cache in &plan.caches {
@@ -334,7 +334,7 @@ pub(crate) fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
     }
     for skipped in &pruned.skipped_downloads {
         let mut event = simple_event("prune_downloads", None, &skipped.cache, None, "skipped");
-        set_field(&mut event, "reason", skipped.reason);
+        set_field(&mut event, "reason", skipped.reason.as_ref());
         set_field(&mut event, "entries", skipped.entries);
         events.push(event);
     }
@@ -358,16 +358,24 @@ pub(crate) fn prune_output(
     let skipped_slots = &pruned.skipped_slots;
     let skipped_bases = &pruned.skipped_bases;
     let skipped_caches = &pruned.skipped_caches;
+    let code = if apply && pruned.delete_failed() {
+        dx_error::EXIT_INFRA
+    } else {
+        prune_exit(apply, plan)
+    };
     start(out, invocation, if apply { "default" } else { "check" })?;
     if invocation.output == OutputMode::Json {
         warning_events(out, invocation, &pruned.warnings)?;
         for event in prune_events(pruned) {
             emit_event(out, &event)?;
         }
-        return Ok(prune_exit(apply, plan));
+        return Ok(code);
     }
     if quiet_text(invocation) {
-        return Ok(prune_exit(apply, plan));
+        for line in failure_lines(pruned) {
+            write_line(out, &line)?;
+        }
+        return Ok(code);
     }
     for warning in &pruned.warnings {
         write_line(out, &format!("dx clean: {}", warning.message))?;
@@ -411,7 +419,38 @@ pub(crate) fn prune_output(
             },
         )?;
     }
-    Ok(prune_exit(apply, plan))
+    Ok(code)
+}
+
+fn failure_lines(pruned: &ops::Pruned) -> Vec<String> {
+    let slots: Vec<_> = pruned
+        .skipped_slots
+        .iter()
+        .filter(|item| ops::is_delete_failure(&item.reason))
+        .cloned()
+        .collect();
+    let bases: Vec<_> = pruned
+        .skipped_bases
+        .iter()
+        .filter(|item| ops::is_delete_failure(&item.reason))
+        .cloned()
+        .collect();
+    let caches: Vec<_> = pruned
+        .skipped_caches
+        .iter()
+        .filter(|item| ops::is_delete_failure(&item.reason))
+        .cloned()
+        .collect();
+    let mut lines = skipped_lines(&slots, &bases, &caches);
+    lines.extend(skipped_download_lines(&pruned.skipped_downloads));
+    lines.extend(
+        pruned
+            .kept
+            .iter()
+            .filter(|item| ops::is_delete_failure(&item.reason))
+            .map(kept_external_line),
+    );
+    lines
 }
 
 pub(crate) fn kept_external_line(item: &ops::PruneKept) -> String {

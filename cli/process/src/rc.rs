@@ -874,7 +874,7 @@ impl BazelRcPolicy {
         let contents = self.repo_contents_space.ok().flatten();
         let smallest = self
             .repo_contents_space
-            .and_then(|contents| Ok(contents.into_iter().chain(self.download_space?)))
+            .and_then(|space| Ok(space.into_iter().chain(self.download_space?)))
             .ok()
             .and_then(|spaces| spaces.min_by_key(|space| space.total));
         let effective = dx_rc::effective_options(&self.rc_lines, bazel_command, user_options);

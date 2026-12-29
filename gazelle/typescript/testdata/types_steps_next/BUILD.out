@@ -1,0 +1,55 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
+)
+
+javascript_framework_types(
+    name = "framework_types",
+    data = [
+        "next.config.ts",
+        "package.json",
+        "tsconfig.json",
+        "//app:types_srcs",
+    ],
+    framework = "next",
+    node_modules = "//:node_modules",
+    packages = [
+        "react",
+        "typescript",
+        "@types/node",
+        "@types/react",
+    ],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    generated_types = ":framework_types",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":node_modules/@types/node",
+        ":node_modules/next",
+    ],
+)
+
+typescript_library(
+    name = "next_config",
+    srcs = ["next.config.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

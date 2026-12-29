@@ -112,7 +112,8 @@ dx run //:server   # http://localhost:3000
 This runs `next build` as a Bazel target and `next start` with `dx run`, for an
 app with `app/` and `lib/` folders.
 
-1. Run `dx generate --apply`.
+1. Run `dx generate --apply`. It also adds the targets that run `next typegen`
+   in the build, so `dx check` knows route types such as `PageProps<"/blog/[slug]">`.
 2. Add a `sources` target to the `BUILD.bazel` of `app`, `lib` and every other
    folder the build reads, such as `public`:
 
@@ -170,10 +171,6 @@ dx run //:start   # http://localhost:3000
 `next build` fails with `EROFS` when it wants to rewrite `tsconfig.json` or
 `next-env.d.ts`, because Bazel inputs are read-only. Run `next build` once
 outside Bazel, or copy both files from `create-next-app`, and commit them.
-
-`next-env.d.ts` belongs to Next.js, so add `tags = ["no-lint"]` to its
-`typescript_library`. If `dx check` can't find `./globals.css`, add a
-`styles.d.ts` with `declare module "*.css";` and run `dx generate --apply`.
 
 ### Build and run a Vue app
 

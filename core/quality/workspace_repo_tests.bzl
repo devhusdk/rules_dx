@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "config_target", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "refused_settings", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "config_target", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "refused_settings", "root_problem", "selected_tools", "tool_binding", "with_companions", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -486,6 +486,11 @@ def workspace_repo_unit_tests(name):
                 "the packages of a JavaScript config are the bare imports without subpaths",
                 imported_packages(_JS),
                 ["@acme/eslint-plugin", "eslint", "eslint-plugin-vue"],
+            ),
+            expect_equal(
+                "a config also gets the packages that its imports load and do not declare",
+                with_companions(["eslint", "eslint-config-next"], {"eslint-config-next": ["next", "eslint"]}),
+                ["eslint", "eslint-config-next", "next"],
             ),
             expect_equal(
                 "a folder links a package that its package.json lists and its BUILD file links",

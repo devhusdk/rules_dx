@@ -1,11 +1,13 @@
 package perl
 
 import (
+	"io/fs"
 	"path"
 	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
@@ -17,7 +19,7 @@ func dataFilter(args language.GenerateArgs, rep common.Reporter) (func(name stri
 	placedByOthers := common.PlacedByOthers(languageName)
 	return func(name string) bool {
 		file := path.Join(args.Rel, name)
-		return !isSupported(name) && !strings.HasPrefix(path.Base(name), ".") &&
+		return !isSupported(name) && (slices.Contains(strings.Split(path.Dir(file), "/"), testDir) || !strings.HasPrefix(path.Base(name), ".")) &&
 			!slices.Contains(args.Config.ValidBuildFileNames, name) &&
 			!slices.ContainsFunc(programs, func(program common.Program) bool { return program.Source == name }) &&
 			!placedByOthers(name) && common.IsFile(args.Config, file) &&
@@ -40,6 +42,7 @@ func filesBesideModules(args language.GenerateArgs, tree common.SourceTree, srcs
 		dirs = slices.DeleteFunc(slices.Clone(args.Subdirs), func(dir string) bool { return dir == testDir })
 		files = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !keep(name) })
 	}
+	tree.Hidden = slices.Contains(strings.Split(args.Rel, "/"), testDir)
 	for _, dir := range dirs {
 		below, treeErr := tree.Tree(dir, keep)
 		if treeErr != nil {
@@ -108,4 +111,25 @@ func filesOfOthers(file *rule.File, libName string) map[string]bool {
 		}
 	}
 	return listed
+}
+
+func moduleRoot(rel string) string {
+	if slices.Contains(strings.Split(rel, "/"), libDir) {
+		return rel
+	}
+	return path.Join(rel, libDir)
+}
+
+func holdsModules(c *config.Config, root string) bool {
+	return common.Cached(c, "perl modules below", root, func() bool {
+		found := false
+		err := common.WalkDir(c, root, func(_ string, entry fs.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() && isSupported(entry.Name()) {
+				found = true
+				return fs.SkipAll
+			}
+			return err
+		})
+		return err == nil && found
+	})
 }

@@ -1,0 +1,51 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+javascript_types_sources(
+    name = "types_srcs",
+    data = [
+        "layout.tsx",
+        "page.module.css",
+        "page.tsx",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+typescript_library(
+    name = "layout",
+    srcs = ["layout.tsx"],
+    isolated_typecheck = False,
+    preserve_jsx = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@types/react",
+        "//:node_modules/react",
+    ],
+)
+
+typescript_library(
+    name = "page",
+    srcs = ["page.tsx"],
+    data = ["page.module.css"],
+    isolated_typecheck = False,
+    preserve_jsx = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@types/react",
+        "//:node_modules/react",
+        "//components:title",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["page.module.css"],
+    visibility = ["//visibility:public"],
+)

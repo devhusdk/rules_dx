@@ -219,6 +219,8 @@ impl RealBackend {
     }
 }
 
+const DJLINT_ROOT_MARKER: &str = ".git";
+
 pub(super) fn written_config<'tool>(
     tool_id: &str,
     tool: &'tool RealTool,
@@ -230,6 +232,7 @@ pub(super) fn written_config<'tool>(
             BICEP_CONFIG_REL,
             pin_bicep_cache(bound.map(<[u8]>::to_vec), root),
         )),
+        "djlint" => Some((DJLINT_ROOT_MARKER, Vec::new())),
         "fantomas" => Some((FANTOMAS_CONFIG_REL, FANTOMAS_EDITORCONFIG.to_vec())),
         "scalafmt" => {
             let rel = tool.config_rel.as_deref()?;

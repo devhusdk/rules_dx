@@ -1,0 +1,32 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+go_test(
+    name = "restrictions_test",
+    srcs = ["restrictions_test.go"],
+    data = [
+        "baseline.json",
+        "@dx_test_tags_sources//:sources.json",
+    ],
+    env = {
+        "BASELINE": "$(rlocationpath baseline.json)",
+        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
+    },
+    deps = [
+        "@com_github_bazelbuild_buildtools//build",
+        "@rules_go//go/runfiles",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["baseline.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+module_srcs(name = "module_srcs")

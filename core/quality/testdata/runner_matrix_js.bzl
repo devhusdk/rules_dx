@@ -36,7 +36,6 @@ JS_CASES = [
             "matrix/cypress/e2e/spec.cy.js": "describe(\"home\", () => {\n\tit(\"loads\", () => {\n\t\tcy.visit(\"/\");\n\t});\n});\n",
             "matrix/cypress/support/commands.js": "Cypress.Commands.add(\"login\", () => cy.visit(\"/login\"));\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_javascript_biome_hinted",
@@ -45,7 +44,6 @@ JS_CASES = [
         binary = BIOME_BINARY,
         source_class = "javascript",
         src = ":real_clean.js",
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
             ":biome_cfg/biome.json",
@@ -64,7 +62,6 @@ JS_CASES = [
             "matrix/biome_narrow_src/checked.js": "debugger;\n",
             "matrix/biome_narrow_other/skipped.js": "debugger;\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
             ":biome_narrow/narrow.json",
@@ -86,7 +83,6 @@ JS_CASES = [
         binary = BIOME_BINARY,
         source_class = "javascript",
         generated = {"matrix/biome_excluded/skipped.js": "debugger\n"},
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
             ":biome_narrow/narrow.json",
@@ -112,7 +108,6 @@ JS_CASES = [
             "core/quality/testdata/biome_cfg/below.js": "debugger\n",
             "matrix/outside.js": "debugger\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
             ":biome_cfg/biome.json",
@@ -140,7 +135,6 @@ JS_CASES = [
         source_class = "javascript",
         src = ":real_dirty.js",
         config = ":eslint_cfg/eslint.config.js",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_javascript_eslint_mjs_fail",
@@ -150,7 +144,6 @@ JS_CASES = [
         source_class = "javascript",
         src = ":real_dirty.js",
         config = ":eslint_cfg/eslint.config.mjs",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_javascript_eslint_cjs_fail",
@@ -160,7 +153,6 @@ JS_CASES = [
         source_class = "javascript",
         src = ":real_dirty.js",
         config = ":eslint_cfg/eslint.config.cjs",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_javascript_eslint_import_fail",
@@ -169,7 +161,6 @@ JS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "javascript",
         src = ":real_dirty.js",
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint", "eslint"],
         toolfile_srcs = [":eslint_cfg/eslint.import.mjs", ":eslint_cfg/eslint_helper.js"],
         config_tools = ["eslint"],
@@ -218,7 +209,6 @@ JS_CASES = [
         source_class = "vue",
         src = ":real_dirty.vue",
         config = ":eslint_cfg/eslint.vue_unlisted.mjs",
-        platforms = ["linux_x86_64"],
         runner_failure = True,
     ),
     matrix_case(
@@ -264,7 +254,6 @@ JS_CASES = [
         binary = BIOME_BINARY,
         source_class = "javascript",
         generated = {"matrix/js_malformed.js": "export function add( {\n"},
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_javascript_eslint_profile_fail",
@@ -273,7 +262,6 @@ JS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "javascript",
         generated = {"core/quality/testdata/eslint_profile/a.js": "export const link = \"javascript:void(0)\";\n"},
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
@@ -288,7 +276,6 @@ JS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "javascript",
         generated = {"core/quality/testdata/eslint_guards/a.js": "/* global describe, it */\nexport async function guards(items, fn) {\n  console.log(items);\n  if (items.length == 0) {\n    alert(\"empty\");\n  }\n  eval(\"1\");\n  describe.only(\"focused\", fn);\n  it.skip(\"skipped\", fn);\n  for (const item of items) {\n    await fn(item);\n  }\n}\n"},
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
@@ -317,7 +304,6 @@ JS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "vue",
         src = ":real_dirty.vue",
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
@@ -334,7 +320,6 @@ JS_CASES = [
         generated = {
             "core/quality/testdata/eslint_shipped/prettier_clean.vue": "<template>\n  <div\n    id=\"root\"\n    class=\"box\"\n    title=\"a long title here\"\n    data-a=\"1\"\n    data-b=\"2\"\n    role=\"note\"\n  >\n    <span>{{ title }}</span>\n    <img src=\"a.png\" alt=\"x\" />\n    <p>one</p>\n    <p>two</p>\n  </div>\n</template>\n\n<script setup lang=\"ts\">\nconst title: string = \"converge\";\n</script>\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
@@ -351,7 +336,6 @@ JS_CASES = [
         generated = {
             "core/quality/testdata/eslint_shipped/plain_script.vue": "<template>\n  <p>{{ title }}</p>\n</template>\n\n<script setup>\nconst title = \"plain\";\n</script>\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
@@ -366,7 +350,6 @@ JS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "svelte",
         src = ":real_dirty.svelte",
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
@@ -381,7 +364,6 @@ JS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "astro",
         src = ":real_dirty.astro",
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
@@ -396,7 +378,6 @@ JS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "mdx",
         src = ":real_dirty.mdx",
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],

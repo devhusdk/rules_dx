@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -58,6 +60,33 @@ func writtenPackages(spec ResolveSpec, written []label.Label, own string) []labe
 			return len(provider) == 1 && provider[0] == dep
 		})
 	})
+}
+
+func qualifiedProviders(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, imports []ImportRef) []label.Label {
+	imported := make(map[string]bool, len(imports))
+	for _, ref := range imports {
+		imported[ref.Root] = true
+	}
+	var out []label.Label
+	for _, name := range spec.Qualified {
+		if first, _ := utf8.DecodeRuneInString(name); imported[name] || !unicode.IsUpper(first) || spec.External == nil {
+			continue
+		}
+		for end := strings.LastIndexByte(name, '.'); end > 0; end = strings.LastIndexByte(name[:end], '.') {
+			namespace := name[:end]
+			local := resolve.ImportSpec{Lang: spec.LanguageName, Imp: namespace}
+			if spec.IsStdLib != nil && spec.IsStdLib(namespace) || len(ix.FindRulesByImportWithConfig(c, local, spec.LanguageName)) > 0 {
+				break
+			}
+			if provider, _ := spec.External(namespace); len(provider) > 0 {
+				if len(provider) == 1 {
+					out = append(out, provider[0])
+				}
+				break
+			}
+		}
+	}
+	return out
 }
 
 func (t *TestSpec) projectSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, project string) []string {

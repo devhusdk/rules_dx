@@ -182,14 +182,15 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 
 func (l *pythonLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	result := l.SingleLang.GenerateRules(args)
-	if common.HasPythonProjects(args.Config) {
-		common.RecordImports(args, result, l.resolveSpec)
-	}
+	common.RecordImports(args, result, l.resolveSpec)
 	return result
 }
 
 func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	common.ResolveSingle(c, ix, r, raw, from, l.resolveSpec(c, r, raw, from))
+	if r.Kind() == testKind || r.Kind() == binaryKind {
+		addParentPackages(c, ix, r, from)
+	}
 	resolveMaturin(c, ix, r, from)
 	setDepGroup(c, r, from)
 }

@@ -211,6 +211,25 @@ esac
     }
 
     #[test]
+    fn two_outputs_with_one_base_name_are_refused() {
+        let dir = tempdir("prebuilt-stage-clash");
+        let output = Command::new(dx_testing::env_file("DX_PREBUILT_STAGE"))
+            .arg("out")
+            .current_dir(dir.path())
+            .env_remove("BUILD_WORKING_DIRECTORY")
+            .env("RUNFILES_DIR", dir.path())
+            .env("DX_PREBUILT_RECIPES", "_main/x/a _main/y/a")
+            .run_output()
+            .expect("run stage");
+        dx_testing::assert_exit_code(&output, 1);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            "stage: _main/y/a and _main/x/a both stage as a\n"
+        );
+        assert!(!dir.path().join("out/a").exists());
+    }
+
+    #[test]
     fn a_second_standard_library_build_replaces_the_digests() {
         let dir = workspace(&[]);
         dx_testing::shell_script(

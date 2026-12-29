@@ -1,38 +1,38 @@
 {
   "cells": {
     "linux_arm64": {
-      "sha256": "ed459b696ed0f854e19facbd7f231b2282f1d707fe0c48d153e8ba4e872c846b",
+      "sha256": "92677b97e77ff53aea4b4711b03521179adb880d199b90ba0b838e17273ec5e9",
       "type": "zip",
       "urls": [
-        "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/linux-arm64/chrome-headless-shell-linux-arm64.zip"
+        "https://storage.googleapis.com/chrome-for-testing-public/161.0.8219.4/linux-arm64/chrome-headless-shell-linux-arm64.zip"
       ]
     },
     "linux_x86_64": {
-      "sha256": "0809928b7d89fff5fbb0f135afd93b950be8d4260631eda83f9ab7bda23e5e2b",
+      "sha256": "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430",
       "type": "zip",
       "urls": [
-        "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/linux64/chrome-headless-shell-linux64.zip"
+        "https://storage.googleapis.com/chrome-for-testing-public/161.0.8219.4/linux64/chrome-headless-shell-linux64.zip"
       ]
     },
     "macos_arm64": {
-      "sha256": "b3d3f679305164de15141ae6d47ee77684aeaf27df18385e0e511601e38ca3da",
+      "sha256": "e83e1a940a6cda44cdc72a07c85da0452997723018761cf560de28cb7d3535c7",
       "type": "zip",
       "urls": [
-        "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/mac-arm64/chrome-headless-shell-mac-arm64.zip"
+        "https://storage.googleapis.com/chrome-for-testing-public/161.0.8219.4/mac-arm64/chrome-headless-shell-mac-arm64.zip"
       ]
     },
     "windows_x86_64": {
-      "sha256": "4dec27f774b4f0dd935c81fcddd480ec8bba5f80acc3d57331164966d7dd9e25",
+      "sha256": "2a8b03eba5c794105abffad9547d80c92264b30057a6191925bfe45e582234f3",
       "type": "zip",
       "urls": [
-        "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/win64/chrome-headless-shell-win64.zip"
+        "https://storage.googleapis.com/chrome-for-testing-public/161.0.8219.4/win64/chrome-headless-shell-win64.zip"
       ]
     }
   },
-  "playwright": "1.66.0",
-  "revision": "1259",
+  "playwright": "1.66.1",
+  "revision": "1260",
   "typescript": {
     "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="
   },
-  "version": "160.0.8195.19"
+  "version": "161.0.8219.4"
 }

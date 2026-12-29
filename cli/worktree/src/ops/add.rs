@@ -1,8 +1,6 @@
 use crate::WorktreeError;
 use crate::git::{self, Checkout, Refs};
-use crate::host::{
-    DiskSpace, Host, MAX_SLOTS_ENV, OutputBase, Snapshot, is_gone, same_path, scan_output_bases,
-};
+use crate::host::{DiskSpace, Host, OutputBase, Snapshot, is_gone, same_path, scan_output_bases};
 use crate::keep::keep_on_reuse;
 use crate::pool::{Health, Pool, Record, Records, Who};
 use crate::written;
@@ -10,6 +8,7 @@ use core::cmp::Reverse;
 use core::mem;
 use core::time::Duration;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_env_vars::WORKTREE_MAX_SLOTS;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::stdio::counted;
@@ -572,7 +571,7 @@ pub(super) fn pool_room(
     }
     let held = records.readable.iter().filter(|record| record.held).count();
     let full = format!(
-        "{}, {held} of them held, and {MAX_SLOTS_ENV} is {max}; the others are in use, broken or keep work a new lease would discard",
+        "{}, {held} of them held, and {WORKTREE_MAX_SLOTS} is {max}; the others are in use, broken or keep work a new lease would discard",
         counted(total, "slot exists", "slots exist")
     );
     if who.bypass {
@@ -584,7 +583,7 @@ pub(super) fn pool_room(
     Err(WorktreeError::refused(
         ErrorCode::PoolFull,
         &format!(
-            "{full}; release a slot with `dx worktree release`, delete those `dx clean --disk` lists, or raise {MAX_SLOTS_ENV}"
+            "{full}; release a slot with `dx worktree release`, delete those `dx clean --disk` lists, or raise {WORKTREE_MAX_SLOTS}"
         ),
     ))
 }

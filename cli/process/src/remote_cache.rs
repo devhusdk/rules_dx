@@ -4,6 +4,7 @@ mod tests;
 
 use core::time::Duration;
 use dx_atomic_fs::path_io::PathIoError;
+use dx_env_vars::REMOTE_CACHE_KEY;
 use dx_path::host::Os;
 use std::fs;
 use std::io;
@@ -11,10 +12,6 @@ use std::net::{TcpStream, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
 
 use crate::remote_key::{self, KeyAnswer};
-
-pub const KEY_ENV: &str = "DX_REMOTE_CACHE_KEY";
-pub const OFF_ENV: &str = "DX_REMOTE_CACHE_OFF";
-pub const BUILDBUDDY_KEY_ENV: &str = "BUILDBUDDY_API_KEY";
 
 const REACH_TIMEOUT: Duration = Duration::from_secs(2);
 const DOWNLOAD_FLAGS: [&str; 4] = [
@@ -123,7 +120,7 @@ impl RemoteState {
                 false
             }
         };
-        let status = if crate::is_ci_value(env_get(OFF_ENV).as_deref()) {
+        let status = if crate::is_ci_value(env_get(dx_env_vars::REMOTE_CACHE_OFF).as_deref()) {
             RemoteStatus::TurnedOff
         } else if cache.header.is_none() {
             RemoteStatus::Active(Credential::NotNeeded)
@@ -160,12 +157,17 @@ impl RemoteState {
         let (problem, fix) = match &self.status {
             RemoteStatus::MissingKey(Some(path)) => (
                 "no key found".to_owned(),
-                format!("set {KEY_ENV} or write the key to {}", path.display()),
+                format!(
+                    "set {REMOTE_CACHE_KEY} or write the key to {}",
+                    path.display()
+                ),
             ),
-            RemoteStatus::MissingKey(None) => ("no key found".to_owned(), format!("set {KEY_ENV}")),
+            RemoteStatus::MissingKey(None) => {
+                ("no key found".to_owned(), format!("set {REMOTE_CACHE_KEY}"))
+            }
             RemoteStatus::UnreadableKey { reason, .. } => (
                 reason.clone(),
-                format!("make that file readable or set {KEY_ENV}"),
+                format!("make that file readable or set {REMOTE_CACHE_KEY}"),
             ),
             RemoteStatus::RejectedKey(Credential::Env(name)) => (
                 format!("it rejected the key from {name}"),
@@ -310,9 +312,9 @@ fn buildbuddy(host: &str) -> bool {
 #[inline]
 pub fn key_envs(host: &str) -> Vec<&'static str> {
     if buildbuddy(host) {
-        vec![KEY_ENV, BUILDBUDDY_KEY_ENV]
+        vec![REMOTE_CACHE_KEY, dx_env_vars::BUILDBUDDY_API_KEY]
     } else {
-        vec![KEY_ENV]
+        vec![REMOTE_CACHE_KEY]
     }
 }
 

@@ -132,7 +132,7 @@ fn launches_past_uv(harness: &Harness) -> usize {
         .filter(|argv| {
             !argv
                 .first()
-                .is_some_and(|program| program.ends_with(backend::UV_BIN_VAR))
+                .is_some_and(|program| program.ends_with(dx_env_vars::UV_BIN))
         })
         .count()
 }

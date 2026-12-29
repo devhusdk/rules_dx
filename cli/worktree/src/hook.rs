@@ -1,11 +1,11 @@
 use core::mem;
+use dx_env_vars::AGENT_BYPASS;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use std::collections::HashSet;
 use std::env;
 use std::path::{Path, PathBuf};
 
-use dx_process::AGENT_BYPASS_ENV;
 use dx_process_core::shell::quote as shell_quote;
 use serde_json::Value;
 
@@ -916,7 +916,7 @@ fn decide(
         exports.push(format!("export {HOLDER_ENV}={}", shell_quote(&agent)));
     }
     if bypass && runs_dx(command) {
-        exports.push(format!("export {AGENT_BYPASS_ENV}=1"));
+        exports.push(format!("export {AGENT_BYPASS}=1"));
     }
     if exports.is_empty() {
         return Guard::Allow;

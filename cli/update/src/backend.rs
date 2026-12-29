@@ -54,14 +54,6 @@ const UV_HOST_ENV: [&str; 11] = [
 
 const UV_HOST_ENV_REASON: &str = "unset UV_INDEX_URL, UV_EXTRA_INDEX_URL, UV_DEFAULT_INDEX, UV_INDEX, UV_FIND_LINKS, UV_NO_INDEX, UV_INDEX_STRATEGY, UV_CONFIG_FILE, UV_EXCLUDE_NEWER, UV_INSECURE_HOST and UV_NO_BUILD_ISOLATION: uv reads them from the environment even with --no-config, and they change which packages resolve";
 
-pub const UV_BIN_VAR: &str = "DX_UV_BIN";
-
-pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
-
-pub const CARGO_BIN_VAR: &str = "DX_CARGO_BIN";
-
-pub const RUSTC_BIN_VAR: &str = "DX_RUSTC_BIN";
-
 const CARGO_BIN_WHAT: &str = "the hermetic cargo from the rules_dx toolchain";
 
 const RUSTC_BIN_WHAT: &str = "the hermetic rustc from the rules_dx toolchain";
@@ -583,7 +575,7 @@ pub(crate) fn cargo_tools(
         name,
         closure.cargo.as_ref(),
         closure.cargo_detail.as_ref(),
-        CARGO_BIN_VAR,
+        dx_env_vars::CARGO_BIN,
         CARGO_BIN_WHAT,
         "cargo",
     )?;
@@ -591,7 +583,7 @@ pub(crate) fn cargo_tools(
         name,
         closure.rustc.as_ref(),
         closure.cargo_detail.as_ref(),
-        RUSTC_BIN_VAR,
+        dx_env_vars::RUSTC_BIN,
         RUSTC_BIN_WHAT,
         "cargo",
     )?;
@@ -1115,7 +1107,7 @@ pub fn uv_lock_argv(
         name,
         closure.uv.as_ref(),
         closure.uv_detail.as_ref(),
-        UV_BIN_VAR,
+        dx_env_vars::UV_BIN,
         UV_BIN_WHAT,
         "uv",
     )?;
@@ -1123,7 +1115,7 @@ pub fn uv_lock_argv(
         name,
         closure.python.as_ref(),
         closure.python_detail.as_ref(),
-        UV_PYTHON_VAR,
+        dx_env_vars::UV_PYTHON,
         UV_PYTHON_WHAT,
         "uv",
     )?;

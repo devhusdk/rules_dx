@@ -94,9 +94,23 @@ fn add(
         }
         let _old = targets.files.insert(manifest, LIBRARY_MANIFEST.to_owned());
     }
+    let shared: Vec<String> = modules
+        .iter()
+        .filter(|other| other.android.application_id.is_none() && other.has_resources)
+        .filter(|other| {
+            other
+                .project
+                .module
+                .as_ref()
+                .is_some_and(|name| module.project.runtime_projects.contains(name))
+        })
+        .map(|other| format!("//{}:{RESOURCES}", other.folder))
+        .collect();
     let mut rules = Vec::new();
     if module.has_resources {
-        rules.push(resources(module.android));
+        let mut deps = shared.clone();
+        deps.extend(external(module.project));
+        rules.push(resources(module.android, &deps));
     }
     let mut loaded = Vec::new();
     if let Some(app_id) = module.android.application_id.as_deref() {
@@ -104,19 +118,7 @@ fn add(
         if module.has_resources {
             deps.push(format!(":{RESOURCES}"));
         }
-        deps.extend(
-            modules
-                .iter()
-                .filter(|other| other.android.application_id.is_none() && other.has_resources)
-                .filter(|other| {
-                    other
-                        .project
-                        .module
-                        .as_ref()
-                        .is_some_and(|name| module.project.runtime_projects.contains(name))
-                })
-                .map(|other| format!("//{}:{RESOURCES}", other.folder)),
-        );
+        deps.extend(shared);
         for source in SOURCES {
             let mut packages = BTreeSet::new();
             let folder = module.path(&format!("src/main/{source}"));
@@ -152,7 +154,30 @@ fn add(
     Ok(())
 }
 
-fn resources(android: &Android) -> String {
+fn external(project: &Project) -> BTreeSet<String> {
+    project
+        .libraries
+        .iter()
+        .filter(|library| {
+            library.runtime && library.classifier.is_none() && library.unresolved.is_none()
+        })
+        .map(|library| {
+            format!(
+                "@maven//:{}",
+                library
+                    .module()
+                    .replace(['.', '-', ':', '/', '+', '$'], "_")
+            )
+        })
+        .collect()
+}
+
+fn resources(android: &Android, deps: &[String]) -> String {
+    let deps = if deps.is_empty() {
+        String::new()
+    } else {
+        format!("    deps = [\n{}    ],\n", listed(deps))
+    };
     format!(
         "android_resources(\n    \
          name = \"{RESOURCES}\",\n    \
@@ -160,7 +185,7 @@ fn resources(android: &Android) -> String {
          manifest = \"src/main/AndroidManifest.xml\",\n    \
          resource_files = glob([\"src/main/res/**\"]),\n    \
          visibility = [\"//visibility:public\"],\n\
-         )\n",
+         {deps})\n",
         quoted(&android.namespace)
     )
 }
@@ -193,11 +218,7 @@ fn apk(module: &Module<'_>, app_id: &str, deps: &[String]) -> String {
     .filter_map(|(key, value)| Some(format!("        {}: {},\n", quoted(key), quoted(&value?))))
     .collect::<Vec<_>>()
     .concat();
-    let deps = deps
-        .iter()
-        .map(|dep| format!("        {},\n", quoted(dep)))
-        .collect::<Vec<_>>()
-        .concat();
+    let deps = listed(deps);
     format!(
         "android_apk(\n    \
          name = {},\n    \
@@ -212,6 +233,14 @@ fn apk(module: &Module<'_>, app_id: &str, deps: &[String]) -> String {
         quoted(app_id),
         quoted(&android.namespace)
     )
+}
+
+fn listed(items: &[String]) -> String {
+    items
+        .iter()
+        .map(|item| format!("        {},\n", quoted(item)))
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 fn quoted(text: &str) -> String {

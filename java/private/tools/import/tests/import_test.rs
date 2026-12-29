@@ -625,7 +625,11 @@ class Android { String namespace; Defaults defaultConfig }
         let app = format!(
             "plugins {{ id 'java-library' }}
 {classes}extensions.add('android', new Android(namespace: 'com.example.app', defaultConfig: new Defaults(applicationId: 'com.example.app', minSdk: 24, targetSdk: 34, versionCode: 3, versionName: '1.2')))
-dependencies {{ implementation project(':lib') }}
+dependencies {{
+    implementation project(':lib')
+    implementation 'com.google.android.material:material:1.12.0'
+    testImplementation 'junit:junit:4.13.2'
+}}
 "
         );
         let lib = format!(
@@ -672,6 +676,10 @@ android_resources(
     manifest = "src/main/AndroidManifest.xml",
     resource_files = glob(["src/main/res/**"]),
     visibility = ["//visibility:public"],
+    deps = [
+        "//lib:resources",
+        "@maven//:com_google_android_material_material",
+    ],
 )
 
 android_apk(

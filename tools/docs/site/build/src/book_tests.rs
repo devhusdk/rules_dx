@@ -170,6 +170,21 @@ fn a_missing_mdbook_names_the_binary() {
 }
 
 #[test]
+fn a_failing_mdbook_shows_what_it_printed() {
+    let guard = tempdir("book-failing");
+    let root = guard.path();
+    write_file(root, "book.toml", "[book]\ntitle = 3\n");
+    write_file(root, "src/SUMMARY.md", "- [A](a.md)\n");
+    write_file(root, "src/a.md", "# A\n");
+    let book = Book::read(root).expect("the book");
+    let error = build_book(&env_rlocation("DX_MDBOOK"), &book, None, &root.join("work"))
+        .expect_err("a bad book.toml")
+        .to_string();
+    assert!(error.contains("failed with exit"), "{error}");
+    assert!(error.contains("title"), "{error}");
+}
+
+#[test]
 fn a_book_renders_with_its_own_theme_files_and_the_api() {
     let guard = tempdir("book-render");
     let root = guard.path();

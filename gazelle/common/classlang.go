@@ -66,7 +66,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Projects != nil && s.Projects.circles != nil {
 		parse = s.Projects.circles.take
 	}
-	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, benches: s.BenchKind != "", read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, layout: s.MavenLayout, benches: s.BenchKind != "", read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
 	compiled := s.Exts
 	if s.Projects.absorbs() {
 		compiled = append(slices.Clone(s.Exts), absorbedExt)

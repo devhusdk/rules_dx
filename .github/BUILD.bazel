@@ -87,6 +87,7 @@ yaml_library(
         "workflows/release.yml",
         "workflows/release-cells.yml",
         "workflows/release-consumer.yml",
+        "workflows/release-platforms.yml",
         "workflows/release-tools.yml",
         "workflows/reusable-consumer.yml",
         "workflows/reusable-docs.yml",

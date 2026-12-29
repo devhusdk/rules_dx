@@ -115,6 +115,7 @@ mod tests {
 
     fn cells(verify: &str) -> Harness {
         let harness = Harness::new("cells", "echo \"${target##*:}\"");
+        harness.stub("jq", "echo trimmed");
         dx_testing::shell_script(
             &harness.work().join("root/release_cell"),
             &format!(
@@ -124,7 +125,11 @@ mod tests {
         harness
     }
 
-    const CELL_ENV: &[(&str, &str)] = &[("SHA", "abc"), ("WORKFLOW_REF", "cells.yml@main")];
+    const CELL_ENV: &[(&str, &str)] = &[
+        ("PLATFORMS", r#"["linux_x86_64"]"#),
+        ("SHA", "abc"),
+        ("WORKFLOW_REF", "cells.yml@main"),
+    ];
 
     #[test]
     fn verified_cells_become_the_job_outputs() {
@@ -138,7 +143,7 @@ mod tests {
         assert_eq!(
             checked,
             format!(
-                "checked verify --matrix {}/root/release_matrix --records release-cells --archives release-cells --sha abc --version 1.2.3 --workflow-ref cells.yml@main\n",
+                "checked verify --matrix {}/release_matrix.json --records release-cells --archives release-cells --sha abc --version 1.2.3 --workflow-ref cells.yml@main\n",
                 harness.work().display()
             )
         );

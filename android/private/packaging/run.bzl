@@ -30,5 +30,6 @@ def android_run_info(ctx, files, apk = None, apks_dir = None, app_id = None, app
     runfiles = [
         ctx.runfiles(files = inputs + ctx.files._emulator),
         ctx.attr._emulator[DefaultInfo].default_runfiles,
+        ctx.attr._adb[DefaultInfo].default_runfiles,
     ]
     return runtime_launcher(ctx, "android_ops", lines, runfiles, files = depset(files))

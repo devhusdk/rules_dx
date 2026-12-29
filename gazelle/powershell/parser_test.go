@@ -73,6 +73,8 @@ var parseCases = []parseCase{
 	{"value flag before a name", "Import-Module -Function 'Get-A', 'Get-B' Greet\n", false, "Greet"},
 	{"requires with two tables", "#Requires -Modules @{ModuleName='A'; ModuleVersion='1.0'}, @{ModuleName='B'; GUID='x'}\n", false, "A,B"},
 	{"comma list in try block", "try {\n    Import-Module -Name PSScriptAnalyzer, Pester -ErrorAction Stop\n    Import-Module After\n} catch {\n    throw\n}\n", false, "After,PSScriptAnalyzer,Pester"},
+	{"after a command the grammar rejects", "Write-Host 'a', b\nImport-Module Zzz\n", false, "Zzz"},
+	{"continued after a rejected command", "Write-Host $x, b\n<#\nImport-Module Decoy\n#>\n$y = @'\nImport-Module Decoy2\n'@\nImport-Module A,\n  B\nusing module `\n  U\n", false, "A,B,U"},
 }
 
 func TestParseImports(t *testing.T) {
@@ -105,6 +107,7 @@ func TestParseScriptSiblings(t *testing.T) {
 		{"run by dx pester", "Invoke-DxPester -Path (Join-Path $PSScriptRoot 'A.Describe.ps1')\n", "A.Describe.ps1"},
 		{"run by dx pester positionally", "Invoke-DxPester \"$PSScriptRoot/B.Describe.ps1\"\n", "B.Describe.ps1"},
 		{"run through a variable", "Invoke-DxPester -Path $file\n", ""},
+		{"after a command the grammar rejects", "Write-Host 'a', b\n. $PSScriptRoot/helper.ps1\n", "helper.ps1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := strings.Join(ParseScript([]byte(tc.src), false).Siblings, ","); got != tc.want {

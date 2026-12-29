@@ -19,7 +19,11 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         invocation.command,
         Command::Build | Command::Test | Command::Coverage | Command::Run | Command::Check
     );
-    let skips = env.ci || invocation.quiet || invocation.here || invocation.platform.is_some();
+    let skips = env.ci
+        || invocation.quiet
+        || invocation.scoped_here
+        || invocation.plan_only
+        || invocation.platform.is_some();
     if !builds || skips {
         return;
     }
@@ -178,6 +182,14 @@ mod tests {
             let built: Vec<Vec<String>> = argv.iter().map(|argv| modes(argv)).collect();
             assert_eq!(built, [[mode], [mode]], "{words:?}: {argv:?}");
         }
+    }
+
+    #[test]
+    fn a_dry_run_does_not_sync() {
+        let harness = synced("auto-sync-plan-only");
+        let (code, out, err) = harness.run(&["build", "--plan-only", "//..."]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(syncs(&harness), 0);
     }
 
     #[test]

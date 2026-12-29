@@ -275,7 +275,7 @@ fn install(
     }
     if let Some(version) = version {
         let stamp = swap.stage.join(STAMP_NAME);
-        dx_atomic_fs::write_atomic(&stamp, version.as_bytes())
+        dx_atomic_fs::write_dx_file(&stamp, version.as_bytes())
             .map_err(|error| DxError::infra(format!("{}: {error}", stamp.display())))?;
     }
     commit::publish_tree_swap(swap)

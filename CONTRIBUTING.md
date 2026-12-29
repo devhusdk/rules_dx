@@ -46,31 +46,26 @@ dx worktree release
 
 ## What CI runs
 
-A pull request starts no check. Run the tests that matter most for your change with `dx check` and `dx test`, then merge. `main` is checked after the merge. Use [`/evidence`](#run-tests-on-another-platform) for what needs Windows.
+A pull request starts no check. Run the tests that matter most for your change with `dx check` and `dx test`, then merge. `main` is checked after the merge. For what needs Windows, [run targets on another host](#run-tests-on-another-platform).
 
-When they are on, a push to `main` runs `ci.yml`, which calls [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), the workflow we give users ([GitHub CI](docs/github-ci.md)), and publishes the docs. It also runs `dx check` on Windows without symlinks. You can then start it on a branch with `gh workflow run ci.yml --ref <branch>`.
+`ci.yml` checks `main` every two hours on Linux and Windows. It calls [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), the workflow we give users ([GitHub CI](docs/github-ci.md)), and runs `dx check` on Windows without symlinks. It skips a commit that already had a full run.
+
+```sh
+gh workflow run ci.yml                                                 # full run of main now
+gh workflow run ci.yml --ref <branch> -f targets=//pkg/...             # targets on Windows x86_64
+gh workflow run ci.yml -f platform=macos_arm64 -f targets=//pkg/...    # targets on another host
+```
 
 ## Run tests on another platform
 
-`evidence.yml` runs tests on macOS or Windows. If you can't dispatch workflows, submit a pull request review whose first line is:
-
-```text
-/evidence platforms=["macos_arm64"] task=test scope=//pkg/...
-```
-
-It replies with the run URL. The pull request must come from a branch of this repository and have no merge conflict. The result is the commit status `evidence/<platform>/<task>/<scope>`:
+Start `ci.yml` on your branch with a platform and a target pattern. It runs `dx check` on those targets on that host.
 
 ```sh
-gh api repos/devhusdk/rules_dx/commits/<sha>/status --jq '.statuses[] | [.context, .state] | @tsv'
+gh workflow run ci.yml --ref <branch> -f platform=windows_arm64 -f targets=//pkg/...
+gh run list --workflow=ci.yml --branch <branch> --limit 1
 ```
 
-Add `windows_symlinks=off` to run Windows hosts without symlinks, which needs no Developer Mode:
-
-```text
-/evidence platforms=["windows_x86_64","windows_arm64"] task=test scope=//pkg/... windows_symlinks=off
-```
-
-The status name then ends in `/windows-symlinks-off`.
+Add `-f windows_symlinks=off` to run a Windows host without symlinks, which needs no Developer Mode.
 
 ## Solve a conflict in the lock
 

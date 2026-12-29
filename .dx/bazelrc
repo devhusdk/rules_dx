@@ -209,6 +209,9 @@ common:macos --experimental_output_paths=strip
 # Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.
 common:rules_xcodeproj --experimental_output_paths=off
 
+# Name a platform's output directory after its whole label, so two platforms with the same name never share one.
+common --noexperimental_use_platforms_in_output_dir_legacy_heuristic
+
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression
 
@@ -304,10 +307,10 @@ common --experimental_repository_cache_gc_max_age=30d
 # Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.
 common --repo_contents_cache_gc_max_size=80G
 
-# Collect the repository contents cache once the server has idled for 10 seconds, since servers in use rarely idle for longer.
+# Collect the repository contents cache and the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.
 common --repo_contents_cache_gc_idle_delay=10s
 
-# After each command, collect the least recently used repository contents cache entries until the disk has 20 GB free.
+# When a command fetches a repository or ends, delete the least recently used downloads, then repository contents, until the disk has 20 GB free.
 common --repo_contents_cache_gc_min_free_space=20G
 
 # Make repos read-only once they enter the repository contents cache, so no build edits a shared copy.

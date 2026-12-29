@@ -7,7 +7,7 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "rubocop",
-        suppressions = markers([ignore(["rubocop:disable"], [".rake", ".rb"])]),
+        suppressions = markers([ignore(["rubocop:disable"], [".gemspec", ".rake", ".rb", ".ru", "Gemfile", "Rakefile"])]),
         adapters = {"format": ["ruby"], "lint": ["ruby"]},
         config = config(
             suffixes = [".yml", ".yaml"],

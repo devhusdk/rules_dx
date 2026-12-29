@@ -242,7 +242,7 @@ pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_quality(
         &request,
         env,
-        &dx_atomic_fs::write_atomic,
+        &dx_atomic_fs::write_user_file,
         &mut PhaseKind::Selection,
         &mut PhaseEffects::default(),
         None,
@@ -256,7 +256,7 @@ pub fn execute_quality_phase(
     env: Env<'_>,
     umbrella: Option<&mut UmbrellaChecks>,
 ) -> PhaseRun {
-    execute_quality_phase_with_fs(request, env, &dx_atomic_fs::write_atomic, umbrella)
+    execute_quality_phase_with_fs(request, env, &dx_atomic_fs::write_user_file, umbrella)
 }
 
 #[inline]

@@ -1,18 +1,5 @@
 [
 	{
-		"off": "disabled",
-		"workflow": ".github/workflows/ci.yml",
-		"reason": "Automatic CI on main is off until it is switched back on.",
-		"issue": 20572
-	},
-	{
-		"off": "event",
-		"workflow": ".github/workflows/ci.yml",
-		"event": "schedule",
-		"reason": "Every push to main runs the same full check, so a nightly run would repeat it.",
-		"stays_off": true
-	},
-	{
 		"off": "event",
 		"workflow": ".github/workflows/ci.yml",
 		"event": "pull_request",
@@ -30,47 +17,6 @@
 		"workflow": ".github/workflows/dx-update.yml",
 		"reason": "Its daily run has not been green yet.",
 		"issue": 20157
-	},
-	{
-		"off": "trigger",
-		"workflow": ".github/workflows/evidence.yml",
-		"reason": "It runs one scope on chosen hosts when a maintainer asks for it.",
-		"stays_off": true
-	},
-	{
-		"off": "host choice",
-		"workflow": ".github/workflows/evidence.yml",
-		"job": "evidence",
-		"reason": "The person who asks for the run names the hosts.",
-		"stays_off": true
-	},
-	{
-		"off": "input",
-		"workflow": ".github/workflows/evidence.yml",
-		"input": "android",
-		"reason": "The scenarios pass when a maintainer asks for them, but no scheduled job boots an emulator yet.",
-		"issue": 20151
-	},
-	{
-		"off": "input",
-		"workflow": ".github/workflows/evidence.yml",
-		"input": "qualify",
-		"reason": "It proves a compiler setup on demand.",
-		"stays_off": true
-	},
-	{
-		"off": "input",
-		"workflow": ".github/workflows/evidence.yml",
-		"input": "relocate",
-		"reason": "It builds the scope a second time, to compare action keys on demand.",
-		"stays_off": true
-	},
-	{
-		"off": "input",
-		"workflow": ".github/workflows/evidence.yml",
-		"input": "release_cell",
-		"reason": "It builds a release cell without the cache, to try one host before a release.",
-		"stays_off": true
 	},
 	{
 		"off": "disabled",
@@ -260,6 +206,13 @@
 		"workflow": ".github/workflows/switched-off.yml",
 		"reason": "Its daily schedule waits until automatic CI on main is back.",
 		"issue": 20572
+	},
+	{
+		"off": "job",
+		"workflow": ".github/workflows/reusable-consumer.yml",
+		"job": "bench",
+		"reason": "It runs for pull requests and pushes to main, and neither starts the CI of this repository.",
+		"stays_off": true
 	},
 	{
 		"off": "hosts",

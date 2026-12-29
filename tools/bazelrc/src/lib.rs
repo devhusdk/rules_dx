@@ -359,11 +359,11 @@ const RESOURCE_FLAGS: [Flag; 33] = [
     ),
     (
         "common --repo_contents_cache_gc_idle_delay=10s",
-        "Collect the repository contents cache once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
+        "Collect the repository contents cache and the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
     ),
     (
         "common --repo_contents_cache_gc_min_free_space=20G",
-        "After each command, collect the least recently used repository contents cache entries until the disk has 20 GB free.",
+        "When a command fetches a repository or ends, delete the least recently used downloads, then repository contents, until the disk has 20 GB free.",
     ),
     (
         "common --experimental_repo_contents_cache_read_only",
@@ -450,7 +450,7 @@ const SANDBOX_FLAGS: [Flag; 5] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 3] = [
+const OUTPUT_PATH_FLAGS: [Flag; 4] = [
     (
         "common:linux --experimental_output_paths=strip",
         "On Linux, drop the configuration from output paths of actions that support it.",
@@ -462,6 +462,10 @@ const OUTPUT_PATH_FLAGS: [Flag; 3] = [
     (
         "common:rules_xcodeproj --experimental_output_paths=off",
         "Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.",
+    ),
+    (
+        "common --noexperimental_use_platforms_in_output_dir_legacy_heuristic",
+        "Name a platform's output directory after its whole label, so two platforms with the same name never share one.",
     ),
 ];
 

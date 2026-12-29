@@ -504,14 +504,11 @@ mod tests {
       "rows": [
         {"name": "go", "title": "Go", "section": "languages", "families": ["go"],
          "page": "languages/go.md",
-         "dead_code": {"govet": ["unusedresult", "unusedwrite"]}, "gaps": {"fuzz": {"ours": 7, "reason": "no fuzzer"}}, "doc": "godoc", "doc_not_applicable": {"macos_arm64": "no godoc build"},
-         "workflows": []},
+         "dead_code": {"govet": ["unusedresult", "unusedwrite"]}, "gaps": {"fuzz": {"ours": 7, "reason": "no fuzzer"}}, "doc": "godoc", "doc_not_applicable": {"macos_arm64": "no godoc build"}},
         {"name": "cc_llvm", "title": "LLVM", "section": "compilers", "families": [],
-         "identity": {"driver": "gnu", "coverage": ""},
-         "workflows": []},
+         "identity": {"driver": "gnu", "coverage": ""}},
         {"name": "yaml", "title": "YAML", "section": "formats", "families": ["yaml"],
-         "gaps": {"dead_code": {"ours": null, "reason": "data"}},
-         "workflows": []}
+         "gaps": {"dead_code": {"ours": null, "reason": "data"}}}
       ],
       "quality": {"go": {"lint": ["govet"], "format": ["gofumpt"], "typecheck": []},
                   "yaml": {"lint": ["yamllint"], "format": [], "typecheck": []}},

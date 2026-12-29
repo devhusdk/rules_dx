@@ -7,6 +7,7 @@ use dx_atomic_fs::path_io::{read_to_string, read_to_string_if_exists};
 use dx_exec_core::common::Env;
 use dx_http::{Client, Settings};
 use dx_lockfiles::uv;
+use dx_update::backend;
 use generation_result::proto::UnresolvedImport;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -45,6 +46,7 @@ pub(super) fn map_imports(
     wiring: &mut Wiring<'_>,
     imports: &[UnresolvedImport],
     unread: Unread,
+    head: &dx_process::BazelHead,
 ) -> bool {
     let report = match unread {
         Unread::Fails => Wiring::failed,
@@ -75,7 +77,7 @@ pub(super) fn map_imports(
         let Some(hub) = hubs.get(at) else {
             continue;
         };
-        let (owners, broken) = match module_owners(env.workspace, hub, &errors) {
+        let (owners, broken) = match module_owners(env.workspace, head, hub, &errors) {
             Ok(found) => found,
             Err(message) => {
                 report(wiring, env.err, message);
@@ -191,6 +193,7 @@ fn directive_dir<'dir>(hubs: &[Hub], hub: &'dir Hub, package: &'dir str) -> Opti
 
 fn module_owners(
     workspace: &Path,
+    head: &dx_process::BazelHead,
     hub: &Hub,
     wanted: &[&UnresolvedImport],
 ) -> Result<(Owners, Vec<String>), String> {
@@ -200,7 +203,7 @@ fn module_owners(
         .and_then(|text| uv::lock(&text).map_err(|error| error.to_string()))
         .map_err(|error| unread(&hub.lock, &error))?;
     let wheels = locked_wheels(&workspace.join(&hub.dir), &lock);
-    let client = Client::for_downloads(Settings::default(), None)
+    let client = backend::download_client(workspace, head, Settings::default())
         .map_err(|error| unread("Python wheels", &error))?;
     let listed = read_all(&wheels, &|wheel| wheel_files(&client, wheel))
         .map_err(|error| unread("Python wheels", &error))?;

@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "csharp",
 	"title": "C#",
+	"test_layout": "in a `tests/` or `test/` folder, or a `<Name>.Tests` project",
 	"family": "core",
 	"ecosystems": ["nuget"],
 	"semver": false,

@@ -267,7 +267,9 @@ fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
     for (broken, problem) in [
         (None, None),
         (
-            Some(r#"{"schema": 1, "ecosystem": "opam", "inputs": {"ocaml_app.opam": "0000000000000000000000000000000000000000000000000000000000000000"}, "packages": []}"#),
+            Some(
+                r#"{"schema": 1, "ecosystem": "opam", "inputs": {"ocaml_app.opam": "0000000000000000000000000000000000000000000000000000000000000000"}, "packages": []}"#,
+            ),
             Some("is stale"),
         ),
         (Some("<<<<<<< HEAD\n"), Some("could not parse")),

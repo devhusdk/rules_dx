@@ -270,17 +270,16 @@ pub fn manifest_pages(text: &str) -> Vec<Page> {
 
 #[inline]
 pub fn check_log(log: &str) -> Result<(), BuildError> {
-    for line in log.lines() {
-        for marker in ["[WARN]", "[ERROR]"] {
-            if let Some((_, after)) = line.split_once(marker) {
-                let text = format!("{marker}{after}");
-                return Err(BuildError::MdbookReported {
-                    line: text.trim().to_owned(),
-                });
-            }
-        }
+    let reported = log.lines().map(str::trim).find(|line| {
+        line.split_once(' ')
+            .is_some_and(|(level, _)| matches!(level, "WARN" | "ERROR"))
+    });
+    match reported {
+        Some(line) => Err(BuildError::MdbookReported {
+            line: line.to_owned(),
+        }),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 #[inline]

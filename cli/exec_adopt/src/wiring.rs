@@ -158,6 +158,7 @@ mod tests {
         code: ErrorCode,
         words: &[&str],
     ) -> (i32, String, String) {
+        dx_test_git::pin_git();
         let inv = invocation(words);
         let (mut applied, mut notes) = (Applied::default(), Vec::new());
         let mut files = plan(root);

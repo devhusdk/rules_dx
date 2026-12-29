@@ -1,6 +1,7 @@
 """SharpFuzz instrumentation and the `<name>` harness plus `<name>_run` runner shared by the .NET fuzz macros."""
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo")
+load("//core:entry.bzl", "dx_require_plain_list")
 load("//core:fuzz.bzl", "dx_fuzz_target")
 load("//core:wrapper.bzl", "dx_private_dep_rule")
 
@@ -115,6 +116,7 @@ _libfuzzer_dotnet = dx_private_dep_rule(
 
 def sharpfuzz_fuzz(name, binary, srcs, deps, visibility, tags, kwargs):
     """Declares the instrumented deps, the harness `<name>` and the `<name>_run` runner."""
+    dx_require_plain_list("fuzz_test", name, "deps", deps)
     instrumented = []
     for i, dep in enumerate(deps or []):
         wrapped = "{}_sharpfuzz_{}".format(name, i)

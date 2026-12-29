@@ -860,7 +860,7 @@ mod tests {
         for (gemfile, want) in [
             (
                 "source \"https://rubygems.org\"\ngem \"x\", git: \"https://example.com/x\"\n",
-                "line 2: gem x uses git, which is not supported; only rubygems.org gems can be locked",
+                "line 2: `gem \"x\"` takes `git:`, and dx takes gems from rubygems.org only; depend on the Bazel target of a gem of this repository. Write each gem on its own line, such as `gem \"rack\", \"3.1.8\"`",
             ),
             (
                 "source \"https://gems.example.com\"\n",

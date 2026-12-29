@@ -1,5 +1,5 @@
 use dx_error::code::ErrorCode;
-use dx_plan::args::{AGENT_QUIET_FLAGS, QualityRequest};
+use dx_plan::args::{AGENT_QUIET_FLAGS, DISCARD_ANALYSIS_FLAGS, QualityRequest};
 use dx_plan::plan::quality;
 
 use dx_plan::plan::shell_quote;
@@ -78,11 +78,10 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
 
 fn passed(options: &[String]) -> Vec<String> {
     let mut passed = options.to_vec();
-    if let Some(start) = options
-        .windows(AGENT_QUIET_FLAGS.len())
-        .position(|run| run == AGENT_QUIET_FLAGS)
-    {
-        drop(passed.drain(start..start + AGENT_QUIET_FLAGS.len()));
+    for added in [&AGENT_QUIET_FLAGS[..], &DISCARD_ANALYSIS_FLAGS[..]] {
+        if let Some(start) = passed.windows(added.len()).position(|run| run == added) {
+            drop(passed.drain(start..start + added.len()));
+        }
     }
     passed
 }
@@ -279,12 +278,13 @@ mod tests {
     }
 
     #[test]
-    fn a_suggested_command_leaves_out_the_flags_dx_adds_to_a_piped_run() {
+    fn a_suggested_command_leaves_out_the_flags_dx_adds() {
         let mut request = request_of(&["lint", "//a:one", "--", "--curses=no"]);
         request.bazel_options = AGENT_QUIET_FLAGS
             .iter()
             .map(|flag| (*flag).to_owned())
             .chain(request.bazel_options)
+            .chain(DISCARD_ANALYSIS_FLAGS.map(str::to_owned))
             .collect();
         assert_eq!(
             command_line(&request, true, false),

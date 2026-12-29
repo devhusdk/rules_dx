@@ -468,27 +468,7 @@ func (t *TSPaths) Candidates(spec string) []string {
 	if t == nil || spec == "" {
 		return nil
 	}
-	var raw []string
-	if targets, ok := t.exact[spec]; ok {
-		raw = append(raw, targets...)
-	} else {
-		best := -1
-		for i, p := range t.wild {
-			if len(spec) < len(p.prefix)+len(p.suffix) || !strings.HasPrefix(spec, p.prefix) || !strings.HasSuffix(spec, p.suffix) {
-				continue
-			}
-			if best < 0 || len(p.prefix) > len(t.wild[best].prefix) {
-				best = i
-			}
-		}
-		if best >= 0 {
-			p := t.wild[best]
-			star := spec[len(p.prefix) : len(spec)-len(p.suffix)]
-			for _, target := range p.targets {
-				raw = append(raw, strings.Replace(target, "*", star, 1))
-			}
-		}
-	}
+	raw, _ := t.pathsTargets(spec)
 	if t.hasBase {
 		raw = append(raw, path.Join(t.baseURL, spec))
 	}
@@ -503,6 +483,30 @@ func (t *TSPaths) Candidates(spec string) []string {
 		out = append(out, r)
 	}
 	return out
+}
+
+func (t *TSPaths) pathsTargets(spec string) (targets []string, catchAll bool) {
+	if exact, ok := t.exact[spec]; ok {
+		return slices.Clone(exact), false
+	}
+	best := -1
+	for i, p := range t.wild {
+		if len(spec) < len(p.prefix)+len(p.suffix) || !strings.HasPrefix(spec, p.prefix) || !strings.HasSuffix(spec, p.suffix) {
+			continue
+		}
+		if best < 0 || len(p.prefix) > len(t.wild[best].prefix) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return nil, false
+	}
+	p := t.wild[best]
+	star := spec[len(p.prefix) : len(spec)-len(p.suffix)]
+	for _, target := range p.targets {
+		targets = append(targets, strings.Replace(target, "*", star, 1))
+	}
+	return targets, p.prefix == "" && p.suffix == ""
 }
 
 func (t *TSPaths) typeNames() []string {

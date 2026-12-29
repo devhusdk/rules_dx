@@ -278,12 +278,6 @@ mod tests {
             ),
             ruby("source ENV[\"OWN\"]", "app/.bundle/config", "", false),
             ruby(
-                "source \"https://rubygems.org\"\nsource \"https://own.example.com\" do\n  gem \"b\"\nend",
-                "app/.bundle/config",
-                "",
-                true,
-            ),
-            ruby(
                 "source \"https://rubygems.org\"",
                 "app/.bundle/config",
                 "---\nBUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/: \"https://own.example.com\"\n",

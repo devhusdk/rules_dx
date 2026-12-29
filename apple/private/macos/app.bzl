@@ -11,6 +11,7 @@ load("//apple/private/bundle:validate.bzl", "require_min_os_version")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//cc/private/quality:checks.bzl", "CC_AND_OBJC_SOURCE_SPECS")
 load("//cli/launcher:defs.bzl", "RUNTIME_LAUNCHER_ATTRS", "runtime_launcher")
+load("//core:entry.bzl", "dx_require_plain_list")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "platform_identity", "platform_labels", "single_platform_attrs")
 load("//core:platform_key.bzl", "arch_name")
 load("//core:resources.bzl", "dx_heavy_resources")
@@ -243,6 +244,10 @@ def apple_macos_app(
         testonly = None,
         visibility = None):
     """Builds one upstream macOS application over a Rust library, checked and ad hoc signed."""
+    dx_require_plain_list("apple_macos_app", name, "frameworks", frameworks)
+    dx_require_plain_list("apple_macos_app", name, "plugins", plugins)
+    dx_require_plain_list("apple_macos_app", name, "resources", resources)
+    dx_require_plain_list("apple_macos_app", name, "srcs", srcs)
     srcs = srcs or []
     deps = deps or []
     tags = tags or []

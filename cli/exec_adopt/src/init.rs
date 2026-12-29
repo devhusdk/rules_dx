@@ -291,6 +291,7 @@ fn plan_module(
         let tree = SourceTree::changing(root);
         let hubs = dx_adopt::plan_lock_hubs_for_init(&tree, text.clone())?;
         plan.notes.extend(prefixed(prefix, hubs.notes));
+        plan.notes.extend(prefixed(prefix, hubs.unread));
         if let Some(edit) = hubs.edit {
             text = edit.new;
         }
@@ -538,6 +539,17 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         if result.is_err() {
             applied.wrote.retain(|rel| *rel != written(BAZEL_PIN));
         }
+    }
+    if !invocation.no_generate {
+        result = result.and_then(|()| {
+            dx_lock_seed::write(root).map_err(|error| {
+                let error = AdoptError::WriteFile {
+                    detail: error.to_string(),
+                    path: ROOT_LOCK.to_owned(),
+                };
+                from_adopt(&target.prefix, &error)
+            })
+        });
     }
     let mut steps = Vec::new();
     if result.is_ok() {

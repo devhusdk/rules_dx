@@ -132,7 +132,10 @@ jobs:
             bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- docs -- "$@"
             site=.cache/dx/docs/site
           fi
-          test -f "$site/index.html"
+          if ! [ -f "$site/index.html" ]; then
+            echo "::error::dx-ci: ${DX_DOCS_SITE:-dx docs} must give one directory with index.html at its root; it gave: ${site//$'\n'/ }"
+            exit 1
+          fi
           rm -rf "$stage"
           mkdir -p "$stage"
           cp -R "$site/." "$stage/"

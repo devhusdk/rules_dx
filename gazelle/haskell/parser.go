@@ -190,9 +190,12 @@ func Parse(content []byte) common.ParsedSource {
 	main := src.module == "Main"
 	set := make(map[string]struct{})
 	for _, decl := range src.decls {
-		if m := importRe.FindStringSubmatch(decl); m != nil {
-			set[m[1]] = struct{}{}
-		} else if !main && mainSig.MatchString(decl) {
+		for statement := range strings.SplitSeq(decl, ";") {
+			if m := importRe.FindStringSubmatch(strings.TrimSpace(statement)); m != nil {
+				set[m[1]] = struct{}{}
+			}
+		}
+		if !main && mainSig.MatchString(decl) {
 			main = true
 		}
 	}

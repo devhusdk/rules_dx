@@ -2,6 +2,7 @@
 
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_errors", "min_os_version")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
+load("//core:wrapper.bzl", "dx_dict")
 load(":validate.bzl", "IOS_PLATFORMS")
 
 visibility(["//apple/tests"])
@@ -10,7 +11,7 @@ def ios_test_coverage_kwargs(env):
     """Returns the test attributes that export coverage through the pinned LLVM."""
     return {
         "collect_code_coverage": False,
-        "env": dict(env) | {"COLLECT_PROFDATA": "1"},
+        "env": dx_dict(env) | {"COLLECT_PROFDATA": "1"},
     }
 
 def ios_app_resource_errors(resources):

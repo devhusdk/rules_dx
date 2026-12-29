@@ -11,6 +11,7 @@ pub(crate) struct Producer {
     pub changes: Vec<FileChange>,
     pub digests: Vec<(String, [u8; 32])>,
     pub formatted: BTreeSet<(String, String)>,
+    pub found: Vec<DiagnosticEvent>,
     pub label: String,
     pub originals: Vec<(String, [u8; 32])>,
     pub terminal: Vec<DiagnosticEvent>,
@@ -26,6 +27,7 @@ pub(crate) struct Conflict {
 pub(crate) struct Reconciled {
     pub changes: Vec<FileChange>,
     pub conflicts: Vec<Conflict>,
+    pub deferred: BTreeSet<String>,
     pub digests: BTreeMap<String, [u8; 32]>,
     pub terminal: Vec<DiagnosticEvent>,
 }
@@ -141,6 +143,72 @@ fn formatters_disagree(producers: &[Producer], path: &str, digests: &[(usize, [u
     })
 }
 
+type Found<'a> = BTreeSet<(&'a str, Option<&'a str>, Option<(u64, u64)>, &'a str)>;
+
+fn found_in<'a>(producer: &'a Producer, path: &str) -> Found<'a> {
+    producer
+        .found
+        .iter()
+        .filter(|finding| finding.path.as_deref() == Some(path))
+        .map(|finding| {
+            (
+                finding.tool.as_str(),
+                finding.rule.as_deref(),
+                finding.range,
+                finding.message.as_str(),
+            )
+        })
+        .collect()
+}
+
+fn widest_of_one_tool<'a>(
+    producers: &[Producer],
+    path: &str,
+    changes: &[(usize, &'a FileChange)],
+    digests: &[(usize, [u8; 32])],
+) -> Option<(&'a FileChange, [u8; 32])> {
+    let held: Vec<(&Producer, [u8; 32])> = digests
+        .iter()
+        .map(|(index, digest)| Some((producers.get(*index)?, *digest)))
+        .collect::<Option<_>>()?;
+    let (first, _) = held.first()?;
+    let one_tool = held.iter().all(|(producer, _)| {
+        producer.tools == first.tools && producer.formatted.iter().all(|(_, file)| file != path)
+    });
+    changes
+        .iter()
+        .filter(|_| one_tool)
+        .find_map(|&(index, change)| {
+            let found = found_in(producers.get(index)?, path);
+            let &(_, digest) = digests.iter().find(|(holder, _)| *holder == index)?;
+            let mut narrower = held
+                .iter()
+                .filter(|(_, other)| *other != digest)
+                .map(|(producer, _)| found_in(producer, path))
+                .peekable();
+            (narrower.peek().is_some()
+                && narrower.all(|other| found.is_superset(&other) && found.len() > other.len()))
+            .then_some((change, digest))
+        })
+}
+
+fn defer(
+    producers: &mut [Producer],
+    path: &str,
+    applied: [u8; 32],
+    digests: &[(usize, [u8; 32])],
+) {
+    for (index, held) in digests {
+        if *held != applied
+            && let Some(producer) = producers.get_mut(*index)
+        {
+            producer
+                .terminal
+                .retain(|finding| finding.path.as_deref() != Some(path));
+        }
+    }
+}
+
 fn retag_terminals(
     producers: &mut [Producer],
     retag: &BTreeSet<(usize, String)>,
@@ -190,8 +258,10 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
         changes: Vec::new(),
         digests: BTreeMap::new(),
         conflicts: Vec::new(),
+        deferred: BTreeSet::new(),
         terminal: Vec::new(),
     };
+    let mut held_back: Vec<(String, [u8; 32])> = Vec::new();
     let mut retag: BTreeSet<(usize, String)> = BTreeSet::new();
     for path in paths {
         let path_changes = changes.get(&path).map_or(&[][..], Vec::as_slice);
@@ -237,6 +307,21 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
             None
         };
         if let Some(reason) = reason {
+            let editing: Vec<(usize, [u8; 32])> = path_digests
+                .iter()
+                .filter(|(index, _)| !observers.contains(index))
+                .copied()
+                .collect();
+            if originals.len() == 1
+                && editing.iter().all(|(index, _)| editors.contains(index))
+                && let Some((change, digest)) =
+                    widest_of_one_tool(&producers, &path, path_changes, &editing)
+            {
+                out.changes.push(change.clone());
+                let _unused3 = out.digests.insert(path.clone(), digest);
+                held_back.push((path, digest));
+                continue;
+            }
             let involved: BTreeSet<usize> = path_changes
                 .iter()
                 .map(|(index, _)| *index)
@@ -271,6 +356,11 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
             }
             let _unused2 = out.digests.insert(path, digest);
         }
+    }
+    for (path, applied) in held_back {
+        let digests = digests.get(&path).map_or(&[][..], Vec::as_slice);
+        defer(&mut producers, &path, applied, digests);
+        let _unused4 = out.deferred.insert(path);
     }
     retag_terminals(&mut producers, &retag, &mut out);
     out
@@ -307,6 +397,7 @@ mod tests {
             changes: vec![change()],
             digests: vec![("a.py".to_owned(), FIXED)],
             formatted: BTreeSet::new(),
+            found: Vec::new(),
             originals: vec![("a.py".to_owned(), ORIGINAL)],
             terminal: vec![finding(Snapshot::Terminal)],
         }
@@ -319,6 +410,7 @@ mod tests {
             changes: vec![],
             digests: vec![("a.py".to_owned(), terminal)],
             formatted: BTreeSet::new(),
+            found: Vec::new(),
             originals: vec![("a.py".to_owned(), original)],
             terminal: vec![finding(Snapshot::Terminal)],
         }
@@ -398,6 +490,7 @@ mod tests {
             }],
             digests: vec![("a.py".to_owned(), dx_digest::blake3(&fixed))],
             formatted: BTreeSet::new(),
+            found: Vec::new(),
             originals: vec![("a.py".to_owned(), original)],
             terminal: vec![finding(Snapshot::Terminal)],
         }
@@ -502,6 +595,37 @@ mod tests {
         let out = reconcile(dir.path(), vec![first, second]);
         assert_eq!(out.conflicts.len(), 1);
         assert!(out.changes.is_empty());
+    }
+
+    #[test]
+    fn of_two_targets_of_one_tool_the_one_that_found_more_applies_its_fix_first() {
+        let source = "one\ntwo\n";
+        for (extra, deferred) in [(true, true), (false, false)] {
+            for swap in [false, true] {
+                let narrow = rewrite_of(source, "ONE\ntwo\n", "clippy");
+                let mut wide = rewrite_of(source, "Uno\ntwo\n", "clippy");
+                if extra {
+                    wide.found.push(finding(Snapshot::Initial));
+                }
+                let mut producers = vec![narrow, wide];
+                if swap {
+                    producers.reverse();
+                }
+                let dir = workspace_with(source);
+                let out = reconcile(dir.path(), producers);
+                assert_eq!(out.conflicts.is_empty(), deferred);
+                assert_eq!(out.deferred.contains("a.py"), deferred);
+                if deferred {
+                    let applied = out
+                        .changes
+                        .iter()
+                        .find_map(|change| apply_to_bytes(source.as_bytes(), &change.edits));
+                    assert_eq!(applied.as_deref(), Some(&b"Uno\ntwo\n"[..]));
+                    assert_eq!(out.digests.get("a.py").copied(), Some(dx_digest::blake3(b"Uno\ntwo\n")));
+                    assert_eq!(out.terminal.len(), 1);
+                }
+            }
+        }
     }
 
     fn formatted(producer: Producer, tools: &[&str]) -> Producer {

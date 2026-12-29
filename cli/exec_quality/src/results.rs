@@ -136,6 +136,7 @@ pub(crate) struct Collected {
     pub checked: Checked,
     pub complete: bool,
     pub conflicts: Vec<Conflict>,
+    pub deferred: BTreeSet<String>,
     pub filtered: BTreeSet<String>,
     pub follow_on: BTreeSet<String>,
     pub initial: Vec<DiagnosticEvent>,
@@ -167,6 +168,7 @@ impl Collected {
         self.checked.extend(other.checked);
         self.complete = self.complete && other.complete;
         self.conflicts.extend(other.conflicts);
+        self.deferred.extend(other.deferred);
         self.filtered.extend(other.filtered);
         self.follow_on.extend(other.follow_on);
         fold_diagnostics(&mut self.initial, other.initial);
@@ -564,6 +566,7 @@ fn build_dep_producer(
         changes: Vec::new(),
         digests: Vec::new(),
         formatted: BTreeSet::new(),
+        found: Vec::new(),
         originals: Vec::new(),
         terminal: Vec::new(),
     };
@@ -835,6 +838,7 @@ pub(crate) fn collect_results(
             }
             merge_originals(&mut originals, &staged.originals);
             build_dep_keys.extend(staged.build_deps);
+            let found = staged.initial.clone();
             fold_diagnostics(&mut target_initial, staged.initial);
             producers.push(Producer {
                 label: target.label.clone(),
@@ -842,6 +846,7 @@ pub(crate) fn collect_results(
                 changes: staged.changes,
                 digests: staged.digests,
                 formatted: staged.formatted,
+                found,
                 originals: staged.originals.clone(),
                 terminal: staged.terminal,
             });
@@ -900,6 +905,7 @@ pub(crate) fn collect_results(
             .filter_map(|(path, digest)| Some((path, digest?)))
             .collect(),
         conflicts: reconciled.conflicts,
+        deferred: reconciled.deferred,
         filtered: foreign
             .owners
             .iter()

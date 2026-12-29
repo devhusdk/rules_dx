@@ -55,9 +55,7 @@ fn files(name: &str, title: &str) -> Vec<(String, String)> {
         ),
         (
             "private/defs.bzl".to_owned(),
-            format!(
-                "\"\"\"{title} rule internals.\"\"\"\n\nvisibility([\"//{name}\"])\n"
-            ),
+            format!("\"\"\"{title} rule internals.\"\"\"\n\nvisibility([\"//{name}\"])\n"),
         ),
         (
             "tests/BUILD.bazel".to_owned(),

@@ -19,11 +19,13 @@ const (
 	runtimeFilesKey = "dx_runtime_files"
 )
 
-var importedDataKinds = append([]string{"javascript_library", "zig_test"}, typescriptKinds...)
+var importedDataKinds = slices.Concat([]string{"javascript_library", "zig_test"}, componentLibraries, typescriptKinds)
 
 var quotedFile = regexp.MustCompile("[\"']([^\"'`\n]+\\.\\w+(?:\\?[^\"'`\n]*)?)[\"']")
 
 func IsScript(name string) bool { return HasExt(name, JSModuleExts) }
+
+func ImportsFiles(name string) bool { return IsScript(name) || HasExt(name, assetComponentExts) }
 
 func VitestSnapshot(script string) string {
 	return path.Join(path.Dir(script), "__snapshots__", path.Base(script)+".snap")
@@ -36,9 +38,9 @@ func ImportedFiles(c *config.Config, paths *TSPaths, script string) ([]string, e
 	}
 	dir := path.Dir(script)
 	files, err := importedFiles(c, paths, dir, quotedFiles(content))
-	// Why: a quoted name need not be an import, and only the few scripts that name such a file are worth a parse.
-	if err != nil || len(files) == 0 {
-		return nil, err
+	// Why: a component template imports the files it names, so there is no parse that could narrow them down.
+	if err != nil || len(files) == 0 || HasExt(script, assetComponentExts) {
+		return files, err
 	}
 	var specs []string
 	for _, ref := range ParseImportRefs(content, dir) {

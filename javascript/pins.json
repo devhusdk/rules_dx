@@ -1,0 +1,30 @@
+{
+  "archives": {
+    "dx_node_api_headers": {
+      "sha256": "6cbfac49542194ae2c8f1dee5fa2dc00d66bec9cbf3b59e3a4e5f16d14eb0d19",
+      "strip_prefix": "package",
+      "urls": [
+        "https://registry.npmjs.org/node-api-headers/-/node-api-headers-1.9.0.tgz"
+      ],
+      "version": "1.9.0"
+    },
+    "dx_node_lib_windows_arm64": {
+      "path": "node.lib",
+      "sha256": "9c579a0771645b260371d51a3ff8fbaff019a676f0dacc866c560676572acc87",
+      "type": "file",
+      "urls": [
+        "https://nodejs.org/dist/v22.24.0/win-arm64/node.lib"
+      ],
+      "version": "22.24.0"
+    },
+    "dx_node_lib_windows_x86_64": {
+      "path": "node.lib",
+      "sha256": "0f707862bdb35d9ed7cc7f558470fa19ee4dab3dee4c029cf58487b988c41c0b",
+      "type": "file",
+      "urls": [
+        "https://nodejs.org/dist/v22.24.0/win-x64/node.lib"
+      ],
+      "version": "22.24.0"
+    }
+  }
+}

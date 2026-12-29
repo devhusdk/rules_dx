@@ -11,6 +11,7 @@ load(
     _javascript_test = "javascript_test",
     _javascript_wasm_bindgen_library = "javascript_wasm_bindgen_library",
 )
+load("//javascript/private:extension.bzl", _javascript_extension = "javascript_extension")
 load(
     "//javascript/private:frameworks.bzl",
     _javascript_framework_types = "javascript_framework_types",
@@ -36,3 +37,4 @@ javascript_next_app = _javascript_next_app
 javascript_types_sources = _javascript_types_sources
 javascript_web_bundle = _javascript_web_bundle
 javascript_web_server = _javascript_web_server
+javascript_extension = _javascript_extension

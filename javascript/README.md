@@ -59,6 +59,70 @@ a file with Node.
 `@jest/globals`), else from the nearest `package.json`. It also adds snapshots and
 imported assets such as CSS to `data`.
 
+### Native addons
+
+Build a Node-API addon from C or C++ with `javascript_extension`. This is
+`demo/BUILD.bazel`, next to `demo/hello.cc`:
+
+```starlark
+load("@rules_dx//javascript:defs.bzl", "javascript_extension")
+
+javascript_extension(
+    name = "hello",
+    srcs = ["hello.cc"],
+    types = ["hello.node.d.ts"],
+    visibility = ["//visibility:public"],
+)
+```
+
+`hello.cc` includes `<node_api.h>` and defines the module with `NAPI_MODULE` or
+`NAPI_MODULE_INIT`:
+
+```cpp
+#include <node_api.h>
+
+static napi_value Init(napi_env env, napi_value exports) {
+  napi_value answer;
+  napi_create_int32(env, 42, &answer);
+  napi_set_named_property(env, exports, "answer", answer);
+  return exports;
+}
+
+NAPI_MODULE(NODE_GYP_MODULE_NAME, Init)
+```
+
+Put `hello` in the `data` or `deps` of a target and load it by its relative path,
+as in `require("./hello.node")`. ES modules and TypeScript use `createRequire`:
+
+```ts
+import { createRequire } from "node:module";
+
+const load = createRequire(import.meta.url);
+const hello = load("./hello.node") as typeof import("./hello.node");
+```
+
+`types` gives TypeScript the declarations, here `export declare const answer: number;`
+in `hello.node.d.ts`.
+
+`dx generate --apply` writes the `javascript_extension` for a C or C++ file that
+defines an addon, with a `cc_library` for the other sources it includes, and adds
+the dependency to the files that import it.
+
+To link libraries yourself, pass `library` a `cc_shared_library` instead of `srcs`.
+Its `cc_library` needs `alwayslink = True` and depends on
+`@rules_dx//javascript:node_api`.
+
+It builds with the hermetic (Bazel-fetched) C++ toolchain. Only the Node-API C
+functions are provided, not the `node-addon-api` C++ wrapper (`napi.h`).
+
+| Attribute     | Default             | Use                                        |
+| ------------- | ------------------- | ------------------------------------------ |
+| `srcs`        | none                | The C and C++ files of the addon.          |
+| `deps`        | none                | The `cc_library` targets it links.         |
+| `library`     | none                | A `cc_shared_library` to use instead.      |
+| `module_name` | the target name     | The name of the `.node` file.              |
+| `types`       | none                | The `.node.d.ts` file of the addon.        |
+
 ### Build and run a SvelteKit app
 
 `svelte_build` builds a plain Vite app. For SvelteKit (with

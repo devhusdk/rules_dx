@@ -106,7 +106,7 @@
 			}
 		]
 	},
-	"pins": [],
+	"pins": ["pins.json"],
 	"rule_files": [
 		"@aspect_rules_js//js/private:js_binary.bzl",
 		"@aspect_rules_js//js/private:js_library.bzl"

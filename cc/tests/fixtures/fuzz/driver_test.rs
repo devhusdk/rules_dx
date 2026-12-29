@@ -5,6 +5,28 @@ mod tests {
     use std::process::Command;
 
     #[test]
+    fn refuses_an_input_it_cannot_read_and_a_run_count_that_runs_nothing() {
+        let missing = format!(
+            "{}/no-such-input",
+            std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR")
+        );
+        for argument in [
+            missing.as_str(),
+            "-runs=-1",
+            "-runs=0",
+            "-runs=ten",
+            "-runs=",
+        ] {
+            let refused = Command::new(dx_testing::env_file("DRIVEN"))
+                .arg(argument)
+                .run_output()
+                .expect("driver starts");
+            assert_eq!(refused.status.code(), Some(1), "{argument}");
+            assert!(stderr(&refused).contains(argument), "{argument}");
+        }
+    }
+
+    #[test]
     fn refuses_to_pass_a_corpus_directory_or_a_time_budget_as_fuzzed() {
         let directory = std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR");
         for argument in [directory.as_str(), "-max_total_time=1"] {
@@ -18,24 +40,6 @@ mod tests {
                 stderr(&refused).contains("links no libFuzzer"),
                 "{argument}"
             );
-        }
-    }
-
-    #[test]
-    fn fails_on_an_input_it_cannot_read_or_a_run_count_it_cannot_parse() {
-        let directory = std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR");
-        let missing = format!("{directory}/no-such-crash");
-        for (argument, message) in [
-            (missing.as_str(), "cannot read"),
-            ("-runs=-1", "is not a run count"),
-            ("-runs=many", "is not a run count"),
-        ] {
-            let refused = Command::new(dx_testing::env_file("DRIVEN"))
-                .arg(argument)
-                .run_output()
-                .expect("driver starts");
-            assert_eq!(refused.status.code(), Some(1), "{argument}");
-            assert!(stderr(&refused).contains(message), "{argument}");
         }
     }
 }

@@ -536,3 +536,26 @@ fn crowbar_walks_the_seeds_from_the_given_one_for_the_given_runs() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_repro_runs_the_program_only_on_a_file_it_can_read() {
+    let scratch = dx_test_scratch::tempdir("dx-fuzz-repro-");
+    let bin = scratch.path().join("fuzz");
+    dx_testing::executable_script(&bin, "exit 0");
+    let file = scratch.path().join("crash");
+    fs::write(&file, b"input").expect("input");
+    for (repro, code) in [
+        (file, 0),
+        (scratch.path().join("missing"), 1),
+        (scratch.path().to_path_buf(), 1),
+    ] {
+        let end = main_end(&strings(&[
+            "libfuzzer",
+            &bin.display().to_string(),
+            "--repro",
+            &repro.display().to_string(),
+        ]));
+        assert_eq!(end.code, code, "{}", repro.display());
+    }
+}

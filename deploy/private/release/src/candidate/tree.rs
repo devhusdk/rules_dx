@@ -71,10 +71,9 @@ fn is_test_dir(name: &str) -> bool {
 #[must_use]
 #[inline]
 pub fn ships(package: &Path, path: &str) -> bool {
-    path != "MODULE.bazel.lock"
-        && !NOT_SHIPPED_DIRS
-            .iter()
-            .any(|prefix| path.starts_with(prefix))
+    !NOT_SHIPPED_DIRS
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
         && (Path::new(path).ends_with(WORKSPACE_MANIFEST)
             || !package
                 .iter()

@@ -1,11 +1,17 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//typescript:defs.bzl", "typescript_binary")
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library")
 
 typescript_binary(
     name = "main_bin",
+    library = ":main",
+    main = "main.ts",
+)
+
+typescript_library(
+    name = "main",
     srcs = ["main.ts"],
     isolated_typecheck = False,
-    main = "main.ts",
+    visibility = ["//visibility:public"],
     deps = [
         "//:node_modules/react",
         "//react:index",

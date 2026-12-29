@@ -1,4 +1,4 @@
-"""The rules_dx python extension: the pinned interpreters and one hub that names the default version's toolchains per platform."""
+"""The rules_dx python extension: the pinned interpreters, one hub that names the default version's toolchains per platform, and one that names the version and the interpreter of the rules_dx tools."""
 
 load("@dx_pins_data//:dx_python.bzl", _PINS = "DATA")
 load("@rules_py//py/private/interpreter:repository.bzl", "python_interpreter")
@@ -22,6 +22,9 @@ _PBS_BASE_URL = "https://github.com/astral-sh/python-build-standalone/releases/d
 def _repo_name(triple):
     return "python_" + triple.replace("-", "_")
 
+def _tool_repo_name(triple, version):
+    return _repo_name(triple) if version == PYTHON_VERSION else "tool_" + _repo_name(triple)
+
 _RULES_PYTHON_EXEC_TOOLS = """
 py_exec_tools_toolchain(
     name = "rules_python_exec_tools",
@@ -37,7 +40,22 @@ alias(
 alias(
     name = "py_cc_{slug}",
     actual = "@{repo}//:py_cc_toolchain",
+)
+"""
+
+_TOOL_ALIASES = """
+alias(
+    name = "interpreter_{slug}",
+    actual = "@{repo}//:{binary}",
+)
+
+alias(
+    name = "files_{slug}",
+    actual = "@{repo}//:files",
 )"""
+
+def _slug(platform):
+    return "{}_{}".format(platform.os, arch_name(platform.cpu))
 
 def _hub_impl(rctx):
     lines = [
@@ -46,10 +64,7 @@ def _hub_impl(rctx):
         _RULES_PYTHON_EXEC_TOOLS.format(precompiler = str(Label("@rules_python//tools/precompiler:precompiler"))),
     ]
     for triple, platform in sorted(PLATFORMS.items()):
-        lines.append(_PLATFORM_TOOLCHAINS.format(
-            repo = _repo_name(triple),
-            slug = "{}_{}".format(platform.os, arch_name(platform.cpu)),
-        ))
+        lines.append(_PLATFORM_TOOLCHAINS.format(repo = _repo_name(triple), slug = _slug(platform)))
     rctx.file("BUILD.bazel", "\n".join(lines) + "\n")
     return rctx.repo_metadata(reproducible = True)
 
@@ -57,9 +72,27 @@ _hub = repository_rule(
     implementation = _hub_impl,
 )
 
-def _impl(module_ctx):
-    tag = only_tag(module_ctx.modules, "python", "toolchain")
-    version = tag.python_version if tag else PYTHON_VERSION
+def _tools_hub_impl(rctx):
+    lines = [
+        'package(default_visibility = ["//visibility:public"])',
+        'exports_files(["version.bzl"])',
+    ]
+    for triple, platform in sorted(PLATFORMS.items()):
+        lines.append(_TOOL_ALIASES.format(
+            repo = _tool_repo_name(triple, rctx.attr.python_version),
+            slug = _slug(platform),
+            binary = "python.exe" if platform.os == "windows" else "bin/python3",
+        ))
+    rctx.file("BUILD.bazel", "\n".join(lines) + "\n")
+    rctx.file("version.bzl", '"""The Python version of the default toolchain."""\n\nPYTHON_VERSION = {}\n'.format(json.encode(rctx.attr.python_version)))
+    return rctx.repo_metadata(reproducible = True)
+
+_tools_hub = repository_rule(
+    implementation = _tools_hub_impl,
+    attrs = {"python_version": attr.string(mandatory = True)},
+)
+
+def _interpreters(version, name):
     if version not in _PINS["versions"]:
         fail("python_version {} is not pinned; pinned: {}".format(version, ", ".join(_PINS["versions"])))
     stripped = _PINS["stripped"].get(version, {})
@@ -76,7 +109,7 @@ def _impl(module_ctx):
         filename = pin["archive"]
         url, sha256 = compilers[triple]
         python_interpreter(
-            name = _repo_name(triple),
+            name = name(triple),
             abi_flags = "",
             bytecode_compilers = compilers,
             platform = triple,
@@ -85,7 +118,15 @@ def _impl(module_ctx):
             strip_prefix = "python",
             url = url,
         )
+
+def _impl(module_ctx):
+    tag = only_tag(module_ctx.modules, "python", "toolchain")
+    version = tag.python_version if tag else PYTHON_VERSION
+    _interpreters(version, _repo_name)
+    if version != PYTHON_VERSION:
+        _interpreters(PYTHON_VERSION, lambda triple: _tool_repo_name(triple, version))
     _hub(name = "dx_python_toolchains")
+    _tools_hub(name = "dx_python_tools", python_version = version)
     return module_ctx.extension_metadata(reproducible = True)
 
 python = module_extension(

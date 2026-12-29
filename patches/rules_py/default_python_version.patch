@@ -1,5 +1,5 @@
 Upstream: none (rules_dx only: the default is the interpreter version rules_dx registers)
-Why: The `python_version` flag defaults to the interpreter version rules_dx registers, not to rules_python's default, so Python code gets matching wheels without a preset flag that makes every consumer fetch rules_py. Stays rules_dx only
+Why: The `python_version` flag defaults to the interpreter version the root module selects in rules_dx, not to rules_python's default, so Python code gets matching wheels without a preset flag that makes every consumer fetch rules_py. Stays rules_dx only
 diff --git a/py/config.bzl b/py/config.bzl
 --- a/py/config.bzl
 +++ b/py/config.bzl
@@ -7,7 +7,7 @@ diff --git a/py/config.bzl b/py/config.bzl
  # Aliased by //py/private/interpreter under project scope; see version_flags.bzl.
  _PROJECT_FLAGS_BUILD = """\
  load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
-+load("@@//core/modules:versions.bzl", "PYTHON_VERSION")
++load("@@//config:python_version.bzl", "PYTHON_VERSION")
  
  exports_files(["config.bzl"])
  
@@ -25,7 +25,7 @@ diff --git a/py/private/interpreter/version_flags.bzl b/py/private/interpreter/v
  """The Python version flag and the baselines terminals capture from it."""
  
  load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
-+load("@@//core/modules:versions.bzl", "PYTHON_VERSION")
++load("@@//config:python_version.bzl", "PYTHON_VERSION")
  load("@rules_py_config//:config.bzl", "PYTHON_VERSION_SCOPE")
  
  # buildifier: disable=unnamed-macro

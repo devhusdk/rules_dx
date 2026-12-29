@@ -98,12 +98,16 @@ func TestCratesOfPackagesWithoutAManifest(t *testing.T) {
 			if pkg == "" {
 				pkg = "scripts"
 			}
-			args := fixture.Args(t, pkg, map[string]string{
+			files := map[string]string{
 				"MODULE.bazel":      twoHubModule,
 				"Cargo.toml":        "[workspace]\nmembers = []\n" + c.workspace,
 				"Cargo.lock":        twoRandLock,
 				pkg + "/src/lib.rs": c.source + "\n",
-			}, nil)
+			}
+			for _, local := range c.local {
+				files[local.pkg+"/BUILD.bazel"] = ""
+			}
+			args := fixture.Args(t, pkg, files, nil)
 			file, err := rule.LoadData("BUILD.bazel", pkg, []byte(c.line+`rust_library(name = "gen", srcs = ["src/lib.rs"], deps = [`+c.deps+`])`))
 			if err != nil {
 				t.Fatal(err)

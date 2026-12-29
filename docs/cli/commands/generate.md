@@ -224,7 +224,7 @@ A few limits:
 - For a wired pnpm lock, dx adds `allowBuilds: {}` to `pnpm-workspace.yaml` if unset, and runs `pnpm install --lockfile-only` for new `package.json` entries.
 - A `maven.override` points `protobuf-java` at `@protobuf//java/core` when you use `java_proto_library`.
 
-Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. Crates in another workspace or module, vendored crates and excluded directories are left out, and so are crates under `examples/`; list those yourself. A submodule member that isn't checked out stays.
+Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. It runs that too when `Cargo.lock` no longer matches the manifests, such as after you add, remove or bump a dependency. Crates in another workspace or module, vendored crates and excluded directories are left out, and so are crates under `examples/`; list those yourself. A submodule member that isn't checked out stays.
 
 `--apply` also writes an empty `BUILD.bazel` where a lock or workspace label needs one, and refreshes `MODULE.bazel.lock` (at the root, also `bazel mod tidy`). See [Registries](update.md#registries) if it rejects a `--registry`.
 
@@ -289,6 +289,7 @@ A test in another folder sees `internal` types only when you add its target name
 
 ### Rust
 
+- A `deps` entry that points into a deleted directory is removed, so you can delete a crate and run `dx generate --apply`. Entries marked `# keep` stay.
 - With a `Cargo.toml`, targets get its default features in `crate_features`; lists you wrote stay, so update them when features change. A target with unmet `required-features` gets no rule.
 - `src/bin/` files become `rust_binary` targets, with a `_bin_test` when they have unit tests.
 - Integration tests live in a `tests/` folder, as in Cargo. Each `tests/*.rs` file with a test gets a `rust_test`; put shared test code in `tests/<name>/mod.rs`. `dx generate` fails on a `*_test.rs` test root outside `tests/` and names the `git mv` to run. Unit tests stay in the file they test.

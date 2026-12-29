@@ -115,6 +115,28 @@ fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, St
         .collect()
 }
 
+#[test]
+fn a_luarocks_lock_is_read_under_any_name() {
+    let text = serde_json::json!({
+        "schema": 1,
+        "ecosystem": Ecosystem::LuaRocks.name(),
+        "inputs": {"app-1.0-1.rockspec": "0".repeat(64)},
+        "packages": [{
+            "name": "inspect",
+            "version": "3.1.3-0",
+            "archives": [{"urls": ["https://example.com/a.zip"], "sha256": "0".repeat(64)}],
+        }],
+    })
+    .to_string();
+    for lock in ["rocks.lock.json", Ecosystem::LuaRocks.lockfile()] {
+        assert_eq!(
+            locked_names(Ecosystem::LuaRocks, lock, &text),
+            [("inspect".to_owned(), "3.1.3-0".to_owned())],
+            "{lock}"
+        );
+    }
+}
+
 fn go_mod_with(directory: &str) -> String {
     format!(
         "module example.com/app\n\ngo 1.22\n\nrequire example.com/dep v1.0.0\n\nreplace example.com/dep => {directory}\n"

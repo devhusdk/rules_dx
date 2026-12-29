@@ -206,3 +206,22 @@ class TestRebaseLinks:
         """Leave absolute and fenced links unchanged."""
         text = "[a](https://example.com/x)\n```\n[b](tests/consumer)\n```"
         assert languages.rebase_links(text, "flutter") == text
+
+
+class TestProse:
+    """Check how docstring text is written into a page."""
+
+    def test_a_placeholder_in_prose_is_not_read_as_a_tag(self) -> None:
+        """Escape an angle bracket in prose and table cells, and none in code."""
+        info = (
+            "rule",
+            "",
+            "Writes priv/<name>.so and `<name>.docs`.\n\n```sh\necho <name>\n```",
+            [("out", "string", False, "Kind of <kind>, `<app>` | none.")],
+        )
+
+        text = "\n".join(languages.render("x", info))
+
+        assert "priv/\\<name>.so and `<name>.docs`." in text
+        assert "echo <name>\n" in text
+        assert "| Kind of \\<kind>, `<app>` \\| none. |" in text

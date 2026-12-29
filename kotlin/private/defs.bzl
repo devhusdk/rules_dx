@@ -21,9 +21,9 @@ _KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = KOTLIN_SOURCE_SPEC
 
 _kotlin_library_forward = jvm_library_forward_rule(_KOTLIN, required_providers = [(KtJvmInfo, "KtJvmInfo")], extra_attrs = KOTLIN_DOCS_ATTRS)
 
-_kotlin_forward_binary = jvm_binary_forward_rule(_KOTLIN)
+_kotlin_forward_binary = jvm_binary_forward_rule(_KOTLIN, quiet_providers = [KtJvmInfo])
 
-_kotlin_forward_test = jvm_test_forward_rule(_KOTLIN)
+_kotlin_forward_test = jvm_test_forward_rule(_KOTLIN, quiet_providers = [KtJvmInfo])
 
 def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
     """Declares the per-target options rules: javac's when javac_opts or kotlinc_opts is set, kotlinc's when kotlinc_opts or warnings_as_errors is."""

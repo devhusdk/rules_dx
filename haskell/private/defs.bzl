@@ -1,6 +1,7 @@
 """Thin Haskell wrappers over rules_haskell."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load("@rules_haskell//haskell:defs.bzl", _haskell_binary = "haskell_binary", _haskell_library = "haskell_library", _haskell_test = "haskell_test")
 load("@rules_haskell//haskell:providers.bzl", "HaskellInfo", _HaskellCoverageInfo = "HaskellCoverageInfo", _HaskellLibraryInfo = "HaskellLibraryInfo")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
@@ -38,7 +39,7 @@ _haskell_library_forward = dx_library_forward_rule(
         provides = [HaskellInfo, _HaskellLibraryInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(HaskellInfo, "HaskellInfo"), (_HaskellLibraryInfo, "HaskellLibraryInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[HaskellInfo, _HaskellLibraryInfo]],
-        quiet_providers = [_HaskellCoverageInfo],
+        quiet_providers = [CcSharedLibraryInfo, _HaskellCoverageInfo],
         extra_attrs = _FORWARD_ATTRS | HASKELL_DOCS_ATTRS,
         extra_quality_attrs = ["extra_srcs"],
         runtime = "besteffort",
@@ -53,7 +54,7 @@ _haskell_forward_binary = dx_executable_forward_rule(
         provides = [DefaultInfo, QualitySourcesInfo],
         extra_attrs = _FORWARD_ATTRS,
         extra_quality_attrs = ["extra_srcs"],
-        quiet_providers = [HaskellInfo],
+        quiet_providers = [CcInfo, HaskellInfo],
         upstream_cfg = ghc_mingw_transition,
     ),
 )
@@ -65,7 +66,7 @@ _haskell_forward_test = dx_executable_forward_rule(
         provides = [DefaultInfo, QualitySourcesInfo],
         extra_attrs = dx_lcov_merger_attr() | dx_haskell_coverage_attrs() | _FORWARD_ATTRS,
         extra_quality_attrs = ["extra_srcs"],
-        quiet_providers = [HaskellInfo],
+        quiet_providers = [CcInfo, HaskellInfo],
         coverage_providers = dx_haskell_test_coverage,
         coverage_tools = dx_haskell_coverage_tools(),
         upstream_cfg = ghc_mingw_transition,

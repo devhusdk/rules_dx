@@ -1,6 +1,6 @@
 """Forward specs, defaults and target framework fan-out shared by the C# and F# wrappers."""
 
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "StaticWebAssetsInfo")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "DotnetBinaryInfo", "StaticWebAssetsInfo")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_lcov_merger_attr", "dx_setdefaults", "dx_warnings_as_errors")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -9,6 +9,7 @@ load("//dotnet/private/coverage:coverage.bzl", "dx_dotnet_coverage_aspect", "dx_
 visibility(["//csharp/private", "//dotnet/tests", "//fsharp/private"])
 
 _ASSEMBLY_PROVIDERS = [DotnetAssemblyCompileInfo, DotnetAssemblyRuntimeInfo]
+_PROGRAM_PROVIDERS = _ASSEMBLY_PROVIDERS + [DotnetBinaryInfo, StaticWebAssetsInfo]
 
 def _tfm_split_impl(_settings, attr):
     return {tfm: {"@rules_dotnet//dotnet:target_framework": tfm} for tfm in attr.dx_target_frameworks}
@@ -46,7 +47,7 @@ def dotnet_binary_forward_spec(extra_attrs = {}):
     return dx_forward_spec(
         upstream_providers = [_ASSEMBLY_PROVIDERS],
         extra_attrs = extra_attrs | _TFM_ATTRS,
-        quiet_providers = _ASSEMBLY_PROVIDERS + [StaticWebAssetsInfo],
+        quiet_providers = _PROGRAM_PROVIDERS,
     )
 
 def dotnet_test_forward_spec(extra_attrs = {}):
@@ -54,7 +55,7 @@ def dotnet_test_forward_spec(extra_attrs = {}):
     return dx_forward_spec(
         upstream_providers = [_ASSEMBLY_PROVIDERS],
         extra_attrs = extra_attrs | _TFM_ATTRS | dx_lcov_merger_attr() | dx_dotnet_coverage_attrs(),
-        quiet_providers = _ASSEMBLY_PROVIDERS + [StaticWebAssetsInfo],
+        quiet_providers = _PROGRAM_PROVIDERS,
         upstream_aspects = [dx_dotnet_coverage_aspect],
         coverage_providers = dx_dotnet_test_coverage,
         coverage_tools = dx_dotnet_coverage_tools(),

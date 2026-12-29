@@ -57,7 +57,7 @@ Most commands that take `--apply` only check until you add it. To work without n
 
 ## Scopes
 
-A scope tells a command what to work on: a label, a pattern, a file or a directory. Files and directories turn into the targets that use them.
+A scope tells a command what to work on: a label, a pattern, a file or a directory. Files and directories turn into the targets that use them. Paths are relative to the workspace root. `app/...` means the same as `app`.
 
 ```sh
 dx test //app:server_test

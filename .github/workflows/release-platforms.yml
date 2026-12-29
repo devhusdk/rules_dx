@@ -1,0 +1,54 @@
+---
+name: release-platforms
+on:
+  workflow_call:
+    inputs:
+      exclude:
+        description: "Comma-separated platforms of platforms/platforms.json to leave out, or empty for every host."
+        type: string
+        required: false
+        default: ""
+      published_tag:
+        description: "A published release tag: list the platforms it shipped instead."
+        type: string
+        required: false
+        default: ""
+      ref:
+        description: "Commit or tag to read, or empty for the commit of the run."
+        type: string
+        required: false
+        default: ""
+    outputs:
+      platforms:
+        description: "The platforms as a JSON list."
+        value: ${{ jobs.list.outputs.platforms }}
+      glob:
+        description: "The platforms as the alternation of an artifact name pattern."
+        value: ${{ jobs.list.outputs.glob }}
+permissions:
+  contents: read
+jobs:
+  list:
+    name: list
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      platforms: ${{ steps.list.outputs.platforms }}
+      glob: ${{ steps.list.outputs.glob }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            platforms
+            tools/ci/publish
+      - name: List the release platforms
+        id: list
+        env:
+          EXCLUDE_PLATFORMS: ${{ inputs.exclude }}
+          PUBLISHED_TAG: ${{ inputs.published_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/ci/publish/release_platforms.sh

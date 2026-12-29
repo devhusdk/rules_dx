@@ -8,6 +8,11 @@ on:
         type: string
         required: false
         default: "visual-studio-build-tools"
+      exclude_platforms:
+        description: "Comma-separated platforms to leave out of the release, for example macos_arm64."
+        type: string
+        required: false
+        default: ""
     outputs:
       version:
         description: "The version printed by the built dx (release_cell version)."
@@ -25,6 +30,11 @@ on:
         type: string
         required: false
         default: "visual-studio-build-tools"
+      exclude_platforms:
+        description: "Comma-separated platforms to leave out of the release, for example macos_arm64."
+        type: string
+        required: false
+        default: ""
 permissions:
   contents: read
 env:
@@ -36,12 +46,19 @@ concurrency:
   group: release-cells-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  platforms:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-platforms.yml
+    with:
+      exclude: ${{ inputs.exclude_platforms }}
   cell:
     name: cell (${{ matrix.platform }})
+    needs: platforms
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]') }}
+        platform: ${{ fromJSON(needs.platforms.outputs.platforms) }}
     runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     timeout-minutes: ${{ startsWith(matrix.platform, 'linux_') && 90 || 180 }}
     defaults:
@@ -84,8 +101,8 @@ jobs:
         uses: ./.github/actions/free-disk-report
   verify:
     name: verify
-    needs: cell
-    if: ${{ !cancelled() }}
+    needs: [platforms, cell]
+    if: ${{ !cancelled() && needs.platforms.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -113,6 +130,7 @@ jobs:
         id: verify
         env:
           SHA: ${{ github.sha }}
+          PLATFORMS: ${{ needs.platforms.outputs.platforms }}
         run: bash tools/ci/release/verify_cells.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ always() }}

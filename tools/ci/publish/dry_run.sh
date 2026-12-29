@@ -29,8 +29,10 @@ if ! tar -xzf "${cells}/dx-linux-x86_64.tar.gz" -C "${stage}" dx; then
   run fetch_dx cp "${found}" "${stage}/dx"
 fi
 find_output matrix "${release}:release_matrix"
-matrix="${workspace}/${found}"
+every_cell="${workspace}/${found}"
 run build_release_matrix bazel build "${release}:release_matrix" --noshow_progress
+matrix="${stage}/release_matrix.json"
+run release_cells_of bash "$(dirname "$0")/release_cells_of.sh" "${every_cell}" >"${matrix}"
 run build_release_artifacts bazel build "${release}:release_artifacts" --noshow_progress
 find_output release_artifacts_list "${release}:release_artifacts"
 echo "${found}" >"${stage}/release-artifacts.txt"

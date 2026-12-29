@@ -35,3 +35,19 @@ jobs:
         env:
           SAMPLE: ${{ matrix.sample }}
         run: bash .github/win-samples/run.sh
+  resolve:
+    name: windows resolve_test
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+      - run: bazel test ${BAZEL_CONFIG} --test_output=errors //java/private/tools/lock:resolve_test

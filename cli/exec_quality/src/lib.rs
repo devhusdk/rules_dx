@@ -38,7 +38,7 @@ use dx_exec_core::common::{
     BazelEnd, BuildReadout, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind,
     PhaseRun, REASON_BREAKS_BUILD, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
     bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event, error_event_of,
-    findings_summary, host_failed, operational_output, own_account, pre_exec, preset_rewritten,
+    findings_summary, host_failed, operational_output, partial_account, pre_exec, preset_rewritten,
     read_build_events, read_output_events, remove_scratch, report_failure, resolve_failed,
     run_bazel_to_end, stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
 };
@@ -418,7 +418,7 @@ pub(crate) fn group_lines(
     foreign: &dx_bep::Foreign,
     workspace: &Path,
 ) -> Result<BTreeMap<String, BTreeSet<String>>, DxError> {
-    let account = own_account(events, group, workspace, foreign)?;
+    let account = partial_account(events, group, workspace, foreign)?;
     let mut notes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for target in account.targets.iter().chain(&account.no_work) {
         for artifact in &target.artifacts {

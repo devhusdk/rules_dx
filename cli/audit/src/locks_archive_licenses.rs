@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 #[derive(serde::Deserialize)]
 struct HubLock {
+    #[serde(default)]
     packages: Vec<HubPackage>,
 }
 

@@ -27,7 +27,7 @@ const (
 	binaryKind   = "javascript_binary"
 	linkKind     = "npm_link_all_packages"
 	linkName     = "node_modules"
-	packageKind  = "npm_package"
+	packageKind  = common.NpmPackageKind
 	packageName  = "pkg"
 
 	qmlSourcesAttr = "qml_srcs"

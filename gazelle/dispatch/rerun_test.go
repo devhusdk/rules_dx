@@ -591,6 +591,16 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "an npm package drops the label of a folder that was renamed", lang: "javascript",
+			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \":a\", \"@demo_repo//pkg/demo/before:b\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.js": "export const a = 1;\n"}, Want: files{"pkg.srcs": `["package.json",":a"]`}}},
+		},
+		{
+			name: "a tsconfig of a folder that was renamed goes", lang: "typescript",
+			build: "typescript_library(\n    name = \"a\",\n    srcs = [\"a.ts\"],\n    tsconfig = \"@demo_repo//pkg/before:tsconfig\",\n)\n",
+			steps: []fixture.Step{{Write: files{"../../tsconfig.json": "{}\n", "a.ts": "export const a = 1;\n"}, Want: files{"a.tsconfig": ""}}},
+		},
+		{
 			name: "a changed npm package stays without package.json", lang: "typescript",
 			steps: []fixture.Step{
 				{

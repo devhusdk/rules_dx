@@ -103,6 +103,12 @@ Warnings fail the build unless you set `warnings_as_errors = False`. See the
 
 ## Tests
 
+Put tests in a `tests/` or `test/` folder, or in a project named `*.Tests`.
+`dx generate` fails on a test next to other code and names the `git mv` to run.
+A `tests/` folder inside a project is still part of that project, so use a
+sibling `*.Tests` project there. To test `internal` values, add the test's target
+name, such as `greet_test`, to the library's `internals_visible_to`.
+
 A file that ends in `Test` or `Tests`, or has a test attribute, gets its own
 `fsharp_test`. `dx generate` sets `runner` and adds its package when your lock
 has it:

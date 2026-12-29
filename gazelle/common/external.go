@@ -486,8 +486,10 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 			hint = otherHint
 		}
 	}
-	if ecosystem == "npm" && strings.HasPrefix(name, typesScope) {
-		return inheritedExternal(c).typesAbove(name), hint
+	if ecosystem == "npm" {
+		if found := inheritedExternal(c).npmAbove(c, name); len(found) > 0 {
+			return found, ""
+		}
 	}
 	return nil, hint
 }
@@ -667,14 +669,30 @@ func sharedHubLabels(c *config.Config, ecosystem, name string) []label.Label {
 	return found
 }
 
-// Why: TypeScript looks for a type package in the node_modules of every folder above the file.
-func (idx *externalIndex) typesAbove(name string) []label.Label {
+// Why: Node and TypeScript look in the node_modules of every folder above the file, and a workspace keeps the tools its packages share in the devDependencies above them; a runtime dependency taken from there would be missing once published.
+func (idx *externalIndex) npmAbove(c *config.Config, name string) []label.Label {
+	types := strings.HasPrefix(name, typesScope)
 	for ; idx != nil && !idx.directed["npm"]; idx = idx.parent {
-		if found, _ := lookupAll(idx.sources["npm"], name); len(found) > 0 {
+		sources := idx.sources["npm"]
+		if !types {
+			sources = slices.DeleteFunc(slices.Clone(sources), func(src externalSource) bool {
+				manifest, npm := src.Manifest.(*npmManifest)
+				return !npm || !manifest.tools[NpmPackageName(name)]
+			})
+		}
+		if found, _ := lookupAll(sources, name); len(found) > 0 {
 			return found
+		}
+		if !types && slices.ContainsFunc(idx.sources["npm"], func(src externalSource) bool { return rootsLock(c, src) }) {
+			break
 		}
 	}
 	return nil
+}
+
+func rootsLock(c *config.Config, src externalSource) bool {
+	locked, err := HasManifest(c, path.Join(path.Dir(src.Path), npmLockFile))
+	return locked || err != nil
 }
 
 func ExternalHubs(c *config.Config, ecosystem string) []string {

@@ -16,7 +16,7 @@ kt_kotlinc_options(
 
 kt_kotlinc_options(
     name = "warnings_as_errors",
-    base = ":base_opts",
+    base = "//kotlin:kotlinc_opts",
     visibility = ["//visibility:public"],
     warn = "error",
 )
@@ -29,6 +29,7 @@ kt_javac_options(
 kotlin_javac_options(
     name = "javac_lint",
     base = ":javac_defaults",
+    kotlinc_opts = "//kotlin:kotlinc_opts",
     release = java_select_at_17(
         "17",
         "",

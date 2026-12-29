@@ -41,7 +41,7 @@ genrule(
 
 ruby_test(
     name = "built_area_test",
-    srcs = ["built_area_test.rb"],
+    srcs = ["test/built_area_test.rb"],
     data = [":built_area"],
     env = {"AREA": "$(rootpath :built_area)"},
     target_compatible_with = except_on(["@platforms//os:windows"]),
@@ -50,7 +50,7 @@ ruby_test(
 
 ruby_test(
     name = "area_test",
-    srcs = ["area_test.rb"],
+    srcs = ["test/area_test.rb"],
     deps = [
         ":geometry",
         "@gems//minitest",
@@ -59,8 +59,8 @@ ruby_test(
 
 ruby_test(
     name = "area_spec",
-    srcs = ["area_spec.rb"],
-    args = ["$(rootpath area_spec.rb)"],
+    srcs = ["spec/area_spec.rb"],
+    args = ["$(rootpath spec/area_spec.rb)"],
     main = "@gems//bin:rspec",
     deps = [
         ":geometry",
@@ -75,7 +75,7 @@ ruby_library(
 
 ruby_test(
     name = "helper_test",
-    srcs = ["spec/helper_test.rb"],
+    srcs = ["test/helper_test.rb"],
     deps = [
         ":spec_helper",
         "//ruby/tests/fixtures/rspec:spec_helper",
@@ -89,7 +89,7 @@ ruby_library(
 
 ruby_test(
     name = "environment_test",
-    srcs = ["environment_test.rb"],
+    srcs = ["test/environment_test.rb"],
     data = ["extra/extra.rb"],
     env = {
         "RUBYLIB": package_name() + "/extra",
@@ -113,7 +113,7 @@ ruby_library(
 
 ruby_test(
     name = "deps_order_test",
-    srcs = ["order_test.rb"],
+    srcs = ["test/order_test.rb"],
     env = {"WANTED": "first"},
     deps = [
         ":first",
@@ -124,11 +124,11 @@ ruby_test(
 ruby_test(
     name = "own_srcs_first_test",
     srcs = [
-        "order_test.rb",
         "own/lib/shared.rb",
+        "test/order_test.rb",
     ],
     env = {"WANTED": "own"},
-    main = "order_test.rb",
+    main = "test/order_test.rb",
     deps = [
         ":first",
         ":second",

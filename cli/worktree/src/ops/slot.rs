@@ -3,10 +3,11 @@ use crate::fingerprint::fingerprint;
 use crate::host::{Host, OutputBase};
 use crate::keep::{Keep, keep_on_reuse};
 use crate::pool::{Pool, Record};
+use std::borrow::Cow;
 
 use super::release::{bases_of, teardown};
 use super::trash::Trash;
-use super::{IN_USE, Leftover, Teardown};
+use super::{IN_USE, Leftover, Teardown, skip_reason};
 
 #[must_use]
 #[inline]
@@ -52,7 +53,7 @@ pub(super) fn delete_slot(
     let Ok(Some(_quiet)) = pool.try_quiet(slot) else {
         return Ok(Leftover {
             bases: Vec::new(),
-            slot: Some("busy"),
+            slot: Some(Cow::Borrowed("busy")),
         });
     };
     let path = pool.slot_path(slot);
@@ -70,27 +71,27 @@ pub(super) fn delete_slot(
         Teardown::InUse => {
             return Ok(Leftover {
                 bases: Vec::new(),
-                slot: Some(IN_USE),
+                slot: Some(Cow::Borrowed(IN_USE)),
             });
         }
         Teardown::Kept(reason) => {
             return Ok(Leftover {
                 bases: Vec::new(),
-                slot: Some(reason),
+                slot: Some(Cow::Borrowed(reason)),
             });
         }
     };
-    if gone {
+    let Some(reason) = skip_reason(gone.map(|()| true)) else {
         pool.remove(slot);
         return Ok(Leftover {
             bases: stuck,
             slot: None,
         });
-    }
+    };
     mark_broken(pool, slot);
     Ok(Leftover {
         bases: Vec::new(),
-        slot: Some("busy"),
+        slot: Some(reason),
     })
 }
 

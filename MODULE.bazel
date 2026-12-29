@@ -2461,6 +2461,7 @@ dx_pins.archive(
         "//patches:rules_ruby/cxx_headers.patch",
         "//patches:rules_ruby/portable_ruby_urls.patch",
         "//patches:rules_ruby/tools_by_name.patch",
+        "//patches:rules_ruby/runtime_toolchain.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",

@@ -45,7 +45,15 @@
 			"windows_arm64",
 			"windows_x86_64"
 		],
-		"target": "@dx_ruby_toolchains//:{ruby}"
+		"target": "@dx_ruby_toolchains//:{ruby}",
+		"extra": [
+			{
+				"name": "runtime",
+				"type": "@rules_dx//ruby:runtime_toolchain_type",
+				"side": "target",
+				"target": "@dx_ruby_toolchains//:{ruby}"
+			}
+		]
 	},
 	"pins": ["pins.json"],
 	"rule_files": [

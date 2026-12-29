@@ -2,88 +2,88 @@
 mod tests {
     use std::path::{Path, PathBuf};
 
-    fn cgo(test: &str) -> PathBuf {
+    fn cgo(test: &str, stand_in: &str) -> PathBuf {
         let cgo =
             dx_testing::scratch_dir(test).join(format!("cgo{}", std::env::consts::EXE_SUFFIX));
-        let _bytes = dx_testing::must(
-            std::fs::copy(dx_testing::env_file("DX_PRINT_ARGS"), &cgo),
-            "copy the stand-in for cgo",
-        );
+        dx_testing::copy_executable(&dx_testing::env_file(stand_in), &cgo);
         cgo
     }
 
-    fn passed_to_cgo(cgo: &Path, ldflags: &str, unrecorded: &str) -> String {
+    fn filtered(tool: &Path, args: &[&str], env: &[(&str, &str)]) -> String {
+        let tool = tool.to_string_lossy();
+        let mut builder_args = vec!["filterbuildid", &*tool];
+        builder_args.extend(args);
         let output = dx_testing::must(
-            dx_testing::run(
-                &dx_testing::env_file("DX_GO_BUILDER"),
-                &[
-                    "filterbuildid",
-                    &cgo.to_string_lossy(),
-                    &format!("-ldflags={ldflags}"),
-                ],
-                &[("GO_UNRECORDED_LDFLAGS", unrecorded)],
-            ),
+            dx_testing::run(&dx_testing::env_file("DX_GO_BUILDER"), &builder_args, env),
             "run the builder",
         );
         dx_testing::assert_success(&output);
-        output
-            .stdout
+        output.stdout
+    }
+
+    fn passed_to_cgo(cgo: &Path, ldflags: &str) -> String {
+        filtered(cgo, &[&format!("-ldflags={ldflags}")], &[])
             .trim_end()
             .strip_prefix("-ldflags=")
-            .unwrap_or_else(|| panic!("cgo got no -ldflags: {}", output.stdout))
+            .unwrap_or_else(|| panic!("cgo got no -ldflags"))
             .to_owned()
     }
 
     #[test]
-    fn toolchain_flags_are_dropped() {
-        let cgo = cgo("dropped");
-        for (ldflags, unrecorded, want) in [
+    fn flags_that_name_an_output_directory_are_dropped() {
+        let cgo = cgo("dropped", "DX_PRINT_ARGS");
+        for (ldflags, want) in [
             (
-                r#""-Lout/lib" "-lc++" "-pthread" "-lresolv""#,
-                "-Lout/lib -lc++",
-                r#""-pthread" "-lresolv""#,
+                r#""-fuse-ld=lld" "-Lbazel-out/cfg/bin/lib" "-Wl,-rpath,bazel-out/cfg/bin/lib" "bazel-out/cfg/bin/libunwind.a" "-lresolv""#,
+                r#""-fuse-ld=lld" "-lresolv""#,
             ),
             (
-                r#""-fsanitize=memory" "-Lout/lib" "-pthread""#,
-                "-Lout/lib",
-                r#""-fsanitize=memory" "-pthread""#,
+                r#""-L" "bazel-out/cfg/bin/lib" "--sysroot" "external/sysroot" "-Wl,-rpath" "-Wl,bazel-out/cfg/bin/lib" "-pthread""#,
+                r#""--sysroot" "external/sysroot" "-pthread""#,
             ),
-            (r#""-pthread" "-lresolv""#, "", r#""-pthread" "-lresolv""#),
-            (r#""-pthread""#, "-Lout/lib", r#""-pthread""#),
-            (r#""-L" "out/lib" "-Lother""#, "-L out/lib", r#""-Lother""#),
             (
-                r#""-pthread" "-Lout/lib" "-pthread" "-lresolv""#,
-                "-pthread -Lout/lib",
-                r#""-pthread" "-lresolv""#,
+                r#""-Xlinker" "-rpath" "-Xlinker" "bazel-out/cfg/bin/lib" "-Xlinker" "bazel-out/cfg/bin/a.lds" "-Xlinker" "-z" "-Xlinker" "now""#,
+                r#""-Xlinker" "-z" "-Xlinker" "now""#,
+            ),
+            (
+                r#""-pie" "bazel-out/cfg/bin/crt1.o" "-pthread""#,
+                r#""-pie" "-pthread""#,
             ),
         ] {
-            assert_eq!(
-                passed_to_cgo(&cgo, ldflags, unrecorded),
-                want,
-                "{ldflags} without {unrecorded}"
-            );
+            assert_eq!(passed_to_cgo(&cgo, ldflags), want, "{ldflags}");
         }
     }
 
     #[test]
-    fn flags_are_kept_when_go_would_read_past_them() {
-        let cgo = cgo("kept");
-        for (ldflags, unrecorded) in [
-            (r#""-pthread" "-Lout/lib" "-pthread""#, "-pthread -Lout/lib"),
-            (
-                r#""-lpthread" "-Lout/lib" "-pthread" "-lpthread""#,
-                "-lpthread -Lout/lib",
-            ),
-            (
-                r#""-pthread" "-lresolv" "-Lout/lib" "-pthread" "-lresolv""#,
-                "-pthread -lresolv -Lout/lib",
-            ),
+    fn all_other_flags_are_kept() {
+        let cgo = cgo("kept", "DX_PRINT_ARGS");
+        for ldflags in [
+            r#""-Wl,--push-state,-no-as-needed" "-fsanitize=address" "-Lexternal/toolchain/lib" "-pthread""#,
+            r#""-pthread" "-L""#,
         ] {
-            assert_eq!(
-                passed_to_cgo(&cgo, ldflags, unrecorded),
-                ldflags,
-                "{ldflags} without {unrecorded}"
-            );
+            assert_eq!(passed_to_cgo(&cgo, ldflags), ldflags);
         }
+    }
+
+    #[test]
+    fn flags_in_the_environment_are_dropped_for_cgo_only() {
+        let ldflags = r#""-Lbazel-out/cfg/bin/lib" "-pthread""#;
+        let env = [("CGO_LDFLAGS", ldflags)];
+        let recorded = |output: &str| {
+            output
+                .lines()
+                .find_map(|line| line.strip_prefix("CGO_LDFLAGS="))
+                .map(str::to_owned)
+        };
+        let cgo = cgo("environment", "DX_PRINT_ENV");
+        assert_eq!(
+            recorded(&filtered(&cgo, &[], &env)).as_deref(),
+            Some(r#""-pthread""#)
+        );
+        let print_env = dx_testing::env_file("DX_PRINT_ENV");
+        assert_eq!(
+            recorded(&filtered(&print_env, &[], &env)).as_deref(),
+            Some(ldflags)
+        );
     }
 }

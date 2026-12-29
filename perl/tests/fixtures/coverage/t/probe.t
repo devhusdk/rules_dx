@@ -38,7 +38,7 @@ sub run_covered {
     close $fh           or die "manifest: $OS_ERROR\n";
 
     my $script = File::Spec->rel2abs(
-        File::Spec->catfile( dirname(__FILE__), $name ) );
+        File::Spec->catfile( dirname( dirname(__FILE__) ), $name ) );
     local $ENV{COVERAGE_MANIFEST} = $manifest;
     local $ENV{COVERAGE_DIR}      = $dir;
     is( system( $EXECUTABLE_NAME, $script ), 0, "$name passes" );

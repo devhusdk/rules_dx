@@ -11,7 +11,7 @@ use super::schema::{
 };
 use super::split::{CheckInput, SplitCheck, tokenized};
 use super::sqlfluff::plan_sqlfluff;
-use super::staging::qml_import_roots_of_texts;
+use super::staging::{SCALAFIX_SCALAFMT_REL, qml_import_roots_of_texts};
 use super::tool_env::Made;
 use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, execution};
 use crate::FileInput;
@@ -1173,8 +1173,15 @@ pub(super) fn scalafix_extracts(
 }
 
 pub(super) fn scalafix_args(tool: &RealTool) -> Vec<String> {
+    let scala_2_imports = tool
+        .tool_files
+        .iter()
+        .find(|entry| entry.0 == SCALAFIX_SCALAFMT_REL)
+        .filter(|entry| super::scalafmt_dialect::declares_scala_2(&entry.1))
+        .map(|_| "--settings.OrganizeImports.targetDialect=Scala2".to_owned());
     iter::once(format!("{IF_CHANGED}--syntactic"))
         .chain(tool.args.iter().cloned())
+        .chain(scala_2_imports)
         .collect()
 }
 

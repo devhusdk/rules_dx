@@ -114,7 +114,10 @@ ruby.native_gem(
 `dx generate` writes `ruby_library`, `ruby_binary` and `ruby_test` from your
 `.rb` files. `*_test.rb` and `*_spec.rb` are tests, as are `test_*.rb` and
 `spec_*.rb` in `test` or `spec` (not helpers like `test_helper.rb`). A file with
-`if __FILE__ == $PROGRAM_NAME` gets a `ruby_binary`.
+`if __FILE__ == $PROGRAM_NAME` gets a `ruby_binary`. So does a script without an
+extension in `bin`, `exe`, `script` or `scripts` that starts with
+`#!/usr/bin/env ruby`; its binary is named after it with `_bin` added. Bundler
+binstubs are left out.
 
 Put `*_spec.rb` and `spec_*.rb` under a `spec` folder, and `*_test.rb` and
 `test_*.rb` under a `test` folder. `dx generate` and `dx check` fail on a test

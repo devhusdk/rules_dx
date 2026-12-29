@@ -26,10 +26,14 @@ pub(crate) fn split_tool(
         for (rel, exec) in tool_paths(tool_id, entry, sources)? {
             entry::stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
         }
-    } else if let Some(rel) = entry.config_rel.as_deref()
-        && let Some(bound) = entry.files.iter().find(|pair| pair.0 == rel)
-    {
-        entry::stage_tool_file(tool_id, rel, &bound.1, &mut tool_files)?;
+    } else {
+        for pair in &entry.files {
+            if entry.config_rel.as_deref() == Some(pair.0.as_str())
+                || real::also_reads(tool_id, &pair.0, &pair.1)
+            {
+                entry::stage_tool_file(tool_id, &pair.0, &pair.1, &mut tool_files)?;
+            }
+        }
     }
     Ok(RealTool {
         args: entry.args.clone(),

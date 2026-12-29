@@ -47,6 +47,7 @@ pub(crate) fn uv_lock(
     let mut run = scratch.command(&tools.uv);
     let _args = run
         .args(["lock", "--no-config", "--no-cache", "--no-python-downloads"])
+        .arg("--system-certs")
         .arg("--python")
         .arg(&merged.python)
         .args(&tools.uv_args)

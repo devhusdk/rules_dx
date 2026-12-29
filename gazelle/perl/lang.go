@@ -85,6 +85,7 @@ func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	rep.Adopt(adoption(args))
+	requireTestFolders(args, rep)
 	if common.OwnedByAncestor(args.Config, args.Rel, libDir, testDir) {
 		return language.GenerateResult{}
 	}

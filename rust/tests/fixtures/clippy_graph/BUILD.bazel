@@ -1,9 +1,9 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//core:defs.bzl", "starlark_library")
-load("//rust:defs.bzl", dx_rust_library = "rust_library")
+load("//rust:defs.bzl", dx_rust_binary = "rust_binary", dx_rust_library = "rust_library")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
-load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics", "clippy_graph_test", "clippy_lint_flags_test", "lint_shares_clippy_test")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics", "clippy_graph_test", "clippy_lint_flags_test", "clippy_unused_dependencies_test", "lint_shares_clippy_test")
 
 package(
     default_testonly = True,
@@ -57,6 +57,38 @@ rust_test(
     crate = ":linted",
     edition = "2024",
 )
+
+rust_binary(
+    name = "beside_library",
+    srcs = ["beside_library.rs"],
+    crate_name = "clippy_graph_beside_library",
+    crate_root = "beside_library.rs",
+    edition = "2024",
+    deps = [":base"],
+)
+
+rust_binary(
+    name = "lone",
+    srcs = ["lone.rs"],
+    crate_name = "clippy_graph_lone",
+    crate_root = "lone.rs",
+    edition = "2024",
+)
+
+[
+    clippy_unused_dependencies_test(
+        name = crate + "_clippy_unused_dependencies_test",
+        size = "small",
+        forced = forced,
+        target_under_test = ":" + crate,
+    )
+    for crate, forced in {
+        "base": True,
+        "beside_library": False,
+        "linted_test": False,
+        "lone": True,
+    }.items()
+]
 
 clippy_graph_test(
     name = "linted_clippy_graph_test",
@@ -148,12 +180,27 @@ dx_rust_library(
     crate_root = "base.rs",
 )
 
+dx_rust_binary(
+    name = "beside_library_files",
+    srcs = ["beside_library.rs"],
+    crate_name = "clippy_graph_beside_library_files",
+    crate_root = "beside_library.rs",
+    deps = [":base"],
+)
+
 dx_rust_library(
     name = "linted_files",
     srcs = ["linted.rs"],
     crate_name = "clippy_graph_linted_files",
     crate_root = "linted.rs",
     deps = [":base"],
+)
+
+dx_rust_binary(
+    name = "lone_files",
+    srcs = ["lone.rs"],
+    crate_name = "clippy_graph_lone_files",
+    crate_root = "lone.rs",
 )
 
 dx_rust_library(

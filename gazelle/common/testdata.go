@@ -153,9 +153,9 @@ func FinishTestData(args language.GenerateArgs, rules []*rule.Rule) language.Gen
 			r.SetAttr("visibility", []string{"//visibility:public"})
 		} else {
 			written := old.Attr("srcs")
-			r.SetAttr("srcs", written)
+			r.SetAttr("srcs", replacingAttr{written})
 			if merged := resourceEntries(written, group, groups); !KeptAttr(old, "srcs") && !SameExpr(merged, written) {
-				r.SetAttr("srcs", merged)
+				r.SetAttr("srcs", replacingAttr{merged})
 				old.SetAttr("srcs", merged)
 			}
 		}

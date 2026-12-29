@@ -71,7 +71,7 @@ const STRICTNESS_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const COVERAGE_FLAGS: [Flag; 8] = [
+const COVERAGE_FLAGS: [Flag; 9] = [
     (
         "common --enable_platform_specific_config",
         "Apply the linux, macos and windows config lines on matching hosts.",
@@ -79,6 +79,10 @@ const COVERAGE_FLAGS: [Flag; 8] = [
     (
         "coverage --test_env=GENERATE_LLVM_LCOV=1",
         "Make LLVM coverage write lcov data.",
+    ),
+    (
+        "coverage --generate_llvm_lcov",
+        "List the shared libraries a C++ test or binary loads, so LLVM coverage counts their lines too.",
     ),
     (
         "coverage --combined_report=lcov",

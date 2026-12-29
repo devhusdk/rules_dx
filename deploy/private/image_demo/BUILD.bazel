@@ -78,6 +78,16 @@ zig_binary(
 )
 
 oci_image_from_binary(
+    name = "image_mixed",
+    binary = ":hello_rs",
+    extra_binaries = [
+        ":hello_cc",
+        ":hello_go",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+oci_image_from_binary(
     name = "image_zig",
     binary = ":hello_zig",
 )

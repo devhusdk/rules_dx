@@ -121,7 +121,7 @@ func TestGenerateTests(t *testing.T) {
 		{"module", `ocaml_module(name = "helper", src = "a_test.ml")`, []string{"a_test.ml"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: ocamlFile(t, tc.build), RegularFiles: tc.files})
+			res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "test", File: ocamlFile(t, tc.build), RegularFiles: tc.files})
 			if len(res.Empty) != 0 {
 				t.Errorf("stale = %v, want none", emptyNames(res))
 			}
@@ -249,7 +249,7 @@ ocaml_test(name = "a_test", main = "a_test.ml", deps = [":bundle"])
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{"greet.ml": "let y = 1\n", "hello.mli": "", "h.mli": "", "a_test.ml": tc.source + "\n"}
-			fixture.CheckMergedDeps(t, NewLanguage, files, tc.build, tc.want)
+			fixture.CheckMergedDepsAt(t, NewLanguage, "test/app", files, tc.build, tc.want)
 		})
 	}
 }
@@ -308,7 +308,7 @@ func TestGenerateNamesAroundOtherLanguages(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			lang := NewLanguage()
 			res := lang.GenerateRules(language.GenerateArgs{
-				Config: repoConfig(t.TempDir()), Rel: "pkg", File: ocamlFile(t, tc.build), RegularFiles: []string{tc.file},
+				Config: repoConfig(t.TempDir()), Rel: "test", File: ocamlFile(t, tc.build), RegularFiles: []string{tc.file},
 				OtherGen: []*rule.Rule{rule.NewRule("cc_library", tc.taken)},
 			})
 			fixture.WantRefusals(t, lang, nil)
@@ -345,7 +345,7 @@ func TestAWrittenLockedDepProvidesAStdlibName(t *testing.T) {
 
 ocaml_test(
     name = "a_test",
-    main = "a_test.ml",
+    main = "check.ml",
 %s)
 `
 	t.Setenv(common.EnvDropDeps, "1")
@@ -353,7 +353,7 @@ ocaml_test(
 		content := fmt.Sprintf(build, deps)
 		fixture.RerunAt(t, NewLanguage, "", content, fixture.Step{
 			Write: map[string]string{
-				"a_test.ml":                "let x = Queue.create ()\n",
+				"check.ml":                 "let x = Queue.create ()\n",
 				common.LockName(ecosystem): `{"ecosystem": "opam", "packages": [{"name": "queue", "provides": ["Queue"]}]}`,
 			},
 			Resolved: content,

@@ -21,6 +21,7 @@ func TestTheOptionsOfAFileComeFromItsComponent(t *testing.T) {
 		{"nested imports", "common x\n  default-extensions: CPP\n\ncommon y\n  import: x\n  default-extensions: GADTs\n\nlibrary\n  import: y\n", "demo/A.hs", []string{"-XCPP", "-XGADTs"}},
 		{"conditions", "library\n  if os(windows)\n    if flag(a)\n      default-extensions: CPP\n    default-extensions: GADTs\n  elif os(linux)\n    ghc-options: -fno-cse\n  default-extensions: LambdaCase\n", "demo/A.hs", []string{"-XLambdaCase"}},
 		{"warnings and optimisation", "library\n  ghc-options: -Wall -O2 -fwarn-tabs -fno-warn-orphans -fno-cse -j\n", "demo/A.hs", []string{"-fno-cse"}},
+		{"preprocessor options", "library\n  default-extensions: CPP\n  cpp-options: -DFAST \"-DNAME=a b\"\n  ghc-options: -fno-cse\n", "demo/A.hs", []string{"-XCPP", "-optP-DFAST", "-optP-DNAME=a b", "-fno-cse"}},
 		{"quotes", "executable a\n  main-is: Main.hs\n  ghc-options:\n    -threaded\n    \"-with-rtsopts=-N -T\"\n", "demo/Main.hs", []string{"-threaded", "-with-rtsopts=-N -T"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

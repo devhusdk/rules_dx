@@ -1209,3 +1209,52 @@ func TestResolveAmbiguousPrefersTheModuleOfTheNearestGoMod(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerateAssemblyAndObjectSources(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string][]string
+	}{
+		{
+			name: "library with assembly, its header and a syso",
+			files: map[string]string{
+				"add.go": "package demo\n\nfunc add(a, b int) int\n", "add_amd64.s": "", "add.h": "", "res_windows.syso": "",
+				"_off.s": "", ".hidden.s": "", "shim.S": "",
+			},
+			want: map[string][]string{"demo": {"add.go", "add.h", "add_amd64.s", "res_windows.syso"}},
+		},
+		{
+			name: "binary and its test compile the assembly",
+			files: map[string]string{
+				"main.go": "package main\n\nfunc main() {}\n", "main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
+				"add_arm64.s": "",
+			},
+			want: map[string][]string{"demo": {"add_arm64.s", "main.go"}, "demo_test": {"add_arm64.s", "main.go", "main_test.go"}},
+		},
+		{
+			name:  "a header without assembly stays out",
+			files: map[string]string{"add.go": "package demo\n", "add.h": ""},
+			want:  map[string][]string{"demo": {"add.go"}},
+		},
+		{
+			name:  "assembly without Go sources is not claimed",
+			files: map[string]string{"add.s": "", "res.syso": ""},
+			want:  map[string][]string{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tree := map[string]string{"go.mod": "module example.com/demo\n"}
+			for name, content := range tc.files {
+				tree["pkg/demo/"+name] = content
+			}
+			got := map[string][]string{}
+			for _, r := range fixture.Generate(t, NewLanguage(), tree, slices.Sorted(maps.Keys(tc.files))).Gen {
+				got[r.Name()] = slices.Sorted(slices.Values(r.AttrStrings("srcs")))
+			}
+			if !maps.EqualFunc(got, tc.want, slices.Equal) {
+				t.Errorf("srcs = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

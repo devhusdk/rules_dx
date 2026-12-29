@@ -201,9 +201,9 @@
 			}
 		},
 		"source_files": {
-			"release": "prebuilt-source_files-3500af7f6112",
+			"release": "prebuilt-source_files-2ea66b1572ce",
 			"sha256": {
-				"any": "1bdf098da5cbcc9e23f4763580b3c79e5c897240da232d5ddda6b00969976899"
+				"any": "dbb6607255c2608501a29c15121f0f58907291486e26fbb6ceb29e8622a90273"
 			}
 		},
 		"taplo": {

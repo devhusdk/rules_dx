@@ -96,6 +96,7 @@ close $stdin or die "close stdin: $OS_ERROR\n";
 my $output = do { local $INPUT_RECORD_SEPARATOR = undef; <$stdout> }
     // q{};
 waitpid( $pid, 0 ) == $pid or die "waitpid: $OS_ERROR\n";
+$output =~ s/\r\n/\n/gmsx;
 
 my $fatal        = $CHILD_ERROR ? fatal_error($output) : q{};
 my $distribution = not_compiled($fatal) // not_there($fatal);

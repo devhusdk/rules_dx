@@ -21,7 +21,9 @@ use prost::Message as _;
 use prost::encoding::{WireType, decode_key, decode_varint};
 use proto::{BuildEvent, build_event, build_event_id};
 
-pub use evidence::{FailureEvidence, LoadError, SourcePlace, collect_failure_evidence};
+pub use evidence::{
+    AnalysisLoss, FailureEvidence, LoadError, ServerLoss, SourcePlace, collect_failure_evidence,
+};
 pub use failures::{
     BuildFailure, BuildFailures, FailedTargetKind, FailureStage, StderrRef, collect_build_failures,
 };

@@ -1,6 +1,6 @@
 use super::{plan, running, stage, step, temp};
 use crate::engine::execute;
-use crate::host::{Host, Piped};
+use crate::host::{Call, Host, Piped};
 use crate::schema::{Capture, FILES, SCRATCH};
 use crate::spawn::Output;
 use core::cell::RefCell;
@@ -18,15 +18,21 @@ fn args(items: &[&str]) -> Vec<OsString> {
     items.iter().map(OsString::from).collect()
 }
 
+fn call(argv: &[OsString]) -> Call<'_> {
+    Call {
+        argv,
+        cwd: Path::new("/s"),
+        env: &[],
+        limit: time_left(),
+        serve: false,
+    }
+}
+
 #[test]
 fn a_ran_answer_is_the_tool_output() {
     let mut sent = Vec::new();
     let out = Piped::new(Cursor::new(b"ran 3 2 1\nabe".to_vec()), &mut sent)
-        .call(
-            &args(&["/bin/tool", "a \"b\""]),
-            Path::new("/s"),
-            time_left(),
-        )
+        .call(&call(&args(&["/bin/tool", "a \"b\""])))
         .expect("call")
         .expect("ran");
     assert_eq!(out.exit, Ok(3i32));
@@ -41,7 +47,7 @@ fn a_ran_answer_is_the_tool_output() {
 #[test]
 fn a_spawn_answer_leaves_the_tool_to_be_spawned() {
     let answer = Piped::new(Cursor::new(b"spawn\n".to_vec()), io::sink())
-        .call(&args(&["/bin/tool"]), Path::new("/s"), time_left())
+        .call(&call(&args(&["/bin/tool"])))
         .expect("call");
     assert!(answer.is_none(), "{answer:?}");
 }
@@ -50,7 +56,7 @@ fn a_spawn_answer_leaves_the_tool_to_be_spawned() {
 fn a_bad_or_short_answer_is_an_error() {
     for answer in [&b"what\n"[..], b"ran x 0 0\n", b"ran 0 4 0\nab", b""] {
         let err = Piped::new(Cursor::new(answer.to_vec()), io::sink())
-            .call(&args(&["/bin/tool"]), Path::new("/s"), time_left())
+            .call(&call(&args(&["/bin/tool"])))
             .expect_err("bad answer");
         assert!(
             matches!(
@@ -102,7 +108,8 @@ struct Answering {
 }
 
 impl Host for Answering {
-    fn call(&self, argv: &[OsString], cwd: &Path, _limit: Duration) -> io::Result<Option<Output>> {
+    fn call(&self, call: &Call<'_>) -> io::Result<Option<Output>> {
+        let (argv, cwd) = (call.argv, call.cwd);
         self.calls
             .borrow_mut()
             .push((argv.to_vec(), cwd.to_owned()));

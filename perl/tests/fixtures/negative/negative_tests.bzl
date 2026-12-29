@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//perl:defs.bzl", "perl_binary")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 
 visibility("private")
 
@@ -27,7 +26,6 @@ def perl_runfile_test(name, target, file, present):
         target_under_test = target,
         file = file,
         present = present,
-        target_compatible_with = LINUX_X86_64,
     )
 
 def perl_undeclared_dep_test(name, main, file):

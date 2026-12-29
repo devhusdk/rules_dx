@@ -224,6 +224,7 @@ fn planned_command(
     command.sort_json = tool_env::sort_json(tool_id);
     command.globs = tool_env::globs(tool_id);
     command.resolve_program = super::resolves_launcher(tool_id);
+    command.serve = tool_id == "eslint";
     command.resolve_args = tool_env::resolved_args(tool_id, tool);
     command.inherit = exec::WINDOWS_AMBIENT_KEYS
         .iter()

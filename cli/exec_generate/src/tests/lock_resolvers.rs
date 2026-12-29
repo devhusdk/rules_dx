@@ -1610,12 +1610,55 @@ fn an_accepted_pnpm_lock_is_asked_about_again_only_after_an_input_changes() {
         }
         let runner = harness.runner();
         let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut wiring = Wiring::default();
         check_pnpm_lock(
             &request,
             &mut harness.env(&runner, &mut out, &mut err),
-            &mut Wiring::default(),
+            &mut wiring,
             Ecosystem::Npm.lockfile(),
         );
+        wiring.record_accepted_locks();
         assert_eq!(harness.build_argv.borrow().len(), launches, "{changed:?}");
+    }
+}
+
+#[test]
+fn a_lock_tool_runs_again_only_after_an_input_of_its_set_changes() {
+    let harness = two_sets("lock-tool-stamp");
+    let resolvers = two_resolvers();
+    harness.write_source("php/composer.lock.json", "{}");
+    harness.write_source("dart/pubspec.lock", "{}");
+    let [composer, dart] = ["composer", "pub"].map(|ecosystem| {
+        dx_families::hub(ecosystem)
+            .and_then(|hub| hub.resolver.as_deref())
+            .expect("resolver")
+    });
+    let launches = |resolver: &str| {
+        let launcher = launcher_of(resolver);
+        harness
+            .build_argv
+            .borrow()
+            .iter()
+            .filter(|argv| argv.first() == Some(&launcher))
+            .count()
+    };
+    for (changed, content, composer_runs, dart_runs) in [
+        (None, "", 1usize, 1usize),
+        (None, "", 1, 1),
+        (Some("README.md"), "about\n", 1, 1),
+        (Some("php/composer.json"), "{\"name\": \"a/b\"}", 2, 1),
+        (Some("dart/pubspec.lock"), "{ }", 2, 2),
+        (Some(".bazelversion"), "1.0.0\n", 3, 3),
+    ] {
+        if let Some(file) = changed {
+            harness.write_source(file, content);
+        }
+        script_launchers(&harness, &resolvers);
+        let (_, out, err) = harness.run(&["generate", "--apply"]);
+        assert_eq!(
+            [launches(composer), launches(dart)],
+            [composer_runs, dart_runs],
+            "{changed:?}\n{out}{err}"
+        );
     }
 }

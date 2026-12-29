@@ -31,8 +31,8 @@ _map = rule(
     },
 )
 
-def unused_deps_map_test(name, target, size = "small"):
-    """Declares a test that the dependency map of target is the same in fastbuild and dbg and lists a direct dep."""
+def unused_deps_map_test(name, target, run_time_target, size = "small"):
+    """Declares a test that the dependency map of target is the same in fastbuild and dbg, lists a direct dep and keeps one that is also a runtime dep."""
     for mode in ["fastbuild", "dbg"]:
         _map(name = "%s_%s" % (name, mode), compilation_mode = mode, target = target, testonly = True)
     starlark_test(
@@ -49,4 +49,12 @@ def unused_deps_map_test(name, target, size = "small"):
         size = size,
         testonly = True,
     )
-    native.test_suite(name = name, tests = [name + "_lists_deps", name + "_same"])
+    _map(name = name + "_run_time", compilation_mode = "fastbuild", target = run_time_target, testonly = True)
+    starlark_test(
+        name = name + "_keeps_runtime_deps",
+        file_checks = {":%s_run_time" % name: '{"known":"bazel-out/cfg/bin/java/tests/fixtures/unused_deps_map/libdep_upstream-hjar.jar"}'},
+        mode = "execution",
+        size = size,
+        testonly = True,
+    )
+    native.test_suite(name = name, tests = [name + "_keeps_runtime_deps", name + "_lists_deps", name + "_same"])

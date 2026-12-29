@@ -286,3 +286,24 @@ func TestOwnedByAncestor(t *testing.T) {
 		}
 	}
 }
+
+func TestWalkFollowSkipsBazelConvenienceLinks(t *testing.T) {
+	dir := t.TempDir()
+	repo := filepath.Join(dir, "repo")
+	for _, name := range []string{"repo/own/a.go", "base/execroot/_main/copy.go", "shared/b.go"} {
+		file := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{"bazel-repo": "base/execroot/_main", "bazel-shared": "shared", "vendored": "base/execroot/_main"} {
+		linktest.Link(t, filepath.Join(dir, filepath.FromSlash(target)), filepath.Join(repo, link))
+	}
+	want := []string{"bazel-shared/", "bazel-shared/b.go", "own/", "own/a.go", "vendored/", "vendored/copy.go"}
+	if got := walked(t, os.DirFS(repo), ".", ""); !slices.Equal(got, want) {
+		t.Errorf("WalkFollow listed %q, want %q", got, want)
+	}
+}

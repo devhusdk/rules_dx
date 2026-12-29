@@ -354,7 +354,8 @@ The tools rules_dx ships, such as ruff, keep running on 3.12.
 
 ### Native extensions
 
-Build C and C++ extension modules with `python_extension`:
+Build C and C++ extension modules with `python_extension`. This is
+`ext/BUILD.bazel`, next to `ext/fast.cc`:
 
 ```starlark
 load("@rules_dx//python:defs.bzl", "python_extension")
@@ -362,15 +363,12 @@ load("@rules_dx//python:defs.bzl", "python_extension")
 python_extension(
     name = "fast",
     srcs = ["fast.cc"],
+    visibility = ["//visibility:public"],
 )
 ```
 
-Tell `dx generate` which module it provides, in the root `BUILD.bazel`, then run
-`dx generate --apply`:
-
-```starlark
-# gazelle:resolve python fast //ext:fast
-```
+Import it by its path, as in `from ext import fast`, then run
+`dx generate --apply` to add the dependency.
 
 It builds with the hermetic (Bazel-fetched) C++ toolchain: LLVM or GCC on Linux
 x86_64 and arm64, clang-cl or cl.exe on Windows x86_64. On Windows, ship

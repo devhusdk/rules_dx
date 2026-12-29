@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_library")
+
+perl_library(
+    name = "lib",
+    srcs = ["Mock.pm"],
+    data = [
+        ".hidden.txt",
+        ".test/a.txt",
+        "Mock/.hidden.txt",
+        "Mock/.test/b.txt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "test_data",
+    srcs = glob(
+        ["**"],
+        allow_empty = True,
+        exclude = [
+            "**/*.t",
+            "BUILD.bazel",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)

@@ -85,6 +85,7 @@ type SourceTree struct {
 	FS     fs.FS
 	Config *config.Config
 	Rel    string
+	Hidden bool
 }
 
 func (t SourceTree) Files(dir string, keep func(name string) bool) ([]string, error) {
@@ -111,7 +112,7 @@ func (t SourceTree) walk(dir string, nested bool, skipped func(string) bool, kee
 			}
 			return nil
 		}
-		if !nested || strings.HasPrefix(path.Base(name), ".") || skipped(name) {
+		if !nested || !t.Hidden && strings.HasPrefix(path.Base(name), ".") || skipped(name) {
 			return fs.SkipDir
 		}
 		return nil

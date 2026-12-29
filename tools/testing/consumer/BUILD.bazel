@@ -311,6 +311,8 @@ PREBUILT_GUARD_ENV = {
 
 nested_bazel_test(
     name = "prebuilt_guard_consumer_test",
+    # Why: the first query of a cold Windows runner takes over 300 s in one case, which no shard splits.
+    timeout = "long",
     srcs = ["prebuilt_guard_consumer_test.rs"],
     crate_name = "prebuilt_guard_consumer_test",
     crate_root = "prebuilt_guard_consumer_test.rs",

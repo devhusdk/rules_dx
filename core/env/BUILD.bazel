@@ -1,103 +1,11 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "platform_settings")
-load("//core/env/private:defs.bzl", "env_config", "env_metadata", "env_tool", "env_tree")
 load("//core/env/private:plan.bzl", "dx_env_shard", "env_plan_subject", "rust_env_shard")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":defs_tests.bzl", "env_config_analysis_tests", "env_defs_unit_tests", "env_tree_analysis_tests")
 load(":plan_tests.bzl", "env_plan_analysis_tests", "env_plan_defs_unit_tests", "env_shard_argv_test")
 
 package(default_visibility = ["//visibility:public"])
-
-alias(
-    name = "tool_sh",
-    actual = "//core/env/private/stubs:tool_sh",
-)
-
-env_tool(
-    name = "tool_alpha",
-    aliases = ["a"],
-    bin_name = "alpha",
-    executable = ":tool_sh",
-)
-
-env_tool(
-    name = "tool_beta",
-    bin_name = "beta",
-    executable = ":tool_sh",
-)
-
-env_tool(
-    name = "tool_dup_bin",
-    aliases = ["alpha"],
-    bin_name = "alpha",
-    executable = ":tool_sh",
-    tags = ["manual"],
-)
-
-failure_tests(
-    name = "failure_tests",
-    cases = {
-        "tool_dup_alias_test": (":tool_dup_alias", "duplicate host name 'a'"),
-        "tool_dup_bin_test": (":tool_dup_bin", "duplicate host name 'alpha'"),
-        "tool_dup_case_test": (":tool_dup_case", "duplicate host name 'Alpha'"),
-    },
-)
-
-env_tool(
-    name = "tool_dup_alias",
-    aliases = [
-        "a",
-        "a",
-    ],
-    bin_name = "alpha",
-    executable = ":tool_sh",
-    tags = ["manual"],
-)
-
-env_tool(
-    name = "tool_dup_case",
-    aliases = ["Alpha"],
-    bin_name = "alpha",
-    executable = ":tool_sh",
-    tags = ["manual"],
-)
-
-env_config(
-    name = "config_inner",
-    tools = [":tool_beta"],
-)
-
-env_config(
-    name = "config_under_test",
-    tools = [
-        ":config_inner",
-        ":tool_alpha",
-    ],
-)
-
-env_metadata(
-    name = "posix_metadata",
-    config = ":config_under_test",
-)
-
-env_metadata(
-    name = "windows_metadata",
-    config = ":config_under_test",
-    windows = True,
-)
-
-env_defs_unit_tests(name = "env_defs_unit")
-
-env_config_analysis_tests(name = "env_config_analysis")
-
-env_tree(
-    name = "tree_under_test",
-    config = ":config_under_test",
-)
-
-env_tree_analysis_tests(name = "env_tree_analysis")
 
 env_plan_defs_unit_tests(name = "env_plan_defs_unit")
 
@@ -158,37 +66,8 @@ env_shard_argv_test(
 )
 
 alias(
-    name = "doctor",
-    actual = "//core/env/private/stubs:doctor",
-)
-
-env_tool(
-    name = "doctor_tool",
-    bin_name = "doctor",
-    executable = ":doctor",
-)
-
-env_tool(
-    name = "dx_tool",
-    bin_name = "dx",
-    executable = "@dx_prebuilt//:dx",
-)
-
-alias(
     name = "biome",
     actual = "@dx_tools//:biome",
-)
-
-env_tool(
-    name = "biome_tool",
-    bin_name = "biome",
-    executable = ":biome",
-)
-
-env_tool(
-    name = "clangd_tool",
-    bin_name = "clangd",
-    executable = "@llvm//tools:clangd",
 )
 
 platform_settings(
@@ -207,50 +86,14 @@ alias(
     }),
 )
 
-env_tool(
-    name = "node_tool",
-    bin_name = "node",
-    executable = ":node",
-)
-
 alias(
     name = "ruff",
     actual = "@dx_tools//:ruff",
 )
 
-env_tool(
-    name = "ruff_tool",
-    bin_name = "ruff",
-    executable = ":ruff",
-)
-
 alias(
     name = "shellcheck",
     actual = "@dx_tools//:shellcheck",
-)
-
-env_tool(
-    name = "shellcheck_tool",
-    bin_name = "shellcheck",
-    executable = ":shellcheck",
-)
-
-env_config(
-    name = "default_config",
-    tools = [
-        ":biome_tool",
-        ":clangd_tool",
-        ":doctor_tool",
-        ":dx_tool",
-        ":node_tool",
-        ":ruff_tool",
-        ":shellcheck_tool",
-    ],
-)
-
-env_tree(
-    name = "default_tree",
-    config = ":default_config",
 )
 
 module_srcs(name = "module_srcs")
@@ -259,7 +102,6 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
-        "defs_tests.bzl",
         "plan_tests.bzl",
     ],
 )

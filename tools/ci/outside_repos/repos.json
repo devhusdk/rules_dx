@@ -591,6 +591,53 @@
 			],
 			"reason": "an eslint-disable comment and problems in the templates, documents and workflows, where templates name files and packages that only a generated project has"
 		},
+		"user_moves": [
+			{
+				"from": "__test__/getCommand.spec.ts",
+				"to": "__test__/getCommand.test.ts",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			},
+			{
+				"from": "__test__/locale.spec.ts",
+				"to": "__test__/locale.test.ts",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			},
+			{
+				"from": "__test__/releaseVersion.spec.ts",
+				"to": "__test__/releaseVersion.test.ts",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			},
+			{
+				"from": "__test__/resolveFeatures.spec.ts",
+				"to": "__test__/resolveFeatures.test.ts",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			},
+			{
+				"from": "__test__/runWithoutWarnings.spec.ts",
+				"to": "__test__/runWithoutWarnings.test.ts",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			},
+			{
+				"from": "__test__/sortDependencies.spec.ts",
+				"to": "__test__/sortDependencies.test.ts",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			},
+			{
+				"from": "template/bare/vitest/src/__tests__/App.spec.js",
+				"to": "template/bare/vitest/src/__tests__/App.test.js",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			},
+			{
+				"from": "template/config/playwright/e2e/vue.spec.ts",
+				"to": "template/config/playwright/e2e/vue.test.ts",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			},
+			{
+				"from": "template/config/vitest/src/components/__tests__/HelloWorld.spec.js",
+				"to": "template/config/vitest/src/components/__tests__/HelloWorld.test.js",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			}
+		],
 		"user_steps": [
 			{
 				"path": "template/code/router/src/BUILD.bazel",

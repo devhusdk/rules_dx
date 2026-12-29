@@ -8,7 +8,7 @@ mod tests {
     };
     use core::time::Duration;
     use dx_testing::{read_json, shell_script};
-    use outside_repos::{ExpectFindings, FailedTest, UserStep};
+    use outside_repos::{ExpectFindings, FailedTest, UserMove, UserStep};
     use serde_json::{Value, json};
 
     const FINDING: &str = r#"{"event":"diagnostic","severity":"warning","tool":"ruff","message":"unused import","path":"greeter.py","correlation":"check/lint"}"#;
@@ -458,6 +458,62 @@ mod tests {
             let report = report_of(&fixture);
             assert_fails(&report, "user_steps", "dx does not ask for the user step");
         }
+    }
+
+    fn with_user_move(name: &str, dx: &str) -> Fixture {
+        let mut fixture = fixture(name, dx);
+        fixture.repo.user_moves = vec![UserMove {
+            from: "setup.cfg".to_owned(),
+            to: "welcome.cfg".to_owned(),
+            reason: "dx names its tests".to_owned(),
+        }];
+        fixture
+    }
+
+    #[test]
+    fn a_user_move_that_dx_asks_for_is_run() {
+        let asks = json!({
+            "event": "error",
+            "code": "generation_failed",
+            "message": "setup.cfg holds tests: git mv setup.cfg welcome.cfg",
+        })
+        .to_string();
+        let fixture = with_user_move(
+            "outside-move",
+            &format!(
+                "if [ -f setup.cfg ]; then\n{}fi\n[ \"$1\" != test ] || ls >&2\n",
+                only("generate", &[&asks, RED], 1)
+            ),
+        );
+        let report = report_of(&fixture);
+        assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
+        let files = dx_testing::read(&fixture.runner.out.join("logs/greeter/test.stderr"));
+        assert!(files.lines().any(|file| file == "welcome.cfg"), "{files}");
+    }
+
+    #[test]
+    fn a_user_move_that_dx_does_not_ask_for_fails() {
+        let fixture = with_user_move("outside-stale-move", &only("generate", &[FINISHED], 0));
+        let report = report_of(&fixture);
+        assert_fails(&report, "user_steps", "dx does not ask for the user step");
+    }
+
+    #[test]
+    fn a_step_that_times_out_keeps_the_dump_of_its_bazel_server() {
+        let mut fixture = fixture(
+            "outside-hang",
+            "if [ \"$1\" = generate ]; then\nbase=$HOME/.cache/bazel/user/base\nmkdir -p \"$base/server\"\necho $$ > \"$base/server/server.pid.txt\"\ntrap 'echo threads >> \"$base/server/jvm.out\"' QUIT\nwhile :; do sleep 1; done\nfi\n",
+        );
+        fixture.runner.step_timeout = Duration::from_secs(5);
+        let report = report_of(&fixture);
+        assert_fails(&report, "generate", "timed out");
+        let logs = fixture.runner.out.join("logs/greeter");
+        let kept = std::fs::read_dir(&logs)
+            .expect("logs")
+            .map(|entry| entry.expect("log").path())
+            .find(|path| path.to_string_lossy().ends_with(".jvm.out"))
+            .expect("a kept dump");
+        assert_eq!(dx_testing::read(&kept), "threads\n");
     }
 
     #[test]

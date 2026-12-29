@@ -50,7 +50,8 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
 - CI never runs for a pull request: only `main` is checked, after the merge.
 - Run the tests you think matter most for your change on your own machine, then merge. Don't run everything first, and don't start a workflow to test a pull request.
-  - Merge with `gh api -X PUT repos/devhusdk/rules_dx/pulls/<n>/merge -f merge_method=squash -f sha=<tested head>`. On a conflict, merge `origin/main` and test again.
+  - Run `dx check` on the changed files. Then merge with `tools/ci/merge.sh <pull request number>` on the pull request's branch, and never with `gh api` or the button. It merges `origin/main` in, stops if a changed file is not formatted, pushes, and squash-merges that head.
+  - On a conflict, merge `origin/main` and test again.
 - Use GitHub runners only for prebuilt publishes and for what needs Windows. Run Linux tests on your own machine.
 - After a change under `gazelle/`, run `dx generate --apply` at the root and commit the BUILD files it rewrites.
 - A reported failure may be fixed already: run it on a freshly fetched `origin/main` first.

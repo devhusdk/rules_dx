@@ -26,7 +26,7 @@ TOOLS = [
         suppressions = markers([
             ignore(
                 ["! allow("],
-                [".f", ".f03", ".f08", ".f90", ".f95"],
+                [".f", ".f03", ".f08", ".f90", ".f95", ".for", ".fpp"],
                 pattern = "!+\\s*allow\\(",
                 reason = "[^)]*\\)(?P<reason>[^)!]*)(![^)]*)?$",
                 template = "! allow({rules}) {reason}",

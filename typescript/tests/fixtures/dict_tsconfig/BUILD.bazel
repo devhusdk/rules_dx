@@ -61,9 +61,9 @@ typescript_binary(
 
 typescript_test(
     name = "start_test",
-    srcs = ["start_test.mts"],
+    srcs = ["start.test.mts"],
     extends = "@dx_typescript_sources//:strict",
-    main = "start_test.mjs",
+    main = "start.test.mjs",
     runner = "node",
     tsconfig = {},
 )

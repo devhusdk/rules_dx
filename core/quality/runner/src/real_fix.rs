@@ -107,6 +107,7 @@ const FIX_SPECS: &[FixSpec] = &[
     FixSpec::custom("opa", |fix| {
         Ok(commands::opa_fmt_fix(
             &fix.check.tool.binary,
+            &fix.check.tool.args,
             Path::new(FILES),
         ))
     })

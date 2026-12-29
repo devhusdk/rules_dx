@@ -54,10 +54,10 @@ javascript_library(
 javascript_binary(
     name = "hello",
     srcs = ["main.js"],
-    data = [
+    data = select({"//conditions:default": [
         ":conformance",
         "//:package_json",
-    ],
+    ]}),
     main = "main.js",
 )
 
@@ -83,19 +83,16 @@ javascript_binary(
 
 javascript_test(
     name = "pass_subject_test",
-    srcs = ["pass_test.js"],
+    srcs = ["pass.test.js"],
     config = "jest.config.cjs",
-    data = [
-        ":conformance",
-        ":jest_config",
-    ],
+    data = [":jest_config"] + select({"//conditions:default": [":conformance"]}),
     node_options = ["--experimental-vm-modules"],
     tags = ["manual"],
 )
 
 javascript_test(
     name = "fail_subject_test",
-    srcs = ["fail_test.js"],
+    srcs = ["fail.test.js"],
     config = "jest.config.cjs",
     data = [
         ":conformance",
@@ -107,7 +104,7 @@ javascript_test(
 
 javascript_test(
     name = "empty_subject_test",
-    srcs = ["empty_test.js"],
+    srcs = ["empty.test.js"],
     config = "jest.config.cjs",
     data = [
         ":jest_config",
@@ -118,7 +115,7 @@ javascript_test(
 
 javascript_test(
     name = "early_exit_subject_test",
-    srcs = ["early_exit_test.js"],
+    srcs = ["early_exit.test.js"],
     config = "jest.config.cjs",
     data = [
         ":jest_config",

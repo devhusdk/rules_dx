@@ -33,7 +33,7 @@ typescript_library(
 typescript_test(
     name = "totals_test",
     size = "small",
-    srcs = ["totals_test.ts"],
+    srcs = ["totals.test.ts"],
     config = "jest.config.cjs",
     node_options = ["--experimental-vm-modules"],
     tsconfig = ":tsconfig",

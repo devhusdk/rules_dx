@@ -26,12 +26,17 @@ DIRTY = '''def add(first: int) -> int:
 
 def run(directory: pathlib.Path, name: str, config: str) -> tuple[int, str]:
     """Check one file with documented arguments that do not match."""
-    path = directory / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(DIRTY, encoding="utf-8")
     (directory / "config.toml").write_text(
         f"[tool.pydoclint]\n{config}", encoding="utf-8"
     )
+    return run_file(directory, name, DIRTY)
+
+
+def run_file(directory: pathlib.Path, name: str, source: str) -> tuple[int, str]:
+    """Check one file under the config already in the directory."""
+    path = directory / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(source, encoding="utf-8")
     code = (
         "import sys, pydoclint_main\n"
         "sys.argv = ['pydoclint'] + sys.argv[1:]\n"
@@ -66,3 +71,10 @@ class TestPydoclintMain:
     def test_configured_exclude_still_applies(self, tmp_path: pathlib.Path) -> None:
         """An exclude in the bound config keeps its meaning."""
         assert run(tmp_path, "src/a.py", 'exclude = "src"\n') == (0, "")
+
+    def test_a_warning_from_parsing_the_source_is_not_output(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """Python's own parse warnings are not reported as unchecked files."""
+        (tmp_path / "config.toml").write_text("[tool.pydoclint]\n", encoding="utf-8")
+        assert run_file(tmp_path, "escape.py", 'PATTERN = "\\w"\n') == (0, "")

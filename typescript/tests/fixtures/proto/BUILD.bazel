@@ -67,8 +67,8 @@ typescript_proto_library(
 
 typescript_test(
     name = "event_test",
-    srcs = ["event_test.ts"],
-    main = "event_test.js",
+    srcs = ["event.test.ts"],
+    main = "event.test.js",
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",
@@ -96,12 +96,12 @@ commonjs_srcs(
 
 javascript_test(
     name = "commonjs_test",
-    srcs = ["commonjs_test.cjs"],
+    srcs = ["commonjs.test.cjs"],
     data = [
         ":event_proto_commonjs",
         "//:node_modules/@bufbuild/protobuf",
     ],
-    main = "commonjs_test.cjs",
+    main = "commonjs.test.cjs",
     runner = "node",
 )
 
@@ -120,8 +120,8 @@ typescript_proto_library(
 
 typescript_test(
     name = "external_proto_test",
-    srcs = ["external_proto_test.ts"],
-    main = "external_proto_test.js",
+    srcs = ["external_proto.test.ts"],
+    main = "external_proto.test.js",
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",

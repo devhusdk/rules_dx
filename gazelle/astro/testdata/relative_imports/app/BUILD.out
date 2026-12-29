@@ -6,6 +6,7 @@ load("@rules_dx//typescript:defs.bzl", "typescript_library")
 astro_library(
     name = "main",
     srcs = ["main.astro"],
+    data = ["app.css"],
     visibility = ["//visibility:public"],
     deps = [
         ":store",

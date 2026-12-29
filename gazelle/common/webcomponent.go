@@ -16,7 +16,7 @@ func NewWebComponentLang(name string, exts []string, parseImports func([]byte, s
 	return NewSingleLang(SingleLangSpec{
 		LanguageName:        name,
 		LibraryKind:         kind,
-		Kinds:               map[string]rule.KindInfo{kind: LibraryKindInfo()},
+		Kinds:               map[string]rule.KindInfo{kind: WithData(LibraryKindInfo())},
 		DefsPackage:         name + ":defs.bzl",
 		ImportAttr:          "srcs",
 		Identity:            func(n string) string { return Stem(n, exts) },
@@ -29,7 +29,7 @@ func NewWebComponentLang(name string, exts []string, parseImports func([]byte, s
 		MissingExternalHint: NpmMissingHint,
 		UnresolvedHint:      "add a local one-source library or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path without extension; imports also search TypeScript and JavaScript targets)",
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
-			return GenerateSingleFile(args, kinds, SingleFileSpec{
+			result := GenerateSingleFile(args, kinds, SingleFileSpec{
 				LanguageName: name,
 				LibraryKind:  kind,
 				IsSource:     isSource,
@@ -40,6 +40,8 @@ func NewWebComponentLang(name string, exts []string, parseImports func([]byte, s
 				IsStdLib: IsNodeBuiltin,
 				Wrap:     WrapRefImportSet,
 			}, rep)
+			CarryData(args.File, result.Gen, kind)
+			return result
 		},
 	})
 }

@@ -69,7 +69,7 @@ typescript_binary(
     name = "hello",
     srcs = ["main.ts"],
     tsconfig = "tsconfig.json",
-    deps = [":conformance"],
+    deps = select({"//conditions:default": [":conformance"]}),
 )
 
 typescript_binary(
@@ -93,17 +93,17 @@ typescript_binary(
 
 typescript_test(
     name = "pass_subject_test",
-    srcs = ["pass_test.ts"],
+    srcs = ["pass.test.ts"],
     config = "jest.config.cjs",
     node_options = ["--experimental-vm-modules"],
     tags = ["manual"],
     tsconfig = "tsconfig.json",
-    deps = [":conformance"],
+    deps = select({"//conditions:default": [":conformance"]}),
 )
 
 typescript_test(
     name = "fail_subject_test",
-    srcs = ["fail_test.ts"],
+    srcs = ["fail.test.ts"],
     config = "jest.config.cjs",
     node_options = ["--experimental-vm-modules"],
     tags = ["manual"],
@@ -113,7 +113,7 @@ typescript_test(
 
 typescript_test(
     name = "empty_subject_test",
-    srcs = ["empty_test.ts"],
+    srcs = ["empty.test.ts"],
     config = "jest.config.cjs",
     node_options = ["--experimental-vm-modules"],
     tags = ["manual"],
@@ -122,7 +122,7 @@ typescript_test(
 
 typescript_test(
     name = "early_exit_subject_test",
-    srcs = ["early_exit_test.ts"],
+    srcs = ["early_exit.test.ts"],
     config = "jest.config.cjs",
     node_options = ["--experimental-vm-modules"],
     tags = ["manual"],

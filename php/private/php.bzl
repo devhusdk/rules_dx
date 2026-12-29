@@ -74,7 +74,7 @@ def _staged_data(ctx):
         if file.owner.repo_name == ctx.label.repo_name
     ]
 
-def _php_info(ctx, srcs):
+def _php_info(ctx, srcs, data = []):
     deps = [dep[PhpInfo] for dep in ctx.attr.deps]
     return PhpInfo(
         autoload_files = depset(
@@ -83,7 +83,7 @@ def _php_info(ctx, srcs):
         ),
         package_files = depset(transitive = [info.package_files for info in deps]),
         packages = depset(transitive = [info.packages for info in deps]),
-        transitive_data = depset(_staged_data(ctx), transitive = [info.transitive_data for info in deps]),
+        transitive_data = depset(_staged_data(ctx) + data, transitive = [info.transitive_data for info in deps]),
         transitive_srcs = depset(srcs, transitive = [info.transitive_srcs for info in deps]),
     )
 
@@ -343,26 +343,29 @@ def _php_fuzz_binary_impl(ctx):
 def _php_test_impl(ctx):
     srcs = list(ctx.files.srcs)
     info = _php_info(ctx, srcs)
-    staged = _php_info(ctx, srcs + [ctx.file._unread_annotations])
+
+    # Why: PHPUnit resolves the paths of its configuration, `<source>` among them, from the folder of that file.
+    staged = _php_info(ctx, srcs + [ctx.file._unread_annotations], ctx.files.config)
     tree = _autoload(ctx, staged, autoloader_suffix(ctx.label), test = True, bootstrap = ctx.file.bootstrap)
     root = tree.root
     locked = any([package.name == _PHPUNIT_PACKAGE for package in info.packages.to_list()])
     phpunit = ctx.file._phpunit_runner if locked else ctx.file._phpunit
     tokens = [rf(runfiles_path(ctx.workspace_name, phpunit.short_path)), lit("--bootstrap"), rf(root + "/vendor/bootstrap.php")]
     if ctx.file.config:
-        tokens += [lit("--configuration"), rf(runfiles_path(ctx.workspace_name, ctx.file.config.short_path))]
+        tokens += [lit("--configuration"), rf(root + "/" + external_path(ctx.file.config.short_path))]
     else:
         tokens.append(lit("--no-configuration"))
     tokens += [lit(flag) for flag in _PHPUNIT_FLAGS]
     tokens.append(env_flag("--log-junit", "XML_OUTPUT_FILE"))
     tokens.append(env_flag("--filter", "TESTBRIDGE_TEST_ONLY"))
-    tokens += [rf(root + "/" + external_path(f.short_path)) for f in srcs]
-    launcher, base = _write_launcher(ctx, tokens)
-    extra = [phpunit] + ([ctx.file.config] if ctx.file.config else [])
+    files = [rf(root + "/" + external_path(f.short_path)) for f in srcs]
+
+    # Why: PHPUnit runs no test when its configuration asks for reports and no driver is loaded; only the coverage launcher loads one.
+    launcher, base = _write_launcher(ctx, tokens + [lit("--no-coverage")] + files)
     return [
         info,
-        PhpTestInfo(autoload = root + "/vendor/autoload.php", framework_phars = ([] if locked else [phpunit]) + ctx.files.framework_phars, ini = ctx.attr.ini, tokens = tokens),
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = _runfiles(ctx, extra, [tree.run_files], base)),
+        PhpTestInfo(autoload = root + "/vendor/autoload.php", framework_phars = ([] if locked else [phpunit]) + ctx.files.framework_phars, ini = ctx.attr.ini, tokens = tokens + files),
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = _runfiles(ctx, [phpunit], [tree.run_files], base)),
         OutputGroupInfo(_validation = depset(_lint(ctx, srcs)), php_autoload = tree.files),
         _instrumented(ctx),
     ]

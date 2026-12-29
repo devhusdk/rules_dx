@@ -1,0 +1,25 @@
+Upstream: held (bazel-contrib/rules_perl)
+Why: a perl_test runs its script by an absolute path, so a test that compares `__FILE__`, a caller or a warning with `t/name.t` fails, though it passes under `prove`
+diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
+--- a/perl/private/entrypoint.pl
++++ b/perl/private/entrypoint.pl
+@@ -109,6 +109,19 @@
+     @test_flags = ('-I', $test_lib, '-MRulesPerlTest');
+ }
+ 
++# A perl_test starts in the runfiles of its workspace and names its script from
++# there, as `prove` does
++if (defined $config->{test_module}
++    && defined $ENV{TEST_SRCDIR}
++    && defined $ENV{TEST_WORKSPACE})
++{
++    my $root = "$ENV{TEST_SRCDIR}/$ENV{TEST_WORKSPACE}/";
++    if (index($main_path, $root) == 0) {
++        my $relative = substr $main_path, length $root;
++        $main_path = $relative if -f $relative;
++    }
++}
++
+ # Build the full command array
+ my @cmd = ($perl, @$perlopt, @inc_flags, @test_flags, $main_path, @extra_args);
+ 

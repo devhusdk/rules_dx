@@ -1991,6 +1991,34 @@ fn findings_by_workspace_name_land_on_the_staged_file() {
 }
 
 #[test]
+fn dialyzer_passes_when_every_warning_is_in_a_dependency() {
+    let found = parse_output(
+        "dialyzer",
+        "dialyzer",
+        &Output {
+            code: Some(2i32),
+            stderr: Vec::new(),
+            stdout: b"deps/x/lib/x.ex:3:1: Function f/0 has no local return\n".to_vec(),
+        },
+        &Batch {
+            argv: &[],
+            around: &[],
+            config: None,
+            cwd: Path::new("/s/scratch"),
+            docs: &[],
+            names: &["/s/scratch/lib/a.ex"],
+            recheck: false,
+            rels: &["lib/a.ex"],
+            staged: &["/s/scratch/lib/a.ex"],
+            subject: None,
+            texts: &[],
+        },
+    )
+    .unwrap();
+    assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
 fn sqlfluff_refuses_a_file_whose_inline_config_loads_code() {
     let staged = staged();
     let diagnosed = |sql: &str| {

@@ -9,12 +9,11 @@ use dx_process_core::capture::run_checked;
 
 const GH_TIMEOUT: Duration = Duration::from_secs(600);
 
-const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--repo OWNER/NAME] [--manifest FILE]...";
+const USAGE: &str = "usage: fill_pins_bin <tag> (--manifest FILE... | --check [--dir DIR]) [--pins PATH] [--repo OWNER/NAME]";
 
 struct Options {
     check: bool,
     dir: Option<PathBuf>,
-    filled: bool,
     manifests: Vec<PathBuf>,
     pins: PathBuf,
     repo: String,
@@ -42,20 +41,19 @@ fn run() -> Result<String, String> {
     let Options {
         check,
         dir,
-        filled,
         manifests,
         pins,
         repo,
         tag,
     } = parse_args(env::args().skip(1))?;
     let text = fill_pins::read(&pins)?;
-    let write = |pinned: String| {
-        write_file(&pins, &pinned)?;
-        Ok(format!("wrote {}", pins.display()))
-    };
-    if !manifests.is_empty() {
+    if !check {
         let texts = read_manifests(&manifests)?;
-        return write(fill_pins::fill_from_manifests(&tag, &texts, &text, &repo)?);
+        write_file(
+            &pins,
+            &fill_pins::fill_from_manifests(&tag, &texts, &text, &repo)?,
+        )?;
+        return Ok(format!("wrote {}", pins.display()));
     }
     let scratch = tempfile::Builder::new()
         .prefix("dx-fill-pins-")
@@ -70,23 +68,17 @@ fn run() -> Result<String, String> {
         }
     };
     let verify = |manifest: &Path, bundle: &Path| verify(&tag, &repo, manifest, bundle);
-    if check {
-        fill_pins::check(
-            fill_pins::Check {
-                tag: &tag,
-                dir: &work_dir,
-                current: &text,
-                repo: &repo,
-                filled,
-            },
-            || fetch(&work_dir),
-            verify,
-        )
-        .map(|()| format!("{} matches {tag}", pins.display()))
-    } else {
-        fetch(&work_dir)?;
-        write(fill_pins::fill(&tag, &work_dir, &text, &repo, verify)?)
-    }
+    fill_pins::check(
+        fill_pins::Check {
+            tag: &tag,
+            dir: &work_dir,
+            current: &text,
+            repo: &repo,
+        },
+        || fetch(&work_dir),
+        verify,
+    )
+    .map(|()| format!("{} matches {tag}", pins.display()))
 }
 
 fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String> {
@@ -94,7 +86,6 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
     let mut options = Options {
         check: false,
         dir: None,
-        filled: false,
         manifests: Vec::new(),
         pins: PathBuf::from("cli/prebuilt/pins.bzl"),
         repo: "devhusdk/rules_dx".to_owned(),
@@ -103,10 +94,6 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
     while let Some(flag) = args.next() {
         if flag == "--check" {
             options.check = true;
-            continue;
-        }
-        if flag == "--filled" {
-            options.filled = true;
             continue;
         }
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
@@ -118,8 +105,8 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
             _ => return Err(format!("unknown flag {flag}")),
         }
     }
-    if options.filled && !options.check {
-        return Err("--filled only works with --check".to_owned());
+    if !options.check && options.manifests.is_empty() {
+        return Err("pass --manifest or --check".to_owned());
     }
     if !options.manifests.is_empty() && (options.check || options.dir.is_some()) {
         return Err("--manifest cannot be combined with --check or --dir".to_owned());

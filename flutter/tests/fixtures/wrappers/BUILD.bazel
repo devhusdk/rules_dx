@@ -1,0 +1,39 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//dart:defs.bzl", "dart_package_metadata")
+load("//flutter:defs.bzl", "flutter_library")
+
+dart_package_metadata(
+    name = "user-metadata",
+    package_name = "dx_flutter_user",
+)
+
+flutter_library(
+    name = "facade",
+    deps = ["@dx_flutter_deps//:flutter"],
+)
+
+flutter_library(
+    name = "nested_facade",
+    deps = [":facade"],
+)
+
+flutter_library(
+    name = "user",
+    srcs = ["lib/user.dart"],
+    package = ":user-metadata",
+)
+
+build_test(
+    name = "library_forwarding_test",
+    size = "small",
+    targets = [
+        ":nested_facade",
+        ":user",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

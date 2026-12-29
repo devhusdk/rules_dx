@@ -863,6 +863,35 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
     }
 
     #[test]
+    fn maven_settings_that_change_the_build_are_reported() {
+        let root = project(
+            "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging><modules><module>api</module></modules>
+<build><resources><resource><directory>src/main/resources</directory><filtering>true</filtering></resource></resources>
+<pluginManagement><plugins><plugin><artifactId>maven-compiler-plugin</artifactId><configuration><parameters>true</parameters><compilerArgs><arg>-Werror</arg></compilerArgs></configuration></plugin></plugins></pluginManagement>
+<plugins><plugin><artifactId>maven-compiler-plugin</artifactId></plugin><plugin><artifactId>maven-surefire-plugin</artifactId><configuration><argLine>-Xmx1g</argLine><systemPropertyVariables><app.home>here</app.home></systemPropertyVariables></configuration></plugin></plugins></build>",
+        );
+        let inherits = module("api", "");
+        let imported = run(&[
+            ("pom.xml", root),
+            ("api/pom.xml", inherits),
+            (
+                "src/main/resources/app.properties",
+                "version=${project.version}\n".to_owned(),
+            ),
+            ("src/main/resources/plain.properties", "a=b\n".to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "pom.xml: Maven fills in the placeholders of src/main/resources/app.properties, and Bazel packs them as written; write the values there, or generate the files with a Bazel rule",
+                "pom.xml: compiler options: -parameters, -Werror; set them as javacopts or kotlinc_opts of the targets that need them",
+                "pom.xml: test JVM settings: argLine -Xmx1g, systemPropertyVariables app.home; set them as jvm_flags or env of the java_test targets that need them",
+            ]
+        );
+    }
+
+    #[test]
     fn what_the_catalog_cannot_hold_is_reported() {
         let root = project(&format!(
             "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>

@@ -97,6 +97,32 @@ impl LicenseDetector {
 
     #[must_use]
     #[inline]
+    pub fn candidates(
+        &self,
+        declared: &BTreeSet<String>,
+        files: &[LicenseFile],
+    ) -> BTreeSet<String> {
+        let mut found: BTreeSet<String> = declared
+            .iter()
+            .filter_map(|label| declared_id(label))
+            .map(str::to_owned)
+            .collect();
+        for file in files {
+            match self.judge(&file.text) {
+                Verdict::Exact(id) => found.extend([id]),
+                Verdict::AnyVersionOf(stem) => found.extend(
+                    VERSION_CHOICES
+                        .iter()
+                        .map(|choice| format!("{stem}{choice}")),
+                ),
+                Verdict::Unmatched => {}
+            }
+        }
+        found
+    }
+
+    #[must_use]
+    #[inline]
     pub fn conclude(
         &self,
         declared: &BTreeSet<String>,

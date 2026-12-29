@@ -1,9 +1,8 @@
 Upstream: hermeticbuild/hermetic-llvm#1081, hermeticbuild/hermetic-llvm#517
-Why: The macOS SDK repo reads the symlinks from a listing of the package and writes a copy of each target, drops dangling ones, and flattens each `.framework` to its `Versions/Current` contents, so the sysroot has no symlinks, each header has one path, and the fetch works on Windows without the symlink privilege; each framework keeps its `.tbd` at `Versions/<version>/` so ld64.lld resolves re-exports by install name
-diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
---- a/http_pkg_archive.bzl	2026-12-19 05:03:40.622962736 +0100
-+++ b/http_pkg_archive.bzl	2026-12-19 05:06:10.419883658 +0100
-@@ -1,6 +1,205 @@
+Why: The macOS SDK repo reads the symlinks from a listing of the package and writes a copy of each target, drops dangling ones, and flattens each `.framework` to its `Versions/Current` contents, so the sysroot has no symlinks, each header has one path, and the fetch works on Windows without the symlink privilege; each framework keeps its `.tbd` at `Versions/<version>/` so ld64.lld resolves re-exports by install name. The fetch fails when a link that is left on disk would lead a read or a copy out of the sysroot
+--- a/http_pkg_archive.bzl
++++ b/http_pkg_archive.bzl
+@@ -1,6 +1,221 @@
  load("@bazel_lib//lib:repo_utils.bzl", "repo_utils")
  load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
  
@@ -101,20 +100,34 @@ diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 +            return None
 +    return path
 +
++def _check_inside(root, path):
++    directory = root.realpath
++    existing = path
++    for _ in range(len(str(path))):
++        if existing.exists:
++            break
++        existing = existing.dirname
++    resolved = existing.realpath
++    if resolved != directory and not str(resolved).startswith(str(directory).removesuffix("/") + "/"):
++        fail("{} leads out of {}, to {}".format(path, root, resolved))
++
 +def _flatten_frameworks(rctx, root, versions):
 +    for framework, version in versions:
 +        directory = root.get_child(framework)
 +        current = directory.get_child("Versions", version)
++        _check_inside(root, current)
 +        if current.exists:
 +            for child in current.readdir():
 +                rctx.rename(child, directory.get_child(child.basename))
 +        rctx.delete(directory.get_child("Versions"))
 +
-+def _copy_file(rctx, source, destination):
++def _copy_file(rctx, root, source, destination):
++    _check_inside(root, source)
++    _check_inside(root, destination)
 +    rctx.file(destination, rctx.read(source))
 +
-+def _copy_directory(rctx, root, copy_root):
-+    pending = [(root, copy_root)]
++def _copy_directory(rctx, root, directory, copy_root):
++    pending = [(directory, copy_root)]
 +    for _ in range(1000000):
 +        if not pending:
 +            return
@@ -126,9 +139,9 @@ diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 +            if child.is_dir:
 +                pending.append((child, copy))
 +            else:
-+                _copy_file(rctx, child, copy)
++                _copy_file(rctx, root, child, copy)
 +
-+def _copy_symlink_targets(rctx, root, symlinks, versions):
++def copy_symlink_targets(rctx, root, symlinks, versions):
 +    directories = {}
 +    for path in symlinks:
 +        destination = _flat_path(path, versions)
@@ -141,7 +154,7 @@ diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 +        if root.get_child(source).is_dir:
 +            directories[destination] = source
 +        else:
-+            _copy_file(rctx, root.get_child(source), root.get_child(destination))
++            _copy_file(rctx, root, root.get_child(source), root.get_child(destination))
 +
 +    for _ in range(len(directories)):
 +        ready = [
@@ -150,7 +163,7 @@ diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 +            if not [other for other in directories if other != destination and other.startswith(source + "/")]
 +        ]
 +        for destination in ready:
-+            _copy_directory(rctx, root.get_child(directories.pop(destination)), root.get_child(destination))
++            _copy_directory(rctx, root, root.get_child(directories.pop(destination)), root.get_child(destination))
 +    if directories:
 +        fail("Directory symlinks contain each other: {}".format(directories))
 +
@@ -184,8 +197,10 @@ diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 +
 +    excludes = []
 +    for path in symlinks:
-+        for special in ["\\", "*", "?", "["]:
++        for special in ["\\", "*", "?", "[", "^", "$"]:
 +            path = path.replace(special, "\\" + special)
++        for separator in ["\n", "\r"]:
++            path = path.replace(separator, "?")
 +        excludes.append("/".join(strip_components + [path]) + "\n")
 +    rctx.file(".downloaded.symlinks", "".join(excludes))
 +    rctx.file(dst + "/.keep", "")
@@ -196,7 +211,7 @@ diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 +    root = rctx.path(dst)
 +    versions = _framework_versions(symlinks)
 +    _flatten_frameworks(rctx, root, versions)
-+    _copy_symlink_targets(rctx, root, symlinks, versions)
++    copy_symlink_targets(rctx, root, symlinks, versions)
 +
 +    for framework, version in versions:
 +        framework = _flat_path(framework, versions)
@@ -204,12 +219,12 @@ diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 +            continue
 +        for child in root.get_child(framework).readdir():
 +            if child.basename.endswith(".tbd"):
-+                _copy_file(rctx, child, root.get_child(framework, "Versions", version, child.basename))
++                _copy_file(rctx, root, child, root.get_child(framework, "Versions", version, child.basename))
 +
  def _http_pkg_archive_impl(rctx):
      rctx.download(
          url = rctx.attr.urls,
-@@ -10,29 +209,21 @@
+@@ -10,29 +225,21 @@
          auth = get_auth(rctx, rctx.attr.urls),
      )
  

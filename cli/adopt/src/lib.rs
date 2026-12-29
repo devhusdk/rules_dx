@@ -32,7 +32,6 @@ mod source_tree;
 pub mod status;
 pub mod upgrade;
 pub mod user_patches;
-mod uv_locks;
 pub mod version;
 pub mod watch;
 
@@ -57,7 +56,7 @@ pub use licenses::{
 pub use load_graph::{bazelrc_flag_labels, bazelrc_flag_targets, script_labels};
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
-    LockHubs, PNPM_SETTINGS, PnpmSettings, ResolverSet, Unlocked, UnlockedManifest, lock_inputs,
+    LockHubs, PNPM_SETTINGS, PnpmSettings, ResolverSet, StaleSum, Unlocked, UnlockedManifest, lock_inputs,
     plan_lock_hubs, plan_lock_hubs_for_init, plan_maven_repositories, plan_pnpm_settings,
     plan_pnpm_tool, resolver_sets, unlocked_manifests, wires_npm_folder,
 };
@@ -92,7 +91,6 @@ pub use upgrade::{
     override_missing_base_message, upgrade_retry,
 };
 pub use user_patches::{UserPatches, plan_user_patches};
-pub use uv_locks::{StaleUvLock, stale_uv_locks};
 pub use version::{
     DX_VERSION, MODULE_VERSION, module_dependency_status, module_rules_dx_version, pin_is_valid,
     pin_rewrite_hint, read_module_dependency, read_version_pin, render_module_dependency,

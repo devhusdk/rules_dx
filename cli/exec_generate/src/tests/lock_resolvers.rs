@@ -1,5 +1,7 @@
 use super::*;
-use crate::wiring::seed_uv_lock;
+use crate::wiring::{check_pnpm_lock, check_uv_lock, seed_uv_lock};
+use dx_output::ColorMode;
+use dx_plan::args::{CommonOptions, OperationMode};
 use dx_update::backend::{UV_VERSION_LINE, UvClosure};
 
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
@@ -1248,6 +1250,7 @@ fn generate_warns_when_a_locked_project_leaves_out_the_python_version() {
                 ),
             );
             harness.write_source("lib/pyproject.toml", &project(member));
+            pin_uv(&mut harness);
             harness.write_source("uv.lock", lock);
             harness.intended = Some(intended_witness(mode, true, "", ""));
             let (code, out, err) = harness.run(&args);
@@ -1307,22 +1310,114 @@ fn a_go_mod_without_go_sum_is_downloaded_only_with_apply() {
 }
 
 #[test]
-fn generate_locks_python_again_when_pyproject_declares_a_new_dependency() {
-    let module = "module(name = \"app\")\nuv = use_extension(\"@rules_dx//python:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", lock = \"//:uv.lock\", pyproject = \"//:pyproject.toml\")\nuse_repo(uv, \"pypi\")\n";
-    let lock = "version = 1\n\n[[package]]\nname = \"app\"\nsource = { virtual = \".\" }\n";
-    let pending = "uv.lock is out of step with pyproject.toml for six; run dx generate --apply";
-    for (dependencies, stale) in [("[]", false), ("[\"six\"]", true)] {
-        let mut harness = Harness::new("generate-stale-uv");
-        harness.write_source("MODULE.bazel", module);
-        harness.write_source("BUILD.bazel", "");
-        harness.write_source("uv.lock", lock);
-        harness.write_source(
-            "pyproject.toml",
-            &format!("[project]\nname = \"app\"\ndependencies = {dependencies}\n"),
+fn a_uv_lock_that_uv_rejects_is_reported_and_apply_locks_it_again() {
+    for (codes, applies, launches, failed, note) in [
+        (vec![0i32], false, 1usize, false, None),
+        (
+            vec![1i32],
+            false,
+            1,
+            false,
+            Some("uv.lock is out of step with pyproject.toml; run dx generate --apply"),
+        ),
+        (vec![1i32, 0i32], true, 2, false, Some("wrote uv.lock")),
+        (
+            vec![2i32],
+            true,
+            1,
+            true,
+            Some("uv.lock not checked: uv lock --check exited 2"),
+        ),
+    ] {
+        let mut harness = Harness::new("generate-check-uv");
+        harness.write_source("uv.lock", "version = 1\n");
+        harness.launch_codes = codes.clone();
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let pinned = |name: &str| Some(harness.workspace.join(name).display().to_string());
+        let closure = UvClosure {
+            uv: pinned("uv"),
+            python: pinned("python"),
+            ..UvClosure::default()
+        };
+        let mut wiring = Wiring::default();
+        check_uv_lock(
+            applies,
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut wiring,
+            &closure,
+            Ecosystem::Uv.lockfile(),
         );
-        harness.intended = Some(intended_witness("check", true, "", ""));
-        let (code, out, err) = harness.run(&["generate"]);
-        assert_eq!(code == 1i32, stale, "{out}{err}");
-        assert_eq!(err.contains(pending), stale, "{err}");
+        let err = String::from_utf8_lossy(&err).into_owned();
+        assert_eq!(
+            harness.build_argv.borrow().len(),
+            launches,
+            "{codes:?} {err}"
+        );
+        assert_eq!(wiring.failed, failed, "{codes:?} {err}");
+        assert_eq!(
+            dx_notes(&err),
+            note.into_iter().collect::<Vec<_>>(),
+            "{codes:?}"
+        );
+    }
+}
+
+#[test]
+fn a_pnpm_lock_that_pnpm_rejects_is_reported_and_apply_locks_it_again() {
+    let note = "pnpm-lock.yaml failed pnpm install --frozen-lockfile; run dx generate --apply";
+    for (codes, applies, failed, expected) in [
+        (vec![0i32], false, false, None),
+        (vec![1i32], false, false, Some(note)),
+        (vec![1i32, 0i32], true, false, Some("wrote pnpm-lock.yaml")),
+        (
+            vec![2i32],
+            true,
+            true,
+            Some("pnpm-lock.yaml not checked: pnpm install --frozen-lockfile exited 2"),
+        ),
+    ] {
+        let mut harness = Harness::new("generate-check-pnpm");
+        harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+        harness.write_source("package.json", "{}");
+        harness.write_source("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+        harness.launch_codes = codes.clone();
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let request = GenerateRequest {
+            bazel_options: Vec::new(),
+            bazel_startup_options: Vec::new(),
+            common: CommonOptions {
+                color: ColorMode::Never,
+                include_edits: false,
+                max_findings: None,
+                output: OutputMode::Text { quiet: false },
+                quiet: false,
+                reports: Vec::new(),
+                verbose: false,
+            },
+            drop_deps: false,
+            list_unresolved: false,
+            mode: if applies {
+                OperationMode::Apply
+            } else {
+                OperationMode::Check
+            },
+            targets: Vec::new(),
+            workspace: None,
+        };
+        let mut wiring = Wiring::default();
+        check_pnpm_lock(
+            &request,
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut wiring,
+            Ecosystem::Npm.lockfile(),
+        );
+        let err = String::from_utf8_lossy(&err).into_owned();
+        assert_eq!(wiring.failed, failed, "{codes:?} {err}");
+        match expected {
+            Some(expected) => assert!(dx_notes(&err).contains(&expected), "{codes:?} {err}"),
+            None => assert!(dx_notes(&err).is_empty(), "{codes:?} {err}"),
+        }
     }
 }

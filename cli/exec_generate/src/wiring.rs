@@ -12,6 +12,7 @@ use dx_plan::args::GenerateRequest;
 use dx_process_core::owned_dir::OwnedDir;
 use dx_update::backend;
 use dx_update::backend::UvClosure;
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::io::Write;
@@ -218,6 +219,83 @@ fn warn_python_ranges(env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
     }
 }
 
+fn wire_stale_uv_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let Ok(Some(registry)) = env.tree.dependency_sets() else {
+        return;
+    };
+    let locks: BTreeSet<String> = registry
+        .sets
+        .iter()
+        .filter(|set| set.ecosystem == Ecosystem::Uv)
+        .filter(|set| {
+            set.manifests
+                .iter()
+                .any(|manifest| env.workspace.join(manifest).is_file())
+        })
+        .filter_map(|set| set.locks.first())
+        .filter(|lock| {
+            fs::metadata(env.workspace.join(lock)).is_ok_and(|metadata| metadata.len() > 0)
+        })
+        .cloned()
+        .collect();
+    if locks.is_empty() {
+        return;
+    }
+    let closure = uv_tools::configured_uv_closure(
+        env.runner,
+        env.query_runner,
+        env.workspace,
+        &request.bazel_startup_options,
+        false,
+    );
+    for lock in locks {
+        check_uv_lock(request.applies(), env, wiring, &closure, &lock);
+    }
+}
+
+pub(super) fn check_uv_lock(
+    applies: bool,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    closure: &UvClosure,
+    lock: &str,
+) {
+    let dir = Path::new(lock)
+        .parent()
+        .and_then(Path::to_str)
+        .unwrap_or_default();
+    match uv_lock_matches(env, closure, lock, dir) {
+        Ok(true) => {}
+        Ok(false) if applies => seed_uv_lock(env, wiring, closure, dir, lock),
+        Ok(false) => wiring.pending(
+            env.err,
+            format!("{lock} is out of step with pyproject.toml; run dx generate --apply"),
+        ),
+        Err(detail) => wiring.failed(env.err, format!("{lock} not checked: {detail}")),
+    }
+}
+
+fn uv_lock_matches(
+    env: &Env<'_>,
+    closure: &UvClosure,
+    lock: &str,
+    dir: &str,
+) -> Result<bool, String> {
+    let from = if dir.is_empty() { "." } else { dir };
+    let mut argv =
+        backend::uv_lock_argv(lock, from, closure, true, false).map_err(|error| error.coded())?;
+    argv.push("--quiet".to_owned());
+    match run_online(env, &argv, &[]) {
+        Ok(status) if status.code == Some(0i32) => Ok(true),
+        Ok(status) if status.code == Some(1i32) => Ok(false),
+        Ok(status) => Err(format!(
+            "uv lock --check exited {}",
+            lock_tools::exit_text(status.code)
+        )),
+        Err(error) => Err(format!("uv lock --check: {error}")),
+    }
+}
+
 fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
     let Ok(Some(registry)) = env.tree.dependency_sets() else {
         return;
@@ -229,6 +307,19 @@ fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &
             return;
         }
     };
+    for set in &registry.sets {
+        if set.ecosystem != Ecosystem::Npm {
+            continue;
+        }
+        let Some(lock) = set.locks.first().filter(|lock| {
+            fs::metadata(env.workspace.join(lock)).is_ok_and(|metadata| metadata.len() > 0)
+        }) else {
+            continue;
+        };
+        if stale.iter().all(|found| found.lock != *lock) {
+            check_pnpm_lock(request, env, wiring, lock);
+        }
+    }
     for dx_adopt::StalePnpmLock { dir, lock, missing } in stale {
         if request.applies() {
             seed_pnpm_lock(request, env, wiring, &dir, &lock);
@@ -242,41 +333,58 @@ fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &
     }
 }
 
-fn wire_stale_uv_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
-    let Ok(Some(registry)) = env.tree.dependency_sets() else {
-        return;
-    };
-    let stale = match dx_adopt::stale_uv_locks(env.workspace, &registry) {
-        Ok(stale) => stale,
-        Err(error) => {
-            wiring.failed(env.err, unread("Python locks", &error));
-            return;
-        }
-    };
-    if stale.is_empty() {
-        return;
+pub(super) fn check_pnpm_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    lock: &str,
+) {
+    let dir = Path::new(lock)
+        .parent()
+        .and_then(Path::to_str)
+        .unwrap_or_default();
+    match pnpm_lock_matches(request, env, dir) {
+        Ok(true) => {}
+        Ok(false) if request.applies() => seed_pnpm_lock(request, env, wiring, dir, lock),
+        Ok(false) => wiring.pending(
+            env.err,
+            format!("{lock} failed pnpm install --frozen-lockfile; run dx generate --apply"),
+        ),
+        Err(detail) => wiring.failed(env.err, format!("{lock} not checked: {detail}")),
     }
-    if !request.applies() {
-        for dx_adopt::StaleUvLock { lock, changed, .. } in stale {
-            let names = changed.into_iter().collect::<Vec<_>>().join(", ");
-            wiring.pending(
-                env.err,
-                format!(
-                    "{lock} is out of step with pyproject.toml for {names}; run dx generate --apply"
-                ),
-            );
-        }
-        return;
-    }
-    let closure = uv_tools::configured_uv_closure(
-        env.runner,
-        env.query_runner,
-        env.workspace,
-        &request.bazel_startup_options,
+}
+
+fn pnpm_lock_matches(
+    request: &GenerateRequest,
+    env: &Env<'_>,
+    dir: &str,
+) -> Result<bool, String> {
+    let path = env.workspace.join(dir);
+    let from = path.to_str().ok_or("non-UTF-8 path")?;
+    let layout = dependency_sets::pnpm_layout(env.workspace, dir).map_err(|error| error.to_string())?;
+    let command = [
+        "install",
+        "--lockfile-only",
+        "--frozen-lockfile",
+        "--offline",
+        "--loglevel=error",
+    ]
+    .map(str::to_owned);
+    let argv = backend::pnpm_run_argv(
+        &lock_tools::keep_analysis_state(request.bazel_head()),
         false,
+        from,
+        layout != PnpmLayout::Own,
+        &command,
     );
-    for dx_adopt::StaleUvLock { dir, lock, .. } in stale {
-        seed_uv_lock(env, wiring, &closure, &dir, &lock);
+    match env.runner.run(&argv, env.workspace, &[]) {
+        Ok(status) if status.code == Some(0i32) => Ok(true),
+        Ok(status) if status.code == Some(1i32) => Ok(false),
+        Ok(status) => Err(format!(
+            "pnpm install --frozen-lockfile exited {}",
+            lock_tools::exit_text(status.code)
+        )),
+        Err(error) => Err(format!("pnpm install --frozen-lockfile: {error}")),
     }
 }
 
@@ -375,9 +483,7 @@ fn wire_stale_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &
         Ok(false) => {}
         Ok(true) if !request.applies() => wiring.pending(
             env.err,
-            format!(
-                "{lock} is out of step with the Cargo manifests; run dx generate --apply"
-            ),
+            format!("{lock} is out of step with the Cargo manifests; run dx generate --apply"),
         ),
         Ok(true) => {
             match cargo_update(request, env).and_then(|update| run_cargo_update(env, &update)) {
@@ -830,6 +936,25 @@ fn seed_go_sums(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wirin
             wiring.pending(
                 env.err,
                 format!("would create {lock}; run dx generate --apply"),
+            );
+            continue;
+        }
+        download_go_sum(request, env, wiring, &lock);
+    }
+    for stale in plan.stale_sums {
+        let set = UnlockedManifest {
+            dir: stale.dir,
+            manifest: manifest_of(Ecosystem::Go),
+        };
+        let lock = set.beside(Ecosystem::Go.lockfile());
+        if !request.applies() {
+            let manifest = set.beside(set.manifest);
+            wiring.pending(
+                env.err,
+                format!(
+                    "{lock} has no line for {} {}, which {manifest} requires; run dx generate --apply",
+                    stale.module, stale.version
+                ),
             );
             continue;
         }

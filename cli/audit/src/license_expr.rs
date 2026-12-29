@@ -73,7 +73,7 @@ pub(crate) fn parse_license(text: &str) -> LicenseExpr {
 fn leaf_expr(req: &expression::ExpressionReq) -> LicenseExpr {
     match req.req.addition {
         Some(ref addition) => {
-            let base = req.req.license.to_string();
+            let base = canonical_id(&req.req.license.to_string());
             let exception = addition.to_string();
             let text = format!("{base} WITH {exception}");
             LicenseExpr::With {
@@ -82,8 +82,19 @@ fn leaf_expr(req: &expression::ExpressionReq) -> LicenseExpr {
                 text,
             }
         }
-        None => LicenseExpr::Ident(req.req.license.to_string()),
+        None => LicenseExpr::Ident(canonical_id(&req.req.license.to_string())),
     }
+}
+
+fn canonical_id(id: &str) -> String {
+    let versioned_gnu = ["AGPL-", "GFDL-", "GPL-", "LGPL-"]
+        .iter()
+        .any(|family| id.starts_with(family));
+    if !versioned_gnu || id.ends_with("-only") || id.ends_with("-or-later") {
+        return id.to_owned();
+    }
+    id.strip_suffix('+')
+        .map_or_else(|| format!("{id}-only"), |base| format!("{base}-or-later"))
 }
 
 fn merge_or(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
@@ -164,7 +175,7 @@ pub fn evaluate_license(
     let expr = parse_license(text);
     let names_blocked = || {
         text.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | ',' | '/'))
-            .any(|token| lookup(token) == IdClass::Blocked)
+            .any(|token| lookup(&canonical_id(token)) == IdClass::Blocked)
     };
     if expr == LicenseExpr::Unknown && names_blocked() {
         return TierOutcome::Deny;
@@ -306,6 +317,20 @@ mod tests {
                 TierOutcome::Allow
             );
         }
+    }
+
+    #[test]
+    fn a_deprecated_gnu_id_is_the_only_version_it_names() {
+        let table = contract_table();
+        let lookup = lookup(&table);
+        for text in ["AGPL-3.0", "MIT AND AGPL-3.0"] {
+            assert_eq!(
+                evaluate_license(text, Tier::Internal, &lookup, &none_approved()),
+                TierOutcome::Deny,
+                "{text}"
+            );
+        }
+        assert_eq!(parse_license("GPL-2.0+"), ident("GPL-2.0-or-later"));
     }
 
     #[test]

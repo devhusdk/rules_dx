@@ -1,6 +1,7 @@
 {
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "javascript",
+	"bundle_rules": ["javascript_next_app", "javascript_vite_build"],
 	"title": "JavaScript",
 	"family": "core",
 	"ecosystems": ["npm"],

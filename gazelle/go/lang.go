@@ -314,7 +314,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if data {
 			generated = rule.ExprFromValue(common.GoTestData())
 		}
-		common.SetTestData(r, common.ExistingRule(args.File, r.Kind(), r.Name()), generated, common.IsGoTestData)
+		common.SetOwnedAttr(r, common.ExistingRule(args.File, r.Kind(), r.Name()), "data", generated, common.IsGoTestData)
 		add(r, srcs, testImports)
 	}
 	if hasTest {

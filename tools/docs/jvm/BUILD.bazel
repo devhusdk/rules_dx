@@ -18,10 +18,10 @@ filegroup(
 rust_test(
     name = "java_extract_test",
     srcs = [
-        "extract_driver.rs",
-        "java_extract_test.rs",
+        "tests/extract_driver/mod.rs",
+        "tests/java_extract_test.rs",
     ],
-    crate_root = "java_extract_test.rs",
+    crate_root = "tests/java_extract_test.rs",
     data = [
         ":fixture_shapes_json",
         "//tools/docs/jvm/fixture:java/dx/fixture/shapes/Circle.java",
@@ -81,10 +81,10 @@ java_binary(
 rust_test(
     name = "kotlin_extract_test",
     srcs = [
-        "extract_driver.rs",
-        "kotlin_extract_test.rs",
+        "tests/extract_driver/mod.rs",
+        "tests/kotlin_extract_test.rs",
     ],
-    crate_root = "kotlin_extract_test.rs",
+    crate_root = "tests/kotlin_extract_test.rs",
     data = [
         ":dokka_extract_release",
         "//tools/docs/jvm/fixture:kotlin/dx/fixture/shapes/Circle.kt",
@@ -114,10 +114,10 @@ rust_test(
 rust_test(
     name = "scala_extract_test",
     srcs = [
-        "extract_driver.rs",
-        "scala_extract_test.rs",
+        "tests/extract_driver/mod.rs",
+        "tests/scala_extract_test.rs",
     ],
-    crate_root = "scala_extract_test.rs",
+    crate_root = "tests/scala_extract_test.rs",
     data = [
         ":scaladoc_extract_release",
         "//tools/docs/jvm/fixture:scala/dx/fixture/shapes/Circle.scala",

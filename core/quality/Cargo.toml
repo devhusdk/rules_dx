@@ -6,8 +6,8 @@ edition = "2024"
 
 [[test]]
 name = "preset_settings_test"
-path = "preset_settings_test.rs"
+path = "tests/preset_settings_test.rs"
 
 [[test]]
 name = "buildifier_config_test"
-path = "buildifier_config_test.rs"
+path = "tests/buildifier_config_test.rs"

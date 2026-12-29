@@ -14,7 +14,7 @@ _LANGUAGES = [
 
 rust_test(
     name = "shard_test",
-    srcs = ["shard_test.rs"],
+    srcs = ["tests/shard_test.rs"],
     data = ["//tools/docs/schema/fixture:shop_" + language + ".docs" for language in _LANGUAGES],
     env = {
         "DX_SHARD_" + language.upper(): "$(rootpath //tools/docs/schema/fixture:shop_" + language + ".docs)"

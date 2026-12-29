@@ -69,7 +69,7 @@ genrule(
 
 rust_test(
     name = "remote_cache_rc_test",
-    srcs = ["remote_cache_rc_test.rs"],
+    srcs = ["tests/remote_cache_rc_test.rs"],
     data = [
         "//:.bazelrc",
         "//tools:buildbuddy-credential-helper.bat",
@@ -88,7 +88,7 @@ exec_copy(
 
 rust_test(
     name = "action_clock_test",
-    srcs = ["action_clock_test.rs"],
+    srcs = ["tests/action_clock_test.rs"],
     data = [
         ":clock_in_exec",
         ":clock_in_target",
@@ -102,9 +102,9 @@ rust_test(
 
 nested_bazel_test(
     name = "contributor_remote_cache_test",
-    srcs = ["contributor_remote_cache_test.rs"],
+    srcs = ["tests/contributor_remote_cache_test.rs"],
     crate_name = "contributor_remote_cache_test",
-    crate_root = "contributor_remote_cache_test.rs",
+    crate_root = "tests/contributor_remote_cache_test.rs",
     data = [
         "//:.bazelrc",
         "//tools:buildbuddy-credential-helper.bat",
@@ -120,9 +120,9 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "bazel_flags_test",
-    srcs = ["bazel_flags_test.rs"],
+    srcs = ["tests/bazel_flags_test.rs"],
     crate_name = "bazel_flags_test",
-    crate_root = "bazel_flags_test.rs",
+    crate_root = "tests/bazel_flags_test.rs",
     data = ["//:.bazelrc"],
     env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
     deps = [
@@ -138,9 +138,9 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "host_platform_config_test",
-    srcs = ["host_platform_config_test.rs"],
+    srcs = ["tests/host_platform_config_test.rs"],
     crate_name = "host_platform_config_test",
-    crate_root = "host_platform_config_test.rs",
+    crate_root = "tests/host_platform_config_test.rs",
     data = [
         "//tools/testing/consumer:guard_module_srcs",
         "//tools/testing/consumer:guard_placeholder",

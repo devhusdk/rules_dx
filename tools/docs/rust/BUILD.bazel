@@ -21,7 +21,7 @@ filegroup(
 
 rust_test(
     name = "rustdoc_json_paths_test",
-    srcs = ["rustdoc_json_paths_test.rs"],
+    srcs = ["tests/rustdoc_json_paths_test.rs"],
     data = [":fixture_rustdoc_json"],
     env = {"DX_FIXTURE_RUSTDOC": "$(rootpath :fixture_rustdoc_json)"},
     deps = ["//tools/testing:dx_testing"],
@@ -29,7 +29,7 @@ rust_test(
 
 rust_test(
     name = "extract_test",
-    srcs = ["extract_test.rs"],
+    srcs = ["tests/extract_test.rs"],
     data = [
         ":fixture_rustdoc_json",
         ":fixture_srcs_file",

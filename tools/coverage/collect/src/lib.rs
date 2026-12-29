@@ -323,15 +323,7 @@ fn merge(profdata: &Path, inputs: &[PathBuf], output: &Path) -> Result<(), Strin
     if out.success() {
         Ok(())
     } else {
-        let dump: Vec<String> = inputs
-            .iter()
-            .map(|input| {
-                let bytes = fs::read(input).unwrap_or_default();
-                let hex: Vec<String> = bytes.iter().take(6000).map(|byte| format!("{byte:02x}")).collect();
-                format!("DUMP {} {}", bytes.len(), hex.join(""))
-            })
-            .collect();
-        Err(format!("{}{}", String::from_utf8_lossy(&out.stderr), dump.join("\n")))
+        Err(String::from_utf8_lossy(&out.stderr).into_owned())
     }
 }
 

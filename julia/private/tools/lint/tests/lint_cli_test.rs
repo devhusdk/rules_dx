@@ -84,44 +84,59 @@ mod tests {
         assert!(body.contains("\"line\":3,\"col\":17"), "{body}");
     }
 
-    #[test]
-    fn the_config_applies_from_the_root() {
+    fn lint_with_config(text: &str) -> (Output, String) {
         let scratch = dx_test_scratch::tempdir("julia-lint-config");
         let dir = scratch.path();
         let source = resolve_runfiles("_main/julia/private/tools/lint/tests/testdata/buggy.jl");
-        let files = [dir.join("src").join("buggy.jl")];
-        fs::create_dir_all(dir.join("src")).unwrap();
-        assert!(fs::copy(&source, &files[0]).unwrap() > 0u64);
+        let files = ["plain", "strict", "skipped"].map(|name| {
+            let file = dir.join(name).join("buggy.jl");
+            fs::create_dir_all(dir.join(name)).unwrap();
+            assert!(fs::copy(&source, &file).unwrap() > 0u64);
+            file
+        });
         let config = dir.join("mine.toml");
         let report = dir.join("report.json");
-        let rule = "\"rule\":\"index_from_length\"";
-        for (text, code, found, printed) in [
-            ("[rules]\nindex_from_length = \"warning\"\n", 0i32, true, ""),
-            ("[rules]\nindex_from_length = \"off\"\n", 0i32, false, ""),
-            ("exclude = [\"src/**\"]\n", 0i32, false, ""),
-            ("exclude = [\"test/**\"]\n", 0i32, true, ""),
-            (
-                "[[override]]\npaths = [\"src/**\"]\nrules = { index_from_length = \"off\" }\n",
-                0i32,
-                false,
-                "",
-            ),
-            ("no_such_key = 1\n", 2i32, false, "no_such_key"),
-            (
-                "[rules]\nno_such_rule = \"off\"\n",
-                2i32,
-                false,
-                "no_such_rule",
-            ),
+        fs::write(&report, "").unwrap();
+        fs::write(&config, text).unwrap();
+        let out = lint(dir, &report, &config, &files);
+        (out, fs::read_to_string(&report).unwrap())
+    }
+
+    #[test]
+    fn the_config_applies_from_the_root() {
+        let (out, body) = lint_with_config(concat!(
+            "exclude = [\"skipped/**\"]\n",
+            "[rules]\n",
+            "index_from_length = \"off\"\n",
+            "[[override]]\n",
+            "paths = [\"strict/**\"]\n",
+            "rules = { index_from_length = \"error\" }\n"
+        ));
+        assert_exit_code(&out, 0);
+        let severity = "\"severity\":\"error\",\"rule\":\"index_from_length\"";
+        for (dir, index_from_length, const_if_condition) in [
+            ("plain", false, true),
+            ("strict", true, true),
+            ("skipped", false, false),
         ] {
-            fs::write(&report, "").unwrap();
-            fs::write(&config, text).unwrap();
-            let out = lint(dir, &report, &config, &files);
-            assert_exit_code(&out, code);
-            let body = fs::read_to_string(&report).unwrap();
-            assert_eq!(body.contains(rule), found, "{text}: {body}");
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            assert!(stderr.contains(printed), "{text}: {stderr}");
+            let found = |rule: &str| {
+                body.lines()
+                    .any(|line| line.contains(dir) && line.contains(rule))
+            };
+            assert_eq!(found("index_from_length"), index_from_length, "{body}");
+            assert_eq!(found(severity), index_from_length, "{body}");
+            assert_eq!(found("const_if_condition"), const_if_condition, "{body}");
+        }
+    }
+
+    #[test]
+    fn unknown_config_names_are_a_tool_failure() {
+        let (out, body) = lint_with_config("no_such_key = 1\n[rules]\nno_such_rule = \"off\"\n");
+        assert_exit_code(&out, 2);
+        assert_eq!(body, "");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        for name in ["no_such_key", "no_such_rule"] {
+            assert!(stderr.contains(name), "{name}: {stderr}");
         }
     }
 

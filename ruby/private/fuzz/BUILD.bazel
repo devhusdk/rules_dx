@@ -46,6 +46,7 @@ cc_library(
 cc_shared_library(
     name = "cruzzy",
     shared_lib_name = "cruzzy/cruzzy.so",
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [":cruzzy_lib"],
 )
 

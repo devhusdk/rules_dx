@@ -164,6 +164,13 @@ func ownedDeclarations(args language.GenerateArgs) map[string]bool {
 	owned := make(map[string]bool)
 	add := func(r *rule.Rule) {
 		switch r.Kind() {
+		case common.NodeAddonKind:
+			for _, types := range r.AttrStrings("types") {
+				if local, _ := common.LocalSource(args.Rel, types); local != "" {
+					owned[local] = true
+				}
+			}
+			return
 		case libraryKind, testKind:
 		default:
 			return

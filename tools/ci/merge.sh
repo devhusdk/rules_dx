@@ -13,7 +13,10 @@ if [[ -z $changed ]]; then
   echo "merge.sh: nothing here differs from main" >&2
   exit 1
 fi
-mapfile -t files <<<"$changed"
+files=()
+while IFS= read -r file; do
+  files+=("$file")
+done <<<"$changed"
 if ! dx format "${files[@]}"; then
   echo "merge.sh: not merged. Run dx check --apply on the files above, commit, and run this again" >&2
   exit 1

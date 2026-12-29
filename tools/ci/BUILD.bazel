@@ -767,7 +767,11 @@ rust_test(
     srcs = ["tests/merge_test.rs"],
     data = ["merge.sh"],
     env = {"DX_MERGE": "$(rootpath merge.sh)"},
-    target_compatible_with = ["@platforms//os:linux"],
+    # Why: the stand-ins for dx and gh are shell scripts, which Windows cannot start.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
     deps = [
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",

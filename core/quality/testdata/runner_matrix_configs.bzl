@@ -6,8 +6,6 @@ load(":runner_matrix_tests.bzl", "matrix_case")
 
 visibility("private")
 
-_NO_PLATFORMS = ["linux_x86_64"]
-
 def _fixpoint_case(name, tool, binary, source_class, paths, config = None, **extra):
     sources = ",".join(["core/quality/configs/" + path for path in paths])
     return matrix_case(
@@ -19,7 +17,6 @@ def _fixpoint_case(name, tool, binary, source_class, paths, config = None, **ext
         srcs = config_labels(paths),
         path = sources,
         config = config,
-        platforms = _NO_PLATFORMS,
         **extra,
     )
 
@@ -100,7 +97,6 @@ def _lint_cases():
             "selene",
             "//rust/private/quality/tools:selene_tool",
             "//core/quality/configs/selene:config.toml",
-            platforms = _NO_PLATFORMS,
         ),
         _lint_case(
             "matrix_lua_selene_complexity",
@@ -109,7 +105,6 @@ def _lint_cases():
             "selene",
             "//rust/private/quality/tools:selene_tool",
             "//core/quality/configs/selene:config.toml",
-            platforms = _NO_PLATFORMS,
         ),
         _lint_case(
             "matrix_dart_lint_clean",
@@ -121,7 +116,6 @@ def _lint_cases():
             toolfile_tools = ["dart", "dart"],
             toolfile_srcs = ["//core/quality/configs/dart:config.yaml", "//core/quality/tests/testdata:dart_cfg/package_config.json"],
             toolfile_rels = ["analysis_options.yaml", ".dart_tool/package_config.json"],
-            platforms = ["linux_arm64", "macos_arm64", "windows_x86_64"],
         ),
         _lint_case(
             "matrix_swift_lint_clean",
@@ -130,7 +124,6 @@ def _lint_cases():
             "swift_lint",
             "//swift/private/tools:swift_format",
             "//core/quality/configs/swift_lint:config.json",
-            platforms = _NO_PLATFORMS,
         ),
     ]
 

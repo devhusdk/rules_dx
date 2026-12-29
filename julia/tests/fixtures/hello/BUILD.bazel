@@ -121,6 +121,7 @@ dx_coverage_test(
 rust_test(
     name = "relocate_test",
     size = "medium",
+    timeout = "short",
     srcs = ["relocate_test.rs"],
     data = ["//julia/tests/fixtures/hello/app:hello_standalone"],
     env = {"DX_HELLO_BIN": "$(rootpath //julia/tests/fixtures/hello/app:hello_standalone)"},

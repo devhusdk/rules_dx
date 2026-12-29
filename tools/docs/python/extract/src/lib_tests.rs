@@ -1,12 +1,17 @@
 use super::*;
 use serde_json::json;
+use std::sync::LazyLock;
 
-const GOOGLE: &str = include_str!("../testdata/mylib.google.json");
-const NUMPY: &str = include_str!("../testdata/npy.numpy.json");
+static GOOGLE: LazyLock<String> = LazyLock::new(|| real_griffe("DX_GRIFFE_GOOGLE"));
+static NUMPY: LazyLock<String> = LazyLock::new(|| real_griffe("DX_GRIFFE_NUMPY"));
 const PREFIX: &str = "python:mylib:";
 
+fn real_griffe(var: &str) -> String {
+    std::fs::read_to_string(dx_testing::env_file(var)).unwrap()
+}
+
 fn google() -> DocIr {
-    convert(GOOGLE, "mylib").unwrap()
+    convert(&GOOGLE, "mylib").unwrap()
 }
 
 fn symbol<'shard>(shard: &'shard DocIr, qualified: &str) -> &'shard Symbol {
@@ -33,7 +38,7 @@ fn incomplete(symbol: &Symbol) -> String {
 }
 
 fn edited(edit: impl FnOnce(&mut Value)) -> String {
-    let mut document: Value = serde_json::from_str(GOOGLE).unwrap();
+    let mut document: Value = serde_json::from_str(&GOOGLE).unwrap();
     edit(&mut document);
     document.to_string()
 }
@@ -129,7 +134,7 @@ fn docs_params_returns_and_examples_come_from_sections() {
 
 #[test]
 fn numpy_docstyle_supplies_types_and_docs() {
-    let shard = convert(NUMPY, "npy").unwrap();
+    let shard = convert(&NUMPY, "npy").unwrap();
     let scale = symbol(&shard, "scale");
     assert_eq!(scale.signature_text, "def scale(values, factor=2)");
     assert_eq!(scale.params[0].r#type, "list of int");
@@ -192,7 +197,7 @@ fn sources_and_extensions_are_recorded() {
     assert!(!source.generated);
     let config = String::from_utf8(grow.extensions[0].value.clone()).unwrap();
     assert!(
-        config.starts_with("docstyle=google;format=1;griffe=2.4.1;python="),
+        config.starts_with("docstyle=google;format=1;griffe="),
         "{config}"
     );
     assert_eq!(grow.extensions[0].key, KEY_CONFIG);
@@ -252,13 +257,13 @@ fn failures_are_rejected() {
             "griffe JSON is malformed: ",
         ),
         (
-            GOOGLE,
+            &GOOGLE,
             "other",
             |error| matches!(*error, PythonExtractError::ForeignPackage { .. }),
             "griffe JSON describes package 'mylib', expected 'other'",
         ),
         (
-            GOOGLE,
+            &GOOGLE,
             "a.b",
             |error| matches!(*error, PythonExtractError::InvalidPackage { .. }),
             "invalid package 'a.b'",
@@ -330,7 +335,7 @@ fn bare_star_is_kept_before_leading_keyword_only_parameters() {
 fn sources_are_mapped_through_the_manifest() {
     let manifest = "mylib/__init__.py\tpkg/src/mylib/__init__.py\t0\n";
     let sources = source_map(manifest).unwrap();
-    let mapped = convert_mapped(GOOGLE, "mylib", &|file| {
+    let mapped = convert_mapped(&GOOGLE, "mylib", &|file| {
         let staged = staged_path(file);
         sources
             .get(&staged)
@@ -342,7 +347,7 @@ fn sources_are_mapped_through_the_manifest() {
         matches!(error, PythonExtractError::UnmappedSource { ref staged } if staged.starts_with("mylib/")),
         "{error:?}"
     );
-    let generated = convert_mapped(GOOGLE, "mylib", &|file| {
+    let generated = convert_mapped(&GOOGLE, "mylib", &|file| {
         Ok((format!("pkg/src/{file}"), file.ends_with("x.py")))
     })
     .unwrap();

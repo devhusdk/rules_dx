@@ -373,7 +373,16 @@ mod tests {
         ] {
             let build = ci_workflow::job(path, builder).expect("a build job");
             let matrix = &build["strategy"]["matrix"];
-            let every_tool = [("needs.preflight.outputs.platforms", "")];
+            let hosts: Vec<&str> = input_validation::hosts()
+                .into_iter()
+                .map(|(host, _)| host)
+                .collect();
+            let released = serde_json::to_string(&hosts).expect("JSON");
+            let glob = format!("{{{}}}", hosts.join(","));
+            let every_tool = [
+                ("needs.preflight.outputs.platforms", ""),
+                ("needs.platforms.outputs.platforms", released.as_str()),
+            ];
             let platforms = evaluate(text_at(matrix, "/platform"), &every_tool);
             let named: Vec<&str> = ci_workflow::steps_of(&build)
                 .iter()
@@ -395,6 +404,7 @@ mod tests {
                 let downloaded: Vec<String> = ci_workflow::steps_of(&job)
                     .iter()
                     .filter_map(|step| step["with"]["pattern"].as_str())
+                    .map(|pattern| interpolate(pattern, &[("needs.platforms.outputs.glob", &glob)]))
                     .flat_map(|pattern| {
                         let (stem, listed) = pattern
                             .strip_suffix('}')
@@ -402,7 +412,8 @@ mod tests {
                             .expect("a pattern that lists its names");
                         listed
                             .split(',')
-                            .map(move |platform| format!("{stem}{platform}"))
+                            .map(|platform| format!("{stem}{platform}"))
+                            .collect::<Vec<_>>()
                     })
                     .collect();
                 assert_eq!(downloaded.len(), uploaded.len(), "{path} {reader}");
@@ -1190,6 +1201,13 @@ mod tests {
             (
                 "{a: {strategy: {matrix: {platform: '${{ fromJSON(inputs.platforms) }}'}}}}",
                 vec![json!({"off": "host choice", "workflow": "w", "job": "a"})],
+            ),
+            (
+                "{a: {strategy: {matrix: {platform: '${{ fromJSON(inputs.platforms) }}', exclude: [{platform: mac}]}}}}",
+                vec![
+                    json!({"off": "host choice", "workflow": "w", "job": "a"}),
+                    json!({"off": "hosts", "workflow": "w", "job": "a", "hosts": ["mac"]}),
+                ],
             ),
             (
                 "{a: {strategy: {matrix: '${{ fromJSON(inputs.matrix) }}'}}}",

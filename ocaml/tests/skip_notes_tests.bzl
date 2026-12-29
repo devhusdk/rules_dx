@@ -18,8 +18,15 @@ _NO_ANNOT = {
 
 _NO_ZANUDA = "zanuda: skipped, not supported on {}. Reason: no zanuda prebuilt is published for Windows\n"
 
+def _on_windows_no_zanuda(elsewhere):
+    return select({
+        "//core/env:windows_arm64": [_NO_ZANUDA.format("windows_arm64")],
+        "//core/env:windows_x86_64": [_NO_ZANUDA.format("windows_x86_64")],
+        "//conditions:default": elsewhere,
+    })
+
 def ocaml_skip_notes_tests(name, **kwargs):
-    """Declares the tests that unchecked OCaml files are named with a reason and that checked ones give no note, except on Windows, which has no zanuda."""
+    """Declares the tests that unchecked OCaml files are named with a reason and that checked ones give no note, except on Windows, where the only note says it has no zanuda."""
     _notes_test(
         name = name + "_ppx",
         notes = ["ocaml on ocaml/tests/fixtures/runtime/rewritten.ml: skipped, the check cannot run the ppx rewriter //ocaml/tests/fixtures/runtime:rewriter; move code that does not need it to a module without ppx\n"],
@@ -34,27 +41,19 @@ def ocaml_skip_notes_tests(name, **kwargs):
     for (target, sources) in _NO_ANNOT.items():
         _lint_notes_test(
             name = name + "_" + target,
-            notes = ["zanuda on {}: skipped, it reads the .cmt and .cmti files, which the target does not write; drop -no-bin-annot from its opts to check them\n".format(sources)],
+            notes = _on_windows_no_zanuda(["zanuda on {}: skipped, it reads the .cmt and .cmti files, which the target does not write; drop -no-bin-annot from its opts to check them\n".format(sources)]),
             target_under_test = "//ocaml/tests/fixtures/runtime:" + target,
             **kwargs,
         )
     _lint_notes_test(
         name = name + "_annot",
-        notes = select({
-            "//core/env:windows_arm64": [_NO_ZANUDA.format("windows_arm64")],
-            "//core/env:windows_x86_64": [_NO_ZANUDA.format("windows_x86_64")],
-            "//conditions:default": [],
-        }),
+        notes = _on_windows_no_zanuda([]),
         target_under_test = "//ocaml/tests/fixtures/runtime:shout",
         **kwargs,
     )
     _lint_notes_test(
         name = name + "_ppx_lint",
-        notes = select({
-            "//core/env:windows_arm64": [_NO_ZANUDA.format("windows_arm64")],
-            "//core/env:windows_x86_64": [_NO_ZANUDA.format("windows_x86_64")],
-            "//conditions:default": ["zanuda on ocaml/tests/fixtures/runtime/rewritten.ml: skipped, it cannot tell the code a ppx generates from yours; move code that does not need it to a module without ppx\n"],
-        }),
+        notes = _on_windows_no_zanuda(["zanuda on ocaml/tests/fixtures/runtime/rewritten.ml: skipped, it cannot tell the code a ppx generates from yours; move code that does not need it to a module without ppx\n"]),
         target_under_test = "//ocaml/tests/fixtures/runtime:rewritten",
         **kwargs,
     )

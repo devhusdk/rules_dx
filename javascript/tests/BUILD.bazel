@@ -152,6 +152,7 @@ javascript_test(
 
 javascript_test(
     name = "vitest_driver_test",
+    size = "medium",
     srcs = ["vitest_driver.test.mjs"],
     data = [
         "//:node_modules/vitest",

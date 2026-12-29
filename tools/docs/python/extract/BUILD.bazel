@@ -1,6 +1,5 @@
 load("@dx_crates//python_extract:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("//core:defs.bzl", "json_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
@@ -31,34 +30,27 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    compile_data = [
-        "testdata/mylib.google.json",
-        "testdata/npy.numpy.json",
-    ],
     coverage_lib = ":dx_docs_python_extract",
     crate_name = "dx_docs_python_extract",
-    data = glob(
-        ["testdata/**"],
-        allow_empty = True,
-    ),
+    data = [
+        "//tools/docs/python/fixture:google_ir_griffe_json",
+        "//tools/docs/python/fixture:numpy_ir_griffe_json",
+    ],
+    env = {
+        "DX_GRIFFE_GOOGLE": "$(rootpath //tools/docs/python/fixture:google_ir_griffe_json)",
+        "DX_GRIFFE_NUMPY": "$(rootpath //tools/docs/python/fixture:numpy_ir_griffe_json)",
+    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ) + [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",
+        "//tools/testing:dx_testing",
     ],
 )
 
 module_srcs(name = "module_srcs")
-
-json_library(
-    name = "json_files",
-    srcs = [
-        "testdata/mylib.google.json",
-        "testdata/npy.numpy.json",
-    ],
-)
 
 starlark_library(
     name = "starlark_files",

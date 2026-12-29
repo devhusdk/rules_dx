@@ -136,6 +136,10 @@ func (l *dispatchLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
 	return nil
 }
 
+func (*dispatchLang) MergedIntoParent(repoRoot, rel string) bool {
+	return common.ServedFolder(repoRoot, rel)
+}
+
 func (*dispatchLang) KnownDirectives() []string { return []string{common.FixtureTestonlyDirective} }
 
 const skippedKey = "dx_git_ignored"
@@ -394,6 +398,7 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 	checkRemoved(args, result.Empty, l.fail)
 	common.MarkRemoved(args, composedKinds(), slices.Concat(args.OtherEmpty, result.Empty), slices.Concat(args.OtherGen, result.Gen))
 	if args.Config != nil {
+		common.HoldDepsOfBrokenSources(args, slices.Concat(args.OtherGen, result.Gen))
 		if err := l.snapshot.RecordDir(args.Dir, args.Config.ValidBuildFileNames); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 		}

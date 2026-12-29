@@ -147,6 +147,31 @@ let package = Package(
     }
 
     #[test]
+    fn a_manifest_that_declares_by_system_is_not_rewritten_from_one_system() {
+        let text = concat!(
+            "// swift-tools-version: 6.0\nimport PackageDescription\n",
+            "let package = Package(name: \"demo\", targets: [.target(name: \"Demo\")])\n",
+            "#if os(macOS)\npackage.targets.append(.target(name: \"Mac\"))\n#endif\n",
+        );
+        let alone = import(&[("Package.swift", text)], &["Package.swift"]).unwrap();
+        assert_eq!(alone.manifest, "");
+        assert_eq!(
+            left(&alone),
+            ["Package.swift: what it declares only on some systems"]
+        );
+
+        let merged = import(
+            &[("Package.swift", PARENT), ("sub/Package.swift", text)],
+            &["Package.swift", "sub/Package.swift"],
+        )
+        .unwrap();
+        assert!(left(&merged).contains(
+            &"sub/Package.swift: the targets and dependencies it declares only on other systems"
+                .to_owned()
+        ));
+    }
+
+    #[test]
     fn a_package_swift_that_swift_refuses_is_an_error_that_names_it() {
         for (text, reason) in [("missing()\n", "missing"), ("", "package")] {
             let text = format!("// swift-tools-version: 6.0\nimport PackageDescription\n{text}");

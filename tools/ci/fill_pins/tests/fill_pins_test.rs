@@ -154,7 +154,7 @@ mod tests {
 
     fn filled() -> String {
         let dir = release_dir(&manifest(), true);
-        fill_pins::fill("v1.2.3", dir.path(), PINS, REPO, ok).unwrap()
+        fill_pins::fill("v1.2.3", dir.path(), PINS, REPO, None, ok).unwrap()
     }
 
     #[test]
@@ -236,6 +236,7 @@ mod tests {
             &manifests(&manifest(), &gazelle_manifest()),
             &once,
             REPO,
+            None,
         )
         .unwrap();
         assert_eq!(once, twice);
@@ -246,12 +247,19 @@ mod tests {
         let dir = release_dir(&manifest(), true);
         let seen = RefCell::new(Vec::new());
         drop(
-            fill_pins::fill("v1.2.3", dir.path(), PINS, REPO, |manifest, bundle| {
-                assert!(bundle.ends_with(fill_pins::BUNDLE));
-                seen.borrow_mut()
-                    .push(manifest.file_name().unwrap().to_string_lossy().into_owned());
-                Ok(())
-            })
+            fill_pins::fill(
+                "v1.2.3",
+                dir.path(),
+                PINS,
+                REPO,
+                None,
+                |manifest, bundle| {
+                    assert!(bundle.ends_with(fill_pins::BUNDLE));
+                    seen.borrow_mut()
+                        .push(manifest.file_name().unwrap().to_string_lossy().into_owned());
+                    Ok(())
+                },
+            )
             .unwrap(),
         );
         assert_eq!(seen.into_inner(), fill_pins::MANIFESTS);
@@ -261,9 +269,10 @@ mod tests {
     fn refuses_a_missing_manifest_or_bundle() {
         let dir = release_dir(&manifest(), true);
         fs::remove_file(dir.path().join(fill_pins::GAZELLE_MANIFEST)).unwrap();
-        let error = fill_pins::fill("v1.2.3", dir.path(), PINS, REPO, ok).unwrap_err();
+        let error = fill_pins::fill("v1.2.3", dir.path(), PINS, REPO, None, ok).unwrap_err();
         let no_bundle = release_dir(&manifest(), false);
-        let bundle_error = fill_pins::fill("v1.2.3", no_bundle.path(), PINS, REPO, ok).unwrap_err();
+        let bundle_error =
+            fill_pins::fill("v1.2.3", no_bundle.path(), PINS, REPO, None, ok).unwrap_err();
         assert_eq!(
             [error, bundle_error],
             [
@@ -282,7 +291,7 @@ mod tests {
     #[test]
     fn refuses_when_verification_fails() {
         let dir = release_dir(&manifest(), true);
-        let error = fill_pins::fill("v1.2.3", dir.path(), PINS, REPO, |_, _| {
+        let error = fill_pins::fill("v1.2.3", dir.path(), PINS, REPO, None, |_, _| {
             Err("not attested".to_owned())
         })
         .unwrap_err();
@@ -302,6 +311,7 @@ mod tests {
             &manifests(&dx, &gazelle_manifest()),
             PINS,
             REPO,
+            None,
         )
         .unwrap();
         assert_eq!(out, filled());
@@ -327,6 +337,7 @@ mod tests {
                     &manifests(&dx, &gazelle_manifest()),
                     PINS,
                     REPO,
+                    None,
                 )
                 .unwrap_err()
             })
@@ -346,11 +357,48 @@ mod tests {
             .into_iter()
             .map(|(name, text)| (name, text.replace(&removed, "")))
             .collect();
-        let error = fill_pins::fill_from_manifests("v1.2.3", &all, PINS, REPO).unwrap_err();
+        let error = fill_pins::fill_from_manifests("v1.2.3", &all, PINS, REPO, None).unwrap_err();
         assert_eq!(
             error,
             format!("{} has no line in the manifests", first.asset)
         );
+    }
+
+    #[test]
+    fn a_platform_that_is_not_released_needs_no_line() {
+        let platforms: Vec<String> = registry()
+            .into_iter()
+            .map(|entry| entry.key)
+            .filter(|key| key != "any" && key != "macos_arm64")
+            .collect();
+        let unreleased: Vec<String> = registry()
+            .into_iter()
+            .filter(|entry| entry.key == "macos_arm64")
+            .map(|entry| entry.asset)
+            .collect();
+        let all: Vec<(String, String)> = manifests(&manifest(), &gazelle_manifest())
+            .into_iter()
+            .map(|(name, text)| {
+                let kept = text
+                    .split_inclusive('\n')
+                    .filter(|line| {
+                        !unreleased
+                            .iter()
+                            .any(|asset| line.trim_end().ends_with(&format!("  {asset}")))
+                    })
+                    .collect();
+                (name, kept)
+            })
+            .collect();
+        let out =
+            fill_pins::fill_from_manifests("v1.2.3", &all, PINS, REPO, Some(&platforms)).unwrap();
+        assert!(
+            unreleased.iter().all(|asset| !out.contains(asset.as_str())),
+            "{out}"
+        );
+        assert!(out.contains("linux_x86_64"), "{out}");
+        let error = fill_pins::fill_from_manifests("v1.2.3", &all, PINS, REPO, None).unwrap_err();
+        assert!(error.ends_with("has no line in the manifests"), "{error}");
     }
 
     #[test]
@@ -359,9 +407,14 @@ mod tests {
         let twice = manifest.lines().last().unwrap();
         let (_, asset) = twice.split_once("  ").unwrap();
         let gazelle = format!("{}{twice}", gazelle_manifest());
-        let error =
-            fill_pins::fill_from_manifests("v1.2.3", &manifests(&manifest, &gazelle), PINS, REPO)
-                .unwrap_err();
+        let error = fill_pins::fill_from_manifests(
+            "v1.2.3",
+            &manifests(&manifest, &gazelle),
+            PINS,
+            REPO,
+            None,
+        )
+        .unwrap_err();
         assert_eq!(
             error,
             format!("dx-gazelle-sha256sums.txt: {asset} is listed twice")
@@ -392,6 +445,7 @@ mod tests {
                 &manifests(&dx, &gazelle_manifest()),
                 PINS,
                 REPO,
+                None,
             )
             .unwrap_err();
             assert!(error.contains(reason), "{error}");
@@ -401,10 +455,11 @@ mod tests {
     #[test]
     fn refuses_a_tag_that_differs_from_dx_version_or_an_old_schema() {
         let all = manifests(&manifest(), &gazelle_manifest());
-        let error = fill_pins::fill_from_manifests("v1.2.4", &all, PINS, REPO).unwrap_err();
+        let error = fill_pins::fill_from_manifests("v1.2.4", &all, PINS, REPO, None).unwrap_err();
         assert_eq!(error, "tag v1.2.4 differs from DX_VERSION 1.2.3");
         let old = PINS.replace("SCHEMA = 1\n", "");
-        let schema_error = fill_pins::fill_from_manifests("v1.2.3", &all, &old, REPO).unwrap_err();
+        let schema_error =
+            fill_pins::fill_from_manifests("v1.2.3", &all, &old, REPO, None).unwrap_err();
         assert_eq!(schema_error, "pins.bzl is not SCHEMA = 1");
     }
 
@@ -443,7 +498,7 @@ mod tests {
         for (args, says) in [
             (
                 &[][..],
-                "usage: fill_pins_bin <tag> (--manifest FILE... | --check [--dir DIR]) [--pins PATH] [--repo OWNER/NAME]",
+                "usage: fill_pins_bin <tag> (--manifest FILE... | --check [--dir DIR]) [--pins PATH] [--repo OWNER/NAME] [--platforms JSON]",
             ),
             (&["v1.2.3", "--repo"], "--repo needs a value"),
             (&["v1.2.3", "--bogus", "x"], "unknown flag --bogus"),
@@ -577,12 +632,13 @@ mod tests {
     #[test]
     fn manifest_mode_points_the_url_at_the_repo() {
         let all = manifests(&manifest(), &gazelle_manifest());
-        let out = fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "someone/fork").unwrap();
+        let out =
+            fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "someone/fork", None).unwrap();
         assert!(out.contains(
         "URL_TEMPLATE = \"https://github.com/someone/fork/releases/download/v{version}/{asset}\""
     ));
         let slash_error =
-            fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "no-slash").unwrap_err();
+            fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "no-slash", None).unwrap_err();
         assert_eq!(slash_error, "repo \"no-slash\" must be OWNER/NAME");
     }
 
@@ -599,6 +655,7 @@ mod tests {
                 dir: dir.path(),
                 current: &empty(),
                 repo: REPO,
+                platforms: None,
             },
             nothing,
             ok,
@@ -616,6 +673,7 @@ mod tests {
                 dir: dir.path(),
                 current: &filled(),
                 repo: REPO,
+                platforms: None,
             },
             nothing,
             ok,
@@ -633,6 +691,7 @@ mod tests {
                 dir: dir.path(),
                 current: &pins,
                 repo: REPO,
+                platforms: None,
             },
             nothing,
             ok,
@@ -656,6 +715,7 @@ mod tests {
                 dir: dir.path(),
                 current: &filled(),
                 repo: REPO,
+                platforms: None,
             },
             nothing,
             |_, _| Err("not attested".to_owned()),
@@ -673,6 +733,7 @@ mod tests {
                 dir: dir.path(),
                 current: &filled(),
                 repo: "someone/fork",
+                platforms: None,
             },
             nothing,
             ok,

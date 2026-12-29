@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -83,8 +85,15 @@ func (l lexers) read(dir, file string) ([]byte, error) {
 		return common.ReadOptional(filepath.Join(dir, file))
 	}
 	content, err := common.ReadOptional(filepath.Join(dir, source))
+	if !lexerWellFormed(content) {
+		broken.Note(content)
+	}
 	return lexerCode(content), err
 }
+
+var lexerStart = regexp.MustCompile(`\A(?:\s|\(\*(?s:.*?)\*\))*(?:\{|let\b|rule\b|refill\b|\z)`)
+
+func lexerWellFormed(content []byte) bool { return lexerStart.Match(content) }
 
 func lexerCode(content []byte) []byte {
 	var blocks [][]byte

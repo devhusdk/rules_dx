@@ -176,7 +176,9 @@ sub run {
         ] {
             let out = config_findings(
                 "App.pm",
-                &format!("package App;\n{import}\n\nsub startup ($self) {{\n    return $self;\n}}\n\n1;\n"),
+                &format!(
+                    "package App;\n{import}\n\nsub startup ($self) {{\n    return $self;\n}}\n\n1;\n"
+                ),
             );
             assert_eq!(
                 out.stdout

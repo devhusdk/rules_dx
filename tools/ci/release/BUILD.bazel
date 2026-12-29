@@ -21,6 +21,7 @@ rust_test(
         "python_tools.sh",
         "verify_cells.sh",
         "//cli/prebuilt:release_assets",
+        "//tools/ci/publish:scripts",
     ],
     env = {
         "DX_GO_TOOLS_SH": "$(rootpath go_tools.sh)",

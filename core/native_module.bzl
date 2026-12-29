@@ -1,5 +1,7 @@
 """Gives a shared library the file name a language runtime imports it by."""
 
+load("@bazel_lib//lib:copy_file.bzl", "COPY_FILE_TOOLCHAINS", "copy_file_action")
+
 visibility([
     "//javascript/private",
     "//python/private",
@@ -16,13 +18,16 @@ def _native_module_impl(ctx):
     windows = ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo])
     extension = ctx.attr.windows_extension if windows else ctx.attr.extension
     module = ctx.actions.declare_file(ctx.attr.module_name + extension)
-    ctx.actions.symlink(output = module, target_file = libraries[0])
+    if windows:
+        copy_file_action(ctx, libraries[0], module)
+    else:
+        ctx.actions.symlink(output = module, target_file = libraries[0])
     runfiles = ctx.runfiles([module]).merge(built.default_runfiles)
     return [DefaultInfo(files = depset([module]), runfiles = runfiles)]
 
 native_module = rule(
     implementation = _native_module_impl,
-    doc = "Symlinks one shared library to module_name with the extension of the target platform.",
+    doc = "Gives one shared library the name module_name with the extension of the target platform. Windows gets a copy, because Node.js there loads the file behind a link, whose .dll name it reads as JavaScript.",
     attrs = {
         "library": attr.label(mandatory = True, doc = "Target that builds the shared library."),
         "linked": attr.bool(doc = "library is a cc_binary with linkshared, whose executable is the shared library."),
@@ -31,4 +36,5 @@ native_module = rule(
         "windows_extension": attr.string(mandatory = True, doc = "Extension of the module on Windows, with its dot."),
         "_windows": attr.label(default = "@platforms//os:windows"),
     },
+    toolchains = COPY_FILE_TOOLCHAINS,
 )

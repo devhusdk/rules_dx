@@ -10,7 +10,7 @@ load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
-load("//core/quality:sources.bzl", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "site_root_error")
+load("//core/quality:sources.bzl", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "public_dir_error", "site_root_error")
 load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "framework_checks")
 load("//javascript/private/quality:tsc.bzl", "DeclarationsInfo")
 load("//tools/docs/components:aspect.bzl", "COMPONENTS_DOCS_ATTRS", "components_library_docs")
@@ -54,7 +54,7 @@ def dx_framework_jest_config_rule(ext, transform, doc):
 
 def _check_links(ctx):
     what = "mdx_library " + str(ctx.label)
-    error = links_error(what, ctx.files.links, ctx.files.srcs, "srcs", generated_links = True) or site_root_error(what, ctx.attr.site_root)
+    error = links_error(what, ctx.files.links, ctx.files.srcs, "srcs", generated_links = True) or site_root_error(what, ctx.attr.site_root) or public_dir_error(what, ctx.attr.public_dir, ctx.attr.site_root)
     if error != "":
         fail(error)
 
@@ -211,7 +211,7 @@ def _dx_local_tags(tags):
     """Returns `tags` without `requires-network`: a rule passes its tags on to the actions that copy sources, which other targets declare too."""
     return [tag for tag in tags if tag != "requires-network"]
 
-def _dx_framework_run(name, builder, outs, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
+def _dx_framework_run(name, builder, outs, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None, out_files = []):
     inputs = dx_list(srcs) + ([config] if builder != "types" else []) + ([package_json] if package_json else []) + dx_list(public) + dx_list(deps) + [node_modules + "/" + package for package in packages]
     _dx_framework_inputs(
         name = name + "_dx_inputs",
@@ -228,6 +228,7 @@ def _dx_framework_run(name, builder, outs, srcs, config, node_modules, packages,
         chdir = native.package_name(),
         env = {"VITE_TOOL_INPUTS": name + "_dx_inputs.txt"},
         mnemonic = mnemonic + "SsrBuild" if ssr_entry else mnemonic + "Build",
+        outs = out_files,
         out_dirs = outs,
         tool = tool,
         visibility = visibility,
@@ -278,9 +279,13 @@ def javascript_framework_types(name, framework, data, node_modules, packages = [
     step = _TYPES_STEPS.get(framework)
     if step == None:
         fail("javascript_framework_types {}: framework must be one of {}, not \"{}\"".format(name, ", ".join(sorted(_TYPES_STEPS)), framework))
-    command = {key: step[key] for key in ["command", "declarations", "from", "outs", "package", "references"] if key in step}
+    command = {key: step[key] for key in ["command", "declarations", "from", "outs", "package", "references", "tsconfig"] if key in step}
+    files = []
+    if "tsconfig" in step:
+        command["base"] = name + ".tsconfig.json"
+        files = [command["base"]]
     tool = _dx_framework_tool(name, tags, testonly)
-    _dx_framework_run(name, "types", step["outs"], data, shell.quote(json.encode(command)).replace("$", "$$"), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)
+    _dx_framework_run(name, "types", step["outs"], data, shell.quote(json.encode(command)).replace("$", "$$"), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool, out_files = files)
 
 def javascript_types_sources(name, data, visibility = None, tags = [], testonly = None):
     """Gives the files of one package to the targets of another: to a javascript_framework_types above it, or to the scripts that import them."""

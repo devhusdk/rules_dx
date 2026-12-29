@@ -258,7 +258,7 @@ Expiry uses today's UTC date. `DX_AUDIT_TODAY=YYYY-MM-DD` pins it.
 
 ## `license.toml`
 
-Without a `license.toml`, `dx license` assumes you ship your software to others. Then only permissive licenses pass (those the [Blue Oak Council list](https://blueoakcouncil.org/list) rates Model, Gold, Silver or Bronze, such as MIT, Apache-2.0, BSD and ISC). Every license finding is an error. A list you set replaces the built-in one, and your `blocked`, `deny` and `review` lists win over built-in permissive ones. Every key is in the [config reference](config.md#licensetoml).
+Without a `license.toml`, `dx license` assumes you ship your software to others. Then only permissive licenses pass (those the [Blue Oak Council list](https://blueoakcouncil.org/list) rates Model, Gold, Silver or Bronze, such as MIT, Apache-2.0, BSD and ISC, and Perl's `Artistic-1.0-Perl`). Every license finding is an error. A list you set replaces the built-in one, and your `blocked`, `deny` and `review` lists win over built-in permissive ones. Every key is in the [config reference](config.md#licensetoml).
 
 ```toml
 [policy]

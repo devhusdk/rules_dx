@@ -9,7 +9,10 @@ terraform_library(
         "@dx_terraform_providers//:time",
     ],
     visibility = ["//visibility:public"],
-    deps = ["//modules/shared:terraform"],
+    deps = [
+        "//.modules/net:terraform",
+        "//modules/shared:terraform",
+    ],
 )
 
 starlark_library(

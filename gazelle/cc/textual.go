@@ -55,15 +55,23 @@ func inSubpackage(dir, name string) bool {
 
 func expandTextual(args language.GenerateArgs, parsed lexCache, content []byte) (files, imports []string) {
 	seen := make(map[string]bool)
-	var visit func(content []byte)
-	visit = func(content []byte) {
-		for _, include := range parsed.get(content).resolvableIncludes(args.Config) {
+	var visit func(content []byte, from string)
+	visit = func(content []byte, from string) {
+		lex := parsed.get(content)
+		for _, include := range lex.resolvableIncludes(args.Config) {
 			if isTextual(include) {
-				if file, ok := packageFile(args.Dir, args.Rel, include); ok {
+				file, ok := "", false
+				if slices.Contains(lex.quoted, include) {
+					file, ok = packageFile(args.Dir, args.Rel, path.Join(from, include))
+				}
+				if !ok {
+					file, ok = packageFile(args.Dir, args.Rel, include)
+				}
+				if ok {
 					if !seen[file] {
 						seen[file] = true
 						if nested, err := os.ReadFile(filepath.Join(args.Dir, file)); err == nil {
-							visit(nested)
+							visit(nested, path.Dir(file))
 						}
 					}
 					continue
@@ -74,7 +82,7 @@ func expandTextual(args language.GenerateArgs, parsed lexCache, content []byte) 
 			}
 		}
 	}
-	visit(content)
+	visit(content, ".")
 	slices.Sort(imports)
 	for file := range seen {
 		files = append(files, file)

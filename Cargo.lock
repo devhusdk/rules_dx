@@ -688,14 +688,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ci_affected_tests"
-version = "0.0.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "ci_docs_scope"
 version = "0.0.0"
 
@@ -2084,6 +2076,7 @@ version = "0.0.0"
 name = "dx_http"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "regex",
  "ring",
  "rustls",

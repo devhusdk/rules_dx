@@ -57,7 +57,7 @@ func adoptReferences(args language.GenerateArgs, rep common.Reporter, families [
 			continue
 		}
 		rep.Adopt(common.Adoption{
-			Kinds: map[string]rule.KindInfo{f.kind: kinds()[f.kind]},
+			Kinds: map[string]rule.KindInfo{f.kind: referencedKinds()[f.kind]},
 			Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
 				return common.SourceImports{Imports: f.referenced(args, r, files), Partial: true}
 			},
@@ -65,7 +65,16 @@ func adoptReferences(args language.GenerateArgs, rep common.Reporter, families [
 	}
 }
 
+var referencedKinds = sync.OnceValue(kinds)
+
 func inRepository(file string) bool { return file != ".." && !strings.HasPrefix(file, "../") }
+
+func walkRoot(dir string) string {
+	if dir == "." {
+		return ""
+	}
+	return dir
+}
 
 var pklGrammar = sync.OnceValue(func() *ts.Language { return pkl.Language() })
 
@@ -133,7 +142,7 @@ func pklGlob(c *config.Config, dir, pattern string) []string {
 	if err != nil {
 		return nil
 	}
-	root := strings.TrimPrefix(fixed, ".")
+	root := walkRoot(fixed)
 	below := strings.Contains(strings.Join(rest, "/"), "**")
 	var out []string
 	err = common.WalkDir(c, root, func(name string, d fs.DirEntry, err error) error {

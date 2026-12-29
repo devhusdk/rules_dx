@@ -104,8 +104,8 @@ func (n JSNaming) isTest(args language.GenerateArgs, src string, content []byte)
 	return runsJest(args.Config, args.Rel)
 }
 
-func failTestName(rep Reporter, rel, language, file string) {
-	rep.Fail(InPackage(rel), "%s: %s holds tests, and test files are *.test%s: %s", language, file, path.Ext(file), scriptTestMove(file))
+func failTestName(rep Reporter, c *config.Config, rel, language, file string) {
+	rep.Fail(InPackage(rel), "%s: %s holds tests, and test files are *.test%s: %s", language, file, path.Ext(file), scriptTestMove(c, file))
 }
 
 func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, rep Reporter) []JSSource {
@@ -129,10 +129,10 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 		}
 		if test && !namedTestScript(src) {
 			file := path.Join(args.Rel, src)
-			failTestName(rep, args.Rel, naming.Language, file)
+			failTestName(rep, args.Config, args.Rel, naming.Language, file)
 			for _, compiled := range slices.Compact(compiledNames(file)) {
 				if IsFile(args.Config, compiled) {
-					failTestName(rep, args.Rel, naming.Language, compiled)
+					failTestName(rep, args.Config, args.Rel, naming.Language, compiled)
 				}
 			}
 		}

@@ -229,6 +229,7 @@ nested_bazel_test(
     args = [
         "--exact",
         "tests::a_fresh_project_passes_from_init_to_check",
+        "tests::generate_repairs_generated_files_that_no_longer_evaluate",
     ],
     crate = ":e2e_consumer_test_crate",
     data = E2E_FIRST_RUN_DATA + E2E_GAZELLE_DATA,

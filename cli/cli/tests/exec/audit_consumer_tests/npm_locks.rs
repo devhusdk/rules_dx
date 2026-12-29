@@ -69,6 +69,23 @@ fn consumer_npm_set_reads_its_lock_and_the_npm_snapshot() {
 }
 
 #[test]
+fn an_empty_npm_lock_fails_instead_of_scanning_clean() {
+    let harness = npm_harness("npm-empty");
+    write_advisory(&harness, "npm", REACT_ADVISORY);
+    let lock = format!("apps/web/{}", Ecosystem::Npm.lockfile());
+    for text in ["", " \n"] {
+        harness.write_source(&lock, text);
+        let (code, out, err) = run_with(
+            &["security", "--output=json", "frontend"],
+            &clean_runner(),
+            &harness,
+        );
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert!(out.contains("the file is empty"), "{out}");
+    }
+}
+
+#[test]
 fn the_npm_step_makes_a_set_whatever_module_bazel_holds() {
     let aspect = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n";
     let rules_dx = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";

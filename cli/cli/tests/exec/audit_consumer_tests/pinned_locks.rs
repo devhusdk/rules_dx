@@ -58,9 +58,10 @@ fn pinned_harness(name: &str) -> Harness {
         ),
         GEMFILE_LOCK,
     );
-    harness.write_source(
+    harness.write_dx_lock(
         &format!("apps/rb/{}", lock_hubs::lock_of("ruby").expect("ruby lock")),
-        "{\"ecosystem\": \"ruby\", \"packages\": []}\n",
+        "ruby",
+        &serde_json::json!([]),
     );
     harness
 }
@@ -158,6 +159,11 @@ fn a_private_registry_is_assessed_only_when_the_policy_calls_it_a_mirror() {
             ),
             &GEMFILE_LOCK.replace("  remote: https://rubygems.org/\n", &remotes),
         );
+        harness.write_dx_lock(
+            &format!("apps/rb/{}", lock_hubs::lock_of("ruby").expect("ruby lock")),
+            "ruby",
+            &serde_json::json!([]),
+        );
         harness.write_source("security.toml", &policy);
         write_advisory(&harness, "rubygems", RACK_ADVISORY);
         let (code, out, err) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
@@ -184,7 +190,12 @@ fn consumer_composer_set_reads_its_composer_lock_and_the_packagist_snapshot() {
         ),
         COMPOSER_LOCK,
     );
-    harness.write_source("apps/php/vendor.lock.json", "{}");
+    harness.write_source("apps/php/composer.json", "{}");
+    harness.write_dx_lock(
+        "apps/php/vendor.lock.json",
+        "composer",
+        &serde_json::json!([]),
+    );
     write_advisory(&harness, "packagist", COMPOSER_ADVISORY);
     let runner = clean_runner();
     let (code, out, err) = run_with(&["security", "--output=json", "vendor"], &runner, &harness);
@@ -216,7 +227,12 @@ fn a_private_composer_repository_is_assessed_only_as_a_mirror() {
             "https://composer.example.com/proxy/",
         ),
     );
-    harness.write_source("apps/php/vendor.lock.json", "{}");
+    harness.write_source("apps/php/composer.json", "{}");
+    harness.write_dx_lock(
+        "apps/php/vendor.lock.json",
+        "composer",
+        &serde_json::json!([]),
+    );
     write_advisory(&harness, "packagist", COMPOSER_ADVISORY);
     let run = || run_with(&["security", "--output=json"], &clean_runner(), &harness);
     let (code, out, err) = run();
@@ -247,20 +263,25 @@ fn opam_module() -> String {
 
 #[test]
 fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
-    for lock in [
-        r#"{"ecosystem": "opam", "inputs": {"ocaml_app.opam": "00", "ocaml_app.opam.locked": "11"}, "packages": []}"#,
-        "<<<<<<< HEAD\n",
+    let hub_lock_path = format!("apps/ml/{}", named(Ecosystem::Opam, ".json"));
+    for (broken, problem) in [
+        (None, None),
+        (
+            Some(r#"{"schema": 1, "ecosystem": "opam", "inputs": {"ocaml_app.opam": "0000000000000000000000000000000000000000000000000000000000000000"}, "packages": []}"#),
+            Some("is stale"),
+        ),
+        (Some("<<<<<<< HEAD\n"), Some("could not parse")),
     ] {
         let harness = consumer_harness("opam-vuln", &opam_module(), false);
         harness.write_source("apps/ml/ocaml_app.opam", "opam-version: \"2.0\"\n");
         harness.write_source(
-            &format!("apps/ml/{}", named(Ecosystem::Opam, ".json")),
-            lock,
-        );
-        harness.write_source(
             "apps/ml/ocaml_app.opam.locked",
             "opam-version: \"2.0\"\ndepends: [\n  \"astring\" {= \"0.8.5\"}\n]\n",
         );
+        match broken {
+            Some(text) => harness.write_source(&hub_lock_path, text),
+            None => harness.write_dx_lock(&hub_lock_path, "opam", &serde_json::json!([])),
+        }
         write_advisory(&harness, "opam", OPAM_ADVISORY);
         let runner = clean_runner();
         let (code, out, err) = run_with(
@@ -268,15 +289,22 @@ fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
             &runner,
             &harness,
         );
-        assert_eq!(code, 1i32, "{lock}: {out}{err}");
-        assert_eq!(
-            findings(&out),
-            [(
-                "vuln/OSV-OPAM-0001".to_owned(),
-                "apps/ml/ocaml_app.opam.locked".to_owned()
-            )],
-            "{lock}: {out}"
-        );
+        assert_eq!(code, 1i32, "{broken:?}: {out}{err}");
+        match problem {
+            Some(wanted) => {
+                let (error_code, message) = error_event(&out);
+                assert_eq!(error_code, "audit_failed", "{broken:?}: {out}");
+                assert!(message.contains(wanted), "{broken:?}: {message}");
+            }
+            None => assert_eq!(
+                findings(&out),
+                [(
+                    "vuln/OSV-OPAM-0001".to_owned(),
+                    "apps/ml/ocaml_app.opam.locked".to_owned()
+                )],
+                "{out}"
+            ),
+        }
     }
 }
 

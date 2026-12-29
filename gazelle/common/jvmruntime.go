@@ -167,7 +167,10 @@ func addRuntimeLabels(args language.GenerateArgs, r *rule.Rule, test bool) {
 	if len(labels) == 0 {
 		return
 	}
-	noticeRuntimeLabels(args, r, old, labels)
+	noticeRuntimeLabels(args, r, old, labels, test)
+	if test && (old == nil || !KeptAttr(old, runtimeDepsAttr)) {
+		compileAgainst(r, labels)
+	}
 	if test && old != nil && old.Attr(runtimeDepsAttr) != nil {
 		appendLabels(old, labels)
 		return
@@ -175,10 +178,24 @@ func addRuntimeLabels(args language.GenerateArgs, r *rule.Rule, test bool) {
 	r.SetAttr(runtimeDepsAttr, UnionStrings(r.AttrStrings(runtimeDepsAttr), labels))
 }
 
-func noticeRuntimeLabels(args language.GenerateArgs, r, old *rule.Rule, labels []string) {
+func compileAgainst(r *rule.Rule, labels []string) {
+	WhenResolved(r, func(*config.Config) {
+		r.SetAttr("deps", UnionStrings(r.AttrStrings("deps"), labels))
+	})
+}
+
+func noticeRuntimeLabels(args language.GenerateArgs, r, old *rule.Rule, labels []string, test bool) {
 	var written []string
+	attrs := runtimeDepsAttr
 	if old != nil {
 		written = old.AttrStrings(runtimeDepsAttr)
+	}
+	if test {
+		attrs = runtimeDepsAttr + " and deps"
+		if old != nil {
+			compiled := old.AttrStrings("deps")
+			written = slices.DeleteFunc(written, func(l string) bool { return !slices.Contains(compiled, l) })
+		}
 	}
 	added := slices.DeleteFunc(slices.Clone(labels), func(l string) bool { return slices.Contains(written, l) })
 	if len(added) == 0 {
@@ -186,8 +203,8 @@ func noticeRuntimeLabels(args language.GenerateArgs, r, old *rule.Rule, labels [
 	}
 	buildFile := BuildFilePath(args.Config, args.Rel)
 	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
-		"%s %q in %s: added %s to runtime_deps from the %s and %s bundles of the version catalog",
-		r.Kind(), r.Name(), buildFile, strings.Join(added, ", "), runtimeBundle, testRuntimeBundle,
+		"%s %q in %s: added %s to %s from the %s and %s bundles of the version catalog",
+		r.Kind(), r.Name(), buildFile, strings.Join(added, ", "), attrs, runtimeBundle, testRuntimeBundle,
 	)})
 }
 

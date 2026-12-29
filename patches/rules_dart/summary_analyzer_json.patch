@@ -1,18 +1,17 @@
-Upstream: aran/rules_dart#19, held (aran/rules_dart)
-Why: `DartSummaryAnalyzerInfo` moves to the public `@rules_dart//dart:providers.bzl`, and the summary analyzer's `analyze` takes `--json <file>` (every diagnostic as `dart analyze --format=json` writes it, with its exit code, in place of `--stamp`) and the files after `--` to analyze alone, as `dart analyze <paths>` does, failing with exit 64 on one that is missing, outside `--project` or not a file the analyzer reads; a Dart file whose library a `--summary` holds, such as an entrypoint a library it depends on also lists, is left to the target that built that summary instead of refusing the project; `--no-plugins` analyzes a project whose options enable analyzer plugins without running them, as `dart analyze --no-plugins` does, instead of refusing it, so dx's Dart lint and typecheck read every dependency and the SDK from their cacheable summaries instead of re-analyzing the whole closure from source in each action
+Upstream: held (aran/rules_dart)
+Why: `DartSummaryAnalyzerInfo` moves to the public `@rules_dart//dart:providers.bzl`, and the summary analyzer's `analyze` takes `--json <file>` in place of `--report`: it analyzes the files after `--` alone, wherever they are in the project, and writes and exits as `dart analyze --no-plugins --format=json <paths>` does, with absolute paths. It fails with exit 64 on a file that is missing, outside `--project` or not one the analyzer reads; a Dart file whose library a `--summary` holds, such as an entrypoint a library it depends on also lists, is left to the target that built that summary. So dx's Dart lint and typecheck read every dependency and the SDK from their cacheable summaries instead of re-analyzing the whole closure from source in each action
 
-diff --git a/dart/private/dart_summary.bzl b/dart/private/dart_summary.bzl
 --- a/dart/private/dart_summary.bzl
 +++ b/dart/private/dart_summary.bzl
-@@ -26,6 +26,7 @@ build that analyzes nothing never fails over summaries.
+@@ -26,6 +26,7 @@
  """
  
  load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 +load("//dart:providers.bzl", _DartSummaryAnalyzerInfo = "DartSummaryAnalyzerInfo")
- load("//dart/private:common.bzl", "PATH_MAPPING", "SDK_ENV")
+ load("//dart/private:common.bzl", "PATH_MAPPING", "SDK_ENV", "sdk_path_from_dart")
  load("//dart/private:dart_info.bzl", "dart_info_with_summaries", "dep_summaries", "summaries_info")
  load("//dart/private:exec_groups.bzl", "PORTABLE", "portable_sdk")
-@@ -37,16 +38,7 @@ visibility("//dart/...")
+@@ -37,16 +38,7 @@
  
  SUMMARIES_FLAG = "--@rules_dart//dart:analysis_summaries=false"
  
@@ -30,146 +29,125 @@ diff --git a/dart/private/dart_summary.bzl b/dart/private/dart_summary.bzl
  
  def _analyzer_toolchain_error(ctx, sdk):
      toolchain = ctx.toolchains["//dart:analyzer_toolchain_type"]
-diff --git a/dart/private/tools/summary_analyzer.dart b/dart/private/tools/summary_analyzer.dart
 --- a/dart/private/tools/summary_analyzer.dart
 +++ b/dart/private/tools/summary_analyzer.dart
-@@ -7,7 +7,9 @@
- //   summary_analyzer summarize --project <dir> --sdk-summary <file>
- //       [--summary <file>]... --out <file>
+@@ -9,6 +9,8 @@
  //   summary_analyzer analyze --project <dir> --sdk-summary <file>
--//       [--summary <file>]... --stamp <file> [--fatal-infos]
-+//       [--summary <file>]... [--options <file>]
-+//       (--stamp <file> | --json <file>) [--fatal-infos] [--no-plugins]
-+//       [-- <file>...]
+ //       [--summary <file>]... [--own <path>]... [--governing-options <path>]...
+ //       --sdk-version <version> --report <file>
++//   summary_analyzer analyze --project <dir> --sdk-summary <file>
++//       [--summary <file>]... --json <file> -- <file>...
  //
  // Arguments may come in an `@file`, one per line. With `--persistent_worker`,
  // it serves Bazel's worker protocol, every request a command line of its own
-diff --git a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tools/summary_analyzer/analyze.dart
 --- a/dart/private/tools/summary_analyzer/analyze.dart
 +++ b/dart/private/tools/summary_analyzer/analyze.dart
-@@ -15,6 +15,7 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
- import 'package:analyzer/src/generated/engine.dart';
- import 'package:analyzer/src/manifest/manifest_validator.dart';
- import 'package:analyzer/src/pubspec/pubspec_validator.dart';
-+import 'package:analyzer/src/summary/package_bundle_reader.dart';
- import 'package:analyzer/src/util/file_paths.dart' as file_paths;
- import 'package:analyzer/src/workspace/pub.dart';
- import 'package:linter/src/rules.dart';
-@@ -29,11 +30,27 @@ import 'report.dart';
+@@ -1,6 +1,7 @@
+ // `analyze`: what `dart analyze --fatal-infos <project>` reports, with every
+ // dependency read from its summary, and a refusal wherever summaries are known
+ // to change the answer.
++import 'dart:convert';
+ import 'dart:io';
  
- var _rulesRegistered = false;
- 
--/// Analyzes `--project`; writes `--stamp` when nothing is reported.
-+/// Analyzes `--project`, or only its files after `--` when given, as
-+/// `dart analyze <paths>` does; writes `--stamp` when nothing is reported,
-+/// and every diagnostic to `--json` when given. With `--no-plugins`, the
-+/// analyzer plugins the options enable do not run, as with
-+/// `dart analyze --no-plugins`, rather than refusing the project.
- Future<Result> analyze(Args args) async {
+ import 'package:analyzer/dart/analysis/results.dart';
+@@ -38,10 +39,16 @@
+ /// Analyzes `--project`, writing what it finds to `--report`
+ /// (`sarif.dart`), with what [plugins] report: fails only where the report
+ /// could not be trusted.
++///
++/// With `--json` in place of `--report`, analyzes the files after `--` alone,
++/// as `dart analyze --no-plugins --format=json <paths>` does, wherever they
++/// are in the project: writes that JSON, each file named by its absolute
++/// path, and exits with that command's code.
+ Future<Result> analyze(Args args, {LibraryPlugins? plugins}) async {
    final project = args.one('project');
--  final stamp = args.one('stamp');
-+  final stamp = args.all('stamp').singleOrNull;
+-  final reportPath = args.one('report');
+-  final version = args.one('sdk-version');
 +  final json = args.all('json').singleOrNull;
-   final fatalInfos = args.flag('fatal-infos');
-+  final plugins = !args.flag('no-plugins');
-+  if (stamp == null && json == null) {
-+    throw ArgsException('give `--stamp` or `--json`');
-+  }
-+  final missing = [
-+    for (final path in args.rest)
-+      if (!File(path).existsSync()) path,
-+  ];
-+  if (missing.isNotEmpty) {
-+    throw ArgsException('no file to analyze at ${missing.join(', ')}');
-+  }
-   if (!_rulesRegistered) {
-     registerLintRules();
-     _rulesRegistered = true;
-@@ -45,9 +62,25 @@ Future<Result> analyze(Args args) async {
++  final reportPath = json ?? args.one('report');
++  final version = json == null ? args.one('sdk-version') : '';
+   if (pluginRefusal(
+         project,
+         args.all('governing-options'),
+@@ -61,12 +68,19 @@
    final diagnostics = <Reported>[];
+   final pluginDiagnostics = <Reported>[];
    final refusals = <String>[];
+-  final checked = _checked(args, project);
    try {
-+    final named = _byContext(collection.contexts, args.rest);
-+    final unread = <String>[];
++    final checked = json == null ? _checked(args, project) : args.rest.toSet();
++    final named = json == null ? null : _named(collection.contexts, args.rest);
      for (final context in collection.contexts) {
--      await _analyzeContext(context, diagnostics, refusals);
-+      await _analyzeContext(
-+        context,
-+        args.rest.isEmpty
-+            ? (context.contextRoot.analyzedFiles().toList()..sort())
+       final libraries = await _analyzeContext(
+         context,
+-        checked,
++        named == null
++            ? [
++                for (final path
++                    in context.contextRoot.analyzedFiles().toList()..sort())
++                  if (checked.contains(path)) path,
++              ]
 +            : named[context] ?? const [],
-+        plugins: plugins,
-+        diagnostics: diagnostics,
-+        refusals: refusals,
-+        unread: unread,
-+      );
-+    }
-+    if (args.rest.isNotEmpty && unread.isNotEmpty) {
-+      throw ArgsException('the analyzer reads none of ${unread.join(', ')}');
+         diagnostics,
+         refusals,
+       );
+@@ -81,6 +95,8 @@
+         );
+       }
      }
 +  } on ArgsException {
 +    rethrow;
    } catch (e, stack) {
      refusals.add(crashed(e, stack));
    } finally {
-@@ -57,21 +90,17 @@ Future<Result> analyze(Args args) async {
+@@ -89,7 +105,7 @@
+   }
    refusals.addAll(exceptions.refusals);
  
-   final src = p.join(project, 'src');
--  final out = StringBuffer();
--  final code = report(
--    out,
--    withoutUnresolvedDocImports(
--      diagnostics,
--      project: project,
--      code: (d) => d.code,
--      file: (d) => d.file,
--      message: (d) => d.message,
--      line: (d) => d.line,
--      column: (d) => d.column,
--    ),
--    src,
--    fatalInfos: fatalInfos,
-+  final kept = withoutUnresolvedDocImports(
-+    diagnostics,
-+    project: project,
-+    code: (d) => d.code,
-+    file: (d) => d.file,
-+    message: (d) => d.message,
-+    line: (d) => d.line,
-+    column: (d) => d.column,
-   );
-+  final out = StringBuffer();
-+  final code = report(out, kept, src, fatalInfos: fatalInfos);
-   if (refusals.isNotEmpty) {
-     out.writeln();
-     for (final r in refusals) {
-@@ -80,21 +109,67 @@ Future<Result> analyze(Args args) async {
+-  final staging = Staging(project);
++  final staging = json == null ? Staging(project) : Staging.absolute();
+   final found = findings([
+     ...withoutUnresolvedDocImports(
+       diagnostics,
+@@ -111,10 +127,62 @@
      out.write(turnOff);
-     return (exitCode: 4, output: unstage(out.toString(), src));
+     return (exitCode: 4, output: staging.unstage(out.toString()));
    }
 +  if (json != null) {
-+    final written = StringBuffer();
-+    reportJson(written, kept, fatalInfos: fatalInfos);
-+    File(json).writeAsStringSync(written.toString());
-+    return (exitCode: code, output: '');
++    File(json).writeAsStringSync(jsonEncode(dartAnalyzeJson(found)));
++    return (exitCode: analyzeExitCode(found, fatalInfos: false), output: '');
 +  }
-   if (code != 0) return (exitCode: code, output: unstage(out.toString(), src));
--  File(stamp).writeAsStringSync('analyzed\n');
-+  File(stamp!).writeAsStringSync('analyzed\n');
+   File(reportPath).writeAsStringSync(writeSarif(found, version: version));
    return (exitCode: 0, output: '');
  }
  
 +/// The files named after `--`, sorted, by the innermost context whose root
 +/// holds each; a file of an excluded path is analyzed too, as
 +/// `dart analyze <paths>` analyzes it.
-+Map<DriverBasedAnalysisContext, List<String>> _byContext(
++///
++/// A Dart file whose library a `--summary` holds, such as an executable's
++/// entrypoint that a library it depends on also lists, is left to the target
++/// that built that summary: here the analyzer resolves its URI to the summary.
++Map<DriverBasedAnalysisContext, List<String>> _named(
 +  List<DriverBasedAnalysisContext> contexts,
 +  List<String> files,
 +) {
++  if (files.isEmpty) throw ArgsException('give the files to analyze');
 +  final named = <DriverBasedAnalysisContext, List<String>>{};
-+  final outside = <String>[];
++  final problems = <String>[];
 +  for (final file in files.toSet().toList()..sort()) {
++    if (!File(file).existsSync()) {
++      problems.add('no file to analyze at $file');
++      continue;
++    }
++    final isDart = file_paths.isDart(p.context, file);
++    if (!isDart &&
++        !file_paths.isAnalysisOptionsYaml(p.context, file) &&
++        !file_paths.isAndroidManifestXml(p.context, file) &&
++        !file_paths.isPubspecYaml(p.context, file)) {
++      problems.add('the analyzer does not read $file');
++      continue;
++    }
 +    DriverBasedAnalysisContext? owner;
 +    for (final context in contexts) {
 +      final root = context.contextRoot.root.path;
@@ -179,126 +157,65 @@ diff --git a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/too
 +      }
 +    }
 +    if (owner == null) {
-+      outside.add(file);
-+    } else {
-+      named.putIfAbsent(owner, () => []).add(file);
++      problems.add('not in `--project`: $file');
++      continue;
 +    }
++    final sources = owner.driver.sourceFactory;
++    final uri = isDart ? sources.pathToUri(file) : null;
++    if (uri != null && sources.forUri2(uri) is InSummarySource) continue;
++    named.putIfAbsent(owner, () => []).add(file);
 +  }
-+  if (outside.isNotEmpty) {
-+    throw ArgsException('not in `--project`: ${outside.join(', ')}');
-+  }
++  if (problems.isNotEmpty) throw ArgsException(problems.join('\n'));
 +  return named;
 +}
 +
-+/// Analyzes [paths] of [context]; adds each path it does not read to
-+/// [unread].
-+///
-+/// A Dart file whose library a `--summary` holds, such as an executable's
-+/// entrypoint that a library it depends on also lists, is analyzed by the
-+/// target that built that summary; here the analyzer resolves its URI to the
-+/// summary, not to the file, so it is left out.
- Future<void> _analyzeContext(
+ /// The files an analysis checks, by the absolute paths the analyzer gives
+ /// them: the project's own files (`--own`) and the options governing
+ /// them (`--governing-options`). A legacy plugin's options make an analysis
+@@ -249,12 +317,12 @@
+   return (exitCode: 0, output: '');
+ }
+ 
+-/// Analyzes the files of [context] among [checked] into [diagnostics],
+-/// adding to [refusals] what makes the answer untrustworthy; returns the
+-/// libraries among them (not their parts).
++/// Analyzes the files [paths] of [context] into [diagnostics], adding to
++/// [refusals] what makes the answer untrustworthy; returns the libraries among
++/// them (not their parts).
+ Future<List<String>> _analyzeContext(
    DriverBasedAnalysisContext context,
--  List<Reported> diagnostics,
--  List<String> refusals,
--) async {
-+  List<String> paths, {
-+  required bool plugins,
-+  required List<Reported> diagnostics,
-+  required List<String> refusals,
-+  required List<String> unread,
-+}) async {
-   final driver = context.driver;
+-  Set<String> checked,
++  List<String> paths,
+   List<Reported> diagnostics,
+   List<String> refusals,
+ ) async {
+@@ -262,8 +330,7 @@
    final rp = PhysicalResourceProvider.INSTANCE;
    final parseSession = AnalysisOptionsParseSession();
    final libraries = <String>[];
 -  for (final path in context.contextRoot.analyzedFiles().toList()..sort()) {
+-    if (!checked.contains(path)) continue;
 +  for (final path in paths) {
      if (file_paths.isAnalysisOptionsYaml(p.context, path)) {
        final package = context.contextRoot.workspace.findPackageFor(path);
        final r = parseSession.parse(
-@@ -114,13 +189,13 @@ Future<void> _analyzeContext(
-           r.analysisOptions,
-         );
-       }
--      final plugins = [
-+      final enabled = [
-         ...r.analysisOptions.enabledLegacyPluginNames,
-         for (final c in r.analysisOptions.pluginsOptions.configurations) c.name,
-       ];
--      if (plugins.isNotEmpty) {
-+      if (plugins && enabled.isNotEmpty) {
-         refusals.add(
--          '$path enables analyzer plugins (${plugins.join(', ')}), which '
-+          '$path enables analyzer plugins (${enabled.join(', ')}), which '
-           'analysis against summaries cannot run.',
-         );
-       }
-@@ -153,6 +228,10 @@ Future<void> _analyzeContext(
-         options,
-       );
-     } else if (file_paths.isDart(p.context, path)) {
-+      final uri = driver.sourceFactory.pathToUri(path);
-+      if (uri != null && driver.sourceFactory.forUri2(uri) is InSummarySource) {
-+        continue;
-+      }
-       final SomeErrorsResult result;
-       try {
-         result = await context.currentSession.getErrors(path);
-@@ -176,6 +255,8 @@ Future<void> _analyzeContext(
-         result: result,
-       );
-       if (!result.isPart) libraries.add(path);
-+    } else {
-+      unread.add(path);
-     }
-   }
-   final fixData = File(
-@@ -222,6 +303,7 @@ void convert(
-       continue;
-     }
-     final loc = lineInfo.getLocation(d.offset);
-+    final end = lineInfo.getLocation(d.offset + d.length);
-     final context = <Context>[];
-     for (final m in d.contextMessages) {
-       LineInfo? li;
-@@ -248,12 +330,15 @@ void convert(
-     out.add(
-       Reported(
-         severity: severity,
-+        type: code.type.name,
-         code: code.lowerCaseName,
-         file: d.source.fullName,
-         offset: d.offset,
-         length: d.length,
-         line: loc.lineNumber,
-         column: loc.columnNumber,
-+        endLine: end.lineNumber,
-+        endColumn: end.columnNumber,
-         message: d.message,
-         correction: d.correctionMessage,
-         context: context,
-diff --git a/dart/private/tools/summary_analyzer/args.dart b/dart/private/tools/summary_analyzer/args.dart
 --- a/dart/private/tools/summary_analyzer/args.dart
 +++ b/dart/private/tools/summary_analyzer/args.dart
-@@ -22,11 +22,11 @@ class ArgsException implements Exception {
+@@ -22,9 +22,9 @@
    final String message;
  }
  
--/// A command's `--name value` options and its `--flag`s.
-+/// A command's `--name value` options, its `--flag`s, and the paths after `--`.
+-/// A command's `--name value` options.
++/// A command's `--name value` options, and the paths after `--`.
  class Args {
--  Args._(this._values, this._flags);
-+  Args._(this._values, this._flags, this.rest);
+-  Args._(this._values);
++  Args._(this._values, this.rest);
  
--  static const _flagNames = {'fatal-infos'};
-+  static const _flagNames = {'fatal-infos', 'no-plugins'};
- 
-   /// The options of [args], each value a path made absolute against the
-   /// current directory.
-@@ -34,8 +34,13 @@ class Args {
+   /// Options whose values are kept as given: workspace paths, the SDK's
+   /// version, and a label.
+@@ -41,8 +41,13 @@
+   factory Args.parse(Iterable<String> args) {
      final values = <String, List<String>>{};
-     final flags = <String>{};
      final list = args.toList();
 +    final rest = <String>[];
      for (var i = 0; i < list.length; i++) {
@@ -309,17 +226,16 @@ diff --git a/dart/private/tools/summary_analyzer/args.dart b/dart/private/tools/
 +      }
        if (!arg.startsWith('--')) throw ArgsException('unexpected `$arg`');
        final name = arg.substring(2);
-       if (_flagNames.contains(name)) {
-@@ -46,12 +51,15 @@ class Args {
-       final value = list[i];
-       values.putIfAbsent(name, () => []).add(p.normalize(p.absolute(value)));
+       if (++i == list.length) throw ArgsException('`$arg` needs a value');
+@@ -53,11 +58,14 @@
+             _verbatim.contains(name) ? value : p.normalize(p.absolute(value)),
+           );
      }
--    return Args._(values, flags);
-+    return Args._(values, flags, rest);
+-    return Args._(values);
++    return Args._(values, rest);
    }
  
    final Map<String, List<String>> _values;
-   final Set<String> _flags;
  
 +  /// The paths after `--`, each made absolute against the current directory.
 +  final List<String> rest;
@@ -327,103 +243,30 @@ diff --git a/dart/private/tools/summary_analyzer/args.dart b/dart/private/tools/
    /// The one value of `--name`.
    String one(String name) {
      final values = _values[name];
-diff --git a/dart/private/tools/summary_analyzer/report.dart b/dart/private/tools/summary_analyzer/report.dart
---- a/dart/private/tools/summary_analyzer/report.dart
-+++ b/dart/private/tools/summary_analyzer/report.dart
-@@ -1,5 +1,7 @@
- // The report `dart analyze` prints (no terminal: no colour, no wrapping),
- // naming each staged file by the workspace path it was copied from.
-+import 'dart:convert';
+--- a/dart/private/tools/summary_analyzer/sarif.dart
++++ b/dart/private/tools/summary_analyzer/sarif.dart
+@@ -141,6 +141,10 @@
+     );
+   }
+ 
++  /// Names every file by its absolute path, for a project whose sources are
++  /// not staged below `src/`.
++  Staging.absolute() : this._(const [], const []);
 +
- import 'package:analyzer/error/error.dart';
- import 'package:path/path.dart' as p;
+   Staging._(this._srcRoots, this._execRoots);
  
-@@ -14,21 +16,24 @@ class Context {
- class Reported {
-   Reported({
-     required this.severity,
-+    required this.type,
-     required this.code,
-     required this.file,
-     required this.offset,
-     required this.length,
-     required this.line,
-     required this.column,
-+    required this.endLine,
-+    required this.endColumn,
-     required this.message,
-     required this.correction,
-     required this.context,
-   });
- 
-   final DiagnosticSeverity severity;
--  final String code, file, message;
-+  final String type, code, file, message;
-   final String? correction;
--  final int offset, length, line, column;
-+  final int offset, length, line, column, endLine, endColumn;
-   final List<Context> context;
- 
-   int get _level => switch (severity) {
-@@ -106,12 +111,54 @@ int report(
-   if (rest.isNotEmpty) emit(rest);
-   final n = all.length;
-   out.writeln('$n ${n == 1 ? 'issue' : 'issues'} found.');
-+  return _exitCode(all, fatalInfos: fatalInfos);
-+}
-+
-+int _exitCode(List<Reported> all, {required bool fatalInfos}) {
-   if (all.any((e) => e._level == 0)) return 3;
-   if (all.any((e) => e._level == 1)) return 2;
-   if (fatalInfos && all.any((e) => e._level == 2)) return 1;
-   return 0;
- }
- 
-+/// Writes [all] to [out] as `dart analyze --format=json` does, every path
-+/// absolute; returns the exit code [report] would.
-+int reportJson(
-+  StringBuffer out,
-+  List<Reported> all, {
-+  required bool fatalInfos,
-+}) {
-+  final sorted = [...all]..sort(_compare);
-+  Map<String, Object> position(int offset, int line, int column) => {
-+    'offset': offset,
-+    'line': line,
-+    'column': column,
-+  };
-+  out.write(
-+    jsonEncode({
-+      'version': 1,
-+      'diagnostics': [
-+        for (final e in sorted)
-+          {
-+            'code': e.code,
-+            'severity': e.severity.name,
-+            'type': e.type,
-+            'location': {
-+              'file': e.file,
-+              'range': {
-+                'start': position(e.offset, e.line, e.column),
-+                'end': position(e.offset + e.length, e.endLine, e.endColumn),
-+              },
-+            },
-+            'problemMessage': e.message,
-+            if (e.correction != null) 'correctionMessage': e.correction!,
-+          },
-+      ],
-+    }),
-+  );
-+  return _exitCode(all, fatalInfos: fatalInfos);
-+}
-+
- /// [text] with the staged copy's absolute paths, which messages quote,
- /// rewritten to workspace paths.
- String unstage(String text, String src) =>
-diff --git a/dart/providers.bzl b/dart/providers.bzl
+   final List<String> _srcRoots;
+@@ -158,6 +162,7 @@
+   /// for a source file of the workspace, else its path below the execution
+   /// root, or as given for a file outside it.
+   ({String path, String? base}) locate(String file) {
++    if (_srcRoots.isEmpty) return (path: file, base: null);
+     final path = _slashes(file);
+     for (final root in _srcRoots) {
+       if (path.startsWith(root)) {
 --- a/dart/providers.bzl
 +++ b/dart/providers.bzl
-@@ -368,6 +368,21 @@ function body leaves unchanged; only the link reads the full `modules`.""",
+@@ -372,6 +372,21 @@
      },
  )
  

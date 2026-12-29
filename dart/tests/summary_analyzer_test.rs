@@ -29,7 +29,6 @@ struct Case {
     other_target: &'static [(&'static str, &'static str)],
     files: &'static [(&'static str, &'static str)],
     named: &'static [&'static str],
-    flags: &'static [&'static str],
     code: i32,
     reported: Option<&'static [&'static str]>,
     says: &'static str,
@@ -37,45 +36,21 @@ struct Case {
 
 const CASES: &[Case] = &[
     Case {
-        name: "plugins refuse the project",
-        options: PLUGINS,
-        other_target: &[],
-        files: &[("lib/a.dart", CLEAN)],
-        named: &["analysis_options.yaml", "lib/a.dart"],
-        flags: &[],
-        code: 4,
-        reported: None,
-        says: "some_plugin",
-    },
-    Case {
-        name: "no-plugins analyzes without them",
+        name: "plugins in the options do not run",
         options: PLUGINS,
         other_target: &[],
         files: &[("lib/a.dart", TYPE_ERROR)],
         named: &["analysis_options.yaml", "lib/a.dart"],
-        flags: &["--no-plugins"],
         code: 3,
         reported: Some(&["invalid_assignment"]),
         says: "",
     },
     Case {
-        name: "legacy plugins refuse the project",
+        name: "legacy plugins are reported as deprecated",
         options: LEGACY_PLUGINS,
         other_target: &[],
         files: &[("lib/a.dart", CLEAN)],
         named: &["analysis_options.yaml", "lib/a.dart"],
-        flags: &[],
-        code: 4,
-        reported: None,
-        says: "custom_lint",
-    },
-    Case {
-        name: "no-plugins reports legacy plugins as deprecated",
-        options: LEGACY_PLUGINS,
-        other_target: &[],
-        files: &[("lib/a.dart", CLEAN)],
-        named: &["analysis_options.yaml", "lib/a.dart"],
-        flags: &["--no-plugins"],
         code: 2,
         reported: Some(&["analysis_options_deprecated_plugins"]),
         says: "",
@@ -86,7 +61,6 @@ const CASES: &[Case] = &[
         other_target: &[],
         files: &[("lib/a.dart", CLEAN), ("lib/b.dart", TYPE_ERROR)],
         named: &["lib/a.dart"],
-        flags: &["--no-plugins"],
         code: 0,
         reported: Some(&[]),
         says: "",
@@ -97,7 +71,6 @@ const CASES: &[Case] = &[
         other_target: &[],
         files: &[("lib/a.g.dart", TYPE_ERROR)],
         named: &["lib/a.g.dart"],
-        flags: &["--no-plugins"],
         code: 3,
         reported: Some(&["invalid_assignment"]),
         says: "",
@@ -108,7 +81,6 @@ const CASES: &[Case] = &[
         other_target: &[],
         files: &[("lib/a.dart", CLEAN)],
         named: &["lib/a.dart", "lib/gone.dart"],
-        flags: &["--no-plugins"],
         code: 64,
         reported: None,
         says: "lib/gone.dart",
@@ -119,7 +91,6 @@ const CASES: &[Case] = &[
         other_target: &[],
         files: &[("lib/a.dart", CLEAN), ("README.md", "app\n")],
         named: &["lib/a.dart", "README.md"],
-        flags: &["--no-plugins"],
         code: 64,
         reported: None,
         says: "README.md",
@@ -134,7 +105,6 @@ const CASES: &[Case] = &[
         ],
         files: &[("lib/a.dart", PACKAGE_IMPORTS)],
         named: &["lib/a.dart"],
-        flags: &["--no-plugins"],
         code: 0,
         reported: Some(&["prefer_relative_imports"]),
         says: "",
@@ -214,7 +184,6 @@ fn run(case: &Case) {
         summarize(case, &scratch.join("other_target"), &summary);
         args.extend(["--summary".into(), summary.into()]);
     }
-    args.extend(case.flags.iter().map(OsString::from));
     args.push("--".into());
     args.extend(case.named.iter().map(|rel| root.join(rel).into()));
     let out = run_analyzer("analyze", &root, &args);

@@ -12,7 +12,6 @@ package(default_testonly = True)
 # gazelle:exclude Greeting
 # gazelle:exclude cbits
 # gazelle:exclude configure
-# gazelle:exclude data
 # gazelle:exclude mtl
 # gazelle:resolve haskell Greeting.Setup :greeting
 

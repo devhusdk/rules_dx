@@ -39,6 +39,7 @@ rust_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":outside_repos",
+        "//cli/process_core:dx_process_core",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -57,6 +58,7 @@ rust_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":outside_repos",
+        "//cli/process_core:dx_process_core",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

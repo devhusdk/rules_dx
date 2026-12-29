@@ -2,7 +2,9 @@ mod fixture;
 
 #[cfg(test)]
 mod tests {
-    use crate::fixture::{DIRECTIVE, assert_fails, columns, fixture, report_of, rerun_step, step};
+    use crate::fixture::{
+        DIRECTIVE, assert_fails, columns, fixture, report_of, rerun_step, step, until_hung,
+    };
     use core::time::Duration;
     use dx_testing::{read_json, write};
     use outside_repos::{Repo, count_repos, parse_list, select};
@@ -262,8 +264,9 @@ echo "worker died" > "$HOME/base/bazel-workers/multiplex-worker-1-Javac.log"
     fn a_step_that_hits_the_time_limit_keeps_its_log() {
         let mut fixture = fixture(
             "outside-timeout",
-            "[ \"$1\" != generate ] || { echo loading; echo fetching >&2; exec sleep 600; }\n",
+            "[ \"$1\" != generate ] || { echo loading; echo fetching >&2; : > \"${0%/*}/hung\"; exec sleep 600; }\n",
         );
+        fixture.runner.wait = until_hung;
         fixture.runner.step_timeout = Duration::from_secs(5);
         let report = report_of(&fixture);
         let failed = failed_step("generate", "timed out after 5s");

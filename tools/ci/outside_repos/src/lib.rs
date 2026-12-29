@@ -217,6 +217,15 @@ pub struct Runner {
     pub scratch: Option<PathBuf>,
     pub step_timeout: Duration,
     pub repo_timeout: Duration,
+    pub wait: Wait,
+}
+
+pub type Wait = fn(&mut ProcessTree, &Command, Duration) -> Option<ExitStatus>;
+
+#[inline]
+#[must_use]
+pub fn wait_within(tree: &mut ProcessTree, _step: &Command, limit: Duration) -> Option<ExitStatus> {
+    tree.wait_within(limit)
 }
 
 #[derive(Deserialize)]
@@ -989,7 +998,7 @@ impl Runner {
             Err(error) => return Ok(Some(format!("cannot run {program}: {error}"))),
         };
         let left = deadline.saturating_duration_since(Instant::now());
-        let status = tree.wait_within(left.min(self.step_timeout));
+        let status = (self.wait)(&mut tree, command, left.min(self.step_timeout));
         if status.is_none() {
             dump_bazel_servers(command, log)?;
         }

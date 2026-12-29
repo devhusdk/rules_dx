@@ -9,7 +9,7 @@ load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_key.bzl", "only_on", "path_list_separator", "target_is_windows", "windows_os_attr")
 load("//core:wrapper.bzl", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_list", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//ruby/private:load_path.bzl", "ruby_load_path_toolchain")
+load("//ruby/private:load_path.bzl", "ruby_load_path_toolchain", "ruby_program_srcs")
 load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "RUBY_FUZZ_REPOSITORY", "gem_dir")
 load("//ruby/private/fuzz:entry.bzl", "ruby_fuzz_entry")
 load("//ruby/private/quality:checks.bzl", "RUBY_CHECKS", "RUBY_PROGRAM_SPECS", "RUBY_SOURCE_SPECS")
@@ -187,7 +187,10 @@ def ruby_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     ruby = _ruby_files(srcs)
     upstream = dict(_with_load_path(name, srcs, kwargs), main = main)
     if ruby != srcs:
-        upstream["data"] = dx_list(upstream.get("data")) + [src for src in srcs if src not in ruby]
+        other = [src for src in srcs if src not in ruby]
+        upstream["data"] = dx_list(upstream.get("data")) + other
+        ruby_program_srcs(name = name + "_upstream_srcs", srcs = other, tags = dx_upstream_tags(kwargs.get("tags")), visibility = ["//visibility:private"], **dx_pick_kwargs(kwargs, ("target_compatible_with", "testonly")))
+        upstream["deps"] = dx_list(upstream.get("deps")) + [name + "_upstream_srcs"]
     dx_wrap_binary(name, _rb_binary, _ruby_forward_binary, ruby, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def ruby_test(name, *, srcs = None, main = None, visibility = None, **kwargs):

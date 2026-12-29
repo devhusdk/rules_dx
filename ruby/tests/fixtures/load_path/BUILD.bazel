@@ -159,3 +159,12 @@ dx_hello_output_test(
     binary = ":grouped",
     expected = "grouped",
 )
+
+ruby_test(
+    name = "grouped_dep_test",
+    srcs = ["test/grouped_dep_test.rb"],
+    deps = [
+        ":grouped",
+        "@gems//minitest",
+    ],
+)

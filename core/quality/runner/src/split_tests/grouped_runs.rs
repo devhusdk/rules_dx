@@ -524,7 +524,7 @@ fn buf_checks_a_file_of_a_config_module_where_the_config_looks_for_it() {
     let check = planned.check();
     let checked = scratch_path(SCRATCH, "proto/order/v1/order.proto");
     assert!(argv_pairs(&check.argv, "--path").contains(&checked));
-    let dependency = scratch_path(SCRATCH, "proto/item/v1/item.proto");
+    let dependency = format!("{SCRATCH}/proto/item/v1/item.proto");
     assert_eq!(made_file(check, &dependency), ITEM);
 }
 

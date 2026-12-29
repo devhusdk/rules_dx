@@ -1,5 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:platform_key.bzl", "except_on")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
 package(default_testonly = True)
@@ -12,7 +11,7 @@ package(default_testonly = True)
         outs = ["lint_" + name + ".jsonl"],
         cmd = """
 context=$@.context.json
-printf '{"assembly":"Short","defines":[],"langversion":"","refs":[],"sources":["%%s"]}' "$$PWD/$(execpath Short.fs)" > "$$context"
+printf '{"assembly":"Short","defines":[],"langversion":"","refs":[],"sources":["%%s"]}' "$(execpath Short.fs)" > "$$context"
 $(execpath @rules_dx//dotnet/private/quality/tools/fsharplint:runner) --context "$$PWD/$$context" %s $$PWD/$(execpath Short.fs) > $@ || test $$? -le 1
 """ % (
             "--config $$PWD/$(execpath %s)" % configs[0] if configs else ""
@@ -37,7 +36,6 @@ rust_test(
         "DX_DEFAULT_LINT": "$(rootpath :lint_default)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "@dx_crates//serde_json",
         "@rules_dx//tools/testing:dx_testing",

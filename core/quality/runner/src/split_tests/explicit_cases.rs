@@ -215,27 +215,30 @@ const TRIVY_CONFIG: ToolCase = ToolCase {
         "--cache-dir",
         "${scratch}/dx-trivy-cache",
         "--",
-        "${scratch}/app/Dockerfile",
+        "${scratch}/dx-trivy-files",
     ],
     clean: exit(
         0,
-        r#"{"SchemaVersion":2,"Results":[{"Target":"Dockerfile","Misconfigurations":[]}]}"#,
+        r#"{"SchemaVersion":2,"Results":[{"Target":"0/Dockerfile","Misconfigurations":[]}]}"#,
         "",
     ),
     dirty: exit(
         0,
-        r#"{"SchemaVersion":2,"Results":[{"Target":"Dockerfile","Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH","CauseMetadata":{"StartLine":1,"EndLine":1}}]}]}"#,
+        r#"{"SchemaVersion":2,"Results":[{"Target":"1/Dockerfile","Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH","CauseMetadata":{"StartLine":1,"EndLine":1}}]}]}"#,
         "",
     ),
     found: &[(
-        "app/Dockerfile",
+        "web/Dockerfile",
         "DS-0002",
         Error,
         "Image user should not be 'root'",
     )],
     shard: Shard {
         class: "dockerfile",
-        files: &[("app/Dockerfile", "FROM scratch\n")],
+        files: &[
+            ("app/Dockerfile", "FROM scratch\n"),
+            ("web/Dockerfile", "FROM scratch\n"),
+        ],
         id: "trivy_config",
         ..CHECK_ONLY.shard
     },

@@ -79,6 +79,8 @@ Init reads the values from the release's `source.json`, so it needs network acce
 
 rules_dx needs its own patched Bazel, named in `.bazelversion`. Init writes it when missing, and moves an older `devhusdk/` version up (refreshing `MODULE.bazel.lock`; if that fails, both files are restored). It keeps any other Bazel, and [`dx status`](status.md) prints the version to write.
 
+rules_dx runs Python 3.12. When the `requires-python` of a `pyproject.toml` leaves it out, init adds `python.toolchain` with the lowest [other version](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#toolchain) that every project allows. If no version fits them all, init names the projects and writes nothing.
+
 You choose no language up front; dx wires each one when its sources appear. You can rerun `dx init --apply` at any time: it keeps your edits outside the parts dx owns.
 
 With `--apply`, after writing the [files](#fixed-file-set), init [imports](#import) an old build's packages and runs `dx generate --apply`, which writes the `BUILD.bazel` files (the targets of each directory) and missing lockfiles. The output and exit code then follow `dx generate`, unless an import failed. A tree without `MODULE.bazel.lock` starts from the lookups rules_dx already made, so Bazel does not repeat them.

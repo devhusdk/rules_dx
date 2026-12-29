@@ -1542,6 +1542,8 @@ fn bicep_scan(
     Ok(explicit)
 }
 
+const TRIVY_FILES_REL: &str = "dx-trivy-files";
+
 fn trivy_config(
     input: &CheckInput<'_>,
     files: &[String],
@@ -1606,19 +1608,35 @@ fn trivy_config(
         ));
         explicit.if_ok.push(true);
     }
-    for (name, file) in files
+    let alone: Vec<(&String, &PathBuf)> = files
         .iter()
         .zip(&paths)
         .filter(|(_, path)| !terraform_preflight::is_terraform(path))
-    {
-        explicit.checked.push(Some(vec![name.clone()]));
-        explicit.invocations.push(commands::trivy_config_check(
-            &input.tool.binary,
-            file,
-            &cache,
-            &severities,
-        ));
-        explicit.if_ok.push(false);
+        .collect();
+    if alone.is_empty() {
+        return Ok(explicit);
     }
+    let batch = staged_path(input.scratch_root, TRIVY_FILES_REL);
+    for (index, (name, file)) in alone.iter().enumerate() {
+        let base = Path::new(name.as_str()).file_name().unwrap_or_default();
+        explicit.made.copies.push((
+            tokenized(TOOL, root, file.as_os_str())?,
+            tokenized(
+                TOOL,
+                root,
+                batch.join(index.to_string()).join(base).as_os_str(),
+            )?,
+        ));
+    }
+    explicit.checked.push(Some(
+        alone.iter().map(|(name, _)| (*name).clone()).collect(),
+    ));
+    explicit.invocations.push(commands::trivy_config_check(
+        &input.tool.binary,
+        &batch,
+        &cache,
+        &severities,
+    ));
+    explicit.if_ok.push(false);
     Ok(explicit)
 }

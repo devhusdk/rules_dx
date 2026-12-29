@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//fortran:defs.bzl", "fortran_test")
+
+fortran_test(
+    name = "check_test",
+    srcs = ["check_test.f90"],
+    deps = ["//src"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

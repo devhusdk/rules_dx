@@ -36,7 +36,7 @@ fn prune_output_prints_what_it_keeps_with_nothing_to_prune() {
             item1.kept_bases = vec![ops::PruneKeptBase::new(
                 PathBuf::from("/bazel/install/abc"),
                 ops::BaseOwner::Install,
-                "hidden processes",
+                "hidden processes".into(),
                 PathBuf::from("/bazel/install/abc"),
             )];
         });

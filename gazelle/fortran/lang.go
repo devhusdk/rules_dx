@@ -2,9 +2,11 @@ package fortran
 
 import (
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -84,9 +86,9 @@ func readDirectory(args language.GenerateArgs, rep common.Reporter) *directory {
 		if isFixedForm(name) {
 			d.fixed[string(content)] = true
 		}
-		facts := d.facts(content)
+		facts := d.facts(path.Dir(name), content)
 		for _, ref := range facts.includes {
-			d.included[path.Clean(ref.name)] = true
+			d.included[path.Join(path.Dir(name), ref.name)] = true
 		}
 		d.uses[name] = facts.uses
 		d.helpers[name] = !facts.program && (len(facts.modules) > 0 || !IsTestSource(name))
@@ -94,10 +96,22 @@ func readDirectory(args language.GenerateArgs, rep common.Reporter) *directory {
 			testPrograms = append(testPrograms, name)
 		}
 	}
+	d.addNestedIncludes()
 	if len(testPrograms) > 0 {
 		d.addListedPrograms(testPrograms)
 	}
 	return d
+}
+
+func (d *directory) addNestedIncludes() {
+	for _, include := range slices.Sorted(maps.Keys(d.included)) {
+		if !strings.Contains(include, "/") || slices.Contains(d.args.RegularFiles, include) {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(d.args.Dir, filepath.FromSlash(include))); err == nil && info.Mode().IsRegular() {
+			d.args.RegularFiles = append(slices.Clip(d.args.RegularFiles), include)
+		}
+	}
 }
 
 func (d *directory) addListedPrograms(files []string) {
@@ -127,12 +141,12 @@ func (d *directory) written(kind string) map[string]bool {
 	return files
 }
 
-func (d *directory) facts(content []byte) fileFacts {
+func (d *directory) facts(dir string, content []byte) fileFacts {
 	key := string(content)
 	facts, ok := d.parsed[key]
 	if !ok {
 		var err error
-		facts, err = analyze(d.args.Dir, content, d.fixed[key])
+		facts, err = analyze(filepath.Join(d.args.Dir, filepath.FromSlash(dir)), content, d.fixed[key])
 		if err != nil {
 			d.rep.Fail(common.InPackage(d.args.Rel), "%s: %s: %v", languageName, d.args.Rel, err)
 		}
@@ -163,20 +177,27 @@ func (d *directory) setHeaders(r *rule.Rule, contents map[string][]byte) error {
 	entries := common.NewEntries(d.args, fortranKinds)
 	refs := make(map[string][]string, len(contents))
 	for src, content := range contents {
-		refs[src] = slices.DeleteFunc(names(d.facts(content).includes), entries.Gone)
+		dir := path.Dir(src)
+		refs[src] = slices.DeleteFunc(names(d.facts(dir, content).includes), func(name string) bool {
+			return entries.Gone(path.Join(dir, name))
+		})
 	}
 	return entries.SetFileRefs(r, "hdrs", nil, refs, nil)
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	args, _, joined := sourceRoots.Join(args, kinds, languageName, rep)
+	if !joined {
+		return language.GenerateResult{}
+	}
 	d := readDirectory(args, rep)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource:     d.isSource,
 		DirName:      common.DirTargetName,
-		DefinesMain:  func(content []byte) bool { return d.facts(content).program },
-		ParseImports: func(content []byte) []string { return names(d.facts(content).uses) },
+		DefinesMain:  func(content []byte) bool { return d.facts(".", content).program },
+		ParseImports: func(content []byte) []string { return names(d.facts(".", content).uses) },
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
 			Make: func(r *rule.Rule, _ common.ExistingBinary, src string, content []byte, _ common.ParsedSource) error {
@@ -198,4 +219,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}, rep)
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

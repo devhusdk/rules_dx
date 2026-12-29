@@ -15,6 +15,7 @@ const OWNER_NOTE: &str =
 
 pub(super) struct VulnCandidate {
     pub advisory: String,
+    pub aliases: Vec<String>,
     pub lock_set: String,
     pub package: String,
     pub target: ExceptionTarget,
@@ -118,7 +119,8 @@ pub(super) fn accept_security(
         };
         let mut matched = false;
         for candidate in candidates.iter().filter(|candidate| {
-            candidate.advisory == advisory
+            (candidate.advisory == advisory
+                || candidate.aliases.iter().any(|alias| alias == advisory))
                 && package.is_none_or(|name| candidate.package.eq_ignore_ascii_case(name))
         }) {
             matched = true;

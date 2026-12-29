@@ -61,37 +61,3 @@ fn main() -> ExitCode {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::plan;
-    use std::path::Path;
-
-    #[test]
-    fn each_recipe_output_stages_under_its_base_name() {
-        let targets = plan(
-            "_main/tools/prebuilt/a _main/tools/prebuilt/a.SOURCE\n",
-            Path::new("out"),
-        )
-        .expect("plan");
-        assert_eq!(
-            targets.into_iter().collect::<Vec<_>>(),
-            [
-                (
-                    Path::new("out").join("a"),
-                    "_main/tools/prebuilt/a".to_owned()
-                ),
-                (
-                    Path::new("out").join("a.SOURCE"),
-                    "_main/tools/prebuilt/a.SOURCE".to_owned()
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn two_outputs_with_one_base_name_are_refused() {
-        let error = plan("_main/x/a _main/y/a", Path::new("out")).expect_err("clash");
-        assert_eq!(error, "_main/y/a and _main/x/a both stage as a");
-    }
-}

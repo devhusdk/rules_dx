@@ -66,50 +66,15 @@ pub fn execute_clean(
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let removed = match remove_local_state(workspace, env_get, lock_timeout) {
-        Ok(removed) => removed,
-        Err(error) => {
-            return report_dx_error(invocation.output, out, err, ErrorCode::CleanFailed, &error);
-        }
-    };
-    let total: u64 = removed.iter().map(|entry| entry.bytes).sum();
-    if json {
-        for entry in &removed {
-            let notice = NoticeEvent {
-                related_command: Some("clean".to_owned()),
-                path: Some(entry.path.clone()),
-                ..NoticeEvent::info(
-                    NoticeCode::CleanRemoved,
-                    format!("removed {} ({} bytes)", entry.path, entry.bytes),
-                )
-            };
-            if let Err(exit) = emit_built(out, notice_event(&notice)) {
-                return exit;
-            }
-        }
-        let summary = format!("removed {} paths ({total} bytes)", removed.len());
-        let notice = NoticeEvent {
-            related_command: Some("clean".to_owned()),
-            ..NoticeEvent::info(NoticeCode::CleanRemoved, summary)
-        };
-        if let Err(exit) = emit_built(out, notice_event(&notice)) {
-            return exit;
-        }
-    } else if invocation.chatty() {
-        for entry in &removed {
-            let line = writeln!(out, "removed {} ({} bytes)", entry.path, entry.bytes);
-            if let Err(exit) = check_stdout_write(line) {
-                return exit;
-            }
-        }
-        let line = writeln!(
-            out,
-            "dx clean: removed {} paths ({total} bytes)",
-            removed.len()
-        );
-        if let Err(exit) = check_stdout_write(line) {
-            return exit;
-        }
+    let mut removed = Vec::new();
+    let failure = remove_local_state(workspace, env_get, lock_timeout, &mut removed).err();
+    if (failure.is_none() || !removed.is_empty())
+        && let Err(exit) = emit_removed(invocation, out, &removed)
+    {
+        return exit;
+    }
+    if let Some(error) = failure {
+        return report_dx_error(invocation.output, out, err, ErrorCode::CleanFailed, &error);
     }
     if let Some(argv) = bazel_clean.as_ref() {
         match run_bazel_output(invocation.output, out, err, workspace, runner, argv, &[]) {
@@ -135,14 +100,49 @@ pub fn execute_clean(
     0
 }
 
+fn emit_removed(
+    invocation: &Invocation,
+    out: &mut dyn io::Write,
+    removed: &[Removed],
+) -> Result<(), i32> {
+    let total: u64 = removed.iter().map(|entry| entry.bytes).sum();
+    let summary = format!("removed {} paths ({total} bytes)", removed.len());
+    if invocation.output == dx_output::OutputMode::Json {
+        for entry in removed {
+            let notice = NoticeEvent {
+                related_command: Some("clean".to_owned()),
+                path: Some(entry.path.clone()),
+                ..NoticeEvent::info(
+                    NoticeCode::CleanRemoved,
+                    format!("removed {} ({} bytes)", entry.path, entry.bytes),
+                )
+            };
+            emit_built(out, notice_event(&notice))?;
+        }
+        let notice = NoticeEvent {
+            related_command: Some("clean".to_owned()),
+            ..NoticeEvent::info(NoticeCode::CleanRemoved, summary)
+        };
+        emit_built(out, notice_event(&notice))?;
+    } else if invocation.chatty() {
+        for entry in removed {
+            let line = writeln!(out, "removed {} ({} bytes)", entry.path, entry.bytes);
+            check_stdout_write(line)?;
+        }
+        check_stdout_write(writeln!(out, "dx clean: {summary}"))?;
+    }
+    Ok(())
+}
+
 fn remove_local_state(
     workspace: &Path,
     env_get: EnvGet<'_>,
     lock_timeout: Duration,
-) -> Result<Vec<Removed>, DxError> {
+    removed: &mut Vec<Removed>,
+) -> Result<(), DxError> {
     let local = local_dir(workspace);
     if !local.is_dir() {
-        return Ok(Vec::new());
+        return Ok(());
     }
     let user_cache =
         cache_root(env_get, Os::host()).map_err(|error| DxError::failure(error.message))?;
@@ -155,20 +155,19 @@ fn remove_local_state(
     }
     let _lock = acquire_commit_lock(&ManagedRoot::new(local.clone()), lock_timeout)
         .map_err(|error| DxError::failure(error.to_string()))?;
-    let mut removed = Vec::new();
     for entry in CLEAN_ENTRIES {
         let path = local.join(entry);
         let display = format!("{LOCAL_DIR}/{entry}");
         let result = if entry == LEASES {
-            remove_dead_leases(&path, &display, &mut removed)
+            remove_dead_leases(&path, &display, removed)
         } else {
-            remove_entry(&path, &display, &mut removed)
+            remove_entry(&path, &display, removed)
         };
         result.map_err(|error| {
             DxError::from_io(format!("cannot remove {display}: {error}"), &error)
         })?;
     }
-    Ok(removed)
+    Ok(())
 }
 
 fn remove_entry(path: &Path, display: &str, removed: &mut Vec<Removed>) -> io::Result<()> {
@@ -439,6 +438,27 @@ mod tests {
         let (code, out, err) = harness.run(&["clean"]);
         assert_ne!(code, 0i32, "{out}{err}");
         assert!(err.contains(&leases.display().to_string()), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_partial_failure_still_lists_what_was_removed() {
+        for (args, removed) in [
+            (&["clean"][..], "removed .cache/dx/bin (1 bytes)\n"),
+            (
+                &["clean", "--output=json"][..],
+                "removed .cache/dx/bin (1 bytes)",
+            ),
+        ] {
+            let harness = Harness::new("clean-partial");
+            fill(&harness, "bin");
+            std::os::unix::fs::symlink("leases", local(&harness, "leases"))
+                .expect("link to itself");
+            let (code, out, err) = harness.run(args);
+            assert_ne!(code, 0i32, "{out}{err}");
+            assert!(!local(&harness, "bin").exists());
+            assert!(out.contains(removed), "{out}{err}");
+        }
     }
 
     #[test]

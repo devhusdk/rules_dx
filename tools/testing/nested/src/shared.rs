@@ -262,17 +262,15 @@ fn evict(root: &Path, limit: u64, held: &[Holds], tag: &str) {
         }
         let size = usage(&path);
         let evicted = dx_os_sys::fs::remove_install_base(&path, |dir| {
-            move_entry(dir, &trash.join(format!("{tag}-{index}")))
-                .map_err(|error| {
-                    warn(&format!(
-                        "nested bazel: cannot evict {}: {error}",
-                        dir.display()
-                    ));
-                })
-                .is_ok()
+            move_entry(dir, &trash.join(format!("{tag}-{index}"))).map(|()| true)
         });
-        if evicted {
-            total = total.saturating_sub(size);
+        match evicted {
+            Ok(true) => total = total.saturating_sub(size),
+            Ok(false) => {}
+            Err(error) => warn(&format!(
+                "nested bazel: cannot evict {}: {error}",
+                path.display()
+            )),
         }
     }
 }

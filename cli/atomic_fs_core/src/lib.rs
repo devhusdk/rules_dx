@@ -274,6 +274,24 @@ pub fn remove_stale_staging(target: &Path) {
 }
 
 #[inline]
+pub fn follow_link(path: PathBuf) -> io::Result<PathBuf> {
+    let link = fs::read_link(&path).ok();
+    followed(path, link.as_deref())
+}
+
+#[inline]
+pub fn followed(path: PathBuf, link: Option<&Path>) -> io::Result<PathBuf> {
+    let Some(link) = link else {
+        return Ok(path);
+    };
+    let target = path.with_file_name("").join(link);
+    match fs::canonicalize(&target) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(target),
+        resolved => resolved,
+    }
+}
+
+#[inline]
 pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Synced)
 }

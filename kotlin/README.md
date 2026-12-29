@@ -41,6 +41,11 @@ kotlin_library(
 )
 ```
 
+`dx generate` writes this for `commonMain` and `jvmMain`. It also adds a source set
+between them, such as `src/zlibMain`, when `jvmMain` has the `actual` declarations
+for its `expect` declarations, or when it has `actual` declarations for `commonMain`
+that `jvmMain` lacks.
+
 With both `src/commonTest` and `src/jvmTest`, `dx generate` writes one `kotlin_test`
 in `src/`. It holds them and the other JVM `*Test` source sets, as Gradle's
 `jvmTest` task does.

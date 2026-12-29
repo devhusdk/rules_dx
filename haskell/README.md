@@ -71,6 +71,8 @@ but no data-file functions.
 With `{-# LANGUAGE CPP #-}`, `MIN_VERSION_<package>` works for every package in
 `deps`. For your own library, set `package_name` and `version` on it.
 
+A file whose name is not a module name, such as `02.lhs` or `notes.hs`, stays out of the library unless it is a main file. So golden test inputs are not built.
+
 ## Tests
 
 `dx generate --apply` writes a `haskell_test` for:

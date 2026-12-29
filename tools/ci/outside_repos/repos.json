@@ -344,6 +344,11 @@
 				"target": "//tests:test_cli",
 				"case": "test_run_cert_path",
 				"reason": "the test compares __file__, a link in the runfiles folder, with the path click resolves through that link"
+			},
+			{
+				"target": "//tests:test_cli",
+				"case": "test_prepare_import[value9-path9-cliapp.message.txt]",
+				"reason": "the test compares a path in the runfiles folder, a link, with the resolved path"
 			}
 		],
 		"user_steps": [

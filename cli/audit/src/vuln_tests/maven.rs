@@ -149,6 +149,7 @@ fn maven_range_advisories_report_findings() {
     )];
     let advisories = vec![
         Advisory {
+            aliases: Vec::new(),
             fixed: vec!["33.0".to_owned()],
             severity: "high".to_owned(),
             ..advisory(
@@ -159,6 +160,7 @@ fn maven_range_advisories_report_findings() {
             )
         },
         Advisory {
+            aliases: Vec::new(),
             severity: "high".to_owned(),
             ..advisory(
                 "maven",

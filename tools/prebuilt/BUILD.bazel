@@ -8,6 +8,7 @@ load("//core:platform_key.bzl", "only_on")
 load("//ruby/private:portable.bzl", "LINUX_ARCHIVES")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":pin_tests.bzl", "prebuilt_pin_tests")
 load(":recipe.bzl", "ARCHIVE_BUILDS", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
@@ -217,15 +218,45 @@ rust_test(
 rust_binary(
     name = "stage",
     srcs = ["src/bin/stage.rs"],
-    data = [":recipes"],
-    env = {"DX_PREBUILT_RECIPES": "$(rlocationpaths :recipes)"},
+    data = [
+        ":recipes",
+        ":recipes_fingerprints",
+    ],
+    env = {"DX_PREBUILT_RECIPES": "$(rlocationpaths :recipes) $(rlocationpaths :recipes_fingerprints)"},
     tags = ["manual"],
     deps = ["//cli/path_resolve:dx_path_resolve"],
 )
 
+rust_binary(
+    name = "fingerprint_digest",
+    srcs = ["src/bin/fingerprint_digest.rs"],
+    deps = ["//cli/digest:dx_digest"],
+)
+
 rust_test(
-    name = "stage_test",
-    crate = ":stage",
+    name = "fingerprint_digest_test",
+    size = "small",
+    crate = ":fingerprint_digest",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+nested_bazel_test(
+    name = "fingerprint_test",
+    srcs = ["tests/fingerprint_test.rs"],
+    data = [
+        "fingerprint.bzl",
+        ":fingerprint_digest",
+        "//:.bazelversion",
+    ],
+    env = {
+        "DX_FINGERPRINT_BZL": "$(rootpath fingerprint.bzl)",
+        "DX_FINGERPRINT_DIGEST": "$(rootpath :fingerprint_digest)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+    ],
 )
 
 rust_binary(
@@ -381,6 +412,7 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "fingerprint.bzl",
         "pin.bzl",
         "pin_tests.bzl",
         "recipe.bzl",

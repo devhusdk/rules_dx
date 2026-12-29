@@ -113,7 +113,7 @@ func loadsComputed(src []byte) bool {
 		}
 		name := treesitter.Text(fn, src)
 		computed = computed || jsFolderLoader.MatchString(name)
-		if slices.Contains(jsLoaders, name) || name == "URL" && strings.Contains(treesitter.Text(args, src), "import.meta.url") {
+		if slices.Contains(jsLoaders, name) || name == "URL" && strings.Contains(treesitter.Text(args, src), moduleURLBase) {
 			first := firstNamed(args, lang)
 			computed = computed || first != nil && !literalText(first, lang)
 		}

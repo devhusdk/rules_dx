@@ -1142,7 +1142,7 @@ fn prune_reports_a_download_it_could_not_delete_as_skipped() {
         vec![ops::PruneSkippedDownloads::new(
             downloads_of(&roots),
             1,
-            "cannot delete"
+            "cannot delete: stuck".into()
         )]
     );
     assert!(stuck.exists() && !gone.exists());

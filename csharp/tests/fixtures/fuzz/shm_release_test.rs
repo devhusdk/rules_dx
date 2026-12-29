@@ -40,22 +40,26 @@ mod tests {
     #[cfg(target_os = "macos")]
     fn segment_table() -> String {
         let listing = Command::new("/usr/bin/ipcs")
-            .arg("-m")
+            .args(["-m", "-o"])
             .run_output()
             .expect("ipcs starts");
         assert!(
             listing.status.success(),
-            "ipcs -m failed:\n{}",
+            "ipcs -m -o failed:\n{}",
             stderr(&listing)
         );
         text(&listing.stdout)
     }
 
-    fn listed_segments() -> Vec<String> {
+    fn segments_without_a_process() -> Vec<String> {
         segment_table()
             .lines()
-            .filter_map(|line| line.split_whitespace().nth(1))
-            .map(str::to_owned)
+            .filter_map(|line| {
+                let mut columns = line.split_whitespace().skip(1);
+                let id = columns.next()?;
+                let attached = columns.nth(4)?;
+                (attached == "0").then(|| id.to_owned())
+            })
             .collect()
     }
 
@@ -73,10 +77,10 @@ mod tests {
         let ids = fs::read_to_string(&log).expect("harness logged its segment ids");
         let ids: Vec<&str> = ids.lines().collect();
         assert_eq!(ids.len(), RUNS, "logged segment ids: {ids:?}");
-        let listed = listed_segments();
+        let abandoned = segments_without_a_process();
         let leaked: Vec<&&str> = ids
             .iter()
-            .filter(|id| listed.iter().any(|segment| segment == **id))
+            .filter(|id| abandoned.iter().any(|segment| segment == **id))
             .collect();
         assert!(
             leaked.is_empty(),

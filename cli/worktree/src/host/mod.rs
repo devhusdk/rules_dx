@@ -1,5 +1,6 @@
 use super::bazelisk::Bazelisk;
 use core::time::Duration;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
 
@@ -152,16 +153,14 @@ pub trait Host: Sync {
     }
     fn memory_available(&self) -> Option<u64>;
     fn memory_total(&self) -> Option<u64>;
-    #[must_use]
-    fn move_tree(&self, from: &Path, to: &Path) -> bool;
+    fn move_tree(&self, from: &Path, to: &Path) -> io::Result<()>;
     fn now(&self) -> u64;
     fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
     fn process_alive(&self, pid: u32) -> bool;
     fn process_hidden(&self, pid: u32) -> bool;
     fn process_start(&self, pid: u32) -> Option<String>;
     fn processes(&self) -> Processes;
-    #[must_use]
-    fn remove_tree(&self, path: &Path) -> bool;
+    fn remove_tree(&self, path: &Path) -> io::Result<()>;
     fn repository_caches(&self, workspaces: &[PathBuf]) -> Vec<PathBuf>;
     fn server_footprint(&self, server: &Server) -> u64;
     fn server_idle(&self, server: &Server) -> Option<bool>;

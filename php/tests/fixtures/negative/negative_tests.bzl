@@ -8,7 +8,7 @@ visibility("private")
 
 def php_autoload_input_test(name, target, file, present):
     """Checks whether the autoload action of target reads file."""
-    action_input_test(name, target, "PhpAutoload", file, present)
+    action_input_test(name, target, "PhpAutoload", file, present, target_compatible_with = [])
 
 def _runs(argv, flag, count):
     return [argv[i + 1:i + 1 + count] for i in range(len(argv) - count) if argv[i] == flag]

@@ -23,7 +23,7 @@ _action_input_test = analysistest.make(_impl, attrs = {
     "present": attr.bool(doc = "Whether the input must be present."),
 })
 
-def action_input_test(name, target, mnemonic, file, present):
+def action_input_test(name, target, mnemonic, file, present, target_compatible_with = LINUX_X86_64):
     """Checks whether the one mnemonic action of target reads file."""
     _action_input_test(
         name = name,
@@ -32,4 +32,5 @@ def action_input_test(name, target, mnemonic, file, present):
         mnemonic = mnemonic,
         file = file,
         present = present,
+        target_compatible_with = target_compatible_with,
     )

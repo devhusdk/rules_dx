@@ -549,6 +549,10 @@ def _dx_launcher_environment(ctx, providers, binary):
     env["DX_COVERAGE_TEST_BINARY"] = binary.short_path
     return out + [RunEnvironmentInfo(environment = env, inherited_environment = inherited)]
 
+def _dx_upstream_requirements(upstream):
+    """Returns the execution requirements the upstream test asks for."""
+    return upstream[testing.ExecutionInfo].requirements if testing.ExecutionInfo in upstream else {}
+
 def dx_executable_forward_rule(language, kind, spec):
     """Creates the executable or test forwarding rule for one wrapper from a dx_forward_spec."""
     if kind != "executable" and kind != "test":
@@ -608,7 +612,7 @@ def dx_executable_forward_rule(language, kind, spec):
         providers = _dx_with_run_environment(ctx, providers)
         providers = _dx_with_binary_check(ctx, providers, dx_upstream_executable(upstream, what, spec.upstream_allow_files))
         if kind == "test":
-            providers += dx_test_execution_info(ctx.attr.test_cpu, test_runner.requirements if test_runner != None else {})
+            providers += dx_test_execution_info(ctx.attr.test_cpu, _dx_upstream_requirements(upstream) | (test_runner.requirements if test_runner != None else {}))
         return providers
 
     attrs = _dx_forward_rule_attrs(language, spec, PLATFORMS_ATTRS)

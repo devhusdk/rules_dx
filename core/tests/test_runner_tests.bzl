@@ -29,7 +29,7 @@ _fake_runner = rule(implementation = _fake_runner_impl)
 def _stub_test_impl(ctx):
     binary = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.write(binary, "", is_executable = True)
-    return [DefaultInfo(executable = binary)]
+    return [DefaultInfo(executable = binary), testing.ExecutionInfo({"requires-fake-upstream": ""})]
 
 _stub_test = rule(
     implementation = _stub_test_impl,
@@ -58,7 +58,7 @@ def _launched_check(env, target):
     for path in [binary, executable, launcher + ".launch", target.label.package + "/" + _FAKE]:
         asserts.true(env, path in runfiles, "no {} in {}".format(path, runfiles))
     asserts.equals(env, env.ctx.workspace_name + "/" + binary, target[RunEnvironmentInfo].environment["DX_TEST_BINARY"])
-    asserts.equals(env, {"resources:cpu:2": "", "resources:fake_device:1": ""}, target[testing.ExecutionInfo].requirements)
+    asserts.equals(env, {"requires-fake-upstream": "", "resources:cpu:2": "", "resources:fake_device:1": ""}, target[testing.ExecutionInfo].requirements)
 
 _launched_test = platform_target_test(_launched_check, config_settings = _FAKE_RUNNER | {"//command_line_option:collect_code_coverage": False})
 

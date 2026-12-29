@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "api",
+    srcs = [
+        "__init__.py",
+        "client.py",
+    ],
+    imports = ["../.."],
+    visibility = ["//visibility:public"],
+    deps = ["//shop/log"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

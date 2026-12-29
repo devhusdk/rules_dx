@@ -420,7 +420,8 @@
 		"python/pins.json": [
 			"archives/dx_atheris",
 			"archives/dx_pybind11",
-			"stripped/3.12"
+			"stripped/3.12",
+			"stripped/3.13"
 		],
 		"qt/pins.json": [
 			"archives/dejavu/dejavu-fonts-ttf-2.37.tar.bz2",

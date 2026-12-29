@@ -32,7 +32,11 @@ const BIOME_LINT_SUBCOMMAND: &str = "lint";
 
 const BIOME_FORMAT_SUBCOMMAND: &str = "format";
 
-const BIOME_BASE_TAIL: &[&str] = &["--reporter=json", "--colors=off", "--no-errors-on-unmatched"];
+const BIOME_BASE_TAIL: &[&str] = &[
+    "--reporter=json",
+    "--colors=off",
+    "--no-errors-on-unmatched",
+];
 
 const BIOME_CONFIG_PATH_FLAG: &str = "--config-path";
 

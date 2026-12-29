@@ -18,6 +18,7 @@ rust_library(
         "src/link.rs",
         "src/python.rs",
         "src/rust_analyzer.rs",
+        "src/tools.rs",
         "src/typescript.rs",
     ],
     deps = all_crate_deps(normal = True) + [

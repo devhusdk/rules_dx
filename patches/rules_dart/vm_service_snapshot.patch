@@ -1,9 +1,8 @@
 Upstream: aran/rules_dart#21, held (aran/rules_dart)
 Why: Under coverage a `dart_test` carries the SDK's VM service snapshot, which `dart` starts the service from, and runs the service built into the VM where the SDK archive lacks that snapshot (Windows arm64 of 3.14)
 
-diff -ruN a/dart/private/dart_test.bzl b/dart/private/dart_test.bzl
---- a/dart/private/dart_test.bzl	2026-12-19 04:08:35.356398066 +0100
-+++ b/dart/private/dart_test.bzl	2026-12-19 04:08:49.820848637 +0100
+--- a/dart/private/dart_test.bzl
++++ b/dart/private/dart_test.bzl
 @@ -11,6 +11,7 @@
  """
  
@@ -39,9 +38,8 @@ diff -ruN a/dart/private/dart_test.bzl b/dart/private/dart_test.bzl
  
      return [
          DefaultInfo(executable = launcher.executable, runfiles = runfiles),
-diff -ruN a/dart/private/tools/test_runner.dart b/dart/private/tools/test_runner.dart
---- a/dart/private/tools/test_runner.dart	2026-12-19 04:08:35.358584203 +0100
-+++ b/dart/private/tools/test_runner.dart	2026-12-19 04:08:35.372037629 +0100
+--- a/dart/private/tools/test_runner.dart
++++ b/dart/private/tools/test_runner.dart
 @@ -519,6 +519,7 @@
      this.collector,
      this.converter,
@@ -84,10 +82,9 @@ diff -ruN a/dart/private/tools/test_runner.dart b/dart/private/tools/test_runner
          '--enable-asserts',
          if (plan is StartFromSnapshot) plan.snapshot.path else runner,
          ...runnerArguments,
-diff -ruN a/dart/toolchain.bzl b/dart/toolchain.bzl
---- a/dart/toolchain.bzl	2026-12-19 04:08:35.353774344 +0100
-+++ b/dart/toolchain.bzl	2026-12-19 04:08:35.371512530 +0100
-@@ -15,6 +15,7 @@
+--- a/dart/toolchain.bzl
++++ b/dart/toolchain.bzl
+@@ -17,6 +17,7 @@
  _DARTVM = ["bin/dartvm", "bin/dartvm.exe"]
  _DARTAOTRUNTIME = ["bin/dartaotruntime", "bin/dartaotruntime.exe"]
  _DARTDEV = ["bin/snapshots/dartdev_aot.dart.snapshot"]
@@ -95,7 +92,7 @@ diff -ruN a/dart/toolchain.bzl b/dart/toolchain.bzl
  
  # What the analyzer reads of the SDK it is pointed at: the `dart:` sources,
  # `version` (the SDK's language version) and the experiments it allows.
-@@ -79,8 +80,16 @@
+@@ -81,8 +82,16 @@
          "lib/_internal/dart2wasm_js_compatibility_platform.dill",
          "lib/_internal/dart2wasm_standalone_platform.dill",
      ],
@@ -112,7 +109,7 @@ diff -ruN a/dart/toolchain.bzl b/dart/toolchain.bzl
  DartSdkFilesInfo = provider(
      doc = """A Dart SDK's files, whole and by the use that reads them.
  
-@@ -99,14 +108,31 @@
+@@ -101,14 +110,31 @@
          "codegen": "depset[File]: What `package:analyzer` reads of the SDK it is pointed at.",
          "dart2js": "depset[File]: `dart compile js`.",
          "dart2wasm": "depset[File]: `dart compile wasm`.",

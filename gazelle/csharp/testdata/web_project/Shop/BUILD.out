@@ -9,6 +9,7 @@ csharp_binary(
         "Program.cs",
     ],
     framework_references = ["Microsoft.AspNetCore.App"],
+    project_sdk = "web",
     visibility = ["//visibility:public"],
     deps = [
         "//Clock",

@@ -179,7 +179,7 @@ fn dart_analyzes_against_its_summaries() {
     );
     assert_eq!(command.argv[0], "bin/summary_analyzer");
     assert_eq!(
-        arguments(command)[..9],
+        arguments(command)[..8],
         [
             "analyze",
             "--project",
@@ -187,7 +187,6 @@ fn dart_analyzes_against_its_summaries() {
             "@${scratch}/.dx-dart-summaries",
             "--json",
             "${scratch}/.dx-dart-report.json",
-            "--no-plugins",
             "--",
             "${scratch}/analysis_options.yaml",
         ]

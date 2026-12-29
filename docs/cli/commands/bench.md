@@ -95,6 +95,7 @@ Each declares `<name>` as a `dx-bench` test with `size = "small"` by default, an
 | `php_bench`                            | phpbench files, one class per file named like it, with `#[Revs]` and `#[Iterations]`.                                                                         | seconds per revolution       |
 | `flutter_bench`                        | A `testWidgets` that awaits `runAsyncBenchmarks([...])` from `package:dx_bench`. Add `@dx_dart_bench_deps//:benchmark_harness` to `deps`. Runs in debug mode. | seconds per run              |
 | `fortran_bench(name, srcs)`            | A program calling `dx_benchmark("name", routine)` from `use dx_bench`, with a module subroutine that takes no arguments.                                      | seconds per call             |
+| `rego_bench(name, srcs)`               | Rego `test_` rules; `opa test --bench` times each one. Add `data` and `deps` as for `rego_test`.                                                              | `ns/op`, `B/op`, `allocs/op` |
 | `powershell_bench`                     | A script calling `Invoke-DxBench @{ name = { ... } }`.                                                                                                        | seconds per call             |
 
 ## Compare with a baseline

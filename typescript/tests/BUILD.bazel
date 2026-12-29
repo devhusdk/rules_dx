@@ -871,6 +871,7 @@ dx_wrapper_contract_tests(
                 for kwargs in [typescript_project_defaults({
                     "declaration": True,
                     "extends": "//cfg:base",
+                    "tsc": "//cfg:tsc",
                 })]
             ],
             [
@@ -880,6 +881,7 @@ dx_wrapper_contract_tests(
                         "declaration": True,
                         "extends": "//cfg:base",
                         "isolated_typecheck": True,
+                        "tsc": "//cfg:tsc",
                         "tsconfig": {"compilerOptions": typescript_output_options({}, None, {})},
                     },
                 ),
@@ -900,7 +902,7 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "a source stands in for its declarations unless the target asks for them",
-            ["tsc" in typescript_project_defaults(kwargs) for kwargs in [
+            [typescript_project_defaults(kwargs)["tsc"].name == "tsc_or_source" for kwargs in [
                 {},
                 {"tsconfig": {"compilerOptions": {"strict": True}}},
                 {"declaration": True},

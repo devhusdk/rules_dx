@@ -74,9 +74,9 @@ def dotnet_with_defaults(name, kwargs):
     return dx_setdefaults(rest, {"root_namespace": name.replace(" ", "_"), "target_frameworks": [DOTNET_FRAMEWORK], "treat_warnings_as_errors": warnings_as_errors})
 
 def dotnet_content_root(kwargs):
-    """Returns kwargs with DOTNET_CONTENTROOT in env, so a binary with content_files finds them beside its assembly from any working directory; the caller's own value wins."""
+    """Returns kwargs with DOTNET_CONTENTROOT in env, so a binary with content_files or static_web_assets finds them beside its assembly from any working directory; the caller's own value wins."""
     env = kwargs.get("env") or {}
-    if not kwargs.get("content_files") or type(env) != "dict":
+    if not (kwargs.get("content_files") or kwargs.get("static_web_assets")) or type(env) != "dict":
         return kwargs
     return kwargs | {"env": {"DOTNET_CONTENTROOT": "."} | env}
 

@@ -209,7 +209,8 @@ fn run(args: &[String]) -> io::Result<i32> {
         }
         "report_and_sleep" => {
             writeln!(io::stderr(), "checking the first file")?;
-            thread::sleep(Duration::from_secs(60));
+            fs::write(files.first().map_or("", String::as_str), "")?;
+            thread::sleep(Duration::MAX);
             Ok(0)
         }
         "sleep" => {

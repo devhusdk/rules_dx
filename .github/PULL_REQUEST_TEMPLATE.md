@@ -13,4 +13,4 @@ dx check --apply <paths>
 dx test <paths>
 ```
 
-List anything you did not run.
+Name the platforms you ran on. List anything you did not run.

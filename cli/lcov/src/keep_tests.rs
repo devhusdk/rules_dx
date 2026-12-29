@@ -46,3 +46,20 @@ fn drops_external_repository_files_that_share_a_listed_name() {
         "SF:math.zig\nDA:3,1\nend_of_record\n"
     );
 }
+
+#[test]
+fn keeps_a_source_under_a_workspace_directory_named_external() {
+    for spelled in [
+        "/home/u/external/math.zig",
+        "/home/u/external/project/math.zig",
+    ] {
+        assert_eq!(
+            keep_sources(
+                &format!("SF:{spelled}\nDA:1,1\nend_of_record\n"),
+                &["math.zig"]
+            ),
+            "SF:math.zig\nDA:1,1\nend_of_record\n",
+            "{spelled}"
+        );
+    }
+}

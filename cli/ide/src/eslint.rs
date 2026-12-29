@@ -11,6 +11,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
         languages: &["astro", "javascript", "mdx", "svelte", "typescript", "vue"],
     },
     commands: &[("javascript", "eslint_packages")],
+    targets: &[],
     outputs: &[NODE_MODULES],
     write,
 };

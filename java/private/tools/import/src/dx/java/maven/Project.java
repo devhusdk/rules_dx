@@ -1,6 +1,7 @@
 package dx.java.maven;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
@@ -30,6 +31,10 @@ final class Project {
 
   void module(final String name) {
     content.addProperty("module", name);
+  }
+
+  void set(final String name, final JsonElement value) {
+    content.add(name, value);
   }
 
   void add(final String list, final String value) {

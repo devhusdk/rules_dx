@@ -12,6 +12,7 @@ rust_library(
         "//cc/private/bench:__pkg__",
         "//go/private/bench:__pkg__",
         "//haskell/private/bench:__pkg__",
+        "//rego/private/launcher:__pkg__",
         "//rust/private/tools/bench_report:__pkg__",
         "//zig/private/bench:__pkg__",
     ],

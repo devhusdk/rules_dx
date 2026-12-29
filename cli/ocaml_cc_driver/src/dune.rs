@@ -22,6 +22,8 @@ const EMPTY_ARCHIVE: &[u8] = b"!<arch>\n";
 
 const PROJECT: &str = "dune-project";
 
+const REMAP_CMT: &str = include_str!("remap_cmt.ml");
+
 const STANDARD_META: &[u8] = b"version = \"[distributed with OCaml]\"\nrequires = \"\"\n";
 
 const STANDARD_PACKAGES: [&str; 2] = ["bytes", "seq"];
@@ -621,6 +623,53 @@ pub(crate) fn install_library(
     Ok(())
 }
 
+pub(crate) fn typed_trees(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let failed = |error: Error| io(&dir.display().to_string(), &error);
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).map_err(failed)? {
+        let path = entry.map_err(failed)?.path();
+        if path.is_dir() {
+            found.extend(typed_trees(&path)?);
+        } else if matches!(
+            path.extension().and_then(OsStr::to_str),
+            Some("cmt" | "cmti")
+        ) {
+            found.push(path);
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+fn remap_typed_trees(
+    ocaml_bin: &Path,
+    scratch: &Path,
+    env: &BTreeMap<String, String>,
+    tree: &Path,
+) -> Result<(), String> {
+    let found = typed_trees(tree)?;
+    if found.is_empty() {
+        return Ok(());
+    }
+    let script = scratch.join("remap_cmt.ml");
+    let list = scratch.join("typed_trees");
+    let mut lines = String::new();
+    for path in &found {
+        let _written = writeln!(lines, "{}", path.display());
+    }
+    for (path, text) in [(&script, REMAP_CMT), (&list, lines.as_str())] {
+        dx_atomic_fs::write_scratch(path, text.as_bytes()).map_err(|error| error.to_string())?;
+    }
+    let script = script.to_string_lossy();
+    let list = list.to_string_lossy();
+    run(
+        &ocaml_bin.join(executable("ocaml")),
+        &["-I", "+compiler-libs", "ocamlcommon.cma", &script, &list],
+        scratch,
+        env,
+    )
+}
+
 fn is_beside_a_cmxa(built: &Path) -> bool {
     matches!(built.extension().and_then(OsStr::to_str), Some("a" | "lib"))
         && built.with_extension("cmxa").is_file()
@@ -721,7 +770,8 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
                     tree,
                 },
                 &|name, output| write_empty_archive(&ocaml_bin, scratch.path(), &env, name, output),
-            )
+            )?;
+            remap_typed_trees(&ocaml_bin, scratch.path(), &env, &root.join(tree))
         }
     }
 }

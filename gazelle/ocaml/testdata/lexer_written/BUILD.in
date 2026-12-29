@@ -1,0 +1,19 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_lex", "ocaml_module")
+
+ocaml_lex(
+    name = "lexer_ml",
+    src = "lexer.mll",
+    out = "lexer.ml",
+)
+
+ocaml_module(
+    name = "scanner",
+    src = ":lexer_ml",
+    module_name = "Lexer",
+)
+
+ocaml_module(
+    name = "token",
+    src = "token.ml",
+    visibility = ["//visibility:public"],
+)

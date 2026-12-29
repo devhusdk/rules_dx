@@ -96,7 +96,7 @@ func identByte(s string, i int) bool {
 }
 
 func codeLines(content []byte) []string {
-	s := strings.ReplaceAll(string(content), "\r", "")
+	s := unliterate(strings.ReplaceAll(string(content), "\r", ""))
 	var out strings.Builder
 	blank := func(from, to int) {
 		for _, c := range []byte(s[from:to]) {

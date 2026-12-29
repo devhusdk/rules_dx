@@ -256,7 +256,6 @@ rust_test(
         "DX_RUST_LAYER": "$(rootpath //deploy/private/image_demo:image_layer)",
         "DX_STATIC_BASE": "$(rootpath @distroless_static_linux_amd64)",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cli/archive:dx_archive",
         "//cli/binfmt:dx_binfmt",
@@ -276,7 +275,6 @@ rust_test(
         "DX_BINARY_RULES_WITHOUT_IMAGE": json.encode(BINARY_RULES_WITHOUT_IMAGE),
         "DX_STARLARK_DOCS": "$(rootpaths //tools/api:starlark_docs)",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//rust:prost",
         "//tools/docs/starlark:stardoc_output_rs",
@@ -290,7 +288,6 @@ rust_library(
     testonly = True,
     srcs = ["image_start_test.rs"],
     allow_unsafe_code = True,
-    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 image_start_tests(

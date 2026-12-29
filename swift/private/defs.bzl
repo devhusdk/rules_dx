@@ -229,13 +229,14 @@ def swift_source_library(name, **kwargs):
 
 def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
     """A target of a SwiftPM package, built with the settings its Package.swift declares, as the lock records them."""
-    kwargs = swift_kwargs(kwargs)
+    written = srcs
+    srcs, kwargs = swift_resource_kwargs(name, srcs, swift_kwargs(kwargs), bundle = "%s_%s" % (kwargs.get("package_name"), name))
     upstream_kwargs = dx_append_flags(kwargs, "copts", _package_flags(settings, _package_copts))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", ["-DSWIFT_PACKAGE", "-suppress-warnings"])
     upstream_kwargs = dx_append_flags(upstream_kwargs, "linkopts", _package_flags(settings, _package_linkopts))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _package_flags(settings, _package_features))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)
-    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)
+    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, quality_srcs = written)
 
 _FUZZ_COPTS = ["-sanitize=fuzzer,address"]
 

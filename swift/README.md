@@ -97,8 +97,8 @@ on the same path are an error. Resources are copied as they are: nothing compile
 asset catalogs or storyboards.
 
 `swift_binary` and `swift_test` take the same attributes. `dx generate` writes
-them from the `.process` and `.copy` entries of `Package.swift`. Locked
-`@swiftpkg` packages don't get their resources yet.
+them from the `.process` and `.copy` entries of `Package.swift`. The Swift
+targets of locked `@swiftpkg` packages get their resources too.
 
 ## Compiler defaults
 

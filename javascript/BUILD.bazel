@@ -6,6 +6,7 @@ exports_files([
     "extensions.bzl",
     "README.md",
     "lang.json",
+    "pins.json",
 ])
 
 toolchain_type(
@@ -15,6 +16,12 @@ toolchain_type(
 
 toolchain_type(
     name = "runtime_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "node_api",
+    actual = "@dx_node_api_headers//:node_api",
     visibility = ["//visibility:public"],
 )
 
@@ -43,6 +50,9 @@ starlark_library(
 
 json_library(
     name = "json_files",
-    srcs = ["lang.json"],
+    srcs = [
+        "lang.json",
+        "pins.json",
+    ],
     schemas = ["//core/modules:schema_linked_files"],
 )

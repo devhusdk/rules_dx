@@ -1,0 +1,6 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_extension")
+
+javascript_extension(
+    name = "old",
+    srcs = ["old.cc"],
+)

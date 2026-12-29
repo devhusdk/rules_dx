@@ -84,6 +84,7 @@ starlark_library(
         "module_tags.bzl",
         "msvc_crt.bzl",
         "native_coverage.bzl",
+        "native_module.bzl",
         "native_test.bzl",
         "no_coverage.bzl",
         "node_test.bzl",

@@ -42,3 +42,26 @@ func TestShellReferences(t *testing.T) {
 		})
 	}
 }
+
+func TestScriptFolderReferences(t *testing.T) {
+	for _, tc := range []struct {
+		name, script string
+		want         []string
+	}{
+		{"dirname of zero", `"$(dirname "$0")/deploy.sh"`, []string{"deploy.sh"}},
+		{"dirname of source", `cat "$(dirname "${BASH_SOURCE[0]}")/data/prod.conf"`, []string{"data/prod.conf"}},
+		{"parameter expansion", `"${0%/*}/run.sh" now`, []string{"run.sh"}},
+		{"quote after folder", `"$(dirname "$0")"/run.sh`, []string{"run.sh"}},
+		{"variable", "dir=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\n\"$dir/a.sh\"; cat ${dir}/b.txt", []string{"a.sh", "b.txt"}},
+		{"parent folder variable", "root=\"$(cd \"$(dirname \"$0\")/..\" && pwd)\"\n\"$root/a.sh\"", nil},
+		{"other variable", `cat "$HOME/deploy.conf"`, nil},
+		{"longer variable name", "dir=$(dirname \"$0\")\ncat \"$directory/a\"", nil},
+		{"computed name", `cat "$(dirname "$0")/conf-$env"`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := scriptFolderReferences([]byte(tc.script + "\n")); !slices.Equal(got, tc.want) {
+				t.Errorf("scriptFolderReferences(%q) = %q, want %q", tc.script, got, tc.want)
+			}
+		})
+	}
+}

@@ -10,6 +10,7 @@ PROGRAMS = [
     "//javascript/private/quality/bin:component_meta_common.mjs",
     "//javascript/private/quality/bin:eslint.mjs",
     "//javascript/private/quality/bin:eslint_hooks.mjs",
+    "//javascript/private/quality/bin:eslint_serve.mjs",
     "//javascript/private/quality/bin:eslint_rules.mjs",
     "//javascript/private/quality/bin:graphql_eslint.mjs",
     "//javascript/private/quality/bin:mdx_component_meta.mjs",

@@ -84,6 +84,10 @@ examples/   tested examples
 - The root holds only language directories with a `lang.json` and the directories above.
 - Every `.bzl` file is loaded, every fixture and Rust file is named by a target or a test, every `filegroup` and exported file has a user, and every directory belongs to a package.
 
+## JVM sources
+
+Gazelle wants generated JVM sources under `src/<set>/<folder>`, or `app/` beside `conf/` (Play). Hand-written targets are exempt.
+
 ## Quality code
 
 - `core/quality/` holds the framework: runner, adapters, shipped configs, the tool table and the aspect factory.

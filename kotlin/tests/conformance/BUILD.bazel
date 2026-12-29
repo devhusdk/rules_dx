@@ -9,7 +9,7 @@ package(default_testonly = True)
 kotlin_library(
     name = "conformance",
     testonly = True,
-    srcs = ["Greet.kt"],
+    srcs = ["src/main/kotlin/conformance/Greet.kt"],
 )
 
 kotlin_library(
@@ -148,7 +148,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    covered_source = "Greet.kt",
+    covered_source = "src/main/kotlin/conformance/Greet.kt",
     cross_runfile = "java",
     early_exit = {
         "args": [

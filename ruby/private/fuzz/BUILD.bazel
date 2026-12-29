@@ -30,19 +30,19 @@ ruby_library(
 cc_import(
     name = "libfuzzer_no_main",
     static_library = "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static",
-    alwayslink = True,
     target_compatible_with = ["@platforms//os:linux"],
+    alwayslink = True,
 )
 
 cc_library(
     name = "cruzzy_lib",
     srcs = ["@dx_ruby_fuzz_gems//:ruzzy-0.8.0/ext/cruzzy/cruzzy.c"],
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":libfuzzer_no_main",
         "@ruby//:headers",
     ],
     alwayslink = True,
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_shared_library(

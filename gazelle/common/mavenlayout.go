@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 type SourceSetPicker func(from label.Label, providers, imported, depended []label.Label) []label.Label
@@ -53,7 +54,7 @@ func isSourceSet(dir string) bool {
 }
 
 func isLanguageFolder(dir string) bool {
-	return slices.Contains([]string{"java", JavaTemplates, "kotlin", "scala", "proto", "protobuf"}, dir) || strings.HasPrefix(dir, "scala-")
+	return isJVMSourceFolder(dir) || dir == "proto" || dir == "protobuf"
 }
 
 func inTestSourceSet(pkg string) bool {
@@ -204,22 +205,108 @@ func consumedPlatform(sets map[string]label.Label, depended []label.Label) (stri
 	return "", false
 }
 
-func inMavenTestFolder(file string) bool {
+const (
+	sourceFolder  = "src"
+	playMain      = "app"
+	playTests     = "test"
+	playConfig    = "conf"
+	testFixtures  = "testFixtures"
+	versionedRoot = "scala-"
+)
+
+var jvmSourceFolders = []string{"java", JavaTemplates, "kotlin", "scala"}
+
+func isJVMSourceFolder(dir string) bool {
+	return slices.Contains(jvmSourceFolders, dir) || strings.HasPrefix(dir, versionedRoot)
+}
+
+func inMavenSourceFolder(file string) bool {
 	dirs := strings.Split(path.Dir(file), "/")
 	for i := 0; i+2 < len(dirs); i++ {
-		set := dirs[i+1]
-		if dirs[i] == "src" && isLanguageFolder(dirs[i+2]) && (set != mainSourceSet && isSourceSet(set) || androidInstrumented("src/"+set)) {
+		if dirs[i] == sourceFolder && isJVMSourceFolder(dirs[i+2]) {
 			return true
 		}
 	}
 	return false
 }
 
-func mavenTestMove(file, rel, pkg, language string) string {
+func playRoot(c *config.Config, dirs []string) bool {
+	folders := Folders(c, path.Join(dirs...))
+	return slices.Contains(folders, playMain) && slices.Contains(folders, playConfig)
+}
+
+func inPlayFolder(c *config.Config, file string, names ...string) bool {
+	dirs := strings.Split(path.Dir(file), "/")
+	for i, dir := range dirs {
+		if slices.Contains(names, dir) && playRoot(c, dirs[:i]) {
+			return true
+		}
+	}
+	return false
+}
+
+func inMavenTestFolder(file string) bool {
+	dirs := strings.Split(path.Dir(file), "/")
+	for i := 0; i+2 < len(dirs); i++ {
+		set := dirs[i+1]
+		if dirs[i] == sourceFolder && isLanguageFolder(dirs[i+2]) && (set != mainSourceSet && isSourceSet(set) || androidInstrumented("src/"+set)) {
+			return true
+		}
+	}
+	return false
+}
+
+func playModule(c *config.Config, file string) (string, bool) {
+	dirs := strings.Split(path.Dir(file), "/")
+	for end := len(dirs); end >= 0; end-- {
+		if playRoot(c, dirs[:end]) {
+			return path.Join(dirs[:end]...), true
+		}
+	}
+	return "", false
+}
+
+func moduleOutsideSources(dir, pkg string) string {
+	if pkg == "" {
+		return dir
+	}
+	base, found := strings.CutSuffix("/"+dir, "/"+strings.ReplaceAll(pkg, ".", "/"))
+	if !found {
+		return dir
+	}
+	base = strings.TrimPrefix(base, "/")
+	if isJVMSourceFolder(path.Base(base)) {
+		base = path.Dir(base)
+	}
+	if path.Base(base) == sourceFolder {
+		base = path.Dir(base)
+	}
+	return strings.TrimPrefix(base, ".")
+}
+
+func mavenTestMove(c *config.Config, file, pkg, language string) string {
+	below := path.Join(strings.ReplaceAll(pkg, ".", "/"), path.Base(file))
+	if module, ok := playModule(c, file); ok {
+		return TestFolderMove(file, path.Join(module, playTests, below))
+	}
 	module, _, ok := mavenModule(path.Dir(file))
 	if !ok {
-		module = rel
+		module = moduleOutsideSources(path.Dir(file), pkg)
 	}
-	target := path.Join(module, "src", testSourceSet, language, strings.ReplaceAll(pkg, ".", "/"), path.Base(file))
-	return "mkdir -p " + path.Dir(target) + " && git mv " + file + " " + target
+	return TestFolderMove(file, path.Join(module, sourceFolder, testSourceSet, language, below))
+}
+
+func mavenMainMove(c *config.Config, file, pkg, language string) string {
+	below := path.Join(strings.ReplaceAll(pkg, ".", "/"), path.Base(file))
+	if module, ok := playModule(c, file); ok {
+		return TestFolderMove(file, path.Join(module, playMain, below))
+	}
+	module, set, ok := mavenModule(path.Dir(file))
+	if !ok {
+		module = moduleOutsideSources(path.Dir(file), pkg)
+	}
+	if !ok || !isSourceSet(set) && set != testFixtures {
+		set = mainSourceSet
+	}
+	return TestFolderMove(file, path.Join(module, sourceFolder, set, language, below))
 }

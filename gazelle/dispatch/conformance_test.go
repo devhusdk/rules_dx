@@ -116,6 +116,7 @@ var conformanceRows = map[string]conformanceRow{
 		oldSrcs: []string{"Old.hs"},
 	},
 	"java": {
+		rel:   "src/main/java/pkg/demo",
 		files: map[string]string{"Demo.java": "package demo;\n\npublic class Demo {}\n"},
 		kind:  "java_library", target: "demo", defs: "java:defs.bzl",
 		oldSrcs: []string{"Old.java"},
@@ -134,6 +135,7 @@ var conformanceRows = map[string]conformanceRow{
 		oldSrcs: []string{"src/Old.jl"},
 	},
 	"kotlin": {
+		rel:   "src/main/kotlin/pkg/demo",
 		files: map[string]string{"Demo.kt": "package demo\n\nclass Demo\n"},
 		kind:  "kotlin_library", target: "demo", defs: "kotlin:defs.bzl",
 		oldSrcs: []string{"Old.kt"},
@@ -223,6 +225,7 @@ var conformanceRows = map[string]conformanceRow{
 		ownImports: true,
 	},
 	"scala": {
+		rel:   "src/main/scala/pkg/demo",
 		files: map[string]string{"Demo.scala": "package demo\n\nclass Demo\n"},
 		kind:  "scala_library", target: "demo", defs: "scala:defs.bzl",
 		oldSrcs: []string{"Old.scala"},
@@ -261,6 +264,10 @@ var conformanceRows = map[string]conformanceRow{
 		kind:  "zig_library", target: "demo", defs: "zig:defs.bzl",
 		oldSrcs: []string{"old.zig"},
 	},
+}
+
+func packageRel(lang string) string {
+	return conformanceRows[lang].relPath()
 }
 
 func (r conformanceRow) relPath() string {
@@ -588,7 +595,7 @@ func checkAfterError(t *testing.T, row conformanceRow, lang language.Language, t
 }
 
 func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() language.Language) {
-	file := fixture.Rerun(t, newLang, "",
+	file := fixture.RerunAt(t, newLang, row.relPath(), "",
 		fixture.Step{Write: row.written(), Want: map[string]string{row.target: row.kind}},
 		fixture.Step{Remove: slices.Sorted(mapKeys(row.files))})
 	var left []string
@@ -607,7 +614,7 @@ func checkChangedRules(t *testing.T, row conformanceRow, newLang func() language
 	for change, attrs := range map[string]string{"attribute": name + "    tags = [\"manual\"],\n", "comment": "    # ours\n" + name} {
 		t.Run(change, func(t *testing.T) {
 			want := map[string]string{row.target: row.kind}
-			fixture.Rerun(t, newLang, "",
+			fixture.RerunAt(t, newLang, row.relPath(), "",
 				fixture.Step{Write: row.written(), Want: want},
 				fixture.Step{Replace: name, New: attrs, Want: want},
 				fixture.Step{Remove: slices.Sorted(mapKeys(row.files)), Want: want})

@@ -33,6 +33,7 @@ func NewLanguage() language.Language { return &javaLang{newSingleLang()} }
 func newSingleLang() *common.SingleLang {
 	return common.NewClassLang(common.ClassLangSpec{
 		Projects:       sourceRoots,
+		MavenLayout:    true,
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,

@@ -10,4 +10,4 @@ path = "src/main.rs"
 
 [[test]]
 name = "process_probe_test"
-path = "probe_test.rs"
+path = "tests/probe_test.rs"

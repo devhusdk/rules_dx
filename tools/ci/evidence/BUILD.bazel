@@ -14,7 +14,7 @@ filegroup(
 
 rust_test(
     name = "evidence_scripts_test",
-    srcs = ["evidence_scripts_test.rs"],
+    srcs = ["tests/evidence_scripts_test.rs"],
     data = [
         "build_scripts.sh",
         "dispatch.sh",
@@ -76,7 +76,7 @@ python_test(
 
 rust_test(
     name = "starter_test",
-    srcs = ["android/starter_test.rs"],
+    srcs = ["android/tests/starter_test.rs"],
     data = [
         "android/starter.sh",
         "//cli/cli:dx",

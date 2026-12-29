@@ -6,8 +6,8 @@ edition = "2024"
 
 [[test]]
 name = "lsp_headless_clangd_test"
-path = "lsp_headless_clangd_test.rs"
+path = "tests/lsp_headless_clangd_test.rs"
 
 [[test]]
 name = "lsp_headless_rust_analyzer_test"
-path = "lsp_headless_rust_analyzer_test.rs"
+path = "tests/lsp_headless_rust_analyzer_test.rs"

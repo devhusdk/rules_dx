@@ -164,3 +164,8 @@ starlark_library(
         "defs.bzl",
     ],
 )
+
+exports_files(
+    ["harness_test.rs"],
+    visibility = ["//gazelle/rust:__pkg__"],
+)

@@ -98,16 +98,28 @@ func (d composerDev) holdsTests(rel string) bool {
 }
 
 func (d composerDev) files() []string {
-	files := make([]string, 0, len(d.autoload.Files))
-	for _, name := range d.autoload.Files {
+	return slices.Concat(d.join(d.always.Files), d.devFiles())
+}
+
+func (d composerDev) devFiles() []string {
+	return d.join(d.autoload.Files)
+}
+
+func (d composerDev) productionFiles() []string {
+	return d.join(d.always.Files)
+}
+
+func (d composerDev) join(names []string) []string {
+	files := make([]string, 0, len(names))
+	for _, name := range names {
 		files = append(files, path.Join(d.dir, name))
 	}
 	return files
 }
 
-func (d composerDev) filesIn(rel string, srcs []string) []string {
+func filesIn(listed []string, rel string, srcs []string) []string {
 	var files []string
-	for _, name := range d.files() {
+	for _, name := range listed {
 		named := func(src string) bool { return path.Join(rel, src) == name }
 		if i := slices.IndexFunc(srcs, named); i >= 0 {
 			files = append(files, srcs[i])

@@ -27,12 +27,12 @@ pub fn execute_attributes(
     }
     let mut done = Done::default();
     for (folder, wanted) in attributes {
-        match reachable(root, folder, wanted, &mut done.notes)
-            .and_then(|wanted| add(root, folder, &wanted))
-        {
-            Ok(file) => done
+        let added = reachable(root, folder, wanted, &mut done.notes)
+            .and_then(|wanted| spread(root, folder, wanted, attributes));
+        match added {
+            Ok(files) => done
                 .wrote
-                .extend(file.map(|file| (file, FileWrite::Modify))),
+                .extend(files.into_iter().map(|file| (file, FileWrite::Modify))),
             Err(detail) => done.failures.push(detail),
         }
     }
@@ -85,6 +85,54 @@ fn package_below(root: &Path, folder: &str, name: &str) -> Result<Option<String>
     Ok(None)
 }
 
+fn spread(
+    root: &Path,
+    folder: &str,
+    wanted: Vec<Attribute>,
+    all: &Attributes,
+) -> Result<Vec<String>, String> {
+    let mut files: Vec<String> = add(root, folder, &wanted)?.into_iter().collect();
+    let below: Vec<Attribute> = wanted
+        .into_iter()
+        .filter(|attribute| matches!(attribute.on, Rules::Below(_)))
+        .collect();
+    if below.is_empty() {
+        return Ok(files);
+    }
+    let mut pending = subfolders(root, folder)?;
+    while let Some(next) = pending.pop() {
+        if all.contains_key(&next) {
+            continue;
+        }
+        files.extend(add(root, &next, &below)?);
+        pending.extend(subfolders(root, &next)?);
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn subfolders(root: &Path, folder: &str) -> Result<Vec<String>, String> {
+    let failed = |error: std::io::Error| format!("{folder}: {error}");
+    let entries = match fs::read_dir(root.join(folder)) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(failed(error)),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(failed)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with('.') && entry.file_type().map_err(failed)?.is_dir() {
+            found.push(if folder.is_empty() {
+                name
+            } else {
+                format!("{folder}/{name}")
+            });
+        }
+    }
+    Ok(found)
+}
+
 fn add(root: &Path, folder: &str, wanted: &[Attribute]) -> Result<Option<String>, String> {
     let Some((file, text)) = build_file(root, folder)? else {
         return Ok(None);
@@ -124,7 +172,7 @@ fn build_file(root: &Path, folder: &str) -> Result<Option<(String, String)>, Str
 
 fn absent(build: &ModuleFile, attribute: &Attribute) -> Vec<NewAttribute> {
     let rules: Vec<&Call> = match &attribute.on {
-        Rules::Every(kinds) => kinds
+        Rules::Below(kinds) | Rules::Every(kinds) => kinds
             .iter()
             .flat_map(|kind| build.calls_named(kind))
             .collect(),
@@ -153,6 +201,19 @@ fn starlark(value: &AttributeValue) -> String {
         AttributeValue::Flag(true) => "True".to_owned(),
         AttributeValue::Flag(false) => "False".to_owned(),
         AttributeValue::Text(text) => starlark_string(text),
+        AttributeValue::Dict(entries) => {
+            let lines: Vec<String> = entries
+                .iter()
+                .map(|(key, text)| {
+                    format!(
+                        "        {}: {},\n",
+                        starlark_string(key),
+                        starlark_string(text)
+                    )
+                })
+                .collect();
+            format!("{{\n{}    }}", lines.concat())
+        }
         AttributeValue::Names(names) => match names.as_slice() {
             [] => "[]".to_owned(),
             [name] => format!("[{}]", starlark_string(name)),
@@ -252,6 +313,46 @@ mod tests {
                 .expect("read")
                 .contains("unsafe = True")
         );
+    }
+
+    #[test]
+    fn a_setting_below_a_folder_stops_at_folders_with_their_own() {
+        let dir = tempdir("dx-attributes-below-");
+        let empty = "app_test(\n    name = \"app_test\",\n)\n";
+        for file in [
+            "app/src/deep/BUILD.bazel",
+            "app/other/BUILD.bazel",
+            "app/.hidden/BUILD.bazel",
+        ] {
+            write(dir.path(), file, empty).expect("write");
+        }
+        let env = [("ZONE".to_owned(), "north".to_owned())].into();
+        let mut out = Vec::new();
+        let code = execute_attributes(
+            &invocation(&["init", "--apply", "--output=json"]),
+            dir.path(),
+            &Attributes::from([
+                (
+                    "app".to_owned(),
+                    vec![attribute(
+                        "env",
+                        Rules::Below(kinds()),
+                        AttributeValue::Dict(env),
+                    )],
+                ),
+                ("app/other".to_owned(), Vec::new()),
+            ]),
+            &mut out,
+            &mut Vec::new(),
+        );
+        assert_eq!(code, 0);
+        let read = |file: &str| fs::read_to_string(dir.path().join(file)).expect("read");
+        assert_eq!(
+            read("app/src/deep/BUILD.bazel"),
+            "app_test(\n    name = \"app_test\",\n    env = {\n        \"ZONE\": \"north\",\n    },\n)\n"
+        );
+        assert_eq!(read("app/other/BUILD.bazel"), empty);
+        assert_eq!(read("app/.hidden/BUILD.bazel"), empty);
     }
 
     #[test]

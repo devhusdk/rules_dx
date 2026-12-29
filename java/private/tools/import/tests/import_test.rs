@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
-    use dx_import::{Imported, Request};
+    use dx_import::{AttributeValue, Imported, Request};
     use dx_lock::Scratch;
     use dx_test_scratch::{tempdir, write_file};
     use java_import::{Gradle, Maven, Sbt, Tools, import, run_process};
@@ -610,10 +610,38 @@ dependencies {
         );
     }
 
+    fn settings(imported: &Imported) -> Vec<String> {
+        imported
+            .attributes
+            .iter()
+            .flat_map(|(folder, wanted)| {
+                wanted.iter().map(move |attribute| {
+                    let value = match &attribute.value {
+                        AttributeValue::Names(names) => names.join(" "),
+                        AttributeValue::Dict(entries) => format!("{entries:?}"),
+                        AttributeValue::Flag(flag) => flag.to_string(),
+                        AttributeValue::Text(text) => text.clone(),
+                    };
+                    format!("{folder}: {} = {value}", attribute.name)
+                })
+            })
+            .collect()
+    }
+
     #[test]
-    fn gradle_compiler_options_are_named() {
+    fn gradle_compiler_and_test_settings_move_to_the_targets() {
         let build = "plugins { id 'java' }
-tasks.withType(JavaCompile).configureEach { options.compilerArgs.add('-parameters') }
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.addAll(['-parameters', '-Aapp.model=spring', '--add-exports', 'jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED', '-Xplugin:Own'])
+}
+test {
+    jvmArgs '-Xshare:off'
+    maxHeapSize = '1g'
+    systemProperty 'app.mode', 'test'
+    systemProperty 'app.home', projectDir.path
+    environment 'APP_ZONE', 'north'
+    environment 'APP_TOKEN', 'abc'
+}
 ";
         let imported = run(&[
             ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
@@ -621,8 +649,19 @@ tasks.withType(JavaCompile).configureEach { options.compilerArgs.add('-parameter
         ])
         .expect("import");
         assert_eq!(
+            settings(&imported),
+            [
+                ": javacopts = -Aapp.model=spring --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+                ": jvm_flags = -Xshare:off -Xmx1g -Dapp.mode=test",
+                ": env = {\"APP_ZONE\": \"north\"}",
+            ]
+        );
+        assert_eq!(
             subjects(&imported),
-            ["build.gradle: compiler options: -parameters",]
+            [
+                "build.gradle: compiler options: -Xplugin:Own",
+                "build.gradle: test JVM settings: system property app.home, environment variable APP_TOKEN",
+            ]
         );
     }
 
@@ -876,8 +915,8 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
         let root = project(
             "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging><modules><module>api</module></modules>
 <build><resources><resource><directory>src/main/resources</directory><filtering>true</filtering></resource></resources>
-<pluginManagement><plugins><plugin><artifactId>maven-compiler-plugin</artifactId><configuration><parameters>true</parameters><compilerArgs><arg>-Werror</arg></compilerArgs></configuration></plugin></plugins></pluginManagement>
-<plugins><plugin><artifactId>maven-compiler-plugin</artifactId></plugin><plugin><artifactId>maven-surefire-plugin</artifactId><configuration><argLine>-Xmx1g</argLine><systemPropertyVariables><app.home>here</app.home></systemPropertyVariables></configuration></plugin></plugins></build>",
+<pluginManagement><plugins><plugin><artifactId>maven-compiler-plugin</artifactId><configuration><parameters>true</parameters><compilerArgs><arg>-Werror</arg><arg>-Xlint:-serial</arg><arg>-processorpath</arg></compilerArgs></configuration></plugin><plugin><artifactId>maven-surefire-plugin</artifactId><configuration><argLine>@{argLine} -Xmx1g --add-opens java.base/java.lang=ALL-UNNAMED -javaagent:target/agent.jar</argLine><systemPropertyVariables><app.mode>here</app.mode></systemPropertyVariables><environmentVariables><APP_ZONE>north</APP_ZONE></environmentVariables></configuration></plugin></plugins></pluginManagement>
+<plugins><plugin><artifactId>maven-compiler-plugin</artifactId></plugin></plugins></build>",
         );
         let inherits = module("api", "");
         let imported = run(&[
@@ -894,9 +933,21 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
             subjects(&imported),
             [
                 "pom.xml: Maven fills in the placeholders of src/main/resources/app.properties, and Bazel packs them as written",
-                "pom.xml: compiler options: -parameters, -Werror",
-                "pom.xml: test JVM settings: argLine -Xmx1g, systemPropertyVariables app.home",
+                "pom.xml: compiler options: -processorpath",
+                "pom.xml: test JVM settings: argument -javaagent:target/agent.jar",
             ]
+        );
+        let both = [
+            "javacopts = -Xlint:-serial",
+            "jvm_flags = -Xmx1g --add-opens=java.base/java.lang=ALL-UNNAMED -Dapp.mode=here",
+            "env = {\"APP_ZONE\": \"north\"}",
+        ];
+        assert_eq!(
+            settings(&imported),
+            ["", "api"]
+                .iter()
+                .flat_map(|folder| both.iter().map(move |line| format!("{folder}: {line}")))
+                .collect::<Vec<_>>()
         );
     }
 

@@ -165,6 +165,12 @@ fn root_manifests(root: &Path, manifest: &str) -> Result<Vec<String>, DxError> {
     Ok(names)
 }
 
+fn merge(into: &mut Attributes, from: Attributes) {
+    for (folder, wanted) in from {
+        into.entry(folder).or_default().extend(wanted);
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Done {
     attributes: Attributes,
@@ -443,7 +449,7 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<
         Err(error) if imports.is_empty() => done.failures.push(error),
         Err(error) => done.failures.push(format!("nothing is imported: {error}")),
     }
-    attributes.append(&mut done.attributes);
+    merge(attributes, std::mem::take(&mut done.attributes));
     done.report(invocation, out, err)
 }
 
@@ -543,7 +549,7 @@ impl Done {
         if !imported.bazelrc.is_empty() {
             self.add_bazelrc(root, &imported.bazelrc)?;
         }
-        self.attributes.extend(imported.attributes.clone());
+        merge(&mut self.attributes, imported.attributes.clone());
         self.notes.extend(
             imported
                 .unmoved

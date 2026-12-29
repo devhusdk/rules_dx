@@ -140,21 +140,39 @@ def processorsOf = { project, boolean isTest ->
         .sort()
 }
 
-def optionsOf = { project ->
+def compileTasksOf = { project ->
     project.tasks.names
         .findAll { it.startsWith('compile') && (it.endsWith('Java') || it.contains('Kotlin')) }
-        .collect { project.tasks.getByName(it) }
-        .collectMany { task ->
-            if (task instanceof JavaCompile) {
-                task.options.compilerArgs.collect { it.toString() }
-            } else if (task.hasProperty('compilerOptions') && task.compilerOptions.hasProperty('freeCompilerArgs')) {
-                task.compilerOptions.freeCompilerArgs.get().toList()
-            } else {
-                []
-            }
-        }
-        .toSet()
         .sort()
+        .collect { project.tasks.getByName(it) }
+}
+
+def optionsOf = { project ->
+    compileTasksOf(project)
+        .findAll { it instanceof JavaCompile }
+        .collectMany { task -> task.options.compilerArgs.collect { it.toString() } }
+}
+
+def kotlinOptionsOf = { project ->
+    compileTasksOf(project)
+        .findAll { !(it instanceof JavaCompile) && it.hasProperty('compilerOptions') && it.compilerOptions.hasProperty('freeCompilerArgs') }
+        .collectMany { it.compilerOptions.freeCompilerArgs.get().toList() }
+}
+
+def testSettingsOf = { project ->
+    def test = project.tasks.findByName('test')
+    if (!(test instanceof Test)) {
+        return [jvm_args: [], properties: [:], env: [:]]
+    }
+    def heap = (test.minHeapSize ? ["-Xms${test.minHeapSize}".toString()] : []) +
+        (test.maxHeapSize ? ["-Xmx${test.maxHeapSize}".toString()] : [])
+    [
+        jvm_args: (test.jvmArgs ?: []).collect { it.toString() } + heap,
+        properties: test.systemProperties.collectEntries { name, value -> [name, String.valueOf(value)] },
+        env: test.environment
+            .findAll { name, value -> String.valueOf(value) != System.getenv(name) }
+            .collectEntries { name, value -> [name, String.valueOf(value)] },
+    ]
 }
 
 def optInsOf = { project ->
@@ -258,6 +276,7 @@ def describe = { project ->
             managed.addAll(configuration.dependencyConstraints.findAll { it.version }.collect { "${it.group}:${it.name}:${it.version}".toString() })
         }
     }
+    def tests = testSettingsOf(project)
     def repositories = project.repositories.toList()
     if (gradle.metaClass.respondsTo(gradle, 'getSettings') && gradle.settings.hasProperty('dependencyResolutionManagement')) {
         repositories.addAll(gradle.settings.dependencyResolutionManagement.repositories)
@@ -269,6 +288,8 @@ def describe = { project ->
         excluded: excluded,
         file: fileOf(project).path,
         jars: jars,
+        jvm_args: tests.jvm_args,
+        kotlin_options: kotlinOptionsOf(project),
         libraries: libraries,
         listed: true,
         managed: managed,
@@ -281,8 +302,10 @@ def describe = { project ->
             new URI(it.url.scheme, null, it.url.host, it.url.port, it.url.path, null, null).toString()
         }.toSet(),
         runtime_projects: runtimeProjects,
+        test_env: tests.env,
         test_processors: processorsOf(project, true),
         test_projects: testProjects,
+        test_properties: tests.properties,
         unfetched: unfetched,
         unused: unused,
     ]

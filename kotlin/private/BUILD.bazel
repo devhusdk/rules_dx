@@ -9,6 +9,7 @@ package(default_visibility = ["//kotlin:__subpackages__"])
 kt_kotlinc_options(
     name = "base_opts",
     api_version = "2.3",
+    java_parameters = True,
     language_version = "2.3",
     visibility = ["//visibility:public"],
     x_jsr_305 = "strict",

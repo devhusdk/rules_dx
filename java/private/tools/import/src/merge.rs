@@ -384,7 +384,15 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
         unmoved.push(note(
             file,
             format!("compiler options: {}", list(&names)),
-            "set them as javacopts or kotlinc_opts of the targets that need them",
+            "set them as javacopts of the targets that need them",
+        ));
+    }
+    if !project.kotlin_options.is_empty() {
+        let names: Vec<&str> = project.kotlin_options.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("Kotlin compiler options: {}", list(&names)),
+            "set them as kotlinc_opts of the targets that need them",
         ));
     }
     if !project.test_options.is_empty() {
@@ -392,7 +400,7 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
         unmoved.push(note(
             file,
             format!("test JVM settings: {}", list(&names)),
-            "set them as jvm_flags or env of the java_test targets that need them",
+            "set them as jvm_flags or env of the test targets that need them",
         ));
     }
     if !project.filtered.is_empty() {

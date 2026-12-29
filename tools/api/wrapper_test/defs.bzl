@@ -6,6 +6,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load("@rules_cc//cc/common:debug_package_info.bzl", "DebugPackageInfo")
+load("@rules_dart//dart:providers.bzl", "DartRecordedUsesInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "DotnetBinaryInfo", "StaticWebAssetsInfo")
 load("@rules_go//go:def.bzl", "GoArchive", "GoInfo")
 load("@rules_haskell//haskell:providers.bzl", "HaskellInfo")
@@ -36,6 +37,8 @@ load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//java:defs.bzl", "java_binary", "java_library", "java_test")
+load("//java:grpc.bzl", "java_grpc_library")
+load("//java:proto.bzl", "java_proto_library")
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
@@ -44,6 +47,7 @@ load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_dune_library", "ocaml_module")
 load("//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -84,6 +88,7 @@ _PROVIDERS = {
     "CcInfo": CcInfo,
     "CcSharedLibraryInfo": CcSharedLibraryInfo,
     "CrateInfo": rust_common.crate_info,
+    "DartRecordedUsesInfo": DartRecordedUsesInfo,
     "DebugPackageInfo": DebugPackageInfo,
     "DepInfo": rust_common.dep_info,
     "DotnetAssemblyCompileInfo": DotnetAssemblyCompileInfo,
@@ -239,20 +244,35 @@ def _ocaml_dependency_subjects():
         programs.append(":" + binary)
     return programs
 
+def _binary_output_subjects():
+    attrs = {"testonly": True, "tags": ["manual"]}
+    go_binary(name = "go_c_archive_binary", srcs = [_source("go_c_archive_binary.go")], cgo = True, linkmode = "c-archive", **attrs)
+    go_binary(name = "go_c_shared_binary", srcs = [_source("go_c_shared_binary.go")], cgo = True, linkmode = "c-shared", **attrs)
+    dart_binary(name = "dart_recording_binary", srcs = [_source("dart_recording_binary.dart")], record_use = True, **attrs)
+    return [":go_c_archive_binary", ":go_c_shared_binary", ":dart_recording_binary"]
+
+def _java_grpc_subjects():
+    attrs = {"testonly": True, "tags": ["manual"]}
+    java_library(name = "grpc_data_library", srcs = [_source("grpc_data_library.java")], data = [":carrier"], **attrs)
+    protobuf_library(name = "grpc_data_proto", srcs = [_source("grpc_data.proto")], **attrs)
+    java_proto_library(name = "grpc_data_java_proto", proto = ":grpc_data_proto", **attrs)
+    java_grpc_library(name = "grpc_data_java_grpc", proto = ":grpc_data_proto", java_proto = ":grpc_data_java_proto", grpc = [":grpc_data_library"], **attrs)
+    return [":grpc_data_java_grpc"]
+
 def wrapper_tests(data_runfiles_name, providers_name, **kwargs):
     """Declares a library, a binary and a test of each language, and the tests that their wrappers keep data runfiles and providers."""
     _carrier(name = "carrier", testonly = True)
     subjects = _subjects()
     beam = _erlang_and_elixir_subjects()
     ocaml = _ocaml_dependency_subjects()
-    wrapped = subjects.libraries + subjects.programs + beam.wrapped
+    wrapped = subjects.libraries + subjects.programs + beam.wrapped + _binary_output_subjects()
     linux_only = select({
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//os:none"],
     })
     _data_runfiles_test(
         name = data_runfiles_name,
-        subjects = subjects.programs + beam.programs + ocaml,
+        subjects = subjects.programs + beam.programs + ocaml + _java_grpc_subjects(),
         target_under_test = ":carrier",
         target_compatible_with = linux_only,
         **kwargs,

@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "json_library")
 load("//core:defs.bzl", "starlark_library")
 load("//tools/testing/conformance:defs.bzl", "dx_lint_error_test")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
@@ -158,4 +159,9 @@ typescript_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["maps.json"],
 )

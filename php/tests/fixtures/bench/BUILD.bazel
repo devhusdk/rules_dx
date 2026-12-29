@@ -22,6 +22,7 @@ action_input_test(
     mnemonic = "PhpAutoload",
     present = False,
     target = ":sum_bench_upstream",
+    target_compatible_with = [],
 )
 
 dx_direct_sources_test(

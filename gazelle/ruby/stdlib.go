@@ -8,17 +8,15 @@ import (
 //go:embed stdlib.txt
 var stdlibText string
 
-var otherPlatformStdlib = []string{"win32/registry", "win32/resolv", "win32ole", "fiddle/win32"}
+//go:embed stdlib_windows.txt
+var windowsStdlibText string
 
 var stdlibSet = func() map[string]struct{} {
 	set := make(map[string]struct{})
-	for line := range strings.SplitSeq(stdlibText, "\n") {
+	for line := range strings.SplitSeq(stdlibText+windowsStdlibText+"fiddle/win32", "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			set[line] = struct{}{}
 		}
-	}
-	for _, name := range otherPlatformStdlib {
-		set[name] = struct{}{}
 	}
 	return set
 }()

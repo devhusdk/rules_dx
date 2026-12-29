@@ -1,0 +1,28 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+package(default_testonly = True)
+
+scala_library(
+    name = "plugin",
+    srcs = ["Plugin.scala"],
+)
+
+scala_library(
+    name = "host",
+    srcs = ["Host.scala"],
+    runtime_deps = [":plugin"],
+    deps = [":plugin"],
+)
+
+build_test(
+    name = "runtime_and_compile_test",
+    size = "small",
+    targets = [":host"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

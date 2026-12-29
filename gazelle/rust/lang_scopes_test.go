@@ -877,6 +877,9 @@ func TestPathDepProviders(t *testing.T) {
 			fixture.Write(t, root, "MODULE.bazel", cratesModule)
 			fixture.Write(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\n"+tc.dep+"\n")
 			fixture.Write(t, root, "app/src/lib.rs", tc.source)
+			if _, local := tc.files["engine/Cargo.toml"]; local {
+				fixture.Write(t, root, "engine/src/lib.rs", "")
+			}
 			for file, content := range tc.files {
 				fixture.Write(t, root, file, content)
 			}

@@ -39,6 +39,8 @@ _RUNNERS = {
 }
 
 def _scala_upstream_kwargs(kwargs):
+    if "runtime_deps" in kwargs:
+        kwargs = dict(kwargs, unused_dependency_checker_ignored_targets = kwargs.get("unused_dependency_checker_ignored_targets", []) + kwargs["runtime_deps"])
     return java_release_kwargs(scala_scalacopts_with_warnings_as_errors(kwargs))
 
 def scala_library(name, srcs = None, visibility = None, **kwargs):

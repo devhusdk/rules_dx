@@ -130,6 +130,7 @@ E2E_FIRST_RUN_ENV = E2E_GAZELLE_ENV | {
 }
 
 E2E_CONSUMER_DEPS = [
+    "//cli/adopt:dx_adopt",
     "//cli/diff:dx_diff",
     "//cli/module_bazel:dx_module_bazel",
     "//cli/path:dx_path",
@@ -204,8 +205,7 @@ nested_bazel_test(
     size = "enormous",
     args = [
         "--exact",
-        "tests::a_fresh_project_passes_from_init_to_check",
-        "tests::generate_repairs_generated_files_that_no_longer_evaluate",
+        "tests::a_fresh_project_passes_from_init_to_check_and_repairs_a_stale_include",
     ],
     crate = ":e2e_consumer_test_crate",
     data = E2E_FIRST_RUN_DATA + E2E_GAZELLE_DATA,

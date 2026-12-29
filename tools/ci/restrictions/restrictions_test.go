@@ -100,7 +100,7 @@ func TestEveryPlatformRestrictionHasAReason(t *testing.T) {
 	if err := json.Unmarshal(read(t, "DX_SOURCES_JSON"), &sources); err != nil {
 		t.Fatal(err)
 	}
-	var baseline []string
+	var baseline map[string]int
 	if err := json.Unmarshal(read(t, "BASELINE"), &baseline); err != nil {
 		t.Fatal(err)
 	}
@@ -118,13 +118,13 @@ func TestEveryPlatformRestrictionHasAReason(t *testing.T) {
 	}
 
 	for _, pkg := range slices.Sorted(maps.Keys(found)) {
-		if !slices.Contains(baseline, pkg) {
-			t.Errorf("run it on every platform, or say why it cannot in a `# Why:` comment above it: %s", strings.Join(found[pkg], ", "))
+		if len(found[pkg]) > baseline[pkg] {
+			t.Errorf("%s has %d restrictions with no reason and may have %d: run the new one on every platform, or say why it cannot in a `# Why:` comment above it: %s", pkg, len(found[pkg]), baseline[pkg], strings.Join(found[pkg], ", "))
 		}
 	}
-	for _, pkg := range baseline {
-		if found[pkg] == nil {
-			t.Errorf("%s has a reason for every restriction now: remove it from tools/ci/restrictions/baseline.json", pkg)
+	for _, pkg := range slices.Sorted(maps.Keys(baseline)) {
+		if left := len(found[pkg]); left < baseline[pkg] {
+			t.Logf("%s is down to %d restrictions with no reason: tools/ci/restrictions/baseline.json may say %d", pkg, left, left)
 		}
 	}
 }

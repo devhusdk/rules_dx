@@ -28,6 +28,7 @@ perl_test(
     tags = ["manual"],
 )
 
+# Why: Windows emulates fork with threads, so POSIX::_exit in a child ends the whole test.
 dx_conformance_fail_test(
     name = "cut_off_failure_test",
     subject = ":cut_off_test",
@@ -86,6 +87,7 @@ dx_conformance_fail_test(
     text = "has a failed test.",
 )
 
+# Why: Windows emulates fork with threads, so POSIX::_exit in a child ends the whole test.
 perl_test(
     name = "exited_test",
     srcs = ["t/exited.t"],
@@ -136,6 +138,7 @@ perl_test(
     srcs = ["t/missing_use.t"],
 )
 
+# Why: Windows emulates fork with threads, so POSIX::_exit in a child ends the whole test.
 perl_test(
     name = "piped_fail_test",
     size = "small",
@@ -147,6 +150,7 @@ perl_test(
     ),
 )
 
+# Why: Windows emulates fork with threads, so POSIX::_exit in a child ends the whole test.
 dx_conformance_fail_test(
     name = "piped_failure_test",
     subject = ":piped_fail_test",

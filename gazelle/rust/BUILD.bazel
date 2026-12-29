@@ -34,6 +34,7 @@ go_library(
         "cargo_toml.go",
         "crate_hubs.go",
         "doc.go",
+        "factcache.go",
         "includes.go",
         "lang.go",
         "lang_generate.go",
@@ -103,6 +104,7 @@ go_test(
     srcs = [
         "cargo_test.go",
         "crate_hubs_test.go",
+        "factcache_test.go",
         "lang_resolve_test.go",
         "lang_scopes_test.go",
         "lang_test.go",

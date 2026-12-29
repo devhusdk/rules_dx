@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -267,13 +268,33 @@ func readNpmWorkspace(c *config.Config, dir string) npmWorkspace {
 	return npmWorkspace{append(patterns, pkg.Workspaces...), err}
 }
 
+func workspacePattern(p string) (pattern string, negate bool) {
+	p, negate = strings.CutPrefix(p, "!")
+	return strings.TrimPrefix(strings.Trim(p, "/"), "./"), negate
+}
+
+func workspaceDepth(patterns []string) int {
+	depth := 0
+	for _, p := range patterns {
+		pattern, negate := workspacePattern(p)
+		switch {
+		case negate || pattern == "." || pattern == "":
+		case strings.Contains(pattern, "**"):
+			return math.MaxInt
+		default:
+			for _, expanded := range globSegments(pattern) {
+				depth = max(depth, len(expanded))
+			}
+		}
+	}
+	return depth
+}
+
 func matchesWorkspace(patterns []string, rel string) bool {
 	matched := false
 	for _, p := range patterns {
-		negate := strings.HasPrefix(p, "!")
-		p = strings.Trim(strings.TrimPrefix(p, "!"), "/")
-		p = strings.TrimPrefix(p, "./")
-		if MatchGlob(p, rel) {
+		pattern, negate := workspacePattern(p)
+		if MatchGlob(pattern, rel) {
 			matched = !negate
 		}
 	}

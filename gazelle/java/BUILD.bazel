@@ -26,6 +26,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//grammars/java",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//resolve",
         "@gazelle//v2/rule",
     ],
 )
@@ -60,7 +61,6 @@ go_test(
     embed = [":java"],
     deps = [
         "//gazelle/common/fixture",
-        "@gazelle//resolve",
         "@gazelle//v2/label",
     ],
 )

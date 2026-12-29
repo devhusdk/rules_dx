@@ -1,12 +1,15 @@
 package java
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 const languageName = "java"
@@ -23,7 +26,26 @@ var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tes
 
 var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, nil).WithModules("module-info.java").WithSourceSets(projectSets)
 
+const androidResourcesKind = "android_resources"
+
 type javaLang struct{ *common.SingleLang }
+
+func (l *javaLang) Kinds() map[string]rule.KindInfo {
+	kinds := maps.Clone(l.SingleLang.Kinds())
+	kinds[androidResourcesKind] = rule.KindInfo{}
+	return kinds
+}
+
+func (l *javaLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if r.Kind() != androidResourcesKind {
+		return l.SingleLang.Imports(c, r, f)
+	}
+	pkg := r.AttrString("custom_package")
+	if pkg == "" {
+		return nil
+	}
+	return []resolve.ImportSpec{{Lang: languageName, Imp: pkg + ".R"}}
+}
 
 func (l *javaLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
 	return l.Finish(args, finishJava)

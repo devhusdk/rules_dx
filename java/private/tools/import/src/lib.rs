@@ -1,5 +1,6 @@
 extern crate alloc;
 
+mod android;
 mod builds;
 mod bundles;
 mod catalog;
@@ -58,7 +59,11 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     let mut projects = maven_projects(&tools.maven, &request.root, &maven)?;
     projects.extend(builds::projects(&tools.gradle, &request.root, &gradle)?);
     projects.extend(builds::projects(&tools.sbt, &request.root, &sbt)?);
-    merge::imported(Output { projects }, existing.as_deref())
+    let android = android::targets(&request.root, &projects)?;
+    let mut imported = merge::imported(Output { projects }, existing.as_deref())?;
+    imported.files = android.files;
+    imported.unmoved.extend(android.unmoved);
+    Ok(imported)
 }
 
 fn maven_projects(

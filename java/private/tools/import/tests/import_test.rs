@@ -974,7 +974,7 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
             library("a:profiled:1", ""),
             library("a:lib:1.10", ""),
             library("a:moving:[1,2)", ""),
-            library("a:disk:1", "<scope>system</scope><systemPath>/x.jar</systemPath>"),
+            library("a:disk:1", "<scope>system</scope><systemPath>${project.basedir}/x.jar</systemPath>"),
         ));
         let old = project(&format!(
             "<groupId>org.app</groupId><artifactId>old</artifactId><version>1</version>\n<dependencies>\n{}</dependencies>",

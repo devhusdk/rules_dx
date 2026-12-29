@@ -300,7 +300,7 @@ pub(super) fn trivy_config_parsers(tool: &RealTool, steps: &[Step]) -> Vec<Strin
             } else if step.if_ok {
                 "trivy_config_terraform"
             } else {
-                "trivy_config"
+                "trivy_config_files"
             }
             .to_owned()
         })

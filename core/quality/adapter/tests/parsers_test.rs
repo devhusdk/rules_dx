@@ -498,8 +498,7 @@ mod tests {
             gersemi::parse_gersemi(input, input, code, files)
         }),
         ("trivy_config", |input, code, files| {
-            let file = files.first().copied().unwrap_or("Dockerfile");
-            trivy_config::parse_trivy_source(input, input, code, file)
+            trivy_config::parse_trivy_files(input, input, code, files)
         }),
         ("container_structure_test", |input, code, files| {
             let file = files.first().copied().unwrap_or("BUILD.bazel");
@@ -696,7 +695,7 @@ mod tests {
             r#"{{"format_version":"1.0","valid":false,"error_count":1,"warning_count":0,"diagnostics":[{{"severity":"error","summary":"m","detail":"",{range}}}]}}"#
         );
         let deadnix_report = br#"{"file":"a.tf","results":[{"line":3,"column":5,"endColumn":2,"message":"Unused let binding: a"}]}"#;
-        let trivy_report = br#"{"Results":[{"Target":"a.tf","Misconfigurations":[{"ID":"X","Title":"m","Severity":"LOW","CauseMetadata":{"StartLine":3,"EndLine":2}}]}]}"#;
+        let trivy_report = br#"{"Results":[{"Target":"0/a.tf","Misconfigurations":[{"ID":"X","Title":"m","Severity":"LOW","CauseMetadata":{"StartLine":3,"EndLine":2}}]}]}"#;
         let files = ["a.tf"];
         for parsed in [
             tflint::parse_tflint(tflint_report.as_bytes(), Some(2i32), &files),
@@ -707,7 +706,7 @@ mod tests {
                 &files,
             ),
             deadnix::parse_deadnix(deadnix_report, b"", Some(1i32), &files),
-            trivy_config::parse_trivy_source(trivy_report, b"", Some(0i32), "a.tf"),
+            trivy_config::parse_trivy_files(trivy_report, b"", Some(0i32), &files),
         ] {
             let findings = parsed.expect("parsed");
             let finding = &findings.first().expect("a finding").finding;

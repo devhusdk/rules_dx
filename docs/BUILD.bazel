@@ -226,7 +226,6 @@ filegroup(
         "design/layout.md",
         "github-ci.md",
         "own-cc-toolchain.md",
-        "private-dependencies.md",
         "proxy-and-ca.md",
         "remote-cache.md",
         "tutorial.md",

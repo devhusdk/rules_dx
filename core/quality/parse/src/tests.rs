@@ -2473,3 +2473,21 @@ fn a_tool_whose_findings_all_belong_elsewhere_passes_its_non_zero_exit() {
         );
     }
 }
+
+#[test]
+fn a_formatter_that_could_not_parse_one_file_fails_beside_an_unformatted_one() {
+    for tool in ["google_java_format", "ktfmt"] {
+        let out = Output {
+            code: Some(1i32),
+            stderr: b"a:2:11: error: expecting ')'\n".to_vec(),
+            stdout: b"b\n".to_vec(),
+        };
+        assert_eq!(
+            parse_output(tool, tool, &out, &unchecked()),
+            Err(Failure::Execution {
+                detail: "exit 1: a:2:11: error: expecting ')'".to_owned(),
+                tool_id: tool.to_owned(),
+            })
+        );
+    }
+}

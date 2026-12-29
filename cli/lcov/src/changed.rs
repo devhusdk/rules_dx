@@ -263,7 +263,7 @@ pub fn changed_account(
                 line,
             }));
     }
-    for path in &account.absent {
+    for path in account.absent.iter().chain(&account.orphans) {
         if find_key(&changed, &source_key(path)).is_some() {
             result.uninstrumented.push(path.clone());
         }

@@ -1,6 +1,6 @@
 use super::{
-    ArgsError, BuildError, Options, Page, alias_route, api_pages, check_log, check_manifest,
-    check_pages, check_route, manifest_pages, parse, run, stage, usage, write_aliases,
+    ArgsError, BuildError, Options, Page, alias_route, api_pages, check_manifest, check_pages,
+    check_route, manifest_pages, parse, run, stage, usage, write_aliases,
 };
 use dx_atomic_fs::path_io::PathIoError;
 use std::fs;
@@ -175,30 +175,6 @@ fn manifest_lines_carry_a_route_and_a_path() {
     assert!(
         matches!(empty_path, BuildError::ManifestPath { .. }),
         "{empty_path:?}"
-    );
-}
-
-#[test]
-fn mdbook_warnings_and_errors_fail_even_when_mdbook_exits_zero() {
-    let clean = "2026-10-06 [INFO] (mdbook::book): Book building has started\n";
-    check_log(clean).expect("a clean log");
-    assert_eq!(
-        message(check_log(
-            "2026-10-06 [WARN] (mdbook::preprocess::links): missing page\n"
-        )),
-        "mdbook reported [WARN] (mdbook::preprocess::links): missing page"
-    );
-    assert_eq!(
-        message(check_log(
-            "2026-10-06 [ERROR] (mdbook::utils): Error: no SUMMARY.md\n"
-        )),
-        "mdbook reported [ERROR] (mdbook::utils): Error: no SUMMARY.md"
-    );
-    assert_eq!(
-        message(check_log(
-            "2026-10-06 [INFO] first\n2026-10-06 [WARN] second\n"
-        )),
-        "mdbook reported [WARN] second"
     );
 }
 

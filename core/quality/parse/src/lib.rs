@@ -409,7 +409,10 @@ fn every_finding(
         "gplint" => return gplint(tool_id, out, batch),
         "gersemi" => parse_gersemi(&out.stdout, &out.stderr, out.code, names),
         "gofumpt" => parse_gofumpt(&out.stdout, out.code, names),
-        "google_java_format" => parse_google_java_format(&out.stdout, out.code, names),
+        "google_java_format" => {
+            every_file_parsed(tool_id, out)?;
+            parse_google_java_format(&out.stdout, out.code, names)
+        }
         "graphql_eslint" => {
             exited_cleanly(tool_id, out)?;
             parse_graphql_eslint(&out.stdout, out.code, names)
@@ -436,7 +439,10 @@ fn every_finding(
             parse_julialint(&report, out.code, names)
         }
         "keep_sorted" => parse_keep_sorted_lint(&out.stdout, out.code, names),
-        "ktfmt" => parse_ktfmt(&out.stdout, out.code, names),
+        "ktfmt" => {
+            every_file_parsed(tool_id, out)?;
+            parse_ktfmt(&out.stdout, out.code, names)
+        }
         "kubeconform" => return kubeconform(tool_id, out, batch),
         "latexindent" => {
             return each_file(tool_id, batch, |name| {
@@ -778,6 +784,16 @@ fn exited_cleanly(tool_id: &str, out: &Output) -> Result<(), Failure> {
         return Ok(());
     }
     Err(exit_failure(tool_id, "", out))
+}
+
+fn every_file_parsed(tool_id: &str, out: &Output) -> Result<(), Failure> {
+    if String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .any(|line| line.contains(": error: "))
+    {
+        return Err(exit_failure(tool_id, "", out));
+    }
+    Ok(())
 }
 
 fn exit_failure(tool_id: &str, label: &str, out: &Output) -> Failure {

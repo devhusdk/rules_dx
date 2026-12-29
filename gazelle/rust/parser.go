@@ -394,13 +394,19 @@ func (w *walker) tokenPathRefs(tt syntaxNode, cfgTest bool, facts *FileFacts) {
 		if l.kind() != "identifier" || i+1 >= len(leaves) || leaves[i+1].text() != "::" {
 			continue
 		}
-		if i > 0 {
-			if prev := leaves[i-1].text(); prev == "::" || prev == "$" {
-				continue
-			}
+		if i > 0 && (leaves[i-1].text() == "$" || leaves[i-1].text() == "::" && i > 1 && endsPath(leaves[i-2])) {
+			continue
 		}
 		facts.PathRefs = append(facts.PathRefs, UseDecl{Path: l.text(), CfgTest: cfgTest})
 	}
+}
+
+func endsPath(n syntaxNode) bool {
+	switch n.kind() {
+	case "identifier", "type_identifier", "primitive_type", "metavariable", "self", "super", "crate":
+		return true
+	}
+	return n.text() == ">"
 }
 
 func (w *walker) attributeRefs(attr syntaxNode, cfgTest bool, facts *FileFacts) {

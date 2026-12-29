@@ -25,6 +25,8 @@ func TestParseImportsAtLayoutColumn(t *testing.T) {
 		"module Lib (\n    run\n  ) where\n\n  import Data.Map (Map)\n  import qualified Util.Text as T\n\n  run = 1\n": {"Data.Map", "Util.Text"},
 		"{-# LANGUAGE CPP #-}\nmodule Lib where\n#if FOO\n  import A\n#endif\n  import B\n":                             {"A", "B"},
 		"module Lib where {\nimport A;\nimport B\n}\n":                                                                  {"A", "B"},
+		"module Lib where { import A ; import B.C }\n":                                                                  {"A", "B.C"},
+		"module Lib where\nimport A; import B\nrun = 1\n":                                                               {"A", "B"},
 		"module Lib where\nimport\n  A\nimport qualified\n  B.C as C\n":                                                 {"A", "B.C"},
 		"import Data.Größe (größe)\nimport Österreich\n":                                                                {"Data.Größe", "Österreich"},
 		"#!/usr/bin/env runghc\n  import A\n  main = pure ()\n":                                                         {"A"},

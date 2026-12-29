@@ -95,6 +95,24 @@ impl Case {
         case
     }
 
+    #[track_caller]
+    #[inline]
+    pub fn empty_output_base(&self) {
+        let info = self.succeeded(&["info", "output_base"]);
+        let output_base = Path::new(info.stdout.trim());
+        let _cleaned = self.succeeded(&["clean"]);
+        dx_tool_sys::fs::remove_tree(&output_base.join("external"))
+            .unwrap_or_else(|error| panic!("{error}"));
+        // Why: Bazel keeps extension results in this file and, once it is written, in the server. With a directory in its place it keeps none.
+        let lock = output_base.join("MODULE.bazel.lock");
+        fs::create_dir_all(&lock).unwrap_or_else(|error| {
+            panic!(
+                "{}: {error}, so a command ran before the first reset",
+                lock.display()
+            )
+        });
+    }
+
     #[must_use]
     #[inline]
     pub fn files(&self) -> Vec<(PathBuf, Vec<u8>)> {
@@ -230,6 +248,18 @@ impl Case {
             "nested bazel: servers survived the shutdown"
         );
         drop(guard);
+    }
+
+    #[track_caller]
+    fn succeeded(&self, args: &[&str]) -> Run {
+        let run = self.bazel(args);
+        assert!(
+            run.status.success(),
+            "bazel {}: {}",
+            args.join(" "),
+            run.combined()
+        );
+        run
     }
 
     #[must_use]

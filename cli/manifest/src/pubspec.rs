@@ -1,4 +1,4 @@
-use crate::list::{eol, line_end, line_of, line_start, part, replace};
+use crate::list::{BOM, eol, line_end, line_of, line_start, part, replace};
 use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New};
 use core::ops::Range;
 use dx_semver::Version;
@@ -131,11 +131,16 @@ impl Format for Pubspec {
                 is_found = true;
             }
         }
-        if is_found {
-            Ok(out)
-        } else {
-            Err(Error::absent(name))
+        if !is_found {
+            return Err(Error::absent(name));
         }
+        if let Err(error) = sections(&out) {
+            return Err(Error::new(format!(
+                "removing {name:?} would leave invalid YAML: {}",
+                error.message
+            )));
+        }
+        Ok(out)
     }
 
     #[inline]
@@ -234,11 +239,16 @@ fn scalar(text: &str, value: &str, style: ScalarStyle, at: Range<usize>) -> Resu
 }
 
 fn sections(text: &str) -> Result<Vec<Section>, Error> {
-    let offsets: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+    let body = text.strip_prefix(BOM).unwrap_or(text);
+    let skipped = text.len().saturating_sub(body.len());
+    let offsets: Vec<usize> = body
+        .char_indices()
+        .map(|(at, _)| at.saturating_add(skipped))
+        .collect();
     let byte = |index: usize| offsets.get(index).copied().unwrap_or(text.len());
     let mut found: Vec<Section> = Vec::new();
     let mut levels: Vec<Level> = Vec::new();
-    for event in Parser::new_from_str(text) {
+    for event in Parser::new_from_str(body) {
         let (event, span) =
             event.map_err(|error| Error::at(error.marker().line(), error.info().to_owned()))?;
         let at = byte(span.start.index())..byte(span.end.index());

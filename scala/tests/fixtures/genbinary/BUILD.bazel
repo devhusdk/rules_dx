@@ -13,8 +13,8 @@ dx_hello_output_test(
 scala_library(
     name = "genbinary",
     srcs = [
-        "Greet.scala",
-        "Main.scala",
+        "src/main/scala/genbinary/Greet.scala",
+        "src/main/scala/genbinary/Main.scala",
     ],
 )
 

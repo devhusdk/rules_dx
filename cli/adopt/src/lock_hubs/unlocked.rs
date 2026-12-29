@@ -279,8 +279,7 @@ fn binds_extension(root: &Path, ecosystem: &str) -> Result<bool, AdoptError> {
 
 pub(super) fn unsupported_mix_lock(root: &Path) -> Result<Option<String>, AdoptError> {
     let state = state_of("hex")?;
-    Ok(fs::read_to_string(root.join(state))
-        .ok()
+    Ok(read_if_exists(root, state)?
         .and_then(|text| elixir_lock::unsupported_mix_entry(&text))
         .map(|reason| format!("{state}: {reason}")))
 }

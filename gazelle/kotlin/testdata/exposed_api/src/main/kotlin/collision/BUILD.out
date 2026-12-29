@@ -1,0 +1,19 @@
+# gazelle:resolve kotlin com.thirdparty.Multimap //third_party:multimap
+# gazelle:resolve kotlin com.thirdparty.Http //third_party:http
+# gazelle:resolve kotlin com.thirdparty.Secret //third_party:secret
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+kotlin_library(
+    name = "collision",
+    srcs = ["Collision.kt"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/main/kotlin/lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

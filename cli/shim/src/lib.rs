@@ -6,5 +6,6 @@ mod module;
 mod own;
 mod pin;
 pub mod protocol;
+mod recover;
 pub mod run;
 pub mod spec;

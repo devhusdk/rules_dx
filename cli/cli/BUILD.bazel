@@ -129,6 +129,7 @@ rust_binary(
         "//api_spec/private/codegen",
         "//appimage/private/tools/packer:appimage_packer_lib",
         "//capnproto/private/tools/capnpc_rust_dx",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/codegen_shard",
         "//cli/compile_check:dx_compile_check",
         "//cli/error:dx_error",

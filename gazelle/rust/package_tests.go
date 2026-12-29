@@ -98,7 +98,7 @@ func (l *rustLang) requireTestsDir(args language.GenerateArgs, root string) {
 		return
 	}
 	moved := path.Join(path.Dir(root), "tests", path.Base(root))
-	message := fmt.Sprintf("rust: %s: %s is an integration test, and integration tests live in a tests directory: %s", args.Rel, root, common.TestFolderMove(root, moved))
+	message := fmt.Sprintf("rust: %s: %s is an integration test, and integration tests live in a tests directory: %s", args.Rel, root, common.TestFolderMove(root, common.FreeTarget(args.Config, root, moved)))
 	if !slices.ContainsFunc(l.errors, func(e common.GenerationError) bool { return e.Message == message }) {
 		l.fail(common.InPackage(args.Rel), "%s", message)
 	}

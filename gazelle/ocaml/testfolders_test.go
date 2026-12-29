@@ -15,6 +15,7 @@ func TestMisplacedTestsAreRefused(t *testing.T) {
 		want  []string
 	}{
 		{"test beside its library", map[string]string{"slug.ml": "", "slug_test.ml": ""}, []string{"ocaml: pkg/demo: pkg/demo/slug_test.ml is a test, and it belongs under test/ or tests/: mkdir -p pkg/demo/test && git mv pkg/demo/slug_test.ml pkg/demo/test/slug_test.ml"}},
+		{"test with an interface", map[string]string{"slug_test.ml": "", "slug_test.mli": ""}, []string{"mkdir -p pkg/demo/test && git mv pkg/demo/slug_test.ml pkg/demo/test/slug_test.ml && git mv pkg/demo/slug_test.mli pkg/demo/test/slug_test.mli"}},
 		{"written rule", map[string]string{"slug_test.ml": "", "BUILD.bazel": "ocaml_test(\n    name = \"slug\",\n    main = \"slug_test.ml\",\n)\n"}, []string{"ocaml: pkg/demo: pkg/demo/slug_test.ml is a test, and it belongs under test/ or tests/: mkdir -p pkg/demo/test && git mv pkg/demo/slug_test.ml pkg/demo/test/slug_test.ml"}},
 		{"written module", map[string]string{"slug_test.ml": "", "BUILD.bazel": "ocaml_module(\n    name = \"helper\",\n    src = \"slug_test.ml\",\n)\n"}, nil},
 		{"declared by dune", map[string]string{"dune": "(test (name slug_test))", "slug_test.ml": ""}, nil},

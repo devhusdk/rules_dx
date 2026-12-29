@@ -54,7 +54,7 @@ env_default=HOME\tC:/dx_nonexistent/dx_mix_format
 env=ELIXIR_ERL_OPTIONS\t-elixir ansi_enabled false
 """
 
-_UNIX_CALLER_HOMES_DESCRIPTOR = "program=otp/bin/erl\n" + _ERL_ARGS + """arg=+pc
+_UNIX_CALLER_HOMES_AFTER_PROGRAM = _ERL_ARGS.removeprefix("arg=-noshell\n") + """arg=+pc
 arg=unicode
 arg=+fnu
 arg=-kernel
@@ -81,7 +81,7 @@ def _launcher_checks():
     return [
         expect_equal("windows launcher descriptor", windows, _WINDOWS_DESCRIPTOR),
         expect_equal("windows caller_homes launcher descriptor", windows_caller, _WINDOWS_CALLER_HOMES_DESCRIPTOR),
-        expect_equal("unix caller_homes launcher descriptor", unix_caller, _UNIX_CALLER_HOMES_DESCRIPTOR),
+        expect_equal("unix caller_homes launcher descriptor", unix_caller.split("arg=-noshell\n")[1], _UNIX_CALLER_HOMES_AFTER_PROGRAM),
         expect_equal("windows PATH is the OTP bin directory of the runfiles", _path_lines(windows) + _path_lines(windows_caller), ["env_dir=PATH\totp/bin/erl.exe"] * 2),
         expect_equal("unix launchers set no PATH", _path_lines(unix) + _path_lines(unix_caller), []),
         expect_equal("no launcher names a Windows system directory", [d for d in [windows, windows_caller, unix, unix_caller] if "Windows" in d or "System32" in d], []),

@@ -55,6 +55,7 @@ starlark_library(
         "elvis.BUILD.bazel",
         "elvis_core.BUILD.bazel",
         "erl_libs.bzl",
+        "erl_runtime.bzl",
         "erlang_getopt.BUILD.bazel",
         "erlfmt.BUILD.bazel",
         "escript.bzl",

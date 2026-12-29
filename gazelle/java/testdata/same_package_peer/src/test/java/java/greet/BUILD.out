@@ -13,7 +13,7 @@ java_test(
     test_class = "greet.GreetTest",
     deps = [
         ":greet",
-        "//kotlin/only",
+        "//src/main/java/kotlin/only",
     ],
 )
 

@@ -1401,3 +1401,17 @@ func TestGenerateModulePackageSourcesDependOnTheirManifest(t *testing.T) {
 		t.Errorf("imports of a source in a CommonJS package = %q", got)
 	}
 }
+
+func TestGenerateAsksToMoveTheCompiledCopyOfAMisnamedTest(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "pkg/demo/app.spec.ts", "export const x = 1;\n")
+	fixture.Write(t, root, "pkg/demo/app.spec.js", "export const x = 1;\n")
+	l := newLang()
+	l.GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          filepath.Join(root, "pkg", "demo"),
+		Rel:          "pkg/demo",
+		RegularFiles: []string{"app.spec.js", "app.spec.ts"},
+	})
+	fixture.WantErrors(t, l.Errors(), "git mv pkg/demo/app.spec.ts pkg/demo/app.test.ts", "git mv pkg/demo/app.spec.js pkg/demo/app.test.js")
+}

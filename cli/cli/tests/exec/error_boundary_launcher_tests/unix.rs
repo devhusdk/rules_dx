@@ -5,7 +5,7 @@ use core::time::Duration;
 use dx_os_sys::process;
 use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
 use dx_testing::{CommandExt as _, Drain};
-use std::fs;
+use std::fs::{self, File};
 use std::io;
 use std::io::{BufRead as _, BufReader};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
@@ -335,4 +335,36 @@ fn a_cancelled_dependency_edit_leaves_the_module_file_as_it_was() {
             outcome.context()
         );
     }
+}
+
+#[test]
+fn a_dependency_edit_waits_for_the_command_that_is_writing() {
+    let consumer = Consumer::new();
+    let state = consumer.workspace().join(".cache/dx");
+    fs::create_dir_all(&state).expect("state directory");
+    let held = File::create(state.join("write.lock")).expect("lock file");
+    held.lock().expect("lock");
+    let mut child = consumer
+        .command(&["add", "bazel:fmt", "11.0.2", "--apply"], &[], true)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    let mut lines = BufReader::new(child.stderr.take().expect("stderr")).lines();
+    let waited = lines
+        .by_ref()
+        .map(|line| line.expect("stderr line"))
+        .any(|line| line.contains("waiting for another dx command"));
+    let module = consumer.workspace().join("MODULE.bazel");
+    let before = fs::read_to_string(&module).expect("module");
+    let called = consumer.bazel_calls();
+    drop(held);
+    let rest = lines
+        .map(|line| line.expect("stderr line"))
+        .collect::<Vec<_>>();
+    let status = child.wait().expect("wait");
+    assert!(waited, "{rest:?}");
+    assert_eq!(before, super::MODULE);
+    assert!(called.is_empty(), "{called:?}");
+    assert!(!consumer.bazel_calls().is_empty(), "{status:?} {rest:?}");
 }

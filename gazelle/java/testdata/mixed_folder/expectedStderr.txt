@@ -1,1 +1,1 @@
-//apart:apart_kotlin needs //apart, but //apart already depends on //apart:apart_kotlin, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third
+//src/main/java/apart:apart_kotlin needs //src/main/java/apart, but //src/main/java/apart already depends on //src/main/java/apart:apart_kotlin, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third

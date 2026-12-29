@@ -152,6 +152,14 @@ code generator needs glibc 2.34 or newer on Linux. If your lock has a different
 `protobuf-java` version from the compiler, `dx generate --apply` adds a
 `maven.override`.
 
+## Source layout
+
+Put sources under `src/main/java`, or the Java folder of another source
+set, such as `src/testFixtures/java`. `dx generate` fails on a file elsewhere, and
+prints the `mkdir` and `git mv` that move it. Targets you write yourself are
+exempt. In a Play app (`app/` beside `conf/`), sources go in `app/` and tests in
+`test/`.
+
 ## Tests
 
 Put test files under `src/test/java`. `dx generate` fails on a file that holds

@@ -2,6 +2,7 @@
 
 load("//core:platform_key.bzl", "exe_name")
 load("//core:rlocation.bzl", "runfiles_path")
+load("//erlang/private:launch.bzl", "erl_program_lines")
 
 visibility(["//elixir/private", "//elixir/tests"])
 
@@ -34,8 +35,7 @@ def erl_descriptor_lines(otp_key, elixir, ebins, script, windows, script_lines):
     """Returns the descriptor lines that start erl on the pinned Elixir and run `script` with the `script_lines` items."""
     otp = otp_key.rpartition("/")[0]
     program = exe_name(otp + "/bin/erl", windows)
-    lines = [
-        "program=" + program,
+    lines = (["program=" + program] if windows else erl_program_lines(otp, otp_key)) + [
         "arg=-noshell",
         "arg=-elixir_root",
         "path=" + elixir + "/lib",

@@ -100,7 +100,8 @@ pub(crate) fn is_older_dx_bazel_pin(pin: &str) -> bool {
 fn dx_bazel_release(pin: &str) -> Option<(Version, u64)> {
     let (owner, _) = PRESET_BAZEL_PIN.split_once('/')?;
     let release = pin.trim().strip_prefix(owner)?.strip_prefix('/')?;
-    let (version, patch) = release.split_once("-dx")?;
+    let (version, patch) = release.rsplit_once("dx")?;
+    let version = version.strip_suffix('-').unwrap_or(version);
     Some((Version::parse(version).ok()?, patch.parse().ok()?))
 }
 

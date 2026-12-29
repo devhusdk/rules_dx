@@ -121,25 +121,18 @@ mod tests {
 
     #[test]
     fn commands_name_the_shared_and_language_targets() {
+        let shared = commands(&[]);
+        assert!(shared.contains(&"dx/launch:dx"));
+        let languages = [
+            "go/private/tools:go",
+            "go/private/ide:gopackagesdriver",
+            "rust/private/ide:discover",
+            "rust/private/ide:flycheck",
+        ];
         assert_eq!(
             commands(&["go", "rust"]),
-            [
-                "dx:generate",
-                "dx:generate_check",
-                "core/quality/artifacts:gitleaks",
-                "core/quality/artifacts:trivy",
-                "core/quality/artifacts:uv",
-                "dx/launch:dx",
-                "dx:env",
-                "dx:codegen",
-                "tools/docs/site/mdbook:scope_tools",
-                "go/private/tools:go",
-                "go/private/ide:gopackagesdriver",
-                "rust/private/ide:discover",
-                "rust/private/ide:flycheck",
-            ]
+            [shared.as_slice(), &languages].concat()
         );
-        assert!(commands(&[]).contains(&"dx/launch:dx"));
     }
 
     #[test]

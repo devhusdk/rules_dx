@@ -19,6 +19,8 @@ const GENERATED_COMPILER_PLUGINS: &[&str] = &["kotlin-compose-compiler-plugin"];
 
 const STDLIB: &str = "kotlin.";
 
+const ANDROID_PLUGINS: [&str; 2] = ["com.android.application", "com.android.library"];
+
 const BUILT_IN_PLUGINS: [&str; 9] = [
     "maven-clean-plugin",
     "maven-compiler-plugin",
@@ -353,6 +355,7 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
         .iter()
         .map(String::as_str)
         .filter(|plugin| !BUILT_IN_PLUGINS.contains(plugin))
+        .filter(|plugin| project.android.is_none() || !ANDROID_PLUGINS.contains(plugin))
         .collect();
     if !plugins.is_empty() {
         unmoved.push(note(

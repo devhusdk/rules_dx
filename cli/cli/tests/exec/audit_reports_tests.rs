@@ -391,6 +391,24 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_named_labels() {
         ("//cc/private/tools/context:app", "AGPL-3.0-only", 1, agpl()),
     ];
     assert_eq!(actual, expected);
+    for scope in [
+        "cargo",
+        "cc/private/tools/context",
+        "cc/private/tools/context/Cargo.lock",
+    ] {
+        let (code, out, err) = run_with(
+            &["license", scope, "--report=sarif=-"],
+            &AuditRunner::clean(),
+            &|harness| {
+                write_demo_license(harness, "MIT");
+                harness.write_source(
+                    "license.toml",
+                    &format!("{policy}{}", demo_inventory("MIT")),
+                );
+            },
+        );
+        assert_eq!(code, 0i32, "{scope}: {out}{err}");
+    }
     let load = |text: &str| license_policy::load_licenses(Some(text)).expect("policy");
     let roots = |labels: &[&str]| {
         labels

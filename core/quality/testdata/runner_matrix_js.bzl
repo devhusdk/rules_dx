@@ -27,6 +27,18 @@ JS_CASES = [
     }.items()
 ] + [
     matrix_case(
+        name = "matrix_javascript_biome_cypress_globals",
+        capability = "lint",
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "javascript",
+        generated = {
+            "matrix/cypress/e2e/spec.cy.js": "describe(\"home\", () => {\n\tit(\"loads\", () => {\n\t\tcy.visit(\"/\");\n\t});\n});\n",
+            "matrix/cypress/support/commands.js": "Cypress.Commands.add(\"login\", () => cy.visit(\"/login\"));\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_javascript_biome_hinted",
         capability = "lint",
         tool = "biome",

@@ -117,6 +117,9 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Replace: `name = "api_test",`, New: "name = \"api_test\",\n    env = {},",
 					Write: files{"tests/api.rs": fromPackage + "const DIR: &str = env!(\"CARGO_MANIFEST_DIR\");\n" + check},
 					Want:  files{"api_test.compile_data": `["a.txt"]`, "api_test.rustc_env": ""},
+					Skipped: []string{
+						`pkg/demo/BUILD.bazel cannot build rust_test "api_test": an include macro needs env!("CARGO_MANIFEST_DIR") to be the absolute directory, and rustc refuses to keep that directory for the other use of env!("CARGO_MANIFEST_DIR") in the crate; give the include macro a path relative to its source file`,
+					},
 				},
 				{Remove: []string{"tests/api.rs", "tests/run.rs", "src/lib.rs", "src/checks.rs"}, Want: files{"demo": "", "demo_test": "", "run_test": ""}},
 			},
@@ -589,6 +592,16 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				},
 				{Remove: []string{"package.json"}, Want: files{"a": "typescript_library", "pkg": ""}},
 			},
+		},
+		{
+			name: "an npm package drops the label of a folder that was renamed", lang: "javascript",
+			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \":a\", \"@demo_repo//pkg/demo/before:b\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.js": "export const a = 1;\n"}, Want: files{"pkg.srcs": `["package.json",":a"]`}}},
+		},
+		{
+			name: "a tsconfig of a folder that was renamed goes", lang: "typescript",
+			build: "typescript_library(\n    name = \"a\",\n    srcs = [\"a.ts\"],\n    tsconfig = \"@demo_repo//pkg/before:tsconfig\",\n)\n",
+			steps: []fixture.Step{{Write: files{"../../tsconfig.json": "{}\n", "a.ts": "export const a = 1;\n"}, Want: files{"a.tsconfig": ""}}},
 		},
 		{
 			name: "a changed npm package stays without package.json", lang: "typescript",

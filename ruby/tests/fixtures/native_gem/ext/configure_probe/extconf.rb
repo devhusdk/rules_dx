@@ -10,7 +10,9 @@ abort "mkmf drops the flags of the gem" unless try_compile(<<~C)
   int main(void) { return 0; }
 C
 
-abort "the bundled library does not build" unless system("sh", "configure") && system("make", "-f", "library.mk")
+host = CONFIG["host"]
+configure = ["sh", "configure", *("--host=#{host}" if host != RbConfig::CONFIG["host"])]
+abort "the bundled library does not build" unless system(*configure) && system("make", "-f", "library.mk")
 if RbConfig::CONFIG["host_os"].include?("linux")
   ENV["PKG_CONFIG_PATH"] = Dir.pwd
   packages = IO.popen(%w[pkg-config --list-package-names], &:read).split - %w[pkg-config pkgconf]

@@ -58,7 +58,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - The result is cached. The inputs are the pinned Bazel, the shim, `module_srcs` and the fixture.
 - A nested test that compiles no rules_dx file takes `module_srcs` filtered by `analysis_srcs`, so an edit of a README or a script leaves it cached.
-- `tools/testing/analysis_srcs.bzl` lists the names and extensions that the filter keeps. Every other file becomes a symlink to an empty placeholder, so globs still match. A file that a repository rule reads must be on that list. The guards fail when a repository records the placeholder as an input.
+- `tools/testing/analysis_srcs.bzl` lists the names and extensions that the filter keeps. Every other file becomes a symlink to an empty placeholder, so globs still match. A file that a repository rule reads must be on that list. The guards fail when a repository records the placeholder as an input, and when no file of their tree is a placeholder.
 
 ## Tags and size
 

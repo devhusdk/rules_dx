@@ -53,6 +53,7 @@ java_binary(
 rust_library(
     name = "java_import_lib",
     srcs = [
+        "src/android.rs",
         "src/builds.rs",
         "src/bundles.rs",
         "src/catalog.rs",

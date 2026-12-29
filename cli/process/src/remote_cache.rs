@@ -335,6 +335,15 @@ pub fn key_files(env_get: &dyn Fn(&str) -> Option<String>, host: &str) -> Vec<Pa
     files
 }
 
+const POSIX_READ_KEY: &str = r#"set -f
+IFS=$(printf ' \t\n\v\f\r')
+read_key() {
+    while read -r line || [ -n "$line" ]; do
+        for part in $line; do key=$key$part; done
+    done < "$1"
+}
+"#;
+
 fn helper_script(header: &str, envs: &[&str], files: &[PathBuf], os: Os) -> String {
     if os == Os::Windows {
         let reads: String = envs
@@ -354,12 +363,10 @@ fn helper_script(header: &str, envs: &[&str], files: &[PathBuf], os: Os) -> Stri
         .map(|name| format!("[ -n \"$key\" ] || key=\"${{{name}:-}}\"\n"))
         .chain(files.iter().map(|path| {
             let quoted = path.display().to_string().replace('\'', "'\\''");
-            format!(
-                "[ -n \"$key\" ] || [ ! -r '{quoted}' ] || key=$(tr -d '[:space:]' < '{quoted}')\n"
-            )
+            format!("[ -n \"$key\" ] || [ ! -r '{quoted}' ] || read_key '{quoted}'\n")
         }))
         .collect();
     format!(
-        "#!/bin/sh\nkey=\n{reads}printf '{{\"headers\":{{\"{header}\":[\"%s\"]}}}}\\n' \"$key\"\n"
+        "#!/bin/sh\n{POSIX_READ_KEY}key=\n{reads}printf '{{\"headers\":{{\"{header}\":[\"%s\"]}}}}\\n' \"$key\"\n"
     )
 }

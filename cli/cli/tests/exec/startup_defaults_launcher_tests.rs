@@ -77,8 +77,15 @@ fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (ExitStatus, Str
     )
 }
 
-fn assert_startup_outcome(out: &str, code: &str, exit: i32) -> String {
+fn assert_startup_outcome(out: &str, command: Option<&str>, code: &str, exit: i32) -> String {
     let mut lines = out.lines();
+    if let Some(command) = command {
+        let started: serde_json::Value =
+            serde_json::from_str(lines.next().expect("a started event"))
+                .expect("every stdout line is json");
+        assert_eq!(started["event"], "command_started", "{out}");
+        assert_eq!(started["command"], command, "{out}");
+    }
     let first: serde_json::Value = serde_json::from_str(lines.next().expect("an error event"))
         .expect("every stdout line is json");
     assert_eq!(first["event"], "error", "{out}");
@@ -125,7 +132,7 @@ fn startup_argument_failures_report_structured_json() {
     for (args, env, context) in cases {
         let (status, out, err) = run_dx(root, args, env);
         assert_eq!(status.code(), Some(2i32), "{status}: {context}: {err}");
-        let _message = assert_startup_outcome(&out, "invalid_arguments", 2);
+        let _message = assert_startup_outcome(&out, Some("lint"), "invalid_arguments", 2);
     }
     scratch.close().expect("cleanup");
 }
@@ -151,7 +158,7 @@ fn a_completion_request_is_answered_before_the_arguments_are_parsed() {
         Some(2i32),
         "{unknown_status}: {unknown_err}"
     );
-    let message = assert_startup_outcome(&unknown_out, "completion_failed", 2);
+    let message = assert_startup_outcome(&unknown_out, None, "completion_failed", 2);
     assert!(message.contains("unknown shell `nosuchshell`"), "{message}");
     scratch.close().expect("cleanup");
 }
@@ -243,13 +250,19 @@ fn a_startup_failure_names_its_code_and_next_step_in_text_and_json() {
         let json_words = [words, &["--output=json"]].concat();
         let (json_status, json_out, json_err) = run_dx(root, &json_words, envs);
         assert_eq!(json_status.code(), Some(exit), "{code}: {json_err}");
-        let message = assert_startup_outcome(&json_out, code, exit);
+        let command = (code != "completion_failed").then_some("status");
+        let message = assert_startup_outcome(&json_out, command, code, exit);
         assert_eq!(
             dx_testing::cli::stderr_diagnostics(&json_err),
             [(code, message.as_str())]
         );
-        let event: serde_json::Value =
-            serde_json::from_str(json_out.lines().next().unwrap_or_default()).expect("json");
+        let event: serde_json::Value = serde_json::from_str(
+            json_out
+                .lines()
+                .nth(usize::from(command.is_some()))
+                .unwrap_or_default(),
+        )
+        .expect("json");
         let next = event["next"].as_str().expect("a next step");
         let (status, out, err) = run_dx(root, words, envs);
         assert_eq!(status.code(), Some(exit), "{code}: {err}");
@@ -302,7 +315,7 @@ fn bazel_run_here_uses_the_working_directory() {
     );
     assert_eq!(status.code(), Some(2i32), "{status}: {err}");
     assert_eq!(
-        assert_startup_outcome(&out, "invalid_scope", 2),
+        assert_startup_outcome(&out, Some("lint"), "invalid_scope", 2),
         outside_ws(outside.path()),
         "names the working directory, not the runfiles cwd"
     );
@@ -316,7 +329,7 @@ fn bazel_run_here_uses_the_working_directory() {
     );
     assert_eq!(status_6.code(), Some(2i32), "{status_6}: {err_6}");
     assert_eq!(
-        assert_startup_outcome(&out_4, "invalid_scope", 2),
+        assert_startup_outcome(&out_4, Some("lint"), "invalid_scope", 2),
         outside_ws(runfiles.path()),
         "a relative value falls back to the cwd"
     );

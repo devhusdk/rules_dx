@@ -39,8 +39,8 @@ use_repo(ruby, "tools_gems")
 ### Native gems
 
 Native gems compile with your build's C++ toolchain on Linux (Xcode on macOS, the
-Ruby's own compiler on Windows), for that platform only. On Linux they don't see
-the machine's libraries, so name what they need with `native_gem`:
+Ruby's own compiler on Windows). On Linux they don't see the machine's libraries,
+so name what they need with `native_gem`:
 
 ```python
 ruby.native_gem(
@@ -53,6 +53,33 @@ ruby.native_gem(
 `hub` is the lock name, `libs` maps each linked name (`pq` for `-lpq`) to a
 `cc_library` or `cmake_library` with a static archive, and `options` passes extra
 `extconf.rb` flags.
+
+On Linux you can also build native gems for another CPU:
+
+```sh
+dx build --platform linux_arm64
+```
+
+A gem that runs a program it just compiled, or that builds with Rake, CMake or
+Cargo, does not cross-compile.
+
+### Prebuilt platform gems
+
+Gems such as `nokogiri`, `sqlite3` and `grpc` ship builds for each platform, so
+you don't have to compile them. List your platforms under `PLATFORMS` in
+`Gemfile.lock`:
+
+```text
+PLATFORMS
+  aarch64-linux
+  ruby
+  x86_64-linux
+```
+
+Then run `dx generate --apply`. dx installs the build for the machine or target
+platform, as Bundler does, including `dx build --platform linux_arm64`. A
+platform you don't list compiles the gem from source, and so does a gem you name
+in `native_gem`.
 
 ## Tests
 

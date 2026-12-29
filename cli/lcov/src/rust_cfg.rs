@@ -8,6 +8,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree, token_stream::IntoIter};
 pub(crate) struct Platform<'cell> {
     pub(crate) arch: &'cell str,
     pub(crate) os: &'cell str,
+    pub(crate) test: Option<bool>,
 }
 
 impl<'cell> Platform<'cell> {
@@ -18,7 +19,11 @@ impl<'cell> Platform<'cell> {
             "x86_64" => cpu,
             _ => return None,
         };
-        matches!(os, "linux" | "macos" | "windows").then_some(Self { arch, os })
+        matches!(os, "linux" | "macos" | "windows").then_some(Self {
+            arch,
+            os,
+            test: None,
+        })
     }
 
     fn eval(&self, predicate: TokenStream) -> Option<bool> {
@@ -26,6 +31,7 @@ impl<'cell> Platform<'cell> {
         let name = tokens.next()?.to_string();
         match tokens.next() {
             None => match name.as_str() {
+                "test" => self.test,
                 "unix" => Some(self.os != "windows"),
                 "windows" => Some(self.os == "windows"),
                 _ => None,
@@ -108,8 +114,20 @@ impl<'cell> Platform<'cell> {
 }
 
 pub(crate) fn compiled_out(cell: &str, source: &str) -> Vec<(u32, u32)> {
+    skipped(Platform::of_cell(cell), source)
+}
+
+pub(crate) fn compiled_out_without_tests(cell: &str, source: &str) -> Vec<(u32, u32)> {
+    let platform = Platform::of_cell(cell).map(|platform| Platform {
+        test: Some(false),
+        ..platform
+    });
+    skipped(platform, source)
+}
+
+fn skipped(platform: Option<Platform<'_>>, source: &str) -> Vec<(u32, u32)> {
     let mut out = Vec::new();
-    if let Some(platform) = Platform::of_cell(cell)
+    if let Some(platform) = platform
         && let Ok(stream) = source.parse()
     {
         platform.visit(stream, &mut out);

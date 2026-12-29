@@ -27,7 +27,7 @@ _split = transition(
 
 _MAX_DEPTH = 10000
 
-_MAX_CPUS = 4
+_MAX_CPUS = 2
 
 _TOOLCHAINS = {
     "android": ["@@%s//tools/android:" % Label("@rules_android").repo_name],

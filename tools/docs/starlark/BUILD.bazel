@@ -15,6 +15,7 @@ exports_files([
 rust_proto_library(
     name = "stardoc_output_rs",
     proto = "@bazel_tools//src/main/protobuf:stardoc_output_proto",
+    visibility = VIS_TOOLS + ["//deploy/private:__pkg__"],
 )
 
 rust_library(

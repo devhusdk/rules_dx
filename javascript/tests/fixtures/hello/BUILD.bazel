@@ -12,9 +12,9 @@ javascript_library(
 
 javascript_test(
     name = "plain_test",
-    srcs = ["plain_test.js"],
+    srcs = ["plain.test.js"],
     data = [":hello_lib"],
-    main = "plain_test.js",
+    main = "plain.test.js",
     runner = "node",
 )
 
@@ -26,10 +26,10 @@ dx_coverage_test(
 
 javascript_test(
     name = "real_path_test",
-    srcs = ["plain_test.js"],
+    srcs = ["plain.test.js"],
     data = [":hello_lib"],
     env = {"JS_BINARY__PATCH_NODE_FS": "0"},
-    main = "plain_test.js",
+    main = "plain.test.js",
     runner = "node",
 )
 
@@ -41,10 +41,10 @@ dx_coverage_test(
 
 javascript_test(
     name = "env_forward_test",
-    srcs = ["plain_test.js"],
+    srcs = ["plain.test.js"],
     data = [":hello_lib"],
     env = {"FOO": "1"},
-    main = "plain_test.js",
+    main = "plain.test.js",
     runner = "node",
 )
 

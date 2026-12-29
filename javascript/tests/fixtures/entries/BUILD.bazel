@@ -22,7 +22,7 @@ javascript_binary(
 
 javascript_test(
     name = "helper_test",
-    srcs = ["helper_test.js"],
+    srcs = ["helper.test.js"],
     config = "jest.config.cjs",
     data = [":helper"],
     node_options = ["--experimental-vm-modules"],

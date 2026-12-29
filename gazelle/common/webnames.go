@@ -13,7 +13,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
-var scriptTestSuffixes = []string{".test", ".spec", "_test"}
+var scriptTestSuffixes = []string{scriptTestSuffix, ".spec", "_test"}
 
 var runesTest = regexp.MustCompile(`(\.test|\.spec|_test)\.svelte(\.[jt]s)$`)
 
@@ -22,6 +22,26 @@ func scriptTestName(src string) string { return runesTest.ReplaceAllString(src, 
 
 func IsScriptTest(src string, exts []string) bool {
 	return HasExt(path.Base(src), exts) && IsTestSource(scriptTestName(src), exts, scriptTestSuffixes)
+}
+
+const scriptTestSuffix = ".test"
+
+func namedTestScript(src string) bool {
+	name := scriptTestName(src)
+	return strings.HasSuffix(strings.TrimSuffix(name, path.Ext(name)), scriptTestSuffix)
+}
+
+func scriptTestMove(file string) string {
+	name := scriptTestName(file)
+	ext := path.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for _, suffix := range scriptTestSuffixes {
+		if before, ok := strings.CutSuffix(stem, suffix); ok {
+			stem = before
+			break
+		}
+	}
+	return "git mv " + file + " " + stem + scriptTestSuffix + ext
 }
 
 type webFamily struct {

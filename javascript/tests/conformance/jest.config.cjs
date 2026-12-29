@@ -2,5 +2,5 @@
 
 module.exports = {
 	testEnvironment: "node",
-	testMatch: ["**/*_test.js"],
+	testMatch: ["**/*.test.js"],
 };

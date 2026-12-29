@@ -268,13 +268,14 @@ Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level c
 
 - Each `test_*.py` file in a `tests/` folder gets a `python_test`; no other file does. `dx generate` fails on another file that holds tests, such as `tests.py` or `views_test.py`, and names the `git mv` to run.
 - A `__main__.py`, a `main.py` that runs code, an `if __name__` file or a top-level `main()` call gets a `python_binary`. Tests, `conftest.py` and `__init__.py` get none, and a file with a relative import only as `__main__.py` or `main.py` in a package.
+- Each `[project.scripts]` and `[project.gui-scripts]` entry of your own modules gets a `python_binary` with that `entry_point`, named after the script. Removing the entry removes the target.
 - Binaries, tests and benchmarks get the [dependency group](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#dependency-groups) with all their packages, unless you set `dep_group`.
 - `import conftest` resolves to the nearest `conftest.py`; a library that imports it is `testonly`.
 
 ### JavaScript and TypeScript
 
 - Targets are named after the file; a clash between languages gives the script a suffix such as `page_js`. A `.js` beside a `.ts` of the same output gets no target.
-- `*.test.*`, `*.spec.*`, `*_test.*` and Jest `__tests__` files become tests for Jest, Vitest or `node:test`. A file with no runner, such as one using `bun:test`, gets a line and no test.
+- `*.test.*` files become tests for Jest, Vitest or `node:test`. `dx generate` fails on a `*_test.*` or `*.spec.*` file, or a Jest `__tests__` file without `.test`, and names the `git mv` to run. A file with no runner, such as one using `bun:test`, gets a line and no test.
 - A `main` file, a `#!/usr/bin/env node` script or a `package.json` `bin` entry gets a `<file>_bin` binary. A TypeScript `main` file that also exports something keeps a library, so tests can import it.
 - TypeScript sources in a `"type": "module"` package depend on its `package.json`, so they compile to ES modules.
 - `tsconfig`, `isolated_typecheck` and `preserve_jsx` follow your `tsconfig.json` unless you set them. When `pnpm-lock.yaml` locks TypeScript 5, a generated `typescript_config` gets `ignore_deprecations = "6.0"`, so options that only TypeScript 6 deprecates still build, and `dx generate` prints which lock turned that on.

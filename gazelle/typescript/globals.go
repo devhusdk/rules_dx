@@ -128,3 +128,22 @@ func projectGlobals(c *config.Config, root string, rep common.Reporter) (globalT
 	slices.Sort(out.labels)
 	return out, err
 }
+
+func visibleTypesDeps(c *config.Config, rel string) ([]string, error) {
+	var out []string
+	for dir := range common.Ancestors(rel) {
+		names, err := common.DeclaredNpmPackages(c, dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			if !strings.HasPrefix(name, "@types/") {
+				continue
+			}
+			if l, found := common.NpmLabelFor(c, rel, name); found {
+				out = append(out, l.Rel(c.RepoName, rel).String())
+			}
+		}
+	}
+	return out, nil
+}

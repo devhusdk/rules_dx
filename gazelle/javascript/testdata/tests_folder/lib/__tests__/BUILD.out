@@ -3,7 +3,7 @@ load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
 
 javascript_test(
     name = "my_own_test",
-    srcs = ["mine.js"],
+    srcs = ["mine.test.js"],
 )
 
 javascript_test(
@@ -18,8 +18,8 @@ javascript_library(
 )
 
 javascript_test(
-    name = "price",
-    srcs = ["price.js"],
+    name = "price_test",
+    srcs = ["price.test.js"],
 )
 
 starlark_library(

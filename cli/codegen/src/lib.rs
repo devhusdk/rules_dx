@@ -4,7 +4,7 @@ extern crate alloc;
 #[path = "lib_tests.rs"]
 mod lib_tests;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use codegen_shard::{Error, decode_validated};
 use dx_bep::TargetOutput;
@@ -202,6 +202,58 @@ pub fn decode_shards(outputs: &[TargetOutput]) -> Result<Vec<CodegenRecord>, Col
         .collect())
 }
 
+fn expand_directories(
+    records: Vec<CodegenRecord>,
+    generated_paths: &[String],
+) -> Vec<CodegenRecord> {
+    let mut files_by_directory: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for path in generated_paths {
+        let file = shards::below_output_root(path);
+        let mut rest = file;
+        while let Some((directory, _)) = rest.rsplit_once('/')
+            && !directory.is_empty()
+        {
+            let _new = files_by_directory
+                .entry(directory)
+                .or_default()
+                .insert(file);
+            rest = directory;
+        }
+    }
+    records
+        .into_iter()
+        .map(|record| CodegenRecord {
+            entries: record
+                .entries
+                .into_iter()
+                .flat_map(|entry| {
+                    files_by_directory
+                        .get(entry.exec_path.as_str())
+                        .map_or_else(
+                            || vec![entry.clone()],
+                            |files| directory_files(&entry, files),
+                        )
+                })
+                .collect(),
+            ..record
+        })
+        .collect()
+}
+
+fn directory_files(directory: &CodegenEntry, files: &BTreeSet<&str>) -> Vec<CodegenEntry> {
+    files
+        .iter()
+        .filter_map(|file| {
+            let below = file.strip_prefix(directory.exec_path.as_str())?;
+            Some(CodegenEntry {
+                exec_path: (*file).to_owned(),
+                logical_path: format!("{}{below}", directory.logical_path),
+                ..directory.clone()
+            })
+        })
+        .collect()
+}
+
 fn bound_entries(records: &[CodegenRecord]) -> Vec<(&CodegenRecord, &CodegenEntry)> {
     records
         .iter()
@@ -327,7 +379,8 @@ pub fn plan_digest(fingerprint: &str) -> [u8; 32] {
 
 #[inline]
 pub fn collect_plan(outputs: &[TargetOutput]) -> Result<CollectedPlan, CollectError> {
-    let records = decode_shards(outputs)?;
+    let generated_paths = shards::non_shard_artifact_paths(outputs, SHARD_SUFFIX)?;
+    let records = expand_directories(decode_shards(outputs)?, &generated_paths);
     let conflict = conflict_error(&records);
     if !conflict.is_empty() {
         return Err(CollectError::Conflict(conflict));
@@ -335,7 +388,7 @@ pub fn collect_plan(outputs: &[TargetOutput]) -> Result<CollectedPlan, CollectEr
     let merged = merge_records(&records);
     let rendered = fingerprint(&merged)?;
     let digest = digest(rendered.as_bytes());
-    let projection = plan_projection(&merged, outputs)?;
+    let projection = plan_projection(&merged, &generated_paths)?;
     Ok(CollectedPlan {
         digest,
         fingerprint: rendered,
@@ -346,11 +399,10 @@ pub fn collect_plan(outputs: &[TargetOutput]) -> Result<CollectedPlan, CollectEr
 
 fn plan_projection(
     records: &[CodegenRecord],
-    outputs: &[TargetOutput],
+    generated_paths: &[String],
 ) -> Result<Vec<ProjectionEntry>, CollectError> {
     let bound = bound_entries(records);
-    let generated_paths = shards::non_shard_artifact_paths(outputs, SHARD_SUFFIX)?;
-    let resolved = bind_artifacts(&bound, &generated_paths)?;
+    let resolved = bind_artifacts(&bound, generated_paths)?;
     let mut projection: Vec<ProjectionEntry> = bound
         .iter()
         .zip(&resolved)

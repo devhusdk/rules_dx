@@ -67,6 +67,7 @@ type ResolveFunc func(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCa
 type SingleLangSpec struct {
 	LanguageName        string
 	DisplayName         string
+	NpmPackageKind      string
 	LibraryKind         string
 	ExtraKinds          []string
 	Kinds               map[string]rule.KindInfo
@@ -256,6 +257,14 @@ func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {
 }
 
 func (l *SingleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	specs := l.sourceImports(c, r, f)
+	if l.spec.NpmPackageKind != "" && f != nil {
+		specs = append(specs, npmMemberSpecs(c, r, f.Pkg)...)
+	}
+	return specs
+}
+
+func (l *SingleLang) sourceImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	program := f != nil && r.Kind() == l.spec.ProgramKind
 	wholeProject := program && programProject(c, f.Pkg)
 	if program && !wholeProject {
@@ -465,6 +474,10 @@ func (l *SingleLang) linkedLibraries(c *config.Config, ix *resolve.RuleIndex, li
 }
 
 func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if l.spec.NpmPackageKind != "" && r.Kind() == l.spec.NpmPackageKind {
+		resolveNpmPackage(ix, r, from)
+		return
+	}
 	spec := l.ResolveSpecFor(c, r, from)
 	if l.spec.ShadowsStdLib {
 		spec.IsStdLib = func(name string) bool {

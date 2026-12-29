@@ -6,6 +6,7 @@ visibility(["//core/quality/..."])
 
 _LANGUAGES = {
     ".bash": "bash",
+    ".bats": "bash",
     ".bazel": "python",
     ".bzl": "python",
     ".c": "c",

@@ -10,7 +10,7 @@ TOOLS = [
         suppressions = markers([
             ignore(
                 ["shellcheck disable"],
-                [".bash", ".sh"],
+                [".bash", ".bats", ".sh"],
                 pattern = "shellcheck\\s(([^\\s#]\\S*)?\\s)*disable=",
                 reason = "\"?" + RULE_NAME + "(\\s*,\\s*" + RULE_NAME + ")*\"?((\\s+[^\\s#]\\S*)*\\s+)?#",
                 template = "# shellcheck disable={rules} # {reason}",

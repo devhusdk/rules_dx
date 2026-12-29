@@ -2,7 +2,7 @@ use crate::Env;
 use crate::run::{
     self, DeployRun, OwnerGate, Refusal, Secrets, exit_text, resolve_version, run_publish,
 };
-use crate::stage::tempfile_stage_dir;
+use crate::stage::{PackageFile, tempfile_stage_dir};
 use alloc::fmt;
 use core::error;
 use dx_process_core::capture::Captured;
@@ -67,7 +67,7 @@ impl StagedError {
 pub(crate) struct Staged {
     pub(crate) run: DeployRun,
     pub(crate) secrets: Option<Secrets>,
-    pub(crate) files: Vec<PathBuf>,
+    pub(crate) files: Vec<PackageFile>,
     pub(crate) program: PathBuf,
     pub(crate) staging: PathBuf,
 }
@@ -91,11 +91,7 @@ fn prepare(env: &Env, spec: &StagedSpec<'_>, argv: &[String]) -> Option<Staged> 
     } else {
         None
     };
-    let files = spec
-        .rlocs
-        .iter()
-        .map(|rloc| run.resolve(rloc))
-        .collect::<Option<Vec<_>>>()?;
+    let files = run.package_files(spec.rlocs)?;
     let program = run.resolve(spec.program_rloc)?;
     match tempfile_stage_dir(spec.stage_prefix) {
         Ok(staging) => Some(Staged {

@@ -99,7 +99,7 @@ pub fn parse_test_xml(
 }
 
 fn deserialize_report(text: &str) -> Result<quick_junit::Report, ReportError> {
-    let normalized = normalize_document(&decode_numeric_references(text));
+    let normalized = normalize_document(text);
     match quick_junit::Report::deserialize_from_str(&normalized) {
         Ok(report) => {
             if report.test_suites.is_empty() && normalized.contains("<testcase") {
@@ -124,63 +124,6 @@ fn deserialize_report(text: &str) -> Result<quick_junit::Report, ReportError> {
             }
         }
     }
-}
-
-fn decode_numeric_references(text: &str) -> Cow<'_, str> {
-    if !text.contains("&#") {
-        return Cow::Borrowed(text);
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((before, tail)) = rest.split_once("<![CDATA[") {
-        decode_markup(&mut out, before);
-        out.push_str("<![CDATA[");
-        let (cdata, after) = tail.split_once("]]>").unwrap_or((tail, ""));
-        out.push_str(cdata);
-        if tail.len() > cdata.len() {
-            out.push_str("]]>");
-        }
-        rest = after;
-    }
-    decode_markup(&mut out, rest);
-    Cow::Owned(out)
-}
-
-fn decode_markup(out: &mut String, text: &str) {
-    let mut rest = text;
-    while let Some((before, tail)) = rest.split_once("&#") {
-        out.push_str(before);
-        let decoded = tail
-            .split_once(';')
-            .filter(|entry| {
-                let digits = &entry.0;
-                digits.len() <= 8
-            })
-            .and_then(|(digits, after)| {
-                let code = match digits.strip_prefix(['x', 'X']) {
-                    Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                    None => digits.parse::<u32>().ok()?,
-                };
-                let ch = char::from_u32(code)
-                    .filter(|ch| matches!(ch, '\t' | '\n' | '\r') || *ch >= ' ')?;
-                Some((ch, after))
-            });
-        if let Some((ch, after)) = decoded {
-            match ch {
-                '&' => out.push_str("&amp;"),
-                '<' => out.push_str("&lt;"),
-                '>' => out.push_str("&gt;"),
-                '"' => out.push_str("&quot;"),
-                '\'' => out.push_str("&apos;"),
-                _ => out.push(ch),
-            }
-            rest = after;
-        } else {
-            out.push_str("&#");
-            rest = tail;
-        }
-    }
-    out.push_str(rest);
 }
 
 fn strip_leading_decl(text: &str) -> &str {
@@ -359,10 +302,6 @@ mod tests {
         let failure = cases[0].failure.as_ref().expect("failure");
         assert_eq!(failure.text, "got\nwant &<\ndone");
         assert_eq!(failure.message.as_deref(), Some("x\nyz"));
-        assert_eq!(
-            decode_numeric_references("&#zz; &#1; &#x41"),
-            "&#zz; &#1; &#x41"
-        );
     }
 
     #[test]

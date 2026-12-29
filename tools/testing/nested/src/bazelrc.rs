@@ -3,6 +3,12 @@ use crate::layout::{REPO_CONTENTS, install_base};
 use crate::shared::Shares;
 use std::path::Path;
 
+pub const PATH_MAPPING_STRATEGIES: &str = if cfg!(windows) {
+    "local,hardlink-sandbox"
+} else {
+    "processwrapper-sandbox,local"
+};
+
 pub const MAX_IDLE_SECS: u32 = 60;
 
 pub const CPUS: u32 = 2;

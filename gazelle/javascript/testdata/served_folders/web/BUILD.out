@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "css_library", "json_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+javascript_library(
+    name = "sw",
+    srcs = ["public/sw.js"],
+    visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["public/site.css"],
+    visibility = ["//visibility:public"],
+)

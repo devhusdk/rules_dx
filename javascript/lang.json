@@ -63,6 +63,19 @@
 		"eslint_packages": "@rules_dx//javascript/private/ide:eslint_packages"
 	},
 	"tools": ["biome", "eslint"],
+	"served_folders": [
+		{
+			"folder": "public",
+			"packages": [
+				"@angular-devkit/build-angular",
+				"@angular/build",
+				"astro",
+				"next",
+				"nuxt",
+				"vite"
+			]
+		}
+	],
 	"types_steps": [
 		{
 			"package": "next",

@@ -206,6 +206,7 @@ go_library(
         "razor.go",
         "registry.go",
         "remedy.go",
+        "served.go",
         "server.go",
         "shared_library.go",
         "sharedtests.go",

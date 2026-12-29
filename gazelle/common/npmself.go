@@ -12,7 +12,12 @@ import (
 	"github.com/tailscale/hujson"
 )
 
-const PackageJSONName = "package_json"
+const (
+	PackageJSONName      = "package_json"
+	compiledManifestName = "compiled_manifest"
+)
+
+var entryFields = []string{"main", "module", "types", "typings", "browser", "bin", "exports", "imports"}
 
 var exportConditions = [][]string{{"node", "import", "module-sync"}, {"node", "require", "module-sync"}}
 
@@ -24,6 +29,32 @@ func ResolvesThroughManifest(c *config.Config, dir string) (bool, error) {
 		return false, nil
 	}
 	return err == nil && (manifest.exportsItself() || declared(manifest.Imports)), err
+}
+
+func NamesTypeScriptEntry(c *config.Config, dir string) (bool, error) {
+	var fields map[string]any
+	err := ReadManifest(c.RepoRoot, path.Join(dir, npmManifestFile), func(content []byte) error {
+		return json.Unmarshal(content, &fields)
+	})
+	return err == nil && slices.ContainsFunc(entryFields, func(field string) bool { return namesTypeScript(fields[field]) }), err
+}
+
+func namesTypeScript(value any) bool {
+	switch value := value.(type) {
+	case string:
+		ext := path.Ext(value)
+		declaration := path.Ext(strings.TrimSuffix(value, ext)) == ".d"
+		return !declaration && slices.Contains([]string{".ts", ".tsx", ".mts", ".cts"}, ext)
+	case []any:
+		return slices.ContainsFunc(value, namesTypeScript)
+	case map[string]any:
+		for _, entry := range value {
+			if namesTypeScript(entry) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func ModuleManifestDir(c *config.Config, dir string) (string, bool, error) {

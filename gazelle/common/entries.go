@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -38,27 +39,35 @@ type EntryOwner func(entry string, kind EntryKind) bool
 const mergedKey = "dx_merged_attrs"
 
 type Entries struct {
-	args            language.GenerateArgs
-	kinds           map[string]rule.KindInfo
+	args        language.GenerateArgs
+	kinds       map[string]rule.KindInfo
+	index       func() ruleIndex
+	mayBeOutput func(name string) bool
+}
+
+type ruleIndex struct {
 	rules           map[string]*rule.Rule
 	outputs         map[string]bool
-	mayBeOutput     func(name string) bool
 	computedOutputs bool
 }
 
 func NewEntries(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Entries {
-	e := &Entries{args: args, kinds: kinds, rules: make(map[string]*rule.Rule), mayBeOutput: MayBeOutput(args, kinds)}
-	if args.File == nil {
-		return e
+	return &Entries{args: args, kinds: kinds, index: sync.OnceValue(func() ruleIndex { return indexRules(args.File) }), mayBeOutput: MayBeOutput(args, kinds)}
+}
+
+func indexRules(file *rule.File) ruleIndex {
+	index := ruleIndex{rules: make(map[string]*rule.Rule)}
+	if file == nil {
+		return index
 	}
-	e.outputs = RuleOutputs(args.File.Rules...)
-	for _, r := range args.File.Rules {
-		e.rules[r.Name()] = r
+	index.outputs = RuleOutputs(file.Rules...)
+	for _, r := range file.Rules {
+		index.rules[r.Name()] = r
 		if computesOutputs(r) {
-			e.computedOutputs = true
+			index.computedOutputs = true
 		}
 	}
-	return e
+	return index
 }
 
 func RuleOutputs(rules ...*rule.Rule) map[string]bool {
@@ -93,9 +102,9 @@ func (e *Entries) classify(entry string) EntryKind {
 	switch {
 	case !local:
 		return LabelEntry
-	case e.outputs[name]:
+	case e.index().outputs[name]:
 		return GeneratedEntry
-	case e.rules[name] != nil:
+	case e.index().rules[name] != nil:
 		return LabelEntry
 	}
 	switch info, err := os.Stat(filepath.Join(e.args.Dir, filepath.FromSlash(name))); {
@@ -135,7 +144,7 @@ func (e *Entries) generated(src string) bool {
 		return kind == GeneratedEntry || kind == UnknownEntry
 	}
 	name, local := e.localName(src)
-	r := e.rules[name]
+	r := e.index().rules[name]
 	if !local || r == nil {
 		return true
 	}
@@ -158,7 +167,7 @@ func (e *Entries) OnlyReads(r *rule.Rule, attr string, files []string) bool {
 
 func (e *Entries) contents(entry string) []string {
 	name, local := e.localName(entry)
-	r := e.rules[name]
+	r := e.index().rules[name]
 	if !local || r == nil {
 		return nil
 	}
@@ -252,7 +261,7 @@ func (e *Entries) CouldHaveWritten(value build.Expr, from []build.Expr) bool {
 }
 
 func (e *Entries) Gone(file string) bool {
-	return e.classify(file) == MissingEntry && !e.computedOutputs && !e.mayBeOutput(file)
+	return e.classify(file) == MissingEntry && !e.index().computedOutputs && !e.mayBeOutput(file)
 }
 
 func SameAttrs(file *rule.File, existing, want *rule.Rule) bool {
@@ -387,7 +396,7 @@ func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, re
 			case path.IsAbs(raw) || strings.Contains(raw, "\\") || !dirs[path.Dir(ref)]:
 				return fmt.Errorf("%s reads %q outside this directory; move it here or %s", src, raw, byHand)
 			case slices.Contains(tracked, ref):
-			case e.outputs[ref]:
+			case e.index().outputs[ref]:
 				files = append(files, ref)
 			case !slices.Contains(e.args.RegularFiles, ref):
 				if !provided {

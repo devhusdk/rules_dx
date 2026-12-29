@@ -51,7 +51,11 @@ for line in "${shipped[@]}"; do
   shim) shims[${platform}]="${asset}" ;;
   binary) binaries[${platform}]+="${job} ${asset}"$'\n' ;;
   notice) notices[${platform}]+="${job} ${asset}"$'\n' ;;
-  file | license) once+=("${job} ${asset}") ;;
+  file | license)
+    if [[ ${platform} == any || " ${platforms[*]} " == *" ${platform} "* ]]; then
+      once+=("${job} ${asset}")
+    fi
+    ;;
   *)
     echo "unknown kind of release asset: ${line}" >&2
     exit 1

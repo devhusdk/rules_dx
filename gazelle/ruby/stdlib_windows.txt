@@ -1,0 +1,7 @@
+etc/ssl/certs/c_rehash
+rubygems/defaults/operating_system
+win32/dll_directory
+win32/registry
+win32/resolv
+win32ole
+win32ole/property

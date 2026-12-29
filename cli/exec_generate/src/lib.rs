@@ -1,8 +1,8 @@
 extern crate alloc;
 
 mod host_inputs;
+mod lock_stamp;
 mod locks;
-mod pnpm_stamp;
 mod targets;
 #[cfg(test)]
 mod test_support;
@@ -279,6 +279,7 @@ fn run_generate_request(
     {
         lock_sets(request, &mut env, &mut wiring, found, manifests, &resolved);
     }
+    wiring.record_accepted_locks();
     let locks = locks_from..wiring.notices.len();
     let declared = dependency_set_rows(env.tree);
     let launch = if unchanged {
@@ -337,17 +338,25 @@ fn run_generate_request(
             dx_adopt::plan_loaded_deps(env.tree).map(|plan| (plan.notes, plan.edit)),
         );
     }
-    if request.list_unresolved {
-        let left_out = leave_out_unplaced(
-            &mut projected.notices,
-            wiring.notices.get(locks.clone()).unwrap_or_default(),
-        );
-        if left_out > 0 {
-            wiring.info(
-                env.err,
-                format!("{left_out} unresolved imports are not listed until every lock is written"),
-            );
-        }
+    let follows = if request.list_unresolved {
+        let locking = wiring.notices.get(locks.clone()).unwrap_or_default();
+        let left_out = leave_out_unplaced(&mut projected.notices, locking);
+        (left_out > 0).then(|| {
+            format!("{left_out} unresolved imports are not listed until every lock is written")
+        })
+    } else {
+        let unresolved = projected
+            .errors
+            .iter()
+            .filter(|error| error.kind.as_deref() == Some("unresolved_import"))
+            .count();
+        let wired = wiring.notices.get(..said).unwrap_or_default();
+        (unresolved > 0 && wiring_failed(wired)).then(|| {
+            format!("fix the failed step above first: {unresolved} unresolved imports may follow from it")
+        })
+    };
+    if let Some(note) = follows {
+        wiring.info(env.err, note);
     }
     let at_root = generate_scope_visits(&resolved, ".");
     if apply && at_root && matches!(gazelle, GazelleStatus::Completed) {
@@ -698,11 +707,14 @@ fn read_generated(
     })
 }
 
-fn leave_out_unplaced(notices: &mut Vec<NoticeEvent>, locking: &[NoticeEvent]) -> usize {
-    if locking
+fn wiring_failed(notices: &[NoticeEvent]) -> bool {
+    notices
         .iter()
-        .all(|notice| notice.code != NoticeCode::WiringFailed)
-    {
+        .any(|notice| notice.code == NoticeCode::WiringFailed)
+}
+
+fn leave_out_unplaced(notices: &mut Vec<NoticeEvent>, locking: &[NoticeEvent]) -> usize {
+    if !wiring_failed(locking) {
         return 0;
     }
     let listed = notices.len();

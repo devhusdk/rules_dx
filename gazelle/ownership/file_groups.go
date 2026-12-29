@@ -40,7 +40,7 @@ var (
 	linkedFiles = fileGroup{kind: fileGroupKind, name: "markdown_linked_files", attr: "links", targets: pageTargets, names: isPage, named: (*leftovers).linksOf, lists: func(string) bool { return true }}
 	schemaFiles = fileGroup{kind: fileGroupKind, name: "schema_linked_files", attr: "schemas", targets: schemaTargets, names: canNameSchema, named: (*leftovers).groupableSchemasOf, lists: isSchema}
 	// Why: a script reads its files from the output tree, and only a JavaScript rule copies the files of another package there.
-	importedFiles = fileGroup{kind: typesSourcesKind, name: common.ImportedFilesName, attr: "data", names: common.IsScript, named: (*leftovers).importsOf, lists: func(string) bool { return false }}
+	importedFiles = fileGroup{kind: typesSourcesKind, name: common.ImportedFilesName, attr: "data", names: common.ImportsFiles, named: (*leftovers).importsOf, lists: func(string) bool { return false }}
 	fileGroups    = []fileGroup{linkedFiles, schemaFiles, importedFiles}
 )
 

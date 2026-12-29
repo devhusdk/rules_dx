@@ -333,7 +333,10 @@ func parseRefs(src []byte, dir string, scan func([]byte, func(ImportRef))) []Imp
 	return out
 }
 
-var componentExts = []string{".vue", ".svelte", ".astro", ".mdx"}
+var (
+	assetComponentExts = []string{".vue", ".svelte", ".astro"}
+	componentExts      = append(slices.Clone(assetComponentExts), ".mdx")
+)
 
 var refSetExts = slices.Concat(JSModuleExts, componentExts)
 

@@ -784,6 +784,7 @@ dx_wrapper_contract_tests(
                 [
                     "k.cu",
                     "k.cuh",
+                    "api.h",
                 ],
                 [
                     "main.cc",

@@ -747,7 +747,6 @@ mod tests {
         let mut mapped = jobs("maps a platform to a wrong runner");
         mapped.extend(
             [
-                ".github/workflows/evidence.yml job evidence",
                 ".github/workflows/prebuilt.yml job build",
                 ".github/workflows/reusable-consumer.yml job checks",
                 ".github/workflows/reusable-release.yml job dry-run",

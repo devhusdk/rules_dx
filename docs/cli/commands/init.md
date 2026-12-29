@@ -113,6 +113,7 @@ dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for i
 - The import runs once and leaves the old files in place. Delete them when you no longer need them.
 - When projects ask for different versions of a package, the newest wins and dx names the others.
 - When a language's import fails, nothing is written for it; the rest continues and init exits non-zero.
+- A Maven or Gradle repository that does not give a clear answer (429, 5xx, 401, 403, no connection) fails the Java import and names what it could not fetch, because the catalog would miss libraries. A Maven download that answers 408, 429, 500, 502, 503 or 504 is retried for about a minute, waiting at least as long as `Retry-After` says.
 - `--no-generate` imports nothing. A later `dx init --apply` does.
 - A script manifest with variables, loops or conditions (such as a `Gemfile`), or a `pyproject.toml` with only tool settings, is kept as `*.old` and a plain one is written.
 - For a `Gemfile`, Bundler runs it with the Ruby dx pins to list its direct gems, including those your `gemspec` needs at run time. Gems of your repository (`gemspec`, `path:`) are not fetched: you depend on their targets, and `dx generate` finds code in their `lib` folders. dx names the ones it can't place. When Bundler fails, dx prints its reason and leaves your `Gemfile` as it is.
@@ -143,7 +144,7 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 
 - dx runs your Gradle wrapper version or sbt (1 or newer) with `JAVA_HOME` or `java` on `PATH`; set `JAVA_HOME` if it doesn't fit your build. Your Maven, Gradle and sbt user settings apply.
 - A `gradle/libs.versions.toml` you already have keeps its lines. While there is no `maven_install.json`, dx still reads your Gradle builds, adds the libraries the catalog lacks and marks the BOMs they use. The old file becomes `gradle/libs.versions.toml.old`.
-- dx writes what each project needs at run time into the `runtime` and `testRuntime` [bundles](generate.md) of the catalog, and its annotation processors into `annotationProcessor` and `testAnnotationProcessor`.
+- dx writes what each project needs at run time into the `runtime` and `testRuntime` [bundles](generate.md) of the catalog, and its annotation processors into `annotationProcessor` and `testAnnotationProcessor`. Without `annotationProcessorPaths`, a Maven module runs Lombok, MapStruct, Immutables and the Hibernate and Spring Boot processors from its dependencies, so dx lists those too.
 - Code compiles as Java 17. For newer (up to 25), add `build --java_language_version=21` to `.bazelrc`.
 - The lock reads Maven Central, Google Maven for Android libraries and the Gradle plugin portal for Gradle ones. dx writes other repositories your Gradle or Maven build declares to `MODULE.bazel`; add [credentials or later ones](https://github.com/devhusdk/rules_dx/blob/main/java/README.md#other-maven-repositories).
 - A folder with both Gradle and Maven files is read as Gradle. Build plugin projects and Scala.js or Native libraries are skipped. Scala builds for the JVM, with 2.13 unless you [choose another](https://github.com/devhusdk/rules_dx/blob/main/scala/README.md#scala-versions).

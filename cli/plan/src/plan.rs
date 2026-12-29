@@ -63,6 +63,7 @@ pub(crate) use dx_process::DOWNLOAD_TOPLEVEL_FLAG;
 pub(crate) const KEEP_GOING_FLAG: &str = "--keep_going";
 
 pub const LINK_REQUEST_OUTPUT_GROUP: &str = "dx_link_requests";
+pub(crate) const LINK_INPUT_OUTPUT_GROUP: &str = "dx_link_inputs";
 
 pub(crate) const OUTPUT_GROUP: &str = "dx_results";
 

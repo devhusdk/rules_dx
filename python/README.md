@@ -97,8 +97,27 @@ that holds tests, and prints the `git mv` that moves it.
 call `unittest.main()` without importing pytest. A plain script with `test_*`
 functions that nothing runs fails. A test file with no tests fails too.
 
-Warnings fail a test. Set `warnings_as_errors = False` to allow them.
+Warnings fail a test, including one that plain pytest only lists, such as the
+`ResourceWarning` of a file left open. To allow one warning, filter it in
+`pyproject.toml` and run `dx generate --apply`:
+
+```toml
+[tool.pytest.ini_options]
+filterwarnings = [
+  "default::ResourceWarning",
+  "default::pytest.PytestUnraisableExceptionWarning",
+]
+```
+
+To allow every warning of a target, set `warnings_as_errors = False` on it.
 `tempfile` writes under `TEST_TMPDIR`.
+
+`pytest-asyncio` warns until you name its fixture loop scope, so every test fails
+until you add this under `[tool.pytest.ini_options]`:
+
+```toml
+asyncio_default_fixture_loop_scope = "function"
+```
 
 pytest reads the nearest `pytest.toml`, `pytest.ini`, `pyproject.toml`,
 `tox.ini` or `setup.cfg`, and `dx generate` adds it to each test's `data`. Every
@@ -158,8 +177,9 @@ dx run //:manage_bin -- runserver
 ```
 
 `dx test` runs `manage.py test` as one test. Keep each app's tests in
-`<app>/tests/test_*.py`, with an `__init__.py` in `tests/`, add that package to
-the `deps` of `django_test`, and delete the `tests.py` that `startapp` writes.
+`<app>/tests/test_*.py`, with an `__init__.py` in `tests/`, and delete the
+`tests.py` that `startapp` writes. `dx generate` adds those test packages to the
+`deps` of `django_test`.
 Without a `django_test`, `dx generate` writes a pytest target per test file,
 which needs your settings; delete those when you add `django_test`.
 

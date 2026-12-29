@@ -1515,11 +1515,11 @@ func allowEmptyWhenGated(test *rule.Rule, root *FileFacts) {
 }
 
 type crateDefaults struct {
-	edition     string
-	features    []string
+	edition      string
+	features     []string
 	testFeatures []string
-	version     string
-	description string
+	version      string
+	description  string
 }
 
 const (
@@ -2076,8 +2076,8 @@ func remainingRules(args language.GenerateArgs, files []string, defaults crateDe
 		if lacksCrate(existing, missing) {
 			return handwritten(existing)
 		}
-		crate, local := strings.CutPrefix(existing.AttrString("crate"), ":")
-		if existing.Attr("crate") != nil && !local {
+		crate, local := common.LocalSource(args.Rel, existing.AttrString("crate"))
+		if existing.Attr("crate") != nil && (!local || crate == "") {
 			return true
 		}
 		seen[existing.Name()] = true
@@ -2381,7 +2381,7 @@ func hasUnitTestName(file *rule.File, r *rule.Rule) bool {
 		stem = strings.TrimSuffix(stem, "_unit")
 	}
 	names := []string{r.AttrString("crate_name")}
-	if crate, crateOK := strings.CutPrefix(cmp.Or(r.AttrString("crate"), r.AttrString("coverage_lib")), ":"); crateOK {
+	if crate, local := common.LocalSource(file.Pkg, cmp.Or(r.AttrString("crate"), r.AttrString("coverage_lib"))); local && crate != "" {
 		names = append(names, crate, common.BinaryName(crate))
 		for _, target := range file.Rules {
 			if target.Name() == crate {

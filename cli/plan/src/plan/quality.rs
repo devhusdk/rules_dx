@@ -5,9 +5,9 @@ use dx_process::{
 
 use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
-    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, REPORT_DOWNLOAD_REGEX_FLAGS,
-    SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, bep_guards, bep_options,
-    checks_with_coverage_download_options, dev_argv, download_flag, download_guards,
+    KEEP_GOING_FLAG, LINK_INPUT_OUTPUT_GROUP, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP,
+    REPORT_DOWNLOAD_REGEX_FLAGS, SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, bep_guards,
+    bep_options, checks_with_coverage_download_options, dev_argv, download_flag, download_guards,
     registry::docs_aspects,
     results_group, rules_dx_label, with_global_policy,
     workflow::{
@@ -218,6 +218,8 @@ fn selected_options(
     if selection.online {
         groups.push(',');
         groups.push_str(LINK_REQUEST_OUTPUT_GROUP);
+        groups.push(',');
+        groups.push_str(LINK_INPUT_OUTPUT_GROUP);
     }
     shaped_options(&groups, bazel_options, bep_path)
 }
@@ -725,10 +727,7 @@ mod tests {
             &[],
             "out/bep.json",
             &[],
-            Selection {
-                online: true,
-                ..Selection::default()
-            },
+            Selection::default(),
         )
         .expect("plan")
         .argv;
@@ -805,10 +804,9 @@ mod tests {
             .expect("plan")
             .argv
         };
-        assert!(
-            build(true)
-                .contains(&"--output_groups=dx_results,dx_skips,dx_link_requests".to_owned())
-        );
+        assert!(build(true).contains(
+            &"--output_groups=dx_results,dx_skips,dx_link_requests,dx_link_inputs".to_owned()
+        ));
         assert!(build(false).contains(&"--output_groups=dx_results,dx_skips".to_owned()));
     }
 

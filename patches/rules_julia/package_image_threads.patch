@@ -1,4 +1,5 @@
 Upstream: held (periareon/rules_julia)
+Why: package images compile on several threads by default, and their code then differs between builds
 --- a/julia/private/julia_common.bzl
 +++ b/julia/private/julia_common.bzl
 @@ -663,7 +663,12 @@

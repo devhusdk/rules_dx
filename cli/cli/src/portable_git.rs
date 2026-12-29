@@ -249,7 +249,7 @@ fn stage(
             ));
         }
     }
-    dx_atomic_fs::write_atomic(&content.join(MARKER), pin.sha256.as_bytes())
+    dx_atomic_fs::write_dx_file(&content.join(MARKER), pin.sha256.as_bytes())
         .map_err(|error| format!("cannot write {MARKER}: {error}"))?;
     Ok(content)
 }

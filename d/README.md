@@ -80,9 +80,13 @@ A `d_test` with no `unittest` block in its `srcs` fails. `unittest` blocks in
 
 ## Quality
 
-Warnings and deprecations fail the build (`-w -de`). Set
-`warnings_as_errors = False` to keep them as warnings. Packages from `@dub`
-already do.
+Warnings fail the build (`-w`). Set `warnings_as_errors = False` to keep them
+as warnings. Packages from `@dub` already do.
+
+Deprecations print during the build and `dx check` reports the ones in your own
+code. LDC cannot limit `-de` to your files, so it would also fail on a
+deprecation inside a dependency. To fail the build on every deprecation, add
+`dopts = ["-de"]`.
 
 `-release` and `-boundscheck=off` in `dopts` turn off safety checks, so you have
 to allow them:

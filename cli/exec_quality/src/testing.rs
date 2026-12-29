@@ -20,7 +20,7 @@ pub fn failing_writes(failing: &[PathBuf]) -> impl Fn(&Path, &[u8]) -> io::Resul
         if failing.iter().any(|failing| failing == path) {
             return Err(io::Error::other("injected write failure"));
         }
-        dx_atomic_fs::write_atomic(path, content)
+        dx_atomic_fs::write_user_file(path, content)
     }
 }
 
@@ -258,7 +258,7 @@ pub fn online_link_request(lychee: &Path) -> Vec<u8> {
             ],
             "sources": [{"workspace": "docs/README.md", "exec": "docs/README.md"}],
             "tools": {
-                "lychee": {"binary": lychee.to_string_lossy()},
+                "lychee": {"binary": lychee.to_string_lossy(), "dll_lists": ["list-0"]},
                 "typos": {"binary": "external/typos+/typos"},
             },
         })),

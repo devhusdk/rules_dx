@@ -803,17 +803,48 @@ pub fn downloader_config(workspace: &Path, head: &dx_process::BazelHead) -> Opti
     )
 }
 
+fn credential_helpers(
+    workspace: &Path,
+    head: &dx_process::BazelHead,
+) -> Option<dx_http::credential_helper::CredentialHelpers> {
+    rc::credential_helpers(
+        &|name| std::env::var(name).ok(),
+        workspace,
+        &rc::read_file,
+        rc::current().read_user_rc,
+        &head.startup,
+        &head.options,
+    )
+}
+
+#[inline]
+pub fn download_client(
+    workspace: &Path,
+    head: &dx_process::BazelHead,
+    settings: dx_http::Settings,
+) -> Result<dx_http::Client, dx_http::Error> {
+    let config = downloader_config(workspace, head);
+    let client = dx_http::Client::for_downloads(settings, config.as_deref())?
+        .with_netrc(|name| std::env::var(name).ok())?;
+    Ok(client.with_credential_helpers(credential_helpers(workspace, head)))
+}
+
 #[must_use]
 #[inline]
 pub fn resolver_env(workspace: &Path, head: &dx_process::BazelHead) -> Vec<(String, String)> {
-    downloader_config(workspace, head)
-        .map(|path| {
-            vec![(
-                dx_process_core::DOWNLOADER_CONFIG_ENV.to_owned(),
-                path.to_string_lossy().into_owned(),
-            )]
-        })
-        .unwrap_or_default()
+    let config = downloader_config(workspace, head).map(|path| {
+        (
+            dx_process_core::DOWNLOADER_CONFIG_ENV.to_owned(),
+            path.to_string_lossy().into_owned(),
+        )
+    });
+    let helpers = credential_helpers(workspace, head).map(|helpers| {
+        (
+            dx_process_core::CREDENTIAL_HELPERS_ENV.to_owned(),
+            helpers.encode(),
+        )
+    });
+    config.into_iter().chain(helpers).collect()
 }
 
 fn with_env(env: &mut Vec<(String, String)>, extra: &[(String, String)]) {

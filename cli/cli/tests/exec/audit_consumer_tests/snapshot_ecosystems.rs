@@ -6,11 +6,11 @@ use crate::audit_live_tests::{stand_go_builds, write_advisory, write_cached};
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_audit::advisory_fetch;
-use dx_lock::INPUTS_MARKER;
-use std::path::Path;
 use dx_audit::exception::ExceptionProblem;
 use dx_error::code::ErrorCode;
+use dx_lock::INPUTS_MARKER;
 use std::fs;
+use std::path::Path;
 
 const PUB_ADVISORY: &str = r#"[{
         "id": "GHSA-pub-0001",
@@ -167,7 +167,11 @@ fn swift_harness(name: &str, version: &str) -> Harness {
             "{{\"pins\":[{{\"identity\":\"swift-argument-parser\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/apple/swift-argument-parser\",\"state\":{{\"revision\":\"abc\",\"version\":\"{version}\"}}}}],\"version\":3}}"
         ),
     );
-    harness.write_dx_lock("apps/swift/deps.lock.json", "swiftpm", &serde_json::json!([]));
+    harness.write_dx_lock(
+        "apps/swift/deps.lock.json",
+        "swiftpm",
+        &serde_json::json!([]),
+    );
     harness
 }
 

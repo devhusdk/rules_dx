@@ -465,9 +465,16 @@ fn finish(
         && !(bazel_code == BAZEL_TESTS_FAILED && counts.failed > 0)
     {
         report_bazel_next(err, bazel_code);
+    } else if invocation.output != OutputMode::Json && bazel_code == BAZEL_TESTS_FAILED {
+        if failed_on_python_warning(reported) {
+            dx_output::write_stderr(err, format_args!("next: {PYTHON_WARNING_NEXT}\n"));
+        } else {
+            report_next(err, ErrorCode::TestsFailed);
+        }
     }
     if invocation.output == OutputMode::Json {
-        if let Err(exit) = emit_exit_events(out, invocation, bazel_code, counts, no_tests) {
+        if let Err(exit) = emit_exit_events(out, invocation, bazel_code, counts, reported, no_tests)
+        {
             return kept_child(err, bazel_code, exit);
         }
         let finished = command_finished(
@@ -674,11 +681,40 @@ fn coverage_gates(
     Ok((threshold_ok, sources_ok, changed_ok))
 }
 
+const PYTHON_WARNING_NEXT: &str = "fix the failed tests listed above and run the command again. A Python warning fails a test: to allow it, add it to `filterwarnings` under `[tool.pytest.ini_options]` in pyproject.toml and run `dx generate --apply`, or set `warnings_as_errors = False` on the test target in its BUILD file.";
+
+fn failed_on_python_warning(reported: &[TestOutcome]) -> bool {
+    reported
+        .iter()
+        .filter(|outcome| !outcome.superseded)
+        .filter_map(|outcome| outcome.log_tail.as_deref())
+        .any(|log| log.contains(".py") && log.lines().any(raises_warning))
+}
+
+fn raises_warning(line: &str) -> bool {
+    let raised = ["E ", "INTERNALERROR> "]
+        .iter()
+        .find_map(|prefix| line.strip_prefix(prefix))
+        .unwrap_or(line)
+        .trim_start();
+    let Some((name, _)) = raised.split_once(": ") else {
+        return false;
+    };
+    let class = name.rsplit('.').next().unwrap_or(name);
+    class.ends_with("Warning")
+        && class != "Warning"
+        && class.starts_with(|first: char| first.is_ascii_uppercase())
+        && name
+            .chars()
+            .all(|each| each.is_ascii_alphanumeric() || each == '_' || each == '.')
+}
+
 fn emit_exit_events(
     out: &mut dyn Write,
     invocation: &Invocation,
     bazel_code: i32,
     counts: &TestCounts,
+    reported: &[TestOutcome],
     no_tests: Option<&str>,
 ) -> Result<(), i32> {
     if bazel_code == BAZEL_TESTS_FAILED && counts.failed > 0 {
@@ -686,10 +722,13 @@ fn emit_exit_events(
             "{} failed; read the test_outcome events",
             counted(counts.failed, "test", "tests")
         );
-        emit_built(
-            out,
-            bazel_exit_event(ErrorCode::TestsFailed, &message, bazel_code, "execute"),
-        )
+        let mut event = bazel_exit_event(ErrorCode::TestsFailed, &message, bazel_code, "execute");
+        if let Ok(event) = &mut event
+            && failed_on_python_warning(reported)
+        {
+            event["next"] = PYTHON_WARNING_NEXT.into();
+        }
+        emit_built(out, event)
     } else if let Some(message) = no_tests {
         emit_built(
             out,

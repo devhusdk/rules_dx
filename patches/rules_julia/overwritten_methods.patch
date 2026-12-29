@@ -1,4 +1,5 @@
 Upstream: held (periareon/rules_julia)
+Why: --warn-overwrite=yes only warns, so a program whose method is overwritten exits successfully
 diff -ruN a/julia/private/entrypoint.jl b/julia/private/entrypoint.jl
 --- a/julia/private/entrypoint.jl
 +++ b/julia/private/entrypoint.jl

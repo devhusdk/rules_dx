@@ -32,7 +32,7 @@ pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    dx_atomic_fs::write_atomic(&path, out.as_bytes())?;
+    dx_atomic_fs::write_user_file(&path, out.as_bytes())?;
     Ok(true)
 }
 

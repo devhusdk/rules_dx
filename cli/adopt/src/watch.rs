@@ -979,7 +979,7 @@ mod tests {
         fs::create_dir_all(root.join("reports")).expect("reports dir");
         let session = WatchSession::start(&root, &reports, false).expect("session starts");
         for report in &reports {
-            dx_atomic_fs::write_atomic(report, b"report").expect("write report");
+            dx_atomic_fs::write_dx_file(report, b"report").expect("write report");
         }
         fs::write(root.join("src.txt"), "edit").expect("write src");
         let trigger = wait_for(&session, "src.txt");

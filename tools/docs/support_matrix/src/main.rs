@@ -24,7 +24,7 @@ enum UpdateError {
 
 fn write(workspace: &Path, path: &str, text: &str) -> Result<(), PathIoError> {
     let target = workspace.join(path);
-    dx_atomic_fs::write_atomic(&target, text.as_bytes()).map_err(|source| PathIoError::Write {
+    dx_atomic_fs::write_user_file(&target, text.as_bytes()).map_err(|source| PathIoError::Write {
         path: target,
         source,
     })

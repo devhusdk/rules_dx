@@ -132,7 +132,7 @@ pub(super) fn wire_module<'tree>(
                 format!("would create {lock}; run dx generate --apply"),
             );
         } else if *manifest == manifest_of(Ecosystem::Cargo) {
-            match dx_atomic_fs::write_atomic(&workspace.join(&lock), b"") {
+            match dx_atomic_fs::write_user_file(&workspace.join(&lock), b"") {
                 Ok(()) => {
                     seeded_cargo.push(found);
                     wiring.wrote();
@@ -424,7 +424,7 @@ pub(super) fn seed_lock_builds(
                 err,
                 format!("would create {build}; run dx generate --apply"),
             );
-        } else if let Err(error) = dx_atomic_fs::write_atomic(&workspace.join(&build), b"") {
+        } else if let Err(error) = dx_atomic_fs::write_user_file(&workspace.join(&build), b"") {
             wiring.failed(err, format!("{build} not created: {error}"));
         } else {
             wiring.info(err, format!("wrote {build}"));
@@ -588,7 +588,7 @@ pub(super) fn wire_pnpm_settings(
             );
             continue;
         }
-        match dx_atomic_fs::write_through(&workspace.join(&path), text.as_bytes()) {
+        match dx_atomic_fs::write_user_file(&workspace.join(&path), text.as_bytes()) {
             Ok(()) => wiring.info(err, format!("wrote {path}")),
             Err(error) => wiring.failed(err, format!("{path} not created: {error}")),
         }

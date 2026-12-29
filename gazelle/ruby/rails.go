@@ -25,7 +25,7 @@ const (
 
 var railsFolders = []string{"app", "bin", "config", "db", "lib", "public", "test", "vendor"}
 
-var railsRootFiles = []string{".ruby-version", "Gemfile", "Gemfile.lock", "Rakefile", "config.ru"}
+var railsRootFiles = []string{".ruby-version", "Gemfile.lock"}
 
 var railsExcludes = []string{"**/.env*", "config/**/*.key", "db/**/*.sqlite3*", "vendor/bundle/**"}
 
@@ -72,7 +72,7 @@ func readRailsFiles(dir string) (railsFiles, error) {
 		}
 	}
 	for _, folder := range railsFolders {
-		var files, ruby bool
+		var files, ruby, tasks bool
 		if _, statErr := os.Stat(filepath.Join(dir, folder)); errors.Is(statErr, fs.ErrNotExist) {
 			continue
 		}
@@ -81,7 +81,8 @@ func readRailsFiles(dir string) (railsFiles, error) {
 				return walkErr
 			}
 			files = true
-			ruby = ruby || isSupported(name)
+			ruby = ruby || common.HasExt(name, SupportedExts)
+			tasks = tasks || common.HasExt(name, []string{".rake"})
 			if folder != "vendor" && isSupported(name) {
 				found.testSources = append(found.testSources, name)
 			}
@@ -96,6 +97,9 @@ func readRailsFiles(dir string) (railsFiles, error) {
 		}
 		if ruby && folder != "test" && folder != "vendor" {
 			found.sources = append(found.sources, folder+"/**/*.rb")
+		}
+		if tasks && folder != "test" && folder != "vendor" {
+			found.sources = append(found.sources, folder+"/**/*.rake")
 		}
 	}
 	return found, nil

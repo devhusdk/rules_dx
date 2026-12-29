@@ -9,6 +9,8 @@ import (
 
 var SupportedExts = []string{".pm"}
 
+var programExts = []string{scriptExt, psgiExt, buildExt}
+
 const (
 	LibraryKind = "perl_library"
 	TestKind    = "perl_test"
@@ -18,6 +20,8 @@ const (
 	testDir     = "t"
 	testExt     = ".t"
 	scriptExt   = ".pl"
+	psgiExt     = ".psgi"
+	buildExt    = ".PL"
 )
 
 func ModuleName(pkg, src string) string {

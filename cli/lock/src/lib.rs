@@ -849,7 +849,7 @@ fn read(path: &Path) -> Result<Vec<u8>, Error> {
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    dx_atomic_fs::write_atomic(path, bytes)
+    dx_atomic_fs::write_user_file(path, bytes)
         .map_err(|error| Error::new(format!("{}: {error}", path.display())))
 }
 

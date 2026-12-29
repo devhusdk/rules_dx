@@ -211,7 +211,7 @@ fn consumer_fixtures(root: &Path) -> Result<Vec<String>, BumpError> {
 }
 
 fn write_checkouts(files: &[(&Path, &[u8])]) -> Result<(), BumpError> {
-    dx_atomic_fs::write_atomic_all(files)
+    dx_atomic_fs::write_user_files(files)
         .map_err(|(path, source)| BumpError::Io(PathIoError::Write { path, source }))
 }
 

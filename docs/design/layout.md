@@ -36,6 +36,11 @@ Each language owns one top-level directory. `language-skeleton.md` fixes its sha
 - `tests/` holds the language tests, fixtures, Starlark suites and `testdata/`.
 - `<lang>/tests/consumer/`, and every directory named `repo`, is a Bazel workspace of its own. The root `REPO.bazel` ignores both by pattern, so no package of the root module lives in a directory with such a name.
 
+## Test layout
+
+- Each language has one test layout: `test_layout` in `<lang>/lang.json`. The `AGENTS.md` block of `dx init` prints it.
+- Where the language's own tools allow other places or names, Gazelle fails on them and prints the move.
+
 ## Labels
 
 - Rules and macros: `@rules_dx//<lang>:defs.bzl`.

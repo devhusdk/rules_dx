@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "erlang",
 	"title": "Erlang",
+	"test_layout": "`*_tests.erl` in `test/`",
 	"family": "core",
 	"ecosystems": ["hex"],
 	"semver": false,

@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "dart",
 	"title": "Dart",
+	"test_layout": "`*_test.dart` under `test/`",
 	"family": "core",
 	"ecosystems": ["pub"],
 	"semver": true,

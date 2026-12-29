@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "javascript",
 	"title": "JavaScript",
+	"test_layout": "`<name>.test.js`, next to the file it tests",
 	"family": "core",
 	"ecosystems": ["npm"],
 	"depcheck": "js",

@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "haskell",
 	"title": "Haskell",
+	"test_layout": "under `test/` or `tests/`",
 	"family": "core",
 	"ecosystems": ["cabal"],
 	"semver": false,

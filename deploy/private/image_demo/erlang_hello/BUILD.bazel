@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_binary")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+erlang_app(
+    name = "hello",
+    app_module = "hello_app",
+    app_version = "0.1.0",
+    visibility = ["//deploy/private/image_demo:__pkg__"],
+)
+
+erlang_binary(
+    name = "hello_erlang",
+    app = ":hello",
+    visibility = ["//deploy/private/image_demo:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+module_srcs(name = "module_srcs")

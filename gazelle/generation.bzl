@@ -123,7 +123,7 @@ def language_generation_test(name, size = "small", testdata_visibility = None, b
     native.filegroup(
         name = "generation_testdata",
         srcs = native.glob(["testdata/**"]),
-        visibility = testdata_visibility,
+        visibility = ["//gazelle/invariants:__pkg__"] + (testdata_visibility or []),
     )
     testdata_files(
         name = "testdata_files",

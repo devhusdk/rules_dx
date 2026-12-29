@@ -24,6 +24,7 @@ go_library(
         "pytest.go",
         "roots.go",
         "ruff.go",
+        "scripts.go",
         "stdlib.go",
         "testfiles.go",
     ],

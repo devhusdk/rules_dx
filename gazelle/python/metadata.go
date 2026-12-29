@@ -24,6 +24,7 @@ type metadataState struct {
 	distribution string
 	version      string
 	entryPoints  map[string][]string
+	scripts      map[string]string
 }
 
 type pyproject struct {
@@ -80,6 +81,9 @@ func configureMetadata(c *config.Config, rel string, rep common.Reporter) {
 		}
 		groups := map[string]map[string]string{"console_scripts": project.Scripts, "gui_scripts": project.GUIScripts}
 		maps.Copy(groups, project.EntryPoints)
+		state.scripts = map[string]string{}
+		maps.Copy(state.scripts, groups["console_scripts"])
+		maps.Copy(state.scripts, groups["gui_scripts"])
 		for group, entries := range groups {
 			for _, name := range slices.Sorted(maps.Keys(entries)) {
 				state.entryPoints[group] = append(state.entryPoints[group], name+" = "+entries[name])

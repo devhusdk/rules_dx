@@ -18,10 +18,10 @@ genrule(
 javascript_test(
     name = "bindir_test",
     size = "small",
-    srcs = ["bindir_test.mjs"],
+    srcs = ["bindir.test.mjs"],
     data = [":tool"],
     env = {"WANT_BINDIR": "$(BINDIR)"},
-    main = "bindir_test.mjs",
+    main = "bindir.test.mjs",
     runner = "node",
 )
 

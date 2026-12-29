@@ -8,9 +8,9 @@ package(default_testonly = True)
 
 typescript_test(
     name = "typed_test",
-    srcs = ["typed_test.ts"],
+    srcs = ["typed.test.ts"],
     isolated_typecheck = False,
-    main = "typed_test.js",
+    main = "typed.test.js",
     package_json = "//:package_json",
     runner = "node",
     tags = ["manual"],
@@ -26,7 +26,7 @@ build_test(
 
 tsc_framework_cases(
     name = "cases",
-    diagnostics = {"typed": "typed_test.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.\n"},
+    diagnostics = {"typed": "typed.test.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.\n"},
     exit_expected = {"typed": "typed.exit.expected"},
     libraries = {"typed": ":typed_test"},
 )

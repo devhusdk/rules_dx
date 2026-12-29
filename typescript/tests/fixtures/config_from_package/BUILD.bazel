@@ -35,9 +35,9 @@ typescript_library(
 
 typescript_test(
     name = "greet_test",
-    srcs = ["greet_test.ts"],
+    srcs = ["greet.test.ts"],
     isolated_typecheck = False,
-    main = "greet_test.js",
+    main = "greet.test.js",
     runner = "node",
     tsconfig = ":tsconfig",
     deps = [":greet"],

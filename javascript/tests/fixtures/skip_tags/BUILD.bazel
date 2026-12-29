@@ -22,12 +22,12 @@ javascript_binary(
 
 javascript_test(
     name = "plain_test",
-    srcs = ["plain_test.js"],
+    srcs = ["plain.test.js"],
     data = [
         "shared.js",
         ":shared",
     ],
-    main = "plain_test.js",
+    main = "plain.test.js",
     runner = "node",
 )
 

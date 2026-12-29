@@ -9,7 +9,7 @@ filegroup(
 
 typescript_test(
     name = "demo_test",
-    srcs = ["demo.spec.ts"],
+    srcs = ["demo.test.ts"],
     isolated_typecheck = False,
     deps = [":demo"],
 )
@@ -25,18 +25,18 @@ typescript_library(
     ],
 )
 
+typescript_test(
+    name = "helper_test",
+    srcs = ["helper.test.mts"],
+    isolated_typecheck = False,
+    deps = [":helper"],
+)
+
 typescript_library(
     name = "helper",
     srcs = ["helper.tsx"],
     isolated_typecheck = False,
     visibility = ["//visibility:public"],
-)
-
-typescript_test(
-    name = "helper_test",
-    srcs = ["helper_test.mts"],
-    isolated_typecheck = False,
-    deps = [":helper"],
 )
 
 typescript_library(

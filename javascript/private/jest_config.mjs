@@ -10,11 +10,7 @@ const {
 } = process.env;
 const DISCOVERY = ["preset", "projects", "testMatch", "testRegex"];
 const DISCOVERY_ARGUMENT = /^--(?:preset|projects|testMatch|testRegex)(?:=|$)/;
-const TEST_MATCH = [
-	"**/__tests__/**/*.?([mc])[jt]s?(x)",
-	"**/?(*.)+(spec|test).?([mc])[jt]s?(x)",
-	"**/*_test.?([mc])[jt]s?(x)",
-];
+const TEST_MATCH = ["**/?(*.)test.?([mc])[jt]s?(x)"];
 
 const settings = JSON.parse("{{SETTINGS}}");
 

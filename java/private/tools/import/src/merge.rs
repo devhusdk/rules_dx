@@ -82,10 +82,10 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
         .flat_map(|project| &project.repositories)
         .map(String::as_str)
         .collect();
-    let repositories = java_lock::own_repositories(
-        declared,
-        entries.iter().map(|entry| entry.key.module.as_str()),
-    );
+    let modules =
+        java_lock::modules(&manifest).map_err(|error| Error::new(format!("{CATALOG}: {error}")))?;
+    let repositories =
+        java_lock::own_repositories(declared, modules.iter().map(String::as_str));
     Ok(Imported {
         manifest,
         repositories,

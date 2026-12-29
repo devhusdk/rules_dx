@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
+load("@rules_dx//make:defs.bzl", "make_library")
+
+erlang_app(
+    name = "websrv",
+    srcs = ["src/websrv_http.erl"],
+    app_description = "Web server.",
+    app_version = "1.2.0",
+    visibility = ["//visibility:public"],
+)
+
+make_library(
+    name = "make",
+    srcs = ["Makefile"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,79 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+load("//cc:defs.bzl", "cc_library", "cc_shared_library")
+load("//javascript:defs.bzl", "javascript_extension", "javascript_test")
+load("//typescript:defs.bzl", "typescript_test")
+
+package(default_testonly = True)
+
+javascript_extension(
+    name = "hello",
+    srcs = ["hello.cc"],
+    types = ["hello.node.d.ts"],
+)
+
+javascript_test(
+    name = "commonjs_test",
+    srcs = ["hello.test.cjs"],
+    data = [":hello"],
+    main = "hello.test.cjs",
+    runner = "node",
+)
+
+javascript_test(
+    name = "esm_test",
+    srcs = ["hello.test.mjs"],
+    data = [":hello"],
+    main = "hello.test.mjs",
+    runner = "node",
+)
+
+typescript_test(
+    name = "typed_test",
+    srcs = ["typed.test.ts"],
+    main = "typed.test.js",
+    package_json = "//:package_json",
+    runner = "node",
+    tsconfig = "tsconfig.json",
+    deps = [
+        ":hello",
+        "//:node_modules/@types/node",
+    ],
+)
+
+cc_library(
+    name = "linked_impl",
+    srcs = ["linked.cc"],
+    deps = ["//javascript:node_api"],
+    alwayslink = True,
+)
+
+cc_shared_library(
+    name = "linked_shared",
+    deps = [":linked_impl"],
+)
+
+javascript_extension(
+    name = "linked",
+    library = ":linked_shared",
+)
+
+javascript_test(
+    name = "linked_test",
+    srcs = ["linked.test.cjs"],
+    data = [":linked"],
+    main = "linked.test.cjs",
+    runner = "node",
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = ["//:package_json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

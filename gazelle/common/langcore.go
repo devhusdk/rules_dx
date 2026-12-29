@@ -662,6 +662,7 @@ type ParsedSource struct {
 	TestCases   bool
 	Benchmarks  bool
 	TestClasses []string
+	Scans       []string
 	Expects     bool
 
 	PackageObject *ParsedSource

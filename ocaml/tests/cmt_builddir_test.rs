@@ -14,7 +14,7 @@ mod tests {
         let script = scratch_dir(name).join("read.ml");
         write(
             &script,
-            &format!(
+            format!(
                 "let () = Array.iteri (fun i f -> if i > 0 then let cmt = Cmt_format.read_cmt f in {print}) Sys.argv\n"
             ),
         );
@@ -84,10 +84,6 @@ mod tests {
             "print_endline cmt.Cmt_format.cmt_builddir",
             &trees,
         );
-        assert_eq!(
-            printed,
-            "/dx/root\n".repeat(trees.len()),
-            "{trees:?}"
-        );
+        assert_eq!(printed, "/dx/root\n".repeat(trees.len()), "{trees:?}");
     }
 }

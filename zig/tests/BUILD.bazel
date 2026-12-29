@@ -3,7 +3,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_zig//zig:toolchain.bzl", "zig_toolchain")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
-load("//core:platform_key.bzl", "except_on")
 load("//core:wrapper.bzl", "DX_NO_COVERAGE_COLLECTOR_TAG", "dx_with_tag")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//rust:defs.bzl", "rust_test")
@@ -172,7 +171,6 @@ rebuilt_identical_test(
         "cc",
         "zig",
     ],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     targets = [":opt_binaries"],
     unstable_mnemonics = select({
         "@platforms//os:macos": [
@@ -234,7 +232,6 @@ rust_test(
     srcs = ["panic_trace_test.rs"],
     data = [":opt_panics"],
     env = {"PANICS_BIN": "$(rlocationpath :opt_panics)"},
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["//tools/testing:dx_testing"],
 )
 

@@ -41,13 +41,11 @@ fn cached_tarballs_answer_first_and_the_registry_answers_for_the_rest() {
         text: LOCK.to_owned(),
     }];
     let asked = RefCell::new(Vec::new());
-    let registry = |url: &str| {
-        asked.borrow_mut().push(url.to_owned());
-        if url.contains("gone") {
-            None
-        } else {
-            Some(br#"{"license":"ISC"}"#.to_vec())
-        }
+    let registry = |urls: &[String]| {
+        asked.borrow_mut().push(urls.to_vec());
+        urls.iter()
+            .map(|url| (!url.contains("gone")).then(|| br#"{"license":"ISC"}"#.to_vec()))
+            .collect()
     };
     let mut licensed = [
         unknown("cached", "1.0.0"),
@@ -69,10 +67,11 @@ fn cached_tarballs_answer_first_and_the_registry_answers_for_the_rest() {
     assert_eq!(unread, ["gone@3.0.0"]);
     assert_eq!(
         *asked.borrow(),
-        [
+        [[
             "https://own.example.com/npm/@own/remote/2.0.0",
             "https://registry.npmjs.org/gone/3.0.0"
-        ]
+        ]],
+        "the registry is asked once, for all of them"
     );
     assert_eq!(
         npm_packages_with_text(&locks, &[cache.path().to_path_buf()]),

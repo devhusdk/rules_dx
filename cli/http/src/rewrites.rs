@@ -111,9 +111,13 @@ impl Rewrites {
     }
 }
 
-fn host(url: &str) -> &str {
+pub(crate) fn authority(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    rest.split(['/', '?', '#']).next().unwrap_or_default()
+}
+
+fn host(url: &str) -> &str {
+    let authority = authority(url);
     let host_port = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);

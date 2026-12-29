@@ -43,6 +43,7 @@ rust_test(
 powershell_test(
     name = "extract_script_test",
     size = "medium",
+    timeout = "short",
     srcs = ["extract_script.Tests.ps1"],
     data = [
         "extract.ps1",

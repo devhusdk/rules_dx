@@ -35,6 +35,7 @@ perl_binary(
 perl_test(
     name = "launcher_test",
     size = "medium",
+    timeout = "short",
     testonly = True,
     srcs = ["t/launcher.t"],
     data = [":stockctl"],

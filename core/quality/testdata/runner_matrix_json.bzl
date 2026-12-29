@@ -12,7 +12,6 @@ JSON_CASES = [
         binary = BIOME_BINARY,
         source_class = "json",
         src = ":real_clean.json",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_json_lint_fail",
@@ -23,7 +22,6 @@ JSON_CASES = [
         generated = {
             "matrix/json_dup.json": "{\"a\": 1, \"a\": 2}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_json_format_pass",
@@ -34,6 +32,5 @@ JSON_CASES = [
         generated = {
             "matrix/json_clean.json": "{\n\t\"a\": 1\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
 ]

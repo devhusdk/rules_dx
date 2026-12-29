@@ -25,6 +25,7 @@ pub(super) const REDOCLY: ToolCase = ToolCase {
         "",
     ),
     env: &[
+        ("NO_COLOR", "1"),
         ("REDOCLY_TELEMETRY", "off"),
         ("REDOCLY_SUPPRESS_UPDATE_NOTICE", "true"),
     ],

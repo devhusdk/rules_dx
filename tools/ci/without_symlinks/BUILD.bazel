@@ -6,6 +6,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 powershell_test(
     name = "without_symlinks_test",
     size = "medium",
+    timeout = "short",
     srcs = ["without_symlinks.Tests.ps1"],
     data = [
         "WithoutSymlinks.psm1",

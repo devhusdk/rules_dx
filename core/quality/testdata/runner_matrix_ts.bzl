@@ -14,7 +14,6 @@ TS_CASES = [
         generated = {
             "matrix/biome_profile.ts": "export function add(first: number, second: number) {\n\tconst unused = 1;\n\tlet total = 0;\n\t[first, second].forEach((n) => {\n\t\ttotal += n;\n\t});\n\treturn total;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
             ":biome_profiles/profile.json",
@@ -35,7 +34,6 @@ TS_CASES = [
         binary = BIOME_BINARY,
         source_class = "jsx",
         src = ":real_clean.jsx",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_jsx_lint_fail",
@@ -46,7 +44,6 @@ TS_CASES = [
         generated = {
             "matrix/jsx_dirty.jsx": "export function View( ){ const unused = 1; return <div>Hello</div> }\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_jsx_format_pass",
@@ -55,7 +52,6 @@ TS_CASES = [
         binary = BIOME_BINARY,
         source_class = "jsx",
         src = ":real_clean.jsx",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_jsx_format_fail",
@@ -67,7 +63,6 @@ TS_CASES = [
         generated = {
             "matrix/jsx_dirty.jsx": "export function View( ){ const unused = 1; return <div>Hello</div> }\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_tsx_lint_pass",
@@ -76,7 +71,6 @@ TS_CASES = [
         binary = BIOME_BINARY,
         source_class = "tsx",
         src = ":real_clean.tsx",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_tsx_lint_fail",
@@ -87,7 +81,6 @@ TS_CASES = [
         generated = {
             "matrix/tsx_dirty.tsx": "export function View(props:{name:string}){ const unused = 1; return <div>Hello {props.name}</div> }\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_tsx_format_pass",
@@ -96,7 +89,6 @@ TS_CASES = [
         binary = BIOME_BINARY,
         source_class = "tsx",
         src = ":real_clean.tsx",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_tsx_format_fail",
@@ -107,7 +99,6 @@ TS_CASES = [
         generated = {
             "matrix/tsx_dirty.tsx": "export function View(props:{name:string}){ const unused = 1; return <div>Hello {props.name}</div> }\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_typescript_eslint_profile_fail",
@@ -118,7 +109,6 @@ TS_CASES = [
         generated = {
             "core/quality/testdata/eslint_profile/a.ts": "export function drop(bag: Record<string, number>, key: string): void {\n  delete bag[key];\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [
             ":eslint_cfg/profile.mjs",
@@ -184,7 +174,6 @@ TS_CASES = [
         generated = {
             "matrix/biome_shipped_clean.ts": "export function add(first: number, second: number): number {\n\treturn first + second;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
             ":biome_profiles/profile.json",
@@ -207,7 +196,6 @@ TS_CASES = [
         generated = {
             "matrix/biome_shipped_dirty.ts": "export function log(): void {\n\tconsole.log(\"x\");\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
             ":biome_profiles/profile.json",
@@ -274,7 +262,6 @@ TS_CASES = [
         generated = {
             "matrix/package_import.ts": "import { clsx } from \"clsx\";\n\nexport const joined: string = clsx(\"a\", \"b\");\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
             ":biome_profiles/profile.json",
@@ -297,7 +284,6 @@ TS_CASES = [
         generated = {
             "core/quality/testdata/eslint_typed/b.ts": "export function fail(message: string): never {\n  throw message;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         tool_env = ["eslint=DX_ESLINT_TSCONFIG=core/quality/testdata/eslint_typed/tsconfig.json"],
         toolfile_tools = ["eslint"] * 4,
         toolfile_srcs = [
@@ -328,7 +314,6 @@ TS_CASES = [
             "matrix/plain.ts": "export const value: number = missingName;\n",
             "matrix/time.ts": "export function describe(millis: number): string {\n\treturn String(millis);\n}\n\nexport const text: string = describe(1);\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
             ":biome_profiles/profile.json",

@@ -1,0 +1,25 @@
+load("//core:defs.bzl", "css_library", "html_library", "starlark_library")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+html_library(
+    name = "public_dir",
+    srcs = ["app/src/index.html"],
+    links = [
+        "app/public/favicon.svg",
+        "app/public/logo.svg",
+        "app/src/style.css",
+    ],
+    public_dir = "core/quality/testdata/public_links/app/public",
+    site_root = "core/quality/testdata/public_links/app/src",
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["app/src/style.css"],
+)
+
+starlark_library(
+    name = "starlark",
+    srcs = ["BUILD.bazel"],
+)

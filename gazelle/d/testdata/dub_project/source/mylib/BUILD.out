@@ -5,6 +5,8 @@ d_library(
     name = "mylib",
     srcs = ["util.d"],
     imports = [".."],
+    linkopts = ["-lz"],
+    versions = ["Have_app"],
     visibility = ["//visibility:public"],
 )
 

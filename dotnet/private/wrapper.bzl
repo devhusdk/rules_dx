@@ -1,6 +1,6 @@
 """Forward specs, defaults and target framework fan-out shared by the C# and F# wrappers."""
 
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "StaticWebAssetsInfo")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_lcov_merger_attr", "dx_setdefaults", "dx_warnings_as_errors")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -35,6 +35,7 @@ def dotnet_library_forward_spec(extra_attrs = {}):
         provides = _ASSEMBLY_PROVIDERS + [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(DotnetAssemblyCompileInfo, "DotnetAssemblyCompileInfo"), (DotnetAssemblyRuntimeInfo, "DotnetAssemblyRuntimeInfo")],
         upstream_providers = [_ASSEMBLY_PROVIDERS],
+        quiet_providers = [StaticWebAssetsInfo],
         extra_attrs = extra_attrs | _TFM_ATTRS,
         runtime = "besteffort",
         instrument_srcs = True,
@@ -45,7 +46,7 @@ def dotnet_binary_forward_spec(extra_attrs = {}):
     return dx_forward_spec(
         upstream_providers = [_ASSEMBLY_PROVIDERS],
         extra_attrs = extra_attrs | _TFM_ATTRS,
-        quiet_providers = _ASSEMBLY_PROVIDERS,
+        quiet_providers = _ASSEMBLY_PROVIDERS + [StaticWebAssetsInfo],
     )
 
 def dotnet_test_forward_spec(extra_attrs = {}):
@@ -53,7 +54,7 @@ def dotnet_test_forward_spec(extra_attrs = {}):
     return dx_forward_spec(
         upstream_providers = [_ASSEMBLY_PROVIDERS],
         extra_attrs = extra_attrs | _TFM_ATTRS | dx_lcov_merger_attr() | dx_dotnet_coverage_attrs(),
-        quiet_providers = _ASSEMBLY_PROVIDERS,
+        quiet_providers = _ASSEMBLY_PROVIDERS + [StaticWebAssetsInfo],
         upstream_aspects = [dx_dotnet_coverage_aspect],
         coverage_providers = dx_dotnet_test_coverage,
         coverage_tools = dx_dotnet_coverage_tools(),
@@ -72,9 +73,9 @@ def dotnet_with_defaults(name, kwargs):
     return dx_setdefaults(rest, {"root_namespace": name.replace(" ", "_"), "target_frameworks": [DOTNET_FRAMEWORK], "treat_warnings_as_errors": warnings_as_errors})
 
 def dotnet_content_root(kwargs):
-    """Returns kwargs with DOTNET_CONTENTROOT in env, so a binary with content_files finds them beside its assembly from any working directory; the caller's own value wins."""
+    """Returns kwargs with DOTNET_CONTENTROOT in env, so a binary with content_files or static_web_assets finds them beside its assembly from any working directory; the caller's own value wins."""
     env = kwargs.get("env") or {}
-    if not kwargs.get("content_files") or type(env) != "dict":
+    if not (kwargs.get("content_files") or kwargs.get("static_web_assets")) or type(env) != "dict":
         return kwargs
     return kwargs | {"env": {"DOTNET_CONTENTROOT": "."} | env}
 

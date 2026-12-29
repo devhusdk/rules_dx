@@ -351,7 +351,7 @@ pub fn plan_shard(
 #[inline]
 #[must_use]
 pub fn plan_cli(args: &[String]) -> i32 {
-    quality_worker::main_with("quality_plan", plan_args, args)
+    quality_worker::main_with("quality_plan", |args, _inputs| plan_args(args), args)
 }
 
 fn rendered_chart_note(chart: &str, note: &str, output: &str) -> Result<(), String> {

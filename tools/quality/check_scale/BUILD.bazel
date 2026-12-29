@@ -34,7 +34,6 @@ rust_binary(
 rust_test(
     name = "check_scale_test",
     crate = ":check_scale",
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/bep/testing:dx_bep_testing",
         "//cli/test_git:dx_test_git",

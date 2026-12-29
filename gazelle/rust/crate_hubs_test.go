@@ -992,7 +992,27 @@ func (c generatedCase) code() (source, tests string) {
 	return source, tests
 }
 
+const generatedUnitTestCases = 200
+
 func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
+	random := rand.New(rand.NewPCG(20347, 1))
+	settled := 0
+	for i := range generatedUnitTestCases {
+		if checkGeneratedUnitTest(t, random, i) {
+			settled++
+		}
+	}
+	if settled < generatedUnitTestCases/3 {
+		t.Errorf("only %d of %d cases report no error", settled, generatedUnitTestCases)
+	}
+}
+
+func FuzzGeneratedUnitTests(f *testing.F) {
+	f.Add(uint64(0))
+	f.Fuzz(func(t *testing.T, seed uint64) { checkGeneratedUnitTest(t, rand.New(rand.NewPCG(20347, seed)), 0) })
+}
+
+func randomGeneratedCase(random *rand.Rand) generatedCase {
 	pool := []generatedCrate{
 		{"@main//rand-0.8.5", "rand"},
 		{"@main//rand-0.9.1", "rand"},
@@ -1004,7 +1024,6 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 		{"@vendor//zed-1.0.8", "zed"},
 		{"@vendor//zed-1.0.9", "zed"},
 	}
-	random := rand.New(rand.NewPCG(20347, 1))
 	some := func(most int) []generatedCrate {
 		var out []generatedCrate
 		for range random.IntN(most + 1) {
@@ -1035,53 +1054,51 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 		}
 		return out
 	}
-	const cases = 1500
-	settled := 0
-	for i := range cases {
-		c := generatedCase{
-			manifest: random.IntN(2) == 0, crateTest: random.IntN(2) == 0,
-			parent: lines(), directives: lines(), library: deps(), test: deps(), source: code(), tests: code(),
-		}
-		source, tests := c.code()
-		build := generatedDirectives(c.directives) + unitTestBuild(c.library.String(), c.test.String(), c.crateTest)
-		file, errs, directives := trackUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, build)
-		for _, name := range c.rejectedCrates(errs) {
-			t.Errorf("case %d: %+v\nrejects %s, which is listed; errors = %v", i, c, name, errs)
-		}
-		for _, wrong := range c.wrongChoices(file, errs) {
-			t.Errorf("case %d: %+v\n%s; errors = %v; from\n%s\nto\n%s", i, c, wrong, errs, build, file.Format())
-		}
-		if len(errs) != 0 {
-			continue
-		}
-		settled++
-		first := string(file.Format())
-		if parent, own := withoutUnused(c.parent, directives[:len(c.parent)]), withoutUnused(c.directives, directives[len(c.parent):]); len(parent)+len(own) < len(directives) {
-			without, withoutErrs := generateUnitTest(t, c.manifest, generatedDirectives(parent), source, tests, generatedDirectives(own)+unitTestBuild(c.library.String(), c.test.String(), c.crateTest))
-			if got, want := formatRules(t, without), formatRules(t, file); got != want || len(withoutErrs) != 0 {
-				t.Errorf("case %d: %+v\nwithout the unused lines, generate reports %v and gives\n%s\nbut with them\n%s", i, c, withoutErrs, got, want)
-			}
-		}
-		again, errs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, first)
-		if second := string(again.Format()); second != first || len(errs) != 0 {
-			t.Errorf("case %d: %+v\nthe second run reports %v and changed\n%s\nto\n%s", i, c, errs, first, second)
-		}
-		if !c.manifest && !c.crateTest {
-			paths := c
-			paths.source, paths.tests = asPaths(c.source), asPaths(c.tests)
-			librarySource, testSource := paths.code()
-			byPath, pathErrs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), librarySource, testSource, build)
-			if got := string(byPath.Format()); got != first || len(pathErrs) != 0 {
-				t.Errorf("case %d: %+v\npaths report %v and give\n%s\nbut imports give\n%s", i, c, pathErrs, got, first)
-			}
-		}
-		for _, lost := range c.lostCrates(file) {
-			t.Errorf("case %d: %+v\n%s without an error; from\n%s\nto\n%s", i, c, lost, build, first)
+	return generatedCase{
+		manifest: random.IntN(2) == 0, crateTest: random.IntN(2) == 0,
+		parent: lines(), directives: lines(), library: deps(), test: deps(), source: code(), tests: code(),
+	}
+}
+
+func checkGeneratedUnitTest(t *testing.T, random *rand.Rand, i int) bool {
+	t.Helper()
+	c := randomGeneratedCase(random)
+	source, tests := c.code()
+	build := generatedDirectives(c.directives) + unitTestBuild(c.library.String(), c.test.String(), c.crateTest)
+	file, errs, directives := trackUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, build)
+	for _, name := range c.rejectedCrates(errs) {
+		t.Errorf("case %d: %+v\nrejects %s, which is listed; errors = %v", i, c, name, errs)
+	}
+	for _, wrong := range c.wrongChoices(file, errs) {
+		t.Errorf("case %d: %+v\n%s; errors = %v; from\n%s\nto\n%s", i, c, wrong, errs, build, file.Format())
+	}
+	if len(errs) != 0 {
+		return false
+	}
+	first := string(file.Format())
+	if parent, own := withoutUnused(c.parent, directives[:len(c.parent)]), withoutUnused(c.directives, directives[len(c.parent):]); len(parent)+len(own) < len(directives) {
+		without, withoutErrs := generateUnitTest(t, c.manifest, generatedDirectives(parent), source, tests, generatedDirectives(own)+unitTestBuild(c.library.String(), c.test.String(), c.crateTest))
+		if got, want := formatRules(t, without), formatRules(t, file); got != want || len(withoutErrs) != 0 {
+			t.Errorf("case %d: %+v\nwithout the unused lines, generate reports %v and gives\n%s\nbut with them\n%s", i, c, withoutErrs, got, want)
 		}
 	}
-	if settled < cases/3 {
-		t.Errorf("only %d of %d cases report no error", settled, cases)
+	again, errs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, first)
+	if second := string(again.Format()); second != first || len(errs) != 0 {
+		t.Errorf("case %d: %+v\nthe second run reports %v and changed\n%s\nto\n%s", i, c, errs, first, second)
 	}
+	if !c.manifest && !c.crateTest {
+		paths := c
+		paths.source, paths.tests = asPaths(c.source), asPaths(c.tests)
+		librarySource, testSource := paths.code()
+		byPath, pathErrs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), librarySource, testSource, build)
+		if got := string(byPath.Format()); got != first || len(pathErrs) != 0 {
+			t.Errorf("case %d: %+v\npaths report %v and give\n%s\nbut imports give\n%s", i, c, pathErrs, got, first)
+		}
+	}
+	for _, lost := range c.lostCrates(file) {
+		t.Errorf("case %d: %+v\n%s without an error; from\n%s\nto\n%s", i, c, lost, build, first)
+	}
+	return true
 }
 
 func withoutUnused(lines []generatedLine, directives []*common.DirectiveLine) []generatedLine {

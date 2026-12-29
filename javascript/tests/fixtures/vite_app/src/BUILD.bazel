@@ -1,0 +1,47 @@
+load("@rules_dx//core:defs.bzl", "css_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
+load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_types_sources")
+
+javascript_types_sources(
+    name = "sources",
+    testonly = True,
+    data = [
+        "greeting.js",
+        "main.js",
+        "style.css",
+    ],
+    visibility = ["//javascript/tests/fixtures/vite_app:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "greeting",
+    testonly = True,
+    srcs = ["greeting.js"],
+)
+
+javascript_library(
+    name = "main",
+    testonly = True,
+    srcs = ["main.js"],
+    data = ["style.css"],
+    deps = [":greeting"],
+)
+
+javascript_binary(
+    name = "main_bin",
+    testonly = True,
+    data = [":main"],
+    main = "main.js",
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["style.css"],
+)

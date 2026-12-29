@@ -18,7 +18,33 @@ import (
 const (
 	springPackage     = "org.springframework.boot."
 	springApplication = springPackage + "autoconfigure.SpringBootApplication"
+	ktorTestPackage   = "io.ktor.server.testing."
+	springScans       = "Spring Boot scans the packages under the application"
+	ktorLoads         = "a Ktor test loads the modules the application config names"
 )
+
+var ktorConfigs = []string{"application.conf", "application.yaml", "application.yml"}
+
+func startsKtorTest(sources []ParsedSource) bool {
+	return slices.ContainsFunc(sources, func(src ParsedSource) bool {
+		return slices.ContainsFunc(src.Imports, func(name string) bool { return strings.HasPrefix(name, ktorTestPackage) })
+	})
+}
+
+func ktorMainRoot(c *config.Config, rel string) (string, bool) {
+	dirs := strings.Split(mainFolder(rel), "/")
+	for i := 0; i+1 < len(dirs); i++ {
+		if dirs[i] != "src" || dirs[i+1] != mainSourceSet {
+			continue
+		}
+		root := strings.Join(dirs[:i+2], "/")
+		return root, slices.ContainsFunc(ktorConfigs, func(name string) bool {
+			_, err := os.Stat(filepath.Join(c.RepoRoot, filepath.FromSlash(root), "resources", name))
+			return err == nil
+		})
+	}
+	return "", false
+}
 
 type scannedPackages struct {
 	libraries    map[string][]string
@@ -131,6 +157,7 @@ func scannedByBinary(c *config.Config, rel, value string) bool {
 func addScannedLabels(args language.GenerateArgs, r *rule.Rule, test bool, sources []ParsedSource) {
 	var root string
 	var labels []string
+	reason := springScans
 	switch {
 	case !test:
 		root, labels = args.Rel, binaryScanLabels(args.Config, args.Rel)
@@ -140,6 +167,12 @@ func addScannedLabels(args language.GenerateArgs, r *rule.Rule, test bool, sourc
 			return
 		}
 		root, labels = dir, librariesUnder(args.Config, dir)
+	case startsKtorTest(sources):
+		dir, ok := ktorMainRoot(args.Config, args.Rel)
+		if !ok {
+			return
+		}
+		root, labels, reason = dir, librariesUnder(args.Config, dir), ktorLoads
 	}
 	old := writtenRule(args, r)
 	appended := test && old != nil && old.Attr(runtimeDepsAttr) != nil
@@ -149,7 +182,7 @@ func addScannedLabels(args language.GenerateArgs, r *rule.Rule, test bool, sourc
 	if len(labels) == 0 {
 		return
 	}
-	noticeScannedLabels(args, r, old, labels)
+	noticeScannedLabels(args, r, old, labels, reason)
 	if appended {
 		appendLabels(old, labels)
 		return
@@ -180,7 +213,7 @@ func dropGonePackages(args language.GenerateArgs, old *rule.Rule, root string) {
 	}
 }
 
-func noticeScannedLabels(args language.GenerateArgs, r, old *rule.Rule, labels []string) {
+func noticeScannedLabels(args language.GenerateArgs, r, old *rule.Rule, labels []string, reason string) {
 	var written []string
 	if old != nil {
 		written = old.AttrStrings(runtimeDepsAttr)
@@ -191,7 +224,7 @@ func noticeScannedLabels(args language.GenerateArgs, r, old *rule.Rule, labels [
 	}
 	buildFile := BuildFilePath(args.Config, args.Rel)
 	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
-		"%s %q in %s: added %s to runtime_deps because Spring Boot scans the packages under the application",
-		r.Kind(), r.Name(), buildFile, strings.Join(added, ", "),
+		"%s %q in %s: added %s to runtime_deps because %s",
+		r.Kind(), r.Name(), buildFile, strings.Join(added, ", "), reason,
 	)})
 }

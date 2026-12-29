@@ -157,6 +157,13 @@ go_library(name = "x", srcs = [":files"])`, left: both},
 	}
 }
 
+func TestOwnersLeaveOutBundleRules(t *testing.T) {
+	const build = "load(\"@rules_dx//vue:defs.bzl\", \"vue_build\")\nvue_build(name = \"site\", srcs = [\"a.go\"])\n"
+	if got := FileOwners(ownerArgs(t, build, nil), ownedKinds).Of("a.go"); len(got) != 0 {
+		t.Errorf("a bundle rule checks none of its sources, but owns a.go: %v", got)
+	}
+}
+
 func TestOwnersChoose(t *testing.T) {
 	const load = "load(\"@rules_dx//go:defs.bzl\", \"go_library\", \"go_test\")\n"
 	for _, tc := range []struct{ name, build, want, message string }{

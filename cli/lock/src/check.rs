@@ -232,6 +232,12 @@ mod tests {
                 "swiftpm",
                 "Package.swift",
                 serde_json::json!({"swift_c_standard": null, "swift_cxx_standard": "c++20", "swift_requests": {}}),
+                false,
+            ),
+            (
+                "swiftpm",
+                "Package.swift",
+                serde_json::json!({"swift_c_standard": null, "swift_cxx_standard": "c++20", "swift_requests": {}, "swift_resources": {}}),
                 true,
             ),
         ] {

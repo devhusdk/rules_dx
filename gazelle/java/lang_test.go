@@ -738,3 +738,24 @@ func TestKtorTestsGetTheLibrariesTheApplicationConfigLoads(t *testing.T) {
 		})
 	}
 }
+
+func TestSpringScanArgumentsNameThePackagesToScan(t *testing.T) {
+	const head = "package shop.app;\nimport shop.data.Entity;\n"
+	for _, tc := range []struct {
+		name, annotation string
+		want             []string
+	}{
+		{name: "base packages", annotation: `@SpringBootApplication(scanBasePackages = {"shop.web", "shop.data"})`, want: []string{"shop.data", "shop.web"}},
+		{name: "a package class that is imported", annotation: `@SpringBootApplication(scanBasePackageClasses = Entity.class)`, want: []string{"shop.data"}},
+		{name: "a component scan value", annotation: `@ComponentScan("shop.web")`, want: []string{"shop.web"}},
+		{name: "an exclude filter", annotation: `@ComponentScan(excludeFilters = @Filter(pattern = "shop.web"))`},
+		{name: "another argument", annotation: `@SpringBootApplication(scanBasePackages = "shop.web", exclude = Entity.class)`, want: []string{"shop.web"}},
+		{name: "another annotation", annotation: `@Qualifier("shop.web")`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Parse([]byte(head + tc.annotation + "\npublic class Shop {}\n")).Scans; !slices.Equal(got, tc.want) {
+				t.Errorf("Scans = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

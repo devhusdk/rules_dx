@@ -1383,6 +1383,7 @@ mod tests {
                 "swift_cxx_standard": "c++20",
                 "swift_declared_traits": {"Quiet": [], "default": ["Quiet"]},
                 "swift_requests": {"b": [{"name": "Quiet", "traits": ["Fast"]}]},
+                "swift_resources": {"A": {"resources": ["Sources/A/a.json"], "copied_resources": ["Sources/A/b"]}},
                 "swift_products": {"A": ["A"]},
                 "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
             }),

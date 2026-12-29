@@ -29,6 +29,7 @@ def jmh_bench(name, library, test, srcs, deps, tags, kwargs):
         name = name + "_bin",
         srcs = srcs,
         deps = deps + _JMH[:1],
+        runtime_deps = library_kwargs.pop("runtime_deps", []) + _JMH[1:],
         plugins = [_PROCESSOR] + library_kwargs.pop("plugins", []),
         **library_kwargs,
     )
@@ -78,6 +79,7 @@ def jmh_bench_generated(name, library, test, srcs, deps, tags, kwargs):
         name = name + "_bin",
         srcs = srcs,
         deps = deps + _JMH[:1],
+        runtime_deps = library_kwargs.pop("runtime_deps", []) + _JMH[1:],
         **library_kwargs,
     )
     _jmh_generated(

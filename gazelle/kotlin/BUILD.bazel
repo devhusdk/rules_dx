@@ -52,7 +52,7 @@ run_binary(
 
 language_generation_test(
     name = "generation_test",
-    size = "medium",
+    size = "small",
 )
 
 java_import(

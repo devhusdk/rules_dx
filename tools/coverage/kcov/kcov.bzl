@@ -43,12 +43,14 @@ def dx_kcov_test_coverage(ctx, upstream, sources, dependency_attributes = ["upst
     kcov = ctx.attr.dx_kcov[DefaultInfo].files_to_run.executable
     if kcov == None:
         return None
+    sources = [f for f in sources if f.is_source and not f.short_path.startswith("../")]
+    if not sources:
+        return None
     instrumented = coverage_common.instrumented_files_info(
         ctx,
         source_attributes = ["srcs"],
         dependency_attributes = dependency_attributes,
     )
-    sources = [f for f in sources if f.is_source and not f.short_path.startswith("../")]
     manifest = ctx.actions.declare_file(ctx.label.name + ".kcov_sources")
     ctx.actions.write(manifest, "".join([f.short_path + "\n" for f in sources]))
     exe = upstream[DefaultInfo].files_to_run.executable

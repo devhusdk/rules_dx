@@ -126,7 +126,7 @@ rust_test(
 
 rust_test(
     name = "deploy_smoke_test",
-    size = "medium",
+    size = "small",
     srcs = [
         "tests/deploy_smoke_test.rs",
         "tests/preview_server/mod.rs",
@@ -160,7 +160,7 @@ rust_test(
 
 rust_test(
     name = "serve_test",
-    size = "medium",
+    size = "small",
     srcs = ["tests/serve_test.rs"],
     data = [":user_site"],
     env = {"DX_USER_SITE": "$(rootpath :user_site)"},

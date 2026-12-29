@@ -18,6 +18,8 @@ use std::io;
 use std::io::Write;
 use std::path::Path;
 
+use crate::pnpm_stamp::PnpmStamp;
+
 #[derive(Default)]
 pub(super) struct Wiring<'tree> {
     pub(super) failed: bool,
@@ -351,8 +353,21 @@ pub(super) fn check_pnpm_lock(
         .parent()
         .and_then(Path::to_str)
         .unwrap_or_default();
+    let manifests = pnpm_manifests(env, lock);
+    let asked = [
+        request.bazel_startup_options.join("\0"),
+        request.bazel_options.join("\0"),
+    ];
+    let stamp = PnpmStamp::new(env.workspace, lock, &manifests, &asked, env.runner.vars());
+    if stamp.as_ref().is_some_and(PnpmStamp::holds) {
+        return;
+    }
     match pnpm_lock_matches(request, env, dir) {
-        Ok(true) => {}
+        Ok(true) => {
+            if let Some(stamp) = stamp {
+                stamp.record();
+            }
+        }
         Ok(false) if request.applies() => seed_pnpm_lock(request, env, wiring, dir, lock),
         Ok(false) => wiring.pending(
             env.err,
@@ -360,6 +375,21 @@ pub(super) fn check_pnpm_lock(
         ),
         Err(detail) => wiring.failed(env.err, format!("{lock} not checked: {detail}")),
     }
+}
+
+fn pnpm_manifests(env: &Env<'_>, lock: &str) -> Vec<String> {
+    let Ok(Some(registry)) = env.tree.dependency_sets() else {
+        return Vec::new();
+    };
+    registry
+        .sets
+        .iter()
+        .filter(|set| set.locks.first().is_some_and(|first| first == lock))
+        .flat_map(|set| {
+            let members = dependency_sets::locked_members(env.workspace, set);
+            set.manifests.iter().cloned().chain(members.unwrap_or_default())
+        })
+        .collect()
 }
 
 fn pnpm_lock_matches(request: &GenerateRequest, env: &Env<'_>, dir: &str) -> Result<bool, String> {

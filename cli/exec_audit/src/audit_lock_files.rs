@@ -60,11 +60,9 @@ pub(crate) fn module_set(
     registry: &Registry,
     scopes: &[String],
 ) -> Result<Option<ResolvedSet>, &'static str> {
-    let asks_for_modules = scopes.iter().any(|scope| {
-        selects_workspace(scope)
-            || selects_file(scope, MODULE_BAZEL)
-            || selects_file(scope, ROOT_LOCK)
-    });
+    let asks_for_modules = scopes
+        .iter()
+        .any(|scope| selects_workspace(scope) || selects_file(scope, ROOT_LOCK));
     if !matches!(command, Command::Security | Command::License) || !asks_for_modules {
         return Ok(None);
     }

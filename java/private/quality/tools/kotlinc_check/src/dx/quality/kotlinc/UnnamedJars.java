@@ -25,8 +25,7 @@ final class UnnamedJars {
 
   /** A dotted name, as imports and qualified references spell one. */
   private static final Pattern NAME =
-      Pattern.compile(
-          "[\\p{L}_$][\\p{L}\\p{N}_$]*(?:\\.(?:[\\p{L}_$][\\p{L}\\p{N}_$]*|\\*))+");
+      Pattern.compile("[\\p{L}_$][\\p{L}\\p{N}_$]*(?:\\.(?:[\\p{L}_$][\\p{L}\\p{N}_$]*|\\*))+");
 
   private UnnamedJars() {}
 
@@ -38,8 +37,7 @@ final class UnnamedJars {
     return named;
   }
 
-  static List<String> in(final List<String> classpath, final Set<String> named)
-      throws IOException {
+  static List<String> in(final List<String> classpath, final Set<String> named) throws IOException {
     final List<String> unnamed = new ArrayList<>();
     for (final String jar : classpath) {
       if (!holdsAny(jar, named)) {
@@ -68,10 +66,7 @@ final class UnnamedJars {
         if (!entry.getName().endsWith(".kotlin_module")) {
           continue;
         }
-        final String module;
-        try (InputStream in = zip.getInputStream(entry)) {
-          module = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
-        }
+        final String module = latin1(zip, entry);
         for (final String name : named) {
           if (!name.isEmpty()
               && name.length() <= Byte.MAX_VALUE
@@ -82,6 +77,12 @@ final class UnnamedJars {
         }
       }
       return false;
+    }
+  }
+
+  private static String latin1(final ZipFile zip, final ZipEntry entry) throws IOException {
+    try (InputStream in = zip.getInputStream(entry)) {
+      return new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
     }
   }
 
@@ -108,8 +109,7 @@ final class UnnamedJars {
     return found;
   }
 
-  private static boolean holdsAny(final String jar, final Set<String> packages)
-      throws IOException {
+  private static boolean holdsAny(final String jar, final Set<String> packages) throws IOException {
     try (ZipFile zip = new ZipFile(jar)) {
       return classPackages(zip).stream().anyMatch(packages::contains);
     }

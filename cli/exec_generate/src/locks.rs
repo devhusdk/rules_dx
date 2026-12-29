@@ -173,7 +173,9 @@ pub(super) fn lock_sets(
             set_env.extend(lock_tools::launcher_env(workspace));
         }
         let mut status = run_lock(env, wiring, &argv, &set_env);
-        let refused = status.as_ref().is_ok_and(|status| status.code != Some(0i32));
+        let refused = status
+            .as_ref()
+            .is_ok_and(|status| status.code != Some(0i32));
         if apply && refused && set.dir == "." {
             let hub = resolver_hub(set.manifest);
             let resolved_again = hub.map_or(Ok(false), |hub| {

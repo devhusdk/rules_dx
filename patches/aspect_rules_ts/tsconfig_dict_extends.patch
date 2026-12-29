@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_ts)
+Upstream: aspect-build/rules_ts#1021, aspect-build/rules_ts#1022, held (aspect-build/rules_ts)
 Why: A `ts_project` with a dictionary `tsconfig` and `extends` compiles only its own `srcs`, reads options it does not set from the extended file, and finds sources and an extended file in another repository
 diff --git a/docs/tsconfig.md b/docs/tsconfig.md
 index ecbde47d..2b34ccd5 100644

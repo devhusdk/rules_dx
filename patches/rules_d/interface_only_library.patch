@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_d)
+Upstream: bazel-contrib/rules_d#306
 Why: a library of only .di interface files fails, because dmd gets no source that makes an object file
 diff --git a/d/private/rules/library.bzl b/d/private/rules/library.bzl
 --- a/d/private/rules/library.bzl

@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_py)
+Upstream: aspect-build/rules_py#1822, held (aspect-build/rules_py)
 Why: The test files are passed by name, so pytest ignores `collect_ignore` for them, and a target fails if its only module skips itself. Such a target passes now, but not if another of its modules holds no test. The targets of `//python/tests/pytest_named` check it
 
 diff --git a/docs/test-drivers.md b/docs/test-drivers.md

@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#86
 Why: A run without a runfiles tree copied every listed file on Windows at every start: 500 files for a program with a few packages, thousands with a Julia runtime. It links them now, as on Linux, and copies only where the user may not create links
 --- a/julia/private/rules_julia_common.jl
 +++ b/julia/private/rules_julia_common.jl

@@ -1,4 +1,4 @@
-Upstream: held (aran/rules_flutter)
+Upstream: aran/rules_flutter#38
 Scope: root
 Why: `flutter_test` compiles the kernel modules of its dependencies in actions of `flutter_module_aspect`. Another aspect sees those actions only when it names that same aspect in `requires`, and a second one made with `dart_module_aspect` fails because both provide `DartModuleInfo`
 

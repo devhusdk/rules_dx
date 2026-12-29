@@ -1,5 +1,5 @@
-Upstream: held (bazelbuild/rules_swift)
-Why: `standalone_toolchain` wrote the 1.6 GB payload of the macOS package to disk, unpacked all 5.2 GB of it with `gunzip | cpio`, and kept the payload and the package. On an Intel macOS runner that passed the 600 s limit, and the pipe hid a failure of `gunzip`. With this patch the tar of macOS reads the payload straight from the package, a failure of either side of the pipe fails the fetch, the package is deleted, and the new `exclude` attribute names files that are not unpacked. Not posted upstream yet; drop when a rules_swift release has it
+Upstream: bazelbuild/rules_swift#2083, held (bazelbuild/rules_swift)
+Why: `standalone_toolchain` wrote the 1.6 GB payload of the macOS package to disk, unpacked all 5.2 GB of it with `gunzip | cpio`, and kept the payload and the package. On an Intel macOS runner that passed the 600 s limit, and the pipe hid a failure of `gunzip`. With this patch the tar of macOS reads the payload straight from the package, a failure of either side of the pipe fails the fetch, the package is deleted, and the new `exclude` attribute names files that are not unpacked. Drop when a rules_swift release has it
 diff --git a/swift/internal/extensions/standalone_toolchain.bzl b/swift/internal/extensions/standalone_toolchain.bzl
 index e5c8b7f..0ac83cc 100644
 --- a/swift/internal/extensions/standalone_toolchain.bzl

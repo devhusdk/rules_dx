@@ -1,5 +1,5 @@
 GHC compiles the C stubs that hpc generates with the cc toolchain's coverage flags. The objects then name GHC's temporary directory (/tmp/ghc<pid>_0/*.gcda), which differs between builds, and the program writes .gcda files there on exit. No .gcno file is kept, so the data is never read. Leave the coverage features out of the compile flags and keep them for linking, because an instrumented cc_library needs the profile runtime.
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2566
 --- a/haskell/cc.bzl
 +++ b/haskell/cc.bzl
 @@ -94,12 +94,26 @@

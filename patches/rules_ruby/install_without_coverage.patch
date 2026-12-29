@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#482
 Why: `bazel coverage` compiled the C and C++ libraries in `data` of `rb_bundle_install` with coverage. The install links native gems without the profile runtime, so a gem could not find such a library. The whole rule is built without coverage, because `data` and `gems` can name files of one output directory. `//ruby/tests/fixtures/native_gem:native_gem_test` checks it in a run with coverage
 --- a/ruby/private/bundle_install.bzl
 +++ b/ruby/private/bundle_install.bzl

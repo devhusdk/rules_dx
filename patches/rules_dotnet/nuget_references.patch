@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#677
 Why: a package manifest can name the assemblies in lib that a project may compile against; xunit.extensibility.core 2.3 ships a .NET Framework runner next to its own, and a test that also uses xunit.runner.utility found each type twice
 diff -ruN a/dotnet/private/rules/nuget/nuget_archive.bzl b/dotnet/private/rules/nuget/nuget_archive.bzl
 --- a/dotnet/private/rules/nuget/nuget_archive.bzl	2026-12-27 04:28:42.257728065 +0000

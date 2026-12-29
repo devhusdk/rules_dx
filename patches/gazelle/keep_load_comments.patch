@@ -1,5 +1,5 @@
-Upstream: held (bazel-contrib/bazel-gazelle)
-Why: Gazelle deletes a `load` with the comments on the lines around it, so a `# gazelle:exclude` above the only `load` of a file goes when that load does, and the next run reads the files it excluded. The comments now stay in the place of the load, and a new load goes below a docstring or comments at the top of the file instead of above them (held for bazel-contrib/bazel-gazelle)
+Upstream: bazel-contrib/bazel-gazelle#2558, held (bazel-contrib/bazel-gazelle)
+Why: Gazelle deletes a `load` with the comments on the lines around it, so a `# gazelle:exclude` above the only `load` of a file goes when that load does, and the next run reads the files it excluded. The comments now stay in the place of the load, and a new load goes below a docstring or comments at the top of the file instead of above them
 --- a/v2/merger/fix.go
 +++ b/v2/merger/fix.go
 @@ -205,12 +205,18 @@

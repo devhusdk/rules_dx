@@ -534,6 +534,9 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 		facts.Modules = append(facts.Modules, ModuleDecl{Name: name, Path: pathOverride, CfgTest: cfgTest, DeclCfgTest: cfgTest})
 		return nil
 	}
+	cfgTest = cfgTest || slices.ContainsFunc(body.children(), func(c syntaxNode) bool {
+		return c.kind() == "inner_attribute_item" && isCfgTestAttr(c.attribute())
+	})
 	facts.Modules = append(facts.Modules, ModuleDecl{Name: name, Inline: true, CfgTest: cfgTest, DeclCfgTest: cfgTest})
 	sub := &FileFacts{}
 	if itemsErr := w.items(body, cfgTest, inFn, sub); itemsErr != nil {
@@ -569,6 +572,7 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	facts.Locals = append(facts.Locals, sub.Locals...)
 	facts.Macros = append(facts.Macros, sub.Macros...)
 	facts.PathRefs = append(facts.PathRefs, sub.PathRefs...)
+	facts.MacroRefs = append(facts.MacroRefs, sub.MacroRefs...)
 	facts.Includes = append(facts.Includes, sub.Includes...)
 	facts.IncludesManifestDir = facts.IncludesManifestDir || sub.IncludesManifestDir
 	facts.KeepsManifestDir = facts.KeepsManifestDir || sub.KeepsManifestDir

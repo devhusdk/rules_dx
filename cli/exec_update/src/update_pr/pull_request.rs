@@ -156,7 +156,13 @@ pub(super) fn auto_merge_when_checked(
 }
 
 fn clean_head(git: &Git<'_>) -> Result<(String, String), DxError> {
-    let status = git(&["status", "--porcelain=v2", "--branch", "--no-ahead-behind"])?;
+    let status = git(&[
+        "status",
+        "--porcelain=v2",
+        "--branch",
+        "--no-ahead-behind",
+        "--untracked-files=normal",
+    ])?;
     if status.lines().any(|line| !line.starts_with("# ")) {
         return Err(DxError::failure(
             "the working tree has changes; commit or stash them first",

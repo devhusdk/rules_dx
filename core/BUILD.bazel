@@ -86,6 +86,7 @@ starlark_library(
         "native_coverage.bzl",
         "native_module.bzl",
         "native_test.bzl",
+        "netrc.bzl",
         "no_coverage.bzl",
         "node_test.bzl",
         "outputs.bzl",

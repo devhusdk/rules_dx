@@ -71,7 +71,7 @@ func replaceKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindI
 	if file == nil || c == nil {
 		return func() {}
 	}
-	unmapped := writtenKinds(c, kinds)
+	unmapped := originalKind(c, kinds)
 	written := file.Rules
 	file.Rules = slices.Clone(written)
 	for i, r := range written {
@@ -79,7 +79,7 @@ func replaceKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindI
 		if !aliased {
 			wrapped = r.Kind()
 		}
-		original, ok := unmapped[wrapped]
+		original, ok := unmapped(wrapped)
 		if !ok {
 			continue
 		}

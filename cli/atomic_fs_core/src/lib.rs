@@ -297,6 +297,11 @@ pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
 }
 
 #[inline]
+pub fn write_through(path: &Path, content: &[u8]) -> io::Result<()> {
+    write_atomic(&follow_link(path.to_path_buf())?, content)
+}
+
+#[inline]
 pub fn write_scratch(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Unsynced)
 }

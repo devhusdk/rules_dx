@@ -169,6 +169,7 @@ go_library(
         "jstestconfig.go",
         "jvmmask.go",
         "jvmplatform.go",
+        "jvmprocessors.go",
         "jvmresources.go",
         "jvmruntime.go",
         "jvmscan.go",

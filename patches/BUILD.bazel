@@ -4,6 +4,7 @@ load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
+load(":patch_files.bzl", "patch_files")
 
 _PATCH_DIRS = subpackages(include = ["*"]) + sorted({
     path.partition("/")[0]: None
@@ -59,12 +60,21 @@ run_binary(
     tool = ":module_patches",
 )
 
+patch_files(
+    name = "repository_patches",
+    srcs = ["//:module_srcs"],
+)
+
 python_test(
     name = "test_applied_patches",
-    srcs = ["tests/test_applied_patches.py"],
+    srcs = [
+        "tests/test_applied_patches.py",
+        "upstream.py",
+    ],
     data = [
         ":module_patches.json",
         ":module_srcs",
+        ":repository_patches",
         "//core/quality/artifacts:pins.json",
         "//fortran:pins.json",
         "//php:pins.json",
@@ -74,6 +84,7 @@ python_test(
         "MODULE_PATCHES": "$(rootpath :module_patches.json)",
         "PATCH_DIRS": " ".join(_PATCH_DIRS),
         "PINS": "$(rootpath //core/quality/artifacts:pins.json) $(rootpath //fortran:pins.json) $(rootpath //php:pins.json)",
+        "REPOSITORY_PATCHES": "$(rootpaths :repository_patches)",
     },
     imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
@@ -163,6 +174,9 @@ markdown_library(
 
 starlark_library(
     name = "starlark_files",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "patch_files.bzl",
+    ],
     visibility = ["//visibility:public"],
 )

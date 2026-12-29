@@ -346,6 +346,15 @@ build --worker_max_instances=DxQualityPlan=HOST_CPUS*4
 # Run four quality parse workers per CPU, as for plans.
 build --worker_max_instances=DxQualityParse=HOST_CPUS*4
 
+# Run one format worker per CPU. These actions reserve CPU and memory, which bounds how many run at once.
+build --worker_max_instances=DxRealQualityFormat=HOST_CPUS
+
+# Run one lint worker per CPU. These actions reserve CPU and memory, which bounds how many run at once.
+build --worker_max_instances=DxRealQualityLint=HOST_CPUS
+
+# Run one typecheck worker per CPU. These actions reserve CPU and memory, which bounds how many run at once.
+build --worker_max_instances=DxRealQualityTypecheck=HOST_CPUS
+
 # Under --config=ci, keep no local disk cache.
 common:ci --disk_cache=
 

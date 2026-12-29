@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/github.rs",
         "src/lib.rs",
+        "src/netrc.rs",
         "src/proxy.rs",
         "src/remote_file.rs",
         "src/rewrites.rs",
@@ -31,6 +32,7 @@ rust_test(
         "src/github_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
+        "src/netrc.rs",
         "src/proxy.rs",
         "src/remote_file.rs",
         "src/rewrites.rs",

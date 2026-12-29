@@ -427,9 +427,17 @@ type sourceOrder struct {
 }
 
 func sourcesFor(c *config.Config, ecosystem string) (sourceOrder, string) {
+	order, problems, hint := lookupSources(c, ecosystem)
+	if len(problems) > 0 {
+		addModuleProblems(problems)
+	}
+	return order, hint
+}
+
+func lookupSources(c *config.Config, ecosystem string) (sourceOrder, []lockProblem, string) {
 	idx := inheritedExternal(c)
 	if idx == nil {
-		return sourceOrder{}, ""
+		return sourceOrder{}, nil, ""
 	}
 	parser := externalParsers[ecosystem]
 	nearest := idx.sources[ecosystem]
@@ -437,17 +445,15 @@ func sourcesFor(c *config.Config, ecosystem string) (sourceOrder, string) {
 	if !idx.directed[ecosystem] {
 		tagged = readTaggedSources(c, ecosystem)
 		if len(tagged.problems) > 0 {
-			addModuleProblems(tagged.problems)
-			return sourceOrder{}, tagged.problems[0].text
+			return sourceOrder{}, tagged.problems, tagged.problems[0].text
 		}
 	}
 	for _, src := range nearest {
 		if src.Problem != "" {
-			addModuleProblems([]lockProblem{{src.Path, src.Problem}})
-			return sourceOrder{}, src.Problem
+			return sourceOrder{}, []lockProblem{{src.Path, src.Problem}}, src.Problem
 		}
 		if src.Unread != "" {
-			return sourceOrder{}, src.Unread
+			return sourceOrder{}, nil, src.Unread
 		}
 	}
 	order, inScope := sourceOrder{}, nearest
@@ -463,7 +469,7 @@ func sourcesFor(c *config.Config, ecosystem string) (sourceOrder, string) {
 		}
 	}
 	order.groups = [][]externalSource{defaultHub, others}
-	return order, ""
+	return order, nil, ""
 }
 
 func (p externalParser) replacedBy(src externalSource, nearest []externalSource) bool {

@@ -472,6 +472,20 @@ mod tests {
         let (out, verbs) = run(&["generate", "--apply"]);
         assert_eq!(out, "shim=1\narg=[generate]\narg=[--apply]\n");
         assert_eq!(verbs, ["build", "query", "--max_idle_secs", "--max_idle_secs"]);
+
+        fs::write(
+            root.join("MODULE.bazel"),
+            format!(
+                "{}local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../rules_dx\",\n)\n",
+                module(VERSION)
+            ),
+        )
+        .expect("module without the include");
+        assert_eq!(run(&["generate", "--apply"]).1, ["run"]);
+        assert_eq!(
+            run(&["init", "--apply"]).1,
+            ["build", "query", "--max_idle_secs", "--max_idle_secs"]
+        );
     }
 
     #[test]

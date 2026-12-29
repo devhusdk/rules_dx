@@ -353,7 +353,10 @@ fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, 
     let lane = lease_for_dir(workspace).map(|_| worktree_lane(&env_get));
     let startup = startup_args(&env_get, workspace, &rc::read_file, lane);
     let label = dx_label(workspace)?;
-    if recover::writes_generated(&args) && recover::includes_generated(workspace)? {
+    if recover::writes_generated(&args)
+        && (command(&args).is_some_and(|name| name == "init")
+            || recover::includes_generated(workspace)?)
+    {
         let cache = cache_dir(&crate::run::env_get, Os::host())?;
         if let Some(bin) = recover::dx(workspace, &startup, &label, &cache)? {
             return exec(&bin, args);

@@ -224,7 +224,7 @@ A few limits:
 - For a wired pnpm lock, dx adds `allowBuilds: {}` to `pnpm-workspace.yaml` if unset, and runs `pnpm install --lockfile-only` for new `package.json` entries.
 - A `maven.override` points `protobuf-java` at `@protobuf//java/core` when you use `java_proto_library`.
 
-Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. Crates in another workspace or module, vendored crates and excluded directories are left out, and so are crates under `examples/`; list those yourself. A submodule member that isn't checked out stays.
+Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. It runs that too when `Cargo.lock` no longer matches the manifests, such as after you add, remove or bump a dependency. Crates in another workspace or module, vendored crates and excluded directories are left out, and so are crates under `examples/`; list those yourself. A submodule member that isn't checked out stays.
 
 `--apply` also writes an empty `BUILD.bazel` where a lock or workspace label needs one, and refreshes `MODULE.bazel.lock` (at the root, also `bazel mod tidy`). See [Registries](update.md#registries) if it rejects a `--registry`.
 
@@ -289,6 +289,7 @@ A test in another folder sees `internal` types only when you add its target name
 
 ### Rust
 
+- A `deps` entry that points into a deleted directory is removed, so you can delete a crate and run `dx generate --apply`. Entries marked `# keep` stay.
 - With a `Cargo.toml`, targets get its default features in `crate_features`; lists you wrote stay, so update them when features change. A target with unmet `required-features` gets no rule.
 - `src/bin/` files become `rust_binary` targets, with a `_bin_test` when they have unit tests.
 - Integration tests live in a `tests/` folder, as in Cargo. Each `tests/*.rs` file with a test gets a `rust_test`; put shared test code in `tests/<name>/mod.rs`. `dx generate` fails on a `*_test.rs` test root outside `tests/` and names the `git mv` to run. Unit tests stay in the file they test.
@@ -297,7 +298,7 @@ A test in another folder sees `internal` types only when you add its target name
 
 - **Go.** New files join the `go_library` or `<directory>_test` of the folder. Folders with several packages, `import "C"` or only tests work only when your targets list every file.
 - **Fortran.** Each folder gets a library. Folders under a `src` folder that use each other's modules in a circle become one library there.
-- **Shell.** Scripts with a `bash` or `sh` shebang get a `shell_binary` (`<file>_bin`) or `shell_test` (`*_test.sh`). Others stay in `shell_files`.
+- **Shell.** Scripts with a `bash` or `sh` shebang get a `shell_binary` (`<file>_bin`) or `shell_test` (`*_test.sh`). Every `*.bats` file gets a `shell_test`. Others stay in `shell_files`.
 - **Haskell.** `main` modules get `haskell_binary`. `test-suite` `main-is` files and `*Spec.hs`, `*Test.hs` or `*Tests.hs` files with a `main` get `haskell_test`; without a `main`, import them from a test. `ghcopts` follow your `.cabal` file. Test files live in a `test/` or `tests/` folder. `dx generate` fails on one with a `main` elsewhere and names the `git mv` to run, unless a `test-suite` names it in `main-is`.
 - **Ruby.** A file comparing `__FILE__` with `$0` gets a binary, `*_spec.rb` a `ruby_test` (needs the `rspec` gem). Specs live in a `spec/` folder and Minitest files (`*_test.rb`) in a `test/` folder. `dx generate` fails on a test elsewhere and names the `git mv` to run.
 - **Swift.** `@main` or `main.swift` gets a binary. `Package.swift` targets become one rule each, built in the language mode the package declares (`swiftLanguageModes`, else `swift-tools-version`). Below Swift 6, the targets get `language_mode` and no strict Swift 6 checks. `*Tests.swift` files live in `Tests/<Name>Tests/`. `dx generate` fails on one elsewhere and names the `git mv` to run, unless a `testTarget` with its own `path` holds it.

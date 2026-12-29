@@ -214,7 +214,7 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
             runner: audit.runner,
             startup: &invocation.bazel_startup_options,
             list_all: lists_all(invocation),
-            npm_manifest: &|url| audit.query_runner.fetch_registry_file(url),
+            registry_manifest: &|url| audit.query_runner.fetch_registry_file(url),
             temp_dir: audit.temp_dir,
         },
     );

@@ -108,8 +108,10 @@ loaded = system(RbConfig.ruby, "-e", 'require_relative "hello"; exit __dir__ == 
 check("a script on the command line cannot load a file beside it", loaded)
 
 check("a wrapper around File.realpath does not return", wrapped_realpath(__FILE__) == File.realpath(__FILE__))
-check("File.realpath fails in a folder with a name outside ASCII", kept_in_named_folder?("caf\u00e9"))
-check("require_relative in another repository left the runfiles", one_copy_of_another_repository?)
+unless ENV["DX_WINDOWS_SYMLINKS"] == "off"
+  check("File.realpath fails in a folder with a name outside ASCII", kept_in_named_folder?("caf\u00e9"))
+  check("require_relative in another repository left the runfiles", one_copy_of_another_repository?)
+end
 check("__dir__ as the block of a thread is not nil", Thread.new(&method(:__dir__)).value.nil?)
 check("the start-up code is an ancestor of every object", Object.ancestors.map(&:to_s).grep(/RulesDx/).empty?)
 

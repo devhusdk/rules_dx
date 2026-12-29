@@ -46,7 +46,7 @@ pub(crate) use packages::PackageCache;
 pub use placed::{Placed, Unplaced, unplaced_files};
 pub use query::quote_set;
 pub(crate) use query::run_label_query;
-pub use query::run_label_query_file;
+pub use query::{run_label_query_file, run_with_query_file};
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
 pub use rule_graph::{
     LinkedRule, OfflineScope, PlatformRound, RuleGraph, UsedRepositories, UsedRepositoriesError,

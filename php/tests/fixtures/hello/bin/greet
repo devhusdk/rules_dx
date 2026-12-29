@@ -4,5 +4,4 @@ declare(strict_types=1);
 
 use Hello\Greeter;
 
-echo new Greeter()->greet("bin"), "\n";
-
+echo (new Greeter())->greet("bin"), "\n";

@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
+load("//core:platform.bzl", "msvc_crt_static_flag")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest", "platform_target_test")
 load("//rust/private:defs.bzl", "CLANG_CL_LINK_FLAGS", "rust_libstdcxx_upstream")
 
@@ -151,6 +152,16 @@ _windows_arm64_static_crt_test = _make_crt("windows_arm64", True)
 _windows_arm64_dynamic_crt_test = _make_crt("windows_arm64", False)
 _windows_x86_64_static_crt_test = _make_crt("windows_x86_64", True)
 _windows_x86_64_dynamic_crt_test = _make_crt("windows_x86_64", False)
+
+def _linux_check(env, actions):
+    argv = [arg for action in actions if action.mnemonic == "Rustc" for arg in action.argv]
+    asserts.true(env, argv, "no Rustc action")
+    asserts.equals(env, [], [arg for arg in argv if msvc_crt_static_flag(arg)], "MSVC CRT flags in the Rustc argv")
+
+_linux_x86_64_windows_flags_test = platform_actions_test(_linux_check, config_settings = {
+    "//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64")),
+    _EXTRA_RUSTC_FLAG: ["-Ctarget-feature=+crt-static"],
+})
 _dynamic_crt_below_static_test = _make_crt("windows_x86_64", False, MSVC_STATIC_CRT_CONFIG)
 
 def crt_link_tests(name, targets, size = "small"):
@@ -163,6 +174,7 @@ def crt_link_tests(name, targets, size = "small"):
             ("windows_x86_64_static", _windows_x86_64_static_crt_test),
             ("windows_x86_64_dynamic", _windows_x86_64_dynamic_crt_test),
             ("windows_x86_64_dynamic_below_static", _dynamic_crt_below_static_test),
+            ("linux_x86_64_windows_flags", _linux_x86_64_windows_flags_test),
         ]:
             test_name = "%s_%s_%s" % (name, Label(target).name, suffix)
             test(name = test_name, target_under_test = target, size = size)

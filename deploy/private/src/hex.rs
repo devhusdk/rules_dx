@@ -5,7 +5,8 @@ use crate::run::{
     pages_redact, placeholder_refusal, resolve_version, run_publish, scrubbed_command, tail_lines,
 };
 use crate::stage::{
-    StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
+    PackageFile, StageError, package_relative_paths, stage_mapped, tempfile_stage_dir,
+    which_on_path,
 };
 use core::error::Error;
 use core::fmt;
@@ -106,7 +107,7 @@ fn hex_manifest(tool: &str) -> Result<&'static str, HexError> {
 }
 
 pub(crate) fn hex_package_paths(
-    package_files: &[PathBuf],
+    package_files: &[PackageFile],
     tool: &str,
 ) -> io::Result<Vec<(PathBuf, String)>> {
     let manifest = hex_manifest(tool)
@@ -223,7 +224,7 @@ fn hex_publish_args(tool: &str) -> Vec<&'static str> {
 }
 
 fn hex_stage_checked(
-    files: &[PathBuf],
+    files: &[PackageFile],
     dir: &Path,
     tool: &str,
     version: &str,
@@ -253,13 +254,9 @@ pub(crate) fn hex_main(
         stderr_line(format_args!("{error}"));
         return 1;
     }
-    let mut files = Vec::new();
-    for rloc in package_rlocs.iter().filter(|text| !text.is_empty()) {
-        let Some(path) = run.resolve(rloc) else {
-            return 1;
-        };
-        files.push(path);
-    }
+    let Some(files) = run.package_files(package_rlocs) else {
+        return 1;
+    };
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
         return hex_publish(env, &files, package_name, version, tool);
     }
@@ -301,7 +298,13 @@ pub(crate) fn hex_main(
     0
 }
 
-fn hex_publish(env: &Env, files: &[PathBuf], package_name: &str, version: &str, tool: &str) -> i32 {
+fn hex_publish(
+    env: &Env,
+    files: &[PackageFile],
+    package_name: &str,
+    version: &str,
+    tool: &str,
+) -> i32 {
     let Some(secrets) = HEX_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
         return 1;
     };
@@ -377,14 +380,14 @@ mod tests {
     fn version_must_match_target() {
         let scratch = scratch_dir();
         let root = scratch.path().join("in");
-        let files = vec![
+        let files = package_files(&[
             write_at(
                 &root,
                 Ecosystem::Hex.manifest_name(),
                 "version: \"1.0.0\",\n",
             ),
             write_at(&root, "lib/demo.ex", ""),
-        ];
+        ]);
         let staging = scratch.path().join("staging");
         assert_eq!(
             hex_stage_checked(&files, &staging, "mix", "1.0.0").expect("matching version"),
@@ -405,14 +408,14 @@ mod tests {
         );
 
         let erl = scratch.path().join("erl");
-        let erl_files = vec![
+        let erl_files = package_files(&[
             write_at(&erl, "rebar.config", "{erl_opts, []}.\n"),
             write_at(
                 &erl,
                 "src/demo.app.src",
                 "{application, demo, [{vsn, \"0.2.0\"}]}.\n",
             ),
-        ];
+        ]);
         let erl_staging = scratch.path().join("erl_staging");
         assert_eq!(
             hex_stage_checked(&erl_files, &erl_staging, "rebar3", "0.2.0")
@@ -434,10 +437,10 @@ mod tests {
         let latin = scratch.path().join("latin");
         let app_src = write_at(&latin, "src/demo.app.src", "");
         fs::write(&app_src, b"\xff").expect("write");
-        let latin_files = vec![
+        let latin_files = package_files(&[
             write_at(&latin, "rebar.config", "{erl_opts, []}.\n"),
             app_src,
-        ];
+        ]);
         let latin_staging = scratch.path().join("latin_staging");
         let unreadable =
             hex_stage_checked(&latin_files, &latin_staging, "rebar3", "").expect_err("not utf-8");
@@ -447,7 +450,7 @@ mod tests {
     #[test]
     fn package_root_needs_the_tool_manifest() {
         let scratch = scratch_dir();
-        let files = vec![write_at(scratch.path(), "src/demo.app.src", "")];
+        let files = package_files(&[write_at(scratch.path(), "src/demo.app.src", "")]);
         let error = hex_package_paths(&files, "rebar3").expect_err("no rebar.config");
         assert!(error.to_string().contains("no rebar.config"), "{error}");
     }

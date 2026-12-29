@@ -5,7 +5,8 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST", "VIS_TOOLS_PUBLIC")
-load(":action_replay.bzl", "action_replay_test")
+load(":action_replay.bzl", "action_replay_test", "path_mapping_mode")
+load(":action_replay_tests.bzl", "mapped_replay_test", "unmapped_replay_test")
 load(":analysis_srcs_test.bzl", "analysis_srcs_tests")
 load(":child_runfiles.bzl", "child_runfiles")
 load(":nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV")
@@ -653,6 +654,20 @@ analysis_srcs_tests(name = "analysis_srcs_test")
 
 module_srcs(name = "module_srcs")
 
+config_setting(
+    name = "strips_output_paths",
+    values = {"experimental_output_paths": "strip"},
+)
+
+path_mapping_mode(
+    name = "path_mapping_mode",
+    enabled = select({
+        ":strips_output_paths": True,
+        "//conditions:default": False,
+    }),
+    visibility = ["//visibility:public"],
+)
+
 action_replay_test(
     name = "cc_action_replay_test",
     targets = ["//cc/tests/fixtures/binary_args:with_args"],
@@ -667,6 +682,18 @@ action_replay_test(
         "//rust/tests/fixtures/hello",
         "//rust/tests/fixtures/hello:hello_derive",
     ],
+)
+
+mapped_replay_test(
+    name = "mapped_replay_test",
+    mapped = True,
+    target_under_test = ":rust_action_replay_test_actions",
+)
+
+unmapped_replay_test(
+    name = "unmapped_replay_test",
+    mapped = False,
+    target_under_test = ":rust_action_replay_test_actions",
 )
 
 action_replay_test(
@@ -746,6 +773,7 @@ starlark_library(
         "BUILD.bazel",
         "action_input.bzl",
         "action_replay.bzl",
+        "action_replay_tests.bzl",
         "analysis_actions.bzl",
         "analysis_srcs.bzl",
         "analysis_srcs_test.bzl",

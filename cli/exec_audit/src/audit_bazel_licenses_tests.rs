@@ -152,9 +152,13 @@ fn a_license_text_is_never_read_from_the_dx_policy_file() {
     assert_eq!(judged, [Some("MIT")]);
 }
 
+type Graph = &'static [(&'static str, &'static [&'static str])];
+
 struct Linked {
     base: String,
     code: i32,
+    expressions: RefCell<Vec<String>>,
+    graph: Graph,
     deps: &'static str,
     queries: RefCell<Vec<Vec<String>>>,
 }
@@ -164,6 +168,8 @@ impl Linked {
         Self {
             base: base.to_string_lossy().into_owned(),
             code,
+            expressions: RefCell::default(),
+            graph: &[],
             deps,
             queries: RefCell::default(),
         }
@@ -186,6 +192,25 @@ impl QueryRunner for Linked {
 
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         self.queries.borrow_mut().push(argv.to_vec());
+        if let Some(path) = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--query_file="))
+        {
+            let expression = fs::read_to_string(path)?;
+            let labels: Vec<&str> = self
+                .graph
+                .iter()
+                .filter(|(from, _)| expression.contains(&format!("\"{from}\"")))
+                .flat_map(|(_, to)| to.iter().copied())
+                .chain(
+                    expression
+                        .starts_with("deps(set(\"//...\")")
+                        .then_some("//app:app"),
+                )
+                .collect();
+            self.expressions.borrow_mut().push(expression);
+            return Sources::answer(0, labels.join("\n"));
+        }
         if !argv.iter().any(|arg| arg == "cquery") {
             return Sources::answer(0, String::new());
         }
@@ -233,6 +258,16 @@ fn inventory(names: &[&str], module: &str) -> Vec<BazelInput> {
 }
 
 fn judged(code: i32, deps: &'static str, internal: &str) -> (LicenseResult, Vec<Vec<String>>) {
+    let (result, queries, _) = walked(code, deps, internal, &[]);
+    (result, queries)
+}
+
+fn walked(
+    code: i32,
+    deps: &'static str,
+    internal: &str,
+    graph: Graph,
+) -> (LicenseResult, Vec<Vec<String>>, Vec<String>) {
     let scratch = dx_test_scratch::tempdir("dx-linked-modules-");
     write_file(scratch.path(), "MODULE.bazel", "module(name = \"app\")\n");
     write_file(
@@ -250,7 +285,10 @@ fn judged(code: i32, deps: &'static str, internal: &str) -> (LicenseResult, Vec<
         repository: None,
         unread: None,
     };
-    let sources = Linked::new(scratch.path(), code, deps);
+    let sources = Linked {
+        graph,
+        ..Linked::new(scratch.path(), code, deps)
+    };
     let result = run_license(
         scratch.path(),
         &[AuditTarget {
@@ -275,7 +313,11 @@ fn judged(code: i32, deps: &'static str, internal: &str) -> (LicenseResult, Vec<
             temp_dir: scratch.path(),
         },
     );
-    (result, sources.queries.into_inner())
+    (
+        result,
+        sources.queries.into_inner(),
+        sources.expressions.into_inner(),
+    )
 }
 
 fn said(result: &LicenseResult, rule: &str) -> String {
@@ -311,6 +353,34 @@ fn only_modules_in_target_deps_are_judged_as_shipped() {
         Some(
             "deps(set(\"//...\") except kind(\"^_dx_subcommand rule$\", set(\"//...\")) except set(\"//skipped/...\"))"
         )
+    );
+}
+
+#[test]
+fn a_module_behind_another_platforms_select_branch_is_judged_as_shipped() {
+    let (result, _, expressions) = walked(
+        0,
+        "//app:app\n",
+        "",
+        &[
+            ("//app:app", &["@@linked+//:windows", "@@+pip+hub//:wheel"]),
+            ("@@+pip+hub//:wheel", &["@@tool+//:lib"]),
+        ],
+    );
+    assert_eq!(
+        said(&result, "license/UNKNOWN"),
+        "linked@1.0 license UNKNOWN denied in distributed"
+    );
+    assert!(
+        said(&result, "license/internal-modules").ends_with(": tool@1.0 UNKNOWN"),
+        "{:?}",
+        result.diagnostics
+    );
+    assert!(
+        expressions
+            .iter()
+            .all(|expression| !expression.contains("+pip+hub")),
+        "{expressions:?}"
     );
 }
 

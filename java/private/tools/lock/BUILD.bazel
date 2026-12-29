@@ -74,7 +74,7 @@ dx_subcommand(
 
 rust_test(
     name = "resolve_test",
-    size = "small",
+    size = "medium",
     srcs = ["tests/resolve_test.rs"],
     data = [
         "//java/private/quality/tools:jdk",
@@ -88,11 +88,10 @@ rust_test(
         "DX_MAVEN_JAVA": "$(rootpath //java/private/quality/tools:jdk_java)",
         "DX_MAVEN_RESOLVER": "$(rootpath @dx_prebuilt//:maven_projects_deploy.jar)",
         "GOLDEN": "$(rootpath //java/tests/fixtures/maven_lock:golden.lock.json)",
-        # Why: MavenLock and Gradle look up the host name, which stalls for seconds in the macOS sandbox without network; an empty hosts file fails it at once.
+        # Why: MavenLock and Gradle look up the host name, which stalls for seconds on macOS runners; an empty hosts file fails it at once.
         "JAVA_TOOL_OPTIONS": "-Djdk.net.hosts.file=/dev/null",
         "REPO": "$(rootpath //java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom)",
     },
-    shard_count = 4,
     tags = ["block-network"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = all_crate_deps(

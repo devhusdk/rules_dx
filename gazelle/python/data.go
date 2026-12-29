@@ -26,9 +26,10 @@ func filesBesideSources(args language.GenerateArgs, rep common.Reporter) ([]stri
 			!common.GitIgnored(args.Config, file, false, languageName, rep.Fail)
 	}
 	placedByOthers := common.PlacedByOthers(languageName)
+	built := isBuiltExtension(args)
 	var files []string
 	for _, name := range args.RegularFiles {
-		if isData(name) && !isProjectFile(name) && !isForeignSource(name) && !placedByOthers(name) {
+		if isData(name) && !isProjectFile(name) && !isForeignSource(name) && !placedByOthers(name) && !built(name) {
 			files = append(files, name)
 		}
 	}

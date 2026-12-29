@@ -67,6 +67,10 @@ static PROFILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const BAZEL_GC_IDLE_DELAY_SECS: u64 = 300;
 
+const BAZEL_COMMANDS: [&str; 10] = [
+    "aquery", "build", "coverage", "cquery", "fetch", "info", "mod", "query", "run", "test",
+];
+
 const RESOURCE_VERBS: [&str; 4] = ["build", "test", "coverage", "run"];
 
 const TEST_CONFIG_LISTS: [&str; 4] = [
@@ -108,6 +112,7 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     disk_cache: None,
     download_cache: Ok(None),
     download_space: Ok(None),
+    floor_dirs: Vec::new(),
     gc_idle_delay_secs: None,
     nested_remote_root: None,
     nested_shared: None,
@@ -295,12 +300,20 @@ impl<'call> RemoteSetup<'call> {
 pub struct UnknownDisk;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FreeFloor {
+    pub bytes: u64,
+    pub dirs: Vec<PathBuf>,
+    pub option: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BazelRcPolicy {
     pub bazel_disk_cache: Option<PathBuf>,
     pub disk_cache: Option<String>,
     pub download_cache: Result<Option<PathBuf>, UnknownDisk>,
     pub download_space: Result<Option<DiskSpace>, UnknownDisk>,
+    pub floor_dirs: Vec<PathBuf>,
     pub gc: CacheGc,
     pub gc_idle_delay_secs: Option<u64>,
     pub nested_remote_root: Option<PathBuf>,
@@ -573,6 +586,10 @@ impl BazelRcPolicy {
             disk_cache,
             download_cache: download_cache_dir(&lines, env_get, workspace, Os::host()),
             download_space: Err(UnknownDisk),
+            floor_dirs: [repo_contents_dir, download_dir]
+                .into_iter()
+                .filter_map(|dir| dir(&lines, env_get, workspace, Os::host()).ok().flatten())
+                .collect(),
             gc_idle_delay_secs,
             nested_remote_root: nested_root.clone().filter(|_| !ci),
             nested_shared: nested_root
@@ -871,6 +888,27 @@ impl BazelRcPolicy {
             .collect()
     }
 
+    #[must_use]
+    #[inline]
+    pub fn free_floor(&self, argv: &[String]) -> Option<FreeFloor> {
+        let at = argv
+            .iter()
+            .position(|word| BAZEL_COMMANDS.contains(&word.as_str()))?;
+        let (command, rest) = argv.get(at..)?.split_first()?;
+        let user_options: Vec<String> = rest
+            .iter()
+            .take_while(|word| *word != "--")
+            .cloned()
+            .collect();
+        let effective = dx_rc::effective_options(&self.rc_lines, command, &user_options);
+        let setting = last_flag_value(&effective, REPO_CONTENTS_GC_FREE_FLOOR_FLAG)?;
+        Some(FreeFloor {
+            bytes: byte_size(setting)?,
+            option: format!("{REPO_CONTENTS_GC_FREE_FLOOR_FLAG}={setting}"),
+            dirs: self.floor_dirs.clone(),
+        })
+    }
+
     fn cache_gc_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
         let contents = self.repo_contents_space.ok().flatten();
         let smallest = self
@@ -929,6 +967,15 @@ fn repo_contents_cache_dir(
     if user_sets(REPO_CONTENTS_GC_MAX_SIZE_FLAG) && user_sets(REPO_CONTENTS_GC_FREE_FLOOR_FLAG) {
         return Err(UnknownDisk);
     }
+    repo_contents_dir(lines, env_get, workspace, os)
+}
+
+fn repo_contents_dir(
+    lines: &[dx_rc::Line],
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    os: Os,
+) -> Result<Option<PathBuf>, UnknownDisk> {
     let options = dx_rc::effective_options(lines, "build", &[]);
     if let Some(dir) = last_flag_value(&options, REPO_CONTENTS_CACHE_FLAG) {
         return Ok((!dir.is_empty()).then(|| expand_path(dir, env_get, workspace)));
@@ -946,6 +993,15 @@ fn download_cache_dir(
     if dx_rc::any_user_line_sets(lines, &[REPO_CONTENTS_GC_FREE_FLOOR_FLAG]) {
         return Err(UnknownDisk);
     }
+    download_dir(lines, env_get, workspace, os)
+}
+
+fn download_dir(
+    lines: &[dx_rc::Line],
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    os: Os,
+) -> Result<Option<PathBuf>, UnknownDisk> {
     let options = dx_rc::effective_options(lines, "build", &[]);
     let root = repository_cache_root(lines, &options, env_get, workspace, os)?;
     Ok(root.map(|root| root.join("content_addressable")))
@@ -965,6 +1021,7 @@ fn repository_cache_root(
     let startup: Vec<String> = lines
         .iter()
         .filter(|line| line.is_startup_any())
+        .filter(|line| line.config().is_none_or(|config| config == os.as_str()))
         .flat_map(|line| line.tokens().to_vec())
         .collect();
     let root = last_flag_value(&startup, OUTPUT_USER_ROOT_FLAG)

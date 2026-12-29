@@ -164,7 +164,7 @@ When dx itself caused it, a successful run exits `1`. Otherwise it only reports,
 
 ## Disk Space
 
-Outside CI, dx warns (`disk_low`) when a disk it uses has less than 20 GiB free. Set `DX_DISK_WARN_BELOW_BYTES` to change that, and free space with:
+Outside CI, dx warns (`disk_low`) once per command when a disk it uses has less than 20 GiB free. When a disk that holds Bazel's repository caches has less free than `--repo_contents_cache_gc_min_free_space`, the warning names that flag, because Bazel then deletes cached downloads and repositories. With `--output json` the warning is also a `notice` event. Set `DX_DISK_WARN_BELOW_BYTES` to change the 20 GiB (`0` turns the warning off), and free space with:
 
 ```sh
 dx clean --disk --apply

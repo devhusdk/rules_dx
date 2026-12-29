@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["site.css"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "runtime_data",
+    srcs = glob(
+        ["**"],
+        allow_empty = True,
+        exclude = [
+            "**/*.t",
+            "BUILD.bazel",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)

@@ -48,10 +48,10 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
 - No `actions: write`? Submit a review with `gh api repos/devhusdk/rules_dx/pulls/<n>/reviews -f event=COMMENT -f body='/evidence platforms=["macos_arm64"] task=test scope=//pkg/...'`. It dispatches `evidence.yml` and replies with the run URL.
 - The block below says CI runs the full gate. Here it does not: CI runs on neither pull requests nor `main` (`tools/ci/ci_workflow/off.json`), so your local `dx check` and `dx test` are the only gate. Cover every package your change reaches.
-- Before you merge, run every test your change affects. Merge `origin/main` first, then:
-  1. List them: `bazel run //tools/ci/affected_tests:affected_tests_bin > /tmp/affected.txt`. It takes seconds and builds none of them. Add the tests of `//<lang>/...` for each file it says it cannot follow.
-  2. Run them: `bazel test --keep_going --skip_incompatible_explicit_targets --target_pattern_file=/tmp/affected.txt`.
-  3. If the list is too long for your machine, run the folders it names on GitHub: `gh api repos/devhusdk/rules_dx/actions/workflows/evidence.yml/dispatches -f ref=<branch> -f 'inputs[platforms]=["linux_x86_64"]' -f 'inputs[task]=test' -f 'inputs[scope]=//<folder>/... //<folder>/...'`. Tests you do not affect come from the cache.
+- Merge a PR only with `bazel run //tools/ci/affected_tests:land -- <pr> [<pattern>...]`, from its branch. It merges `origin/main`, runs the tests your change affects and `dx generate`, pushes, and squash-merges the commit it tested. If `main` moves meanwhile, it tests again.
+  - It stops at a file it cannot follow. Run it again with `//<lang>/...` for that file.
+  - If the list is too long for your machine, list it with `bazel run //tools/ci/affected_tests:affected_tests_bin`, run the folders it names on GitHub with `gh api repos/devhusdk/rules_dx/actions/workflows/evidence.yml/dispatches -f ref=<branch> -f 'inputs[platforms]=["linux_x86_64"]' -f 'inputs[task]=test' -f 'inputs[scope]=//<folder>/... //<folder>/...'`, and merge only while `origin/main` is still the commit you merged. Tests you do not affect come from the cache.
+  - A new external repository that builds targets from this one goes in `BUILT_FROM_HERE` in `tools/ci/affected_tests/src/lib.rs`, or its users' tests are missed.
 - After a change under `gazelle/`, run `dx generate --apply` at the root and commit the BUILD files it rewrites.
 - A reported failure may be fixed already: run it on a freshly fetched `origin/main` first.
 - Run a test that may take over 10 minutes in the background. A foreground shell cuts it off.

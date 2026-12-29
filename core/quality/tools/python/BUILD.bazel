@@ -110,6 +110,8 @@ python_binary(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
+    # Why: rules_py runs Python with -I, which ignores the PYTHONUTF8 the quality runner sets.
+    interpreter_options = ["-Xutf8"],
     main = "mbake_main.py",
     deps = ["@dx_quality_pypi//mbake"],
 )

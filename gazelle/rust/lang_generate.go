@@ -1086,7 +1086,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 		merged.platform[constraint] = gate(deps)
 	}
 	for _, sel := range hand.selects {
-		if left := dropFromSelect(sel, in(gated)); left != nil {
+		if left := dropFromSelect(sel, func(dep string) bool { return in(gated)(dep) || c.policy.removed != nil && c.policy.removed(dep) }); left != nil {
 			merged.selects = append(merged.selects, left)
 		}
 	}
@@ -1098,7 +1098,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 		}
 	}
 	for _, item := range hand.items {
-		if !in(listed)(item.Value) && (missingCall || c.policy.owned.stays(item)) && !slices.Contains(c.policy.replaced, item.Value) {
+		if !in(listed)(item.Value) && (missingCall || c.policy.owned.stays(item)) && !c.policy.gone(item) && !slices.Contains(c.policy.replaced, item.Value) {
 			extra = append(extra, spell([]string{item.Value}, listed)...)
 		}
 	}
@@ -1275,6 +1275,10 @@ func looseItems(sel bzl.Expr) map[*bzl.StringExpr]bool {
 		return list
 	})
 	return loose
+}
+
+func (d cargoDeps) gone(item *bzl.StringExpr) bool {
+	return d.removed != nil && !rule.ShouldKeep(item) && d.removed(item.Value)
 }
 
 func dropFromSelect(sel bzl.Expr, drop func(string) bool) (left bzl.Expr) {

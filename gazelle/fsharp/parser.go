@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/fsharp"
@@ -79,8 +80,11 @@ var (
 func Parse(content []byte) common.ParsedSource {
 	content = common.StripBOM(content)
 	masked := common.MaskFSharpStyle(content)
-	tree := treesitter.Parse(grammar(), blankOpenTypeArgs(content, masked))
+	tree := treesitter.ParsePartial(grammar(), blankOpenTypeArgs(content, masked))
 	defer tree.Release()
+	if tree.HasError {
+		broken.Note(content)
+	}
 	decl, ok := treeTopDecl(tree, masked)
 	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree, masked)}
 	return common.ParsedSource{

@@ -442,6 +442,7 @@ func usersOf(ix *resolve.RuleIndex, lang, kind string, libraries []resolve.FindR
 }
 
 func (l idlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer KeepDeps(c, from, r)
 	library, ok := raw.(boundLibrary)
 	b, bound := l.binding(r.Kind())
 	if !ok || !bound || b.Attr != "library" {

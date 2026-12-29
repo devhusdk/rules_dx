@@ -69,6 +69,7 @@ func NewLanguage() language.Language {
 }
 
 func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	spec := l.ResolveSpecFor(c, r, from)
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
@@ -161,6 +162,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return err == nil && len(owners.NotHeld([]string{src}, TestKind, name)) == 0
 	})
 	modules = written.place(modules, conventional, unkept)
+	if len(modules) == 0 {
+		modules = scriptsOfLostModules(args, conventional)
+	}
 	if len(modules) == 0 && len(tests) == 0 && len(planned) == 0 {
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, owns(args, kinds, conventional))
 	}
@@ -425,3 +429,21 @@ func readContent(args language.GenerateArgs, file string, rep common.Reporter) (
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }
+
+func scriptsOfLostModules(args language.GenerateArgs, name string) []string {
+	if args.File == nil {
+		return nil
+	}
+	for _, r := range args.File.Rules {
+		if r.Kind() != LibraryKind || r.Name() != name {
+			continue
+		}
+		srcs := common.LocalSources(args.File, r, "srcs")
+		gone := func(src string) bool { return !common.IsFile(args.Config, path.Join(args.Rel, src)) }
+		if !slices.ContainsFunc(srcs, func(src string) bool { return isModuleFile(src) && gone(src) }) {
+			return nil
+		}
+		return slices.DeleteFunc(srcs, func(src string) bool { return gone(src) || !isLibrarySource(src) })
+	}
+	return nil
+}

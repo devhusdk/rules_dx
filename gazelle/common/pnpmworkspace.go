@@ -225,14 +225,15 @@ func readNpmLinks(c *config.Config, dir string) npmLinks {
 
 func DropPackageWithoutManifest(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, kind, name string) language.GenerateResult {
 	existing := ExistingRule(args.File, kind, name)
-	if existing == nil || HasComputedSources(existing) {
+	if existing == nil || HasComputedSources(existing) || slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == kind && r.Name() == name }) {
 		return result
 	}
 	srcs := existing.AttrStrings("srcs")
 	entries := NewEntries(args, kinds)
-	if entries.Unedited(existing) && slices.ContainsFunc(srcs, isNpmManifestSource) && !slices.ContainsFunc(srcs, func(src string) bool {
+	manifestless := !slices.Contains(args.RegularFiles, npmManifestFile) && !slices.Contains(args.GenFiles, npmManifestFile) && !entries.generated(npmManifestFile)
+	if entries.Unedited(existing) && slices.ContainsFunc(srcs, isNpmManifestSource) && (manifestless || !slices.ContainsFunc(srcs, func(src string) bool {
 		return !entries.Gone(src) && (entries.classify(src) != LabelEntry || entries.generated(src))
-	}) {
+	})) {
 		result.Empty = append(result.Empty, rule.NewRule(kind, name))
 		if ExistingRule(args.File, NpmManifestKind, compiledManifestName) != nil {
 			result.Empty = append(result.Empty, rule.NewRule(NpmManifestKind, compiledManifestName))

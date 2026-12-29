@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/tsx"
@@ -22,14 +23,15 @@ var (
 )
 
 func parseJS(src []byte) (*treesitter.Tree, *ts.Language) {
-	tree := treesitter.Parse(tsxGrammar(), src)
+	tree := treesitter.ParsePartial(tsxGrammar(), src)
 	if tree.HasError {
-		alt := treesitter.Parse(tsGrammar(), src)
+		alt := treesitter.ParsePartial(tsGrammar(), src)
 		if !alt.HasError {
 			tree.Release()
 			return alt, tsGrammar()
 		}
 		alt.Release()
+		broken.Note(src)
 	}
 	return tree, tsxGrammar()
 }

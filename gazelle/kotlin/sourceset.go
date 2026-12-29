@@ -43,7 +43,8 @@ func testRoots(c *config.Config, project string) []string {
 		return nil
 	}
 	sets := common.Folders(c, project)
-	if !slices.Contains(sets, commonTestSources) || !slices.Contains(sets, jvmTestSources) {
+	shared := slices.Contains(sets, commonTestSources) || common.ListsTestsUnder(c, project, jvmTestSources)
+	if !shared || !slices.Contains(sets, jvmTestSources) {
 		return nil
 	}
 	var roots []string

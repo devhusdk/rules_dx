@@ -34,6 +34,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/broken",
         "//gazelle/common/treesitter",
         "//gazelle/ocaml/syntax",
         "@com_github_bazelbuild_buildtools//build",

@@ -34,6 +34,7 @@ type buildGraph struct {
 	aliases  map[label.Label][]label.Label
 	kinds    map[label.Label]string
 	removed  map[label.Label]bool
+	broken   map[string]bool
 	groups   map[label.Label]func() []string
 	imported map[label.Label][]label.Label
 	pending  []func(ix *resolve.RuleIndex)
@@ -405,6 +406,10 @@ func outlivesEmpty(r *rule.Rule, info rule.KindInfo) bool {
 		}
 	}
 	return false
+}
+
+func IsRemovedTarget(c *config.Config, from label.Label, dep string) bool {
+	return buildGraphOf(c).removed[inRepo(CanonicalLabel(from, dep))]
 }
 
 func (g *buildGraph) removedDeps(from label.Label, old build.Expr) []string {

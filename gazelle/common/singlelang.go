@@ -476,6 +476,7 @@ func (l *SingleLang) linkedLibraries(c *config.Config, ix *resolve.RuleIndex, li
 }
 
 func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer KeepDeps(c, from, r)
 	if l.spec.NpmPackageKind != "" && r.Kind() == l.spec.NpmPackageKind {
 		resolveNpmPackage(ix, r, from)
 		return

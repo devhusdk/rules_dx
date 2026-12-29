@@ -170,16 +170,19 @@ app/version.h: app/version.txt
    cc_library(
        name = "version",
        hdrs = ["version.h"],
+       includes = ["."],
    )
    ```
 
-2. Let `dx` write the other targets, including `make_version_bin` for the
-   script, then build:
+2. Let `dx` write the other targets, then build. It writes `make_version_bin`
+   for a script with an `if __name__ == "__main__":` block:
 
    ```sh
    dx generate --apply app
    dx build //app:version_header
    ```
+
+`includes` lets code next to the header write `#include "version.h"`.
 
 `srcs` lists every file the command reads, `outs` every file it writes, and
 `tools` the programs it runs. In `cmd`, `$@` is the single output file.

@@ -3,12 +3,10 @@
 import signal
 import subprocess
 import sys
-import threading
 import unittest
 from pathlib import Path
 
 EXIT_CODE = 23
-LIMIT_SECONDS = 20
 
 
 class CtrlBreakTest(unittest.TestCase):
@@ -22,8 +20,6 @@ class CtrlBreakTest(unittest.TestCase):
             stdout=subprocess.PIPE,
             text=True,
         ) as child:
-            limit = threading.Timer(LIMIT_SECONDS, child.kill)
-            limit.start()
             try:
                 assert child.stdout is not None
                 assert child.stdout.readline() == "ready\n", (
@@ -32,7 +28,6 @@ class CtrlBreakTest(unittest.TestCase):
                 child.send_signal(signal.CTRL_BREAK_EVENT)
                 output, _ = child.communicate()
             finally:
-                limit.cancel()
                 child.kill()
         result = (output, child.returncode)
         assert result == ("cleaned up", EXIT_CODE), result

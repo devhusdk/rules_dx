@@ -2,7 +2,6 @@ defmodule ServerTest do
   use ExUnit.Case, async: true
 
   @package "elixir/tests/fixtures/server"
-  @timeout 30_000
 
   setup do
     tmp = System.fetch_env!("TEST_TMPDIR")
@@ -79,22 +78,24 @@ defmodule ServerTest do
 
   defp ask(server, line) do
     Port.command(server, line <> "\n")
-    assert_receive {^server, {:data, {:eol, answer}}}, @timeout
-    String.trim_trailing(answer, "\r")
+
+    receive do
+      {^server, {:data, {:eol, answer}}} -> String.trim_trailing(answer, "\r")
+    end
   end
 
   defp exit_status(server, line) do
     Port.command(server, line <> "\n")
-    assert_receive {^server, {:exit_status, status}}, @timeout
-    status
+
+    receive do
+      {^server, {:exit_status, status}} -> status
+    end
   end
 
   defp finish(server, output) do
     receive do
       {^server, {:data, {_, line}}} -> finish(server, output <> line <> "\n")
       {^server, {:exit_status, status}} -> {output, status}
-    after
-      @timeout -> flunk("The program did not end:\n" <> output)
     end
   end
 end

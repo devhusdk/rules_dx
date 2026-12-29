@@ -41,5 +41,8 @@ collect(Port, Acc) ->
     receive
         {Port, {data, Data}} -> collect(Port, <<Acc/binary, Data/binary>>);
         {Port, {exit_status, Status}} -> {Status, binary_to_list(Acc)}
-    after 60000 -> ct:fail("kvctl did not exit")
+    after test_limit() -> ct:fail("kvctl did not exit")
     end.
+
+test_limit() ->
+    (list_to_integer(os:getenv("TEST_TIMEOUT")) - 5) * 1000.

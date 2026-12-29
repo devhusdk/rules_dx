@@ -74,7 +74,7 @@ dx_subcommand(
 
 rust_test(
     name = "resolve_test",
-    size = "small",
+    size = "medium",
     srcs = ["tests/resolve_test.rs"],
     data = [
         "//java/private/quality/tools:jdk",

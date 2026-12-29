@@ -410,6 +410,16 @@ pub trait Runner {
     }
 
     #[inline]
+    fn run_without_stdout(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.run(argv, cwd, env)
+    }
+
+    #[inline]
     fn run_watched(
         &self,
         argv: &[String],

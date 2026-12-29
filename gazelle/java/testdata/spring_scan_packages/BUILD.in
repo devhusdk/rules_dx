@@ -1,0 +1,1 @@
+# gazelle:resolve java org.springframework.boot.autoconfigure.SpringBootApplication //third_party:spring

@@ -145,6 +145,20 @@ impl BinaryLauncher {
             .unwrap_or_else(|| ChildStatus::signalled(None)))
     }
 
+    fn run_with_stdout_into(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        stdout: Box<dyn Write + Send>,
+    ) -> io::Result<ChildStatus> {
+        let mut spec = stream_spec(argv, cwd, env, false, false, Vec::new(), true);
+        spec.stdout = StreamOutput::Forward(stdout);
+        Ok(self
+            .stream(spec)?
+            .unwrap_or_else(|| ChildStatus::signalled(None)))
+    }
+
     fn run_held(
         &self,
         argv: &[String],
@@ -254,6 +268,16 @@ impl Runner for BinaryLauncher {
         } else {
             self.run_held(argv, cwd, env, &mut stderr_tail::Tee)
         }
+    }
+
+    #[inline]
+    fn run_without_stdout(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.run_with_stdout_into(argv, cwd, env, Box::new(io::sink()))
     }
 
     #[inline]
@@ -390,6 +414,16 @@ impl Runner for Holding<'_> {
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
         self.inner.run_quietly(argv, cwd, env)
+    }
+
+    #[inline]
+    fn run_without_stdout(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.inner.run_without_stdout(argv, cwd, env)
     }
 
     #[inline]

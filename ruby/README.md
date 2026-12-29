@@ -60,8 +60,9 @@ On Linux you can also build native gems for another CPU:
 dx build --platform linux_arm64
 ```
 
-A gem that runs a program it just compiled, or that builds with Rake, CMake or
-Cargo, does not cross-compile.
+Rust gems that use `rb-sys` cross-compile too. A gem that runs a program it just
+compiled does not, and neither does one that builds from a `Rakefile`,
+`CMakeLists.txt` or `Cargo.toml` instead of an `extconf.rb`.
 
 ### Prebuilt platform gems
 

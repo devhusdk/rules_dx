@@ -8,7 +8,7 @@ fn main() {
     process::exit(quality_worker::main_with("matrix_runner", run, &args));
 }
 
-fn run(args: &[String]) -> Result<(), String> {
+fn run(args: &[String], _inputs: Option<&quality_worker::Inputs>) -> Result<(), String> {
     for invocation in invocations(args, &["--output", "--shard"], REAL_TOOLS)? {
         quality_runner_live::run(
             &invocation.request,

@@ -10,6 +10,7 @@ pub(crate) fn shell_signal(exit: i32) -> Option<String> {
         .then(|| super::signal(ExitStatus::from_raw(exit.saturating_sub(128))))
 }
 
+#[derive(Debug)]
 pub(crate) struct Tree {
     group: Pid,
 }

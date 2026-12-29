@@ -38,6 +38,15 @@
 			],
 			"configs": ["nuxt.config"],
 			"tsconfig": ".nuxt/tsconfig.app.json",
+			"scopes": {
+				"server": {
+					"tsconfig": ".nuxt/tsconfig.server.json",
+					"declarations": [
+						".nuxt/types/nitro-nuxt.d.ts",
+						".nuxt/types/nitro.d.ts"
+					]
+				}
+			},
 			"aliases": {
 				"#server": ["server"],
 				"#shared": ["shared"],

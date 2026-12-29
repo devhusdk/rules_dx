@@ -209,6 +209,8 @@ def typescript_output_options(kwargs, srcs, own):
         options["rewriteRelativeImportExtensions"] = True
     if type(srcs) == "list" and not kwargs.get("preserve_jsx", None) and all([str(src).endswith((".ts", ".mts", ".cts")) for src in srcs]):
         options["jsx"] = "react-jsx"
+        options["jsxFactory"] = None
+        options["jsxFragmentFactory"] = None
     return options | own
 
 def dx_scoped_tsconfig_kwargs(kwargs, srcs = None):

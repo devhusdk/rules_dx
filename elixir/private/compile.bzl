@@ -5,7 +5,7 @@ load("//elixir/private:providers.bzl", "ElixirRunInfo", "ElixirTestInfo")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
 load("//erlang/private:app.bzl", "app_file")
 load("//erlang/private:compile.bzl", "ErlcInputsInfo", "erlang_bytecode", _erlc_opts = "erlc_opts")
-load("//erlang/private:erl_libs.bzl", "app_providers", "compile_erl_libs", "distinct", "erl_libs_root_path")
+load("//erlang/private:erl_libs.bzl", "app_providers", "app_with_deps", "compile_erl_libs", "distinct", "erl_libs_root_path")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
 
 visibility(["//elixir/private/tools", "//erlang/private/quality"])
@@ -35,6 +35,41 @@ ElixirCompileInfo = provider(
 def test_app(dep):
     """Returns what tests load for one dependency: its test environment compile when it has one."""
     return dep[ElixirTestInfo].app if ElixirTestInfo in dep else dep
+
+def _carried_run_info(deps):
+    infos = [dep[ElixirRunInfo] for dep in deps if ElixirRunInfo in dep]
+    if not infos:
+        return []
+    return [ElixirRunInfo(
+        configs = distinct([config for info in infos for config in info.configs]),
+        env = "",
+        files = depset(transitive = [info.files for info in infos]),
+    )]
+
+def _carried_test_info(target, deps):
+    tested = [dep[ElixirTestInfo] for dep in deps if ElixirTestInfo in dep]
+    if not tested:
+        return []
+    return [ElixirTestInfo(
+        app = app_with_deps(target, [test_app(dep) for dep in deps]),
+        configs = distinct([config for info in tested for config in info.configs]),
+        files = depset(transitive = [info.files for info in tested]),
+    )]
+
+def _elixir_carry_aspect_impl(target, ctx):
+    if ErlangAppInfo not in target or ElixirRunInfo in target:
+        return []
+    upstream = getattr(ctx.rule.attr, "upstream", None)
+    if upstream:
+        return [upstream[info] for info in [ElixirRunInfo, ElixirTestInfo] if info in upstream]
+    deps = getattr(ctx.rule.attr, "deps", [])
+    return _carried_run_info(deps) + _carried_test_info(target, deps)
+
+elixir_carry_aspect = aspect(
+    implementation = _elixir_carry_aspect_impl,
+    doc = "Gives an application that is not Elixir the Mix configurations and test compiles of the Elixir applications below it.",
+    attr_aspects = ["deps", "upstream"],
+)
 
 def add_mix_config(args, config):
     """Adds the argument that makes the Elixir driver load one Mix configuration."""
@@ -104,7 +139,7 @@ elixir_bytecode = rule(
     attrs = {
         "app_file": attr.label(allow_single_file = [".app"], mandatory = True, doc = "The .app file with an empty modules key; the action writes it into the directory with the compiled modules."),
         "data": attr.label_list(allow_files = True, doc = "Files the compiler reads."),
-        "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications the sources need at compile time."),
+        "deps": attr.label_list(providers = [ErlangAppInfo], aspects = [elixir_carry_aspect], doc = "Applications the sources need at compile time."),
         "dest": attr.string(mandatory = True, doc = "The output directory below the package."),
         "elixirc_opts": attr.string_list(doc = "elixirc options."),
         "erlang": attr.label_list(allow_files = [".beam"], doc = "The compiled Erlang modules of the same application, which the sources can call at compile time."),
@@ -144,6 +179,7 @@ def _app_info(ctx, beam, deps, name = None):
         srcs = ctx.files.srcs,
         deps = deps,
         name = name,
+        priv_targets = ctx.attr.priv,
     )
 
 def _test_info(ctx, compiled):
@@ -183,7 +219,7 @@ elixir_app_info = rule(
     attrs = {
         "app_name": attr.string(mandatory = True, doc = "The application name."),
         "beam": attr.label_list(allow_files = True, doc = "The ebin directory."),
-        "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications this one needs at run time."),
+        "deps": attr.label_list(providers = [ErlangAppInfo], aspects = [elixir_carry_aspect], doc = "Applications this one needs at run time."),
         "erlang": attr.label_list(providers = [ErlcInputsInfo], doc = "The compile of the Erlang sources, whose modules are already in the ebin directory."),
         "extra_apps": attr.string_list(doc = "OTP application names the .app file lists on top of deps."),
         "hdrs": attr.label_list(allow_files = [".hrl"], doc = "Headers other applications may include."),

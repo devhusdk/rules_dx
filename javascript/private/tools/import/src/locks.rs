@@ -1,4 +1,4 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_lock::Error;
 use jsonc_parser::ParseOptions;
 use yaml_serde::{Mapping, Value};
@@ -24,6 +24,28 @@ pub(crate) fn read(file: &str, text: &str) -> Result<BTreeSet<Locked>, Error> {
     };
     found.map_err(|error| Error::new(format!("{file}: {error}")))
 }
+pub(crate) fn hoisted_peers(file: &str, text: &str) -> Result<BTreeMap<String, String>, Error> {
+    if file.ends_with("bun.lock") || file.ends_with("yarn.lock") {
+        return Ok(BTreeMap::new());
+    }
+    let lock: Value =
+        serde_json::from_str(text).map_err(|error| Error::new(format!("{file}: {error}")))?;
+    let packages = lock.get("packages").and_then(Value::as_mapping);
+    Ok(packages
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, entry)| {
+            let name = key.as_str()?.strip_prefix("node_modules/")?;
+            let is_hoisted_peer = !name.contains("node_modules/")
+                && flag(entry, "peer")
+                && !flag(entry, "link")
+                && entry.get("name").is_none();
+            let version = self::text(entry, "version")?;
+            is_hoisted_peer.then(|| (name.to_owned(), version.to_owned()))
+        })
+        .collect())
+}
+
 #[must_use]
 pub(crate) fn yarn_lock(packages: &BTreeSet<Locked>) -> String {
     let mut lines = vec!["# yarn lockfile v1\n".to_owned()];

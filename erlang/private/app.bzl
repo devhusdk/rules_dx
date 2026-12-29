@@ -115,6 +115,7 @@ def _erlang_app_info_impl(ctx):
         license_files = ctx.files.license_files,
         srcs = ctx.files.srcs,
         deps = ctx.attr.deps,
+        priv_targets = ctx.attr.priv,
     )
 
 _erlang_app_info = rule(

@@ -47,7 +47,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Never pass `--announce_rc`. It prints the remote cache key.
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
 - No `actions: write`? Submit a review with `gh api repos/devhusdk/rules_dx/pulls/<n>/reviews -f event=COMMENT -f body='/evidence platforms=["macos_arm64"] task=test scope=//pkg/...'`. It dispatches `evidence.yml` and replies with the run URL.
-- The block below says CI runs the full gate. Here it does not: CI runs on neither pull requests nor `main` (`tools/ci/ci_workflow/off.json`), so your local `dx check` and `dx test` are the only gate. Cover every package your change reaches.
+- CI runs on neither pull requests nor `main` (`tools/ci/ci_workflow/off.json`), so your local `dx check` and `dx test` are the only gate. Cover every package your change reaches.
 - Merge a PR only with `bazel run //tools/ci/affected_tests:land -- <pr> [<pattern>...]`, from its branch. It merges `origin/main`, runs the tests your change affects and `dx generate`, pushes, and squash-merges the commit it tested. If `main` moves meanwhile, it tests again.
   - It stops at a file it cannot follow. Run it again with `//<lang>/...` for that file.
   - If the list is too long for your machine, list it with `bazel run //tools/ci/affected_tests:affected_tests_bin`, run the folders it names on GitHub with `gh api repos/devhusdk/rules_dx/actions/workflows/evidence.yml/dispatches -f ref=<branch> -f 'inputs[platforms]=["linux_x86_64"]' -f 'inputs[task]=test' -f 'inputs[scope]=//<folder>/... //<folder>/...'`, and merge only while `origin/main` is still the commit you merged. Tests you do not affect come from the cache.
@@ -61,7 +61,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Start: in a checkout only you use (a cloud session, a container, your tool's own worktree), work there. In a shared one, run `dx worktree add <branch>`, work in the slot it prints, then `dx worktree release`.
 - Fix first: `dx check --apply <paths>`.
 - Then verify: `dx test <paths>`.
-- Before a PR: `dx check <paths>`. CI runs the full gate.
+- Before a PR: `dx check <paths>`. Where CI does not run dx, your `dx check` and `dx test` runs are the only gate.
 - One file: `dx test <file>`.
 - One test: `dx test <label> -- --test_filter=<name>`.
 - Read the `--output=json` result.

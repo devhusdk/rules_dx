@@ -219,6 +219,9 @@ func TestParseImportsTreeSitterShapes(t *testing.T) {
 		{"unclosed string after imports", "package p\nimport a.B\nimport c.D\nobject O { val s = \"oops\n", []string{"a.B", "c.D"}},
 		{"given selector", "import x.{given Foo, Y}\n", []string{"x.*", "x.Y"}},
 		{"hide with as", "import x.{Y as _, Z as W}\n", []string{"x.Z"}},
+		{"export", "package p\nexport a.b.C\nexport d.e.{F, G}\n", []string{"a.b.C", "d.e.F", "d.e.G"}},
+		{"export of a member value", "class Copier(printer: Printer) { export printer.status }\n", nil},
+		{"export through an import", "import a.b.Ops\nobject Api { export Ops.run }\n", []string{"a.b.Ops", "a.b.Ops.run"}},
 		{"comment between segments", "import a./*c*/B\n", []string{"a.B"}},
 	}
 	for _, tt := range tests {

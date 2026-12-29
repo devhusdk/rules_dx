@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -78,7 +79,18 @@ func followedDir(fsys fs.FS, name string, e fs.DirEntry) (info fs.FileInfo, skip
 	if !info.IsDir() {
 		return nil, !regular(info.Mode()), nil
 	}
+	if link && bazelConvenienceLink(fsys, name) {
+		return nil, true, nil
+	}
 	return info, false, nil
+}
+
+func bazelConvenienceLink(fsys fs.FS, name string) bool {
+	if !strings.HasPrefix(path.Base(name), "bazel-") {
+		return false
+	}
+	target, err := fs.ReadLink(fsys, name)
+	return err == nil && slices.Contains(strings.Split(filepath.ToSlash(target), "/"), "execroot")
 }
 
 type SourceTree struct {

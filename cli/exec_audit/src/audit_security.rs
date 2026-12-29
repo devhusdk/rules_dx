@@ -243,6 +243,12 @@ fn collect_target(
         mut packages,
         texts,
     } = read_locked(workspace, target).map_err(|error| (ErrorCode::AuditFailed, error))?;
+    check_is_current(workspace, set, &texts).map_err(|error| {
+        (
+            ErrorCode::AuditFailed,
+            DxError::from(&error).with_context(format!("failed to assess {label}")),
+        )
+    })?;
     let family = if set.ecosystem == Ecosystem::Apt {
         ubuntu::advisory_family(texts.iter().map(|entry| entry.1.as_str())).map_err(|error| {
             (

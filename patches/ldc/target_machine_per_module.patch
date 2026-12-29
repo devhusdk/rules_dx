@@ -1,4 +1,4 @@
-Upstream: https://github.com/ldc-developers/ldc/pull/5341
+Upstream: ldc-developers/ldc#5341
 Why: LDC writes all modules of a command with one TargetMachine. LLVM (issue 252121) keeps the addresses of the `llvm.used` globals of each module in it and never clears them, so a later global at a reused address gets `SHF_GNU_RETAIN` and its own section, and the archive differs from run to run. The patch gives each module its own TargetMachine.
 --- a/driver/toobj.cpp
 +++ b/driver/toobj.cpp

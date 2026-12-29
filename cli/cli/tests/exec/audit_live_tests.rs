@@ -546,8 +546,13 @@ pub(super) fn write_maven_lock(harness: &Harness) {
 
 pub(super) fn write_nuget_lock(harness: &Harness) {
     harness.write_source(
+        &format!("third_party/dotnet/{}", manifest_of(Ecosystem::Nuget)),
+        "<Project />\n",
+    );
+    harness.write_dx_lock(
         &format!("third_party/dotnet/{}", Ecosystem::Nuget.lockfile()),
-        "{\"packages\": []}\n",
+        "nuget",
+        &serde_json::json!([]),
     );
 }
 

@@ -26,8 +26,9 @@ This page fixes the two data files of a language directory: the manifest and the
 - A tool runs by default for every class in its `tool()` row. To keep it off, its support row names the tool it collides with in `collides_with`, or the open problem in `off`.
 - `core/modules/lang_data.bzl` fills in the defaults. A manifest writes only the exceptions.
 - The `dx_langs` extension reads the `lang.json` of every top-level directory that has one. Starlark gets them from `@dx_langs//:langs.bzl`, and the generators from `@dx_langs//:languages.json`.
+- `test_layout` is the one phrase that says where a test of the language goes and how it is named.
 - Its `commands` entry maps a tool name to the `@rules_dx` label a dx command runs for the language.
-- `cli/families/languages.json` is generated at build time from the `quality`, `docs`, `setup` and `commands` entries, with `core/quality/core_aspects.json` as its `core` section, and read by the dx plan registry.
+- `cli/families/languages.json` is generated at build time from the `quality`, `docs`, `setup`, `commands` and `test_layout` entries, with `core/quality/core_aspects.json` as its `core` section, and read by the dx plan registry.
 
 ## Tool pins
 

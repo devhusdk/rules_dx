@@ -18,6 +18,7 @@ var (
 	moduleFileRE    = regexp.MustCompile(`(?i)([A-Za-z0-9_][A-Za-z0-9_.\-]*)\.ps[dm]1\b`)
 	moduleIdentRE   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.\-]*$`)
 	requiresRE      = regexp.MustCompile(`(?i)^#requires\b`)
+	loadsRE         = regexp.MustCompile(`(?i)^(?:(?:import-module|ipmo|using\s+module)\s|[.&]\s)`)
 	variablePath    = regexp.MustCompile(`\s\$(?:[\w:]+|\{[\w:]+\})[/\\][\w.*$]`)
 	loadsVariable   = regexp.MustCompile(`^\s*[.&]\s*(?:[$(]|"[^"\r\n]*\$)`)
 	scriptText      = regexp.MustCompile(`(?i)\[scriptblock\]::create|\binvokescript\b`)
@@ -83,17 +84,20 @@ func ParseScript(content []byte, manifest bool) Script {
 	computed, runs, sources := false, false, false
 	var folders []Folder
 	var files []string
-	tree := treesitter.Parse(grammar(), maskVariablePaths(content))
-	defer tree.Release()
-	if tree.Root != nil {
-		add := func(names []string) {
-			for _, name := range names {
-				if name == "" {
-					computed = true
-				} else {
-					imports[name] = true
-				}
+	add := func(names []string) {
+		for _, name := range names {
+			if name == "" {
+				computed = true
+			} else {
+				imports[name] = true
 			}
+		}
+	}
+	scan := func(content []byte) (broken bool) {
+		tree := treesitter.Parse(grammar(), maskVariablePaths(content))
+		defer tree.Release()
+		if tree.Root == nil {
+			return tree.HasError
 		}
 		tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 			switch tree.Type(n) {
@@ -125,11 +129,55 @@ func ParseScript(content []byte, manifest bool) Script {
 			}
 			return true
 		})
+		return tree.HasError
+	}
+	if scan(content) {
+		for _, statement := range loadStatements(content) {
+			scan(statement)
+		}
 	}
 	if !sources {
 		folders = nil
 	}
 	return Script{Folders: folders, Imports: slices.Sorted(maps.Keys(imports)), Siblings: slices.Sorted(maps.Keys(siblings)), Computed: computed || scriptText.Match(content), Runs: runs, Files: files}
+}
+
+func loadStatements(content []byte) [][]byte {
+	var out [][]byte
+	var statement []byte
+	closer := ""
+	for line := range bytes.SplitSeq(content, []byte("\n")) {
+		text := strings.TrimSpace(string(line))
+		if closer != "" {
+			if strings.Contains(text, closer) && (closer == "#>" || strings.HasPrefix(text, closer)) {
+				closer = ""
+			}
+			continue
+		}
+		if statement == nil && !loadsRE.MatchString(text) {
+			closer = opens(text)
+			continue
+		}
+		joined, continued := strings.CutSuffix(text, "`")
+		statement = append(statement, joined+" "...)
+		if continued || strings.HasSuffix(text, ",") {
+			continue
+		}
+		out, statement = append(out, statement), nil
+	}
+	return out
+}
+
+func opens(line string) string {
+	switch {
+	case strings.HasSuffix(line, `@'`):
+		return `'@`
+	case strings.HasSuffix(line, `@"`):
+		return `"@`
+	case strings.LastIndex(line, "<#") > strings.LastIndex(line, "#>"):
+		return "#>"
+	}
+	return ""
 }
 
 func literalValues(tokens []token) []string {

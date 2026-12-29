@@ -68,6 +68,29 @@ JS_CASES = [
     ),
 ] + [
     matrix_case(
+        name = "matrix_javascript_biome_excluded_only_" + capability,
+        capability = capability,
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "javascript",
+        generated = {"matrix/biome_excluded/skipped.js": "debugger\n"},
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["biome", "biome"],
+        toolfile_srcs = [
+            ":biome_narrow/narrow.json",
+            "//core/quality/configs/biome:config.json",
+        ],
+        toolfile_rels = [
+            "core/quality/testdata/biome_narrow/biome.json",
+            "",
+        ],
+        config_tools = ["biome"],
+        config_files = [":biome_narrow/narrow.json"],
+        config_rels = ["core/quality/testdata/biome_narrow/biome.json"],
+    )
+    for capability in ["format", "lint"]
+] + [
+    matrix_case(
         name = "matrix_javascript_biome_below_config_" + capability,
         capability = capability,
         tool = "biome",

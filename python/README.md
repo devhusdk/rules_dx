@@ -229,7 +229,8 @@ If `__main__.py` uses relative imports, the target sets
 
 ### Protobuf and gRPC
 
-Add `grpcio` to `pyproject.toml`, then:
+Add `grpcio` to `pyproject.toml`. `dx generate` writes `python_grpc_library` for
+a service only when your lock has it:
 
 ```starlark
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")

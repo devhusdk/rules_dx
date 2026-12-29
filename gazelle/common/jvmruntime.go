@@ -99,7 +99,7 @@ func withoutRuntimeLabels(c *config.Config, rel string, value build.Expr) build.
 	rest := *list
 	rest.List = slices.DeleteFunc(slices.Clone(list.List), func(item build.Expr) bool {
 		text, plain := item.(*build.StringExpr)
-		return plain && slices.Contains(known, text.Value)
+		return plain && (slices.Contains(known, text.Value) || scannedByBinary(c, rel, text.Value))
 	})
 	return &rest
 }

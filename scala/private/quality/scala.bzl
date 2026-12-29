@@ -3,7 +3,8 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
 load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
+load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
 load(":dialect.bzl", "ScalaDialectInfo", "ScalafixToolInfo", "scala_dialect_aspect", "scalafix_tool_aspect")
 load(":scalac_check.bzl", "ScalacCheckInfo", "scalac_check_aspect")
@@ -20,6 +21,7 @@ TOOLS = {
         "capabilities": ["lint"],
         "jvm_entry": "scalafix.cli.Cli.main",
         "kind": "executable",
+        "reads_configs": ["scalafmt"],
         "resources": "jvm_lint",
     },
     "scalafmt": {
@@ -56,7 +58,7 @@ def _scalafix_context(target, what):
         fail(what + ": scalafix found no compiled jar for this target")
     return sorted(owned.values(), key = lambda f: f.path)
 
-def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
+def _scalafix_hook(target, ctx, resolved, _capability, what, _shared):
     if JavaInfo not in target:
         return without(resolved, "scalafix", LISTED_ONLY)
     owned = _scalafix_context(target, what)
@@ -64,6 +66,8 @@ def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
     inputs = []
     for index, jar in enumerate(owned):
         stage(tool_files, inputs, "dx-scalafix/owned/%d-%s" % (index, jar.basename), jar)
+    for config in real_config_targets(ctx, ["scalafmt"], what).values():
+        stage(tool_files, inputs, "dx-scalafix/scalafmt.conf", config[DxNativeConfigInfo].config)
     return real_context(
         tool = target[ScalafixToolInfo].tool,
         tool_files = tool_files,

@@ -3850,6 +3850,7 @@ single_version_override(
         "//patches/rules_py:hub_install_dirs.patch",
         "//patches/rules_py:hub_any_dep_group.patch",
         "//patches/rules_py:hub_project_extras.patch",
+        "//patches/rules_py:hub_workspace_members.patch",
         "//patches/rules_py:dep_group_repeated_include.patch",
         "//patches/rules_py:pytest_main_named_files.patch",
         "//patches/rules_py:builtin_wheel_patch.patch",

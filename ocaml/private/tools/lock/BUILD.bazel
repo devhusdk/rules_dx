@@ -83,6 +83,10 @@ rust_test(
     name = "ocaml_lock_test",
     size = "small",
     crate = ":ocaml_lock_lib",
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

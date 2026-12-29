@@ -966,7 +966,13 @@ fn generate_seeds_the_first_lock_of_a_folder_in_that_folder() {
         assert_eq!(code, 1i32, "{out}{err}");
         let web = harness.workspace.join("web").display().to_string();
         let pnpm = backend::pnpm_label();
-        let mut want = vec![pnpm.as_str(), "--", "--dir", web.as_str()];
+        let mut want = vec![
+            pnpm.as_str(),
+            "--",
+            "--node_options=--use-system-ca",
+            "--dir",
+            web.as_str(),
+        ];
         if ignores_workspace {
             want.push("--ignore-workspace");
         }
@@ -1127,7 +1133,15 @@ fn generate_refreshes_a_pnpm_lock_that_lacks_a_declared_package() {
             let install = bazel_argv(
                 "run",
                 &[],
-                &[&pnpm, "--", "--dir", &web, "install", "--lockfile-only"],
+                &[
+                    &pnpm,
+                    "--",
+                    "--node_options=--use-system-ca",
+                    "--dir",
+                    &web,
+                    "install",
+                    "--lockfile-only",
+                ],
             );
             assert_eq!(
                 harness.build_argv.borrow().contains(&install),

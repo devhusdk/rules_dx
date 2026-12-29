@@ -164,4 +164,5 @@ JVM_CASES = [
     if version.startswith("3.")
 ] + [
     _scalafix_dialect_case("syntax_source3", "Source3.scala"),
+    _scalafix_dialect_case("cross_built", "CrossBuilt.scala"),
 ]

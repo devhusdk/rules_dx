@@ -41,6 +41,8 @@ pub struct Repo {
     #[serde(default)]
     pub user_steps: Vec<UserStep>,
     #[serde(default)]
+    pub accept_licenses: Vec<String>,
+    #[serde(default)]
     pub allow_warnings: Option<String>,
 }
 
@@ -572,13 +574,14 @@ impl Runner {
         let mut steps = vec![self.clone_repo(repo, workspace)?];
         save(&steps)?;
         if passed(&steps) {
-            steps.push(self.dx(
-                repo,
-                workspace,
-                Step::Init,
-                &["init", "--apply", "--no-generate"],
-                &Rule::ExitCode,
-            )?);
+            let accepted: Vec<String> = repo
+                .accept_licenses
+                .iter()
+                .map(|id| format!("--accept-license={id}"))
+                .collect();
+            let mut init = vec!["init", "--apply", "--no-generate"];
+            init.extend(accepted.iter().map(String::as_str));
+            steps.push(self.dx(repo, workspace, Step::Init, &init, &Rule::ExitCode)?);
             save(&steps)?;
         }
         let fetched = if passed(&steps) {

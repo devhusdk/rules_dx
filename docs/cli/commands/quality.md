@@ -30,19 +30,19 @@ dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options 
 
 ## Flags
 
-| Flag                             | What it does                                                                                                          |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `--apply`                        | Write the fixes.                                                                                                      |
-| `--diff`                         | Print the fixes as a patch. Not with `--output json`.                                                                 |
-| `--offline`                      | Use only what earlier runs downloaded ([`dx fetch`](fetch.md) doesn't get quality tools).                             |
-| `--here`                         | Use the current directory tree. Not with scopes.                                                                      |
-| `--fail-on info\|warning\|error` | Fail at this severity or above. Default `warning`.                                                                    |
-| `--report sarif=<dest>`          | `lint` and `typecheck`. Repeatable, `-` is stdout.                                                                    |
-| `--unsafe`                       | `lint`: include fixes a tool marks unsafe. Needs `--apply` or `--diff`.                                               |
-| `--online`                       | `lint`: also check external links. Not with `--offline`. In AsciiDoc and reStructuredText only full URLs are checked. |
-| `--hosts <host,...>`             | `lint`: [lint for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`.                    |
-| `--max-findings <n>`             | Findings per tool in JSON. Default `50`, `0` for all.                                                                 |
-| `--include-edits`                | Add full edits to JSON `change` events. Needs `--output json`.                                                        |
+| Flag                             | What it does                                                                                                                                                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--apply`                        | Write the fixes.                                                                                                                                                             |
+| `--diff`                         | Print the fixes as a patch. Not with `--output json`.                                                                                                                        |
+| `--offline`                      | Use only what earlier runs downloaded ([`dx fetch`](fetch.md) doesn't get quality tools).                                                                                    |
+| `--here`                         | Use the current directory tree. Not with scopes.                                                                                                                             |
+| `--fail-on info\|warning\|error` | Fail at this severity or above. Default `warning`.                                                                                                                           |
+| `--report sarif=<dest>`          | `lint` and `typecheck`. Repeatable, `-` is stdout.                                                                                                                           |
+| `--unsafe`                       | `lint`: include fixes a tool marks unsafe. Needs `--apply` or `--diff`.                                                                                                      |
+| `--online`                       | `lint`: also check external links. Not with `--offline`. In AsciiDoc and reStructuredText only full URLs are checked. When the link check cannot run, the command exits `1`. |
+| `--hosts <host,...>`             | `lint`: [lint for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`.                                                                           |
+| `--max-findings <n>`             | Findings per tool in JSON. Default `50`, `0` for all.                                                                                                                        |
+| `--include-edits`                | Add full edits to JSON `change` events. Needs `--output json`.                                                                                                               |
 
 The [shared](README.md#shared-flags) and [global flags](README.md#global-flags) work too.
 

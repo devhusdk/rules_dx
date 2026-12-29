@@ -55,7 +55,7 @@ rust_test(
 
 rust_test(
     name = "generate_test",
-    srcs = ["src/generate_test.rs"],
+    srcs = ["tests/generate_test.rs"],
     data = [":inputs"],
     deps = all_crate_deps(
         normal = True,
@@ -89,7 +89,7 @@ rust_binary(
 
 rust_test(
     name = "row_tests_test",
-    srcs = ["src/row_tests_test.rs"],
+    srcs = ["tests/row_tests_test.rs"],
     data = [
         ":row_tests",
         "//tools/testing/stub_tool",

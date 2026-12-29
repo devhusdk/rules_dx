@@ -81,7 +81,7 @@ python_test(
 
 nested_bazel_test(
     name = "consumer_patches_test",
-    srcs = ["consumer_patches_test.rs"],
+    srcs = ["tests/consumer_patches_test.rs"],
     data = ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
         "//cli/module_bazel:dx_module_bazel",

@@ -41,7 +41,7 @@ dx_subcommand(
 rust_test(
     name = "resolve_test",
     size = "small",
-    srcs = ["resolve_test.rs"],
+    srcs = ["tests/resolve_test.rs"],
     tags = ["block-network"],
     deps = [
         ":ruby_lock_lib",

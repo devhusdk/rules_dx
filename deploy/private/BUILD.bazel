@@ -233,7 +233,7 @@ _DEMO_IMAGES = [
 
 rust_test(
     name = "image_runtime_test",
-    srcs = ["image_runtime_test.rs"],
+    srcs = ["tests/image_runtime_test.rs"],
     data = _DEMO_IMAGES + [
         "//deploy/private/image_demo:image_layer",
         "@distroless_static_linux_amd64",
@@ -258,7 +258,7 @@ rust_test(
 
 rust_test(
     name = "nfpm_stage_test",
-    srcs = ["nfpm_stage_test.rs"],
+    srcs = ["tests/nfpm_stage_test.rs"],
     data = [
         ":nfpm_stage",
         "//tools/testing/stub_tool",

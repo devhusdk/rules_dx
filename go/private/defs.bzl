@@ -1,5 +1,6 @@
 """Minimal Go wrappers."""
 
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_go//go:def.bzl", _GoArchive = "GoArchive", _GoInfo = "GoInfo", _go_binary = "go_binary", _go_library = "go_library", _go_test = "go_test")
 load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_info")
@@ -100,6 +101,22 @@ _go_linked_library_forward = dx_library_forward_rule(
     ),
 )
 
+def _c_archive_cc_info(ctx, upstream):
+    infos = [upstream[CcInfo], ctx.attr._msvc_init[CcInfo]]
+    return [cc_common.merge_cc_infos(cc_infos = infos)]
+
+_go_c_archive_forward = dx_library_forward_rule(
+    _GO,
+    dx_forward_spec(
+        upstream_providers = [[_GoArchive]],
+        quiet_providers = [_GoArchive],
+        extra_providers = _c_archive_cc_info,
+        runtime = "besteffort",
+        extra_attrs = _CGO_ATTRS | {"_msvc_init": attr.label(default = Label("//go/private:msvc_c_archive_init"), providers = [CcInfo])},
+        cfg = _LIBRARY_TRANSITION,
+    ),
+)
+
 _LINKED_LIBRARY_MODES = ["c-archive", "c-shared", "plugin"]
 
 def _go_test_forward_rule(kind, extra_attrs, launcher = None):
@@ -168,7 +185,7 @@ def go_binary(name, *, srcs = None, visibility = None, **kwargs):
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
     if kwargs.get("linkmode") in _LINKED_LIBRARY_MODES:
-        forward = _go_linked_library_forward
+        forward = _go_c_archive_forward if kwargs["linkmode"] == "c-archive" else _go_linked_library_forward
         kwargs = {"basename": name} | kwargs
     else:
         forward = _go_binary_forward

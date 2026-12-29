@@ -97,6 +97,10 @@ a check off. The target names `<name>.format`, `<name>.lint` and
 
 ## Tests
 
+Put `.t` files in `t/`, or in `xt/` for author tests. `dx generate` fails on a
+`.t` file elsewhere and names the `git mv` to run. It writes no `perl_test` for
+`xt/` files.
+
 A test that loads `Test::More` or another Test2 framework fails if it registers no
 test (`skip_all` passes). Failures in forked children count, and a script without
 a framework passes or fails by exit code. `POSIX::_exit(0)` before the tests are

@@ -14,6 +14,7 @@ mod native;
 mod python;
 mod read_sources;
 mod rustfmt;
+mod scalafmt_dialect;
 mod schema;
 mod scripting;
 mod single_run;
@@ -48,6 +49,7 @@ pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources}
 #[cfg(test)]
 pub(crate) use split::upstream_only_tools;
 pub(crate) use split::{is_delegated, split_stage};
+pub(crate) use staging::also_reads;
 
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
 const BICEP_HOME_REL: &str = "dx-bicep/home";

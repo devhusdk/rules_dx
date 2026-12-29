@@ -190,6 +190,21 @@ def image_unit_tests(name):
                 (["/usr/bin/java", "-cp", "/app/lib/*", "@/app/lib/main.args"], {}),
             ),
             expect_equal(
+                "image_options_error accepts extra binaries with their own names",
+                image_options_error(":server", None, [_AMD64], extra_binaries = ["//worker", ":sidecar"]),
+                "",
+            ),
+            expect_equal(
+                "image_options_error rejects two binaries of one name",
+                image_options_error(":server", None, [_AMD64], extra_binaries = ["//other:server"]),
+                "oci_image_from_binary: :server and //other:server would both be /app/server",
+            ),
+            expect_equal(
+                "image_options_error rejects extra binaries that are not labels",
+                image_options_error(":server", None, [_AMD64], extra_binaries = [""]),
+                "oci_image_from_binary: invalid extra_binaries '[\"\"]': want a list of binary target labels",
+            ),
+            expect_equal(
                 "image_options_error rejects runtime on a static base",
                 image_options_error(":server", "static", [_AMD64], runtime = True),
                 "oci_image_from_binary: runtime only applies to the python, java, node and dotnet bases",

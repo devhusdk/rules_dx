@@ -1,0 +1,123 @@
+Upstream: held (aspect-build/rules_py)
+Why: A uv workspace whose root declares `[dependency-groups]` and does not depend on its members offered only the closure of the root, so a target of a member failed with `no such package`. Every dep_group now also offers what each member of the lock needs, except a member listed under `conflicts`
+
+diff --git a/docs/uv.md b/docs/uv.md
+--- a/docs/uv.md
++++ b/docs/uv.md
+@@ -109,7 +109,8 @@
+ `project.dependencies` remain available in every named group, and so do those of
+ the project's extras in `project.optional-dependencies`; each dependency group
+ adds its own requirements to that shared base. An extra listed under `conflicts`
+-in `[tool.uv]` is left out: name it in a group as `project[extra]`. Set
++in `[tool.uv]` is left out: name it in a group as `project[extra]`. In a
++workspace, every named group also offers what each member needs. Set
+ `include_project_dependencies = False` on `uv.project()` when named groups
+ should expose only their own requirements. If no dependency groups are listed,
+ an implicit default group with the name of the project itself is created.
+diff --git a/uv/private/extension/projectfile.bzl b/uv/private/extension/projectfile.bzl
+--- a/uv/private/extension/projectfile.bzl
++++ b/uv/private/extension/projectfile.bzl
+@@ -242,13 +242,15 @@
+     return True
+ 
+ def _extra_requirements(project_data, lock_data, graph, project_dependencies):
+-    """Lists what the project's own extras need.
++    """Lists what the project's own extras and workspace members need.
+ 
+     A dep_group only decides which locked packages a hub offers, and a target
+     gets just the ones it depends on, so the code behind an extra builds in
+     every dep_group that has the project's dependencies. uv may lock an extra
+     listed under `conflicts` at versions which exclude those of a group, so
+-    such an extra is left out: name it in a group as `project[extra]`.
++    such an extra is left out: name it in a group as `project[extra]`. A
++    target of a workspace member builds in the same dep_groups, so the hub
++    offers what each member needs, except a member listed under `conflicts`.
+ 
+     Args:
+         project_data: The parsed content of the `pyproject.toml` file.
+@@ -262,20 +264,20 @@
+     """
+     if not project_dependencies or "project" not in project_data:
+         return []
+-    projects = [project_data["project"]["name"]]
+-    if "dependency-groups" not in project_data:
+-        projects = lock_data.get("manifest", {}).get("members", projects)
++    root = normalize_name(project_data["project"]["name"])
++    projects = lock_data.get("manifest", {}).get("members", [root])
+     projects = {normalize_name(name): True for name in projects}
+     conflicts = {
+-        (normalize_name(item["package"]), normalize_name(item["extra"])): True
++        (normalize_name(item["package"]), normalize_name(item["extra"]) if "extra" in item else "__base__"): True
+         for conflict_set in lock_data.get("conflicts", [])
+         for item in conflict_set
+-        if "extra" in item
++        if "group" not in item
+     }
+     return [
+         (dep, markers)
+         for node, deps in graph.items()
+-        if node[1] in projects and node[3] != "__base__" and (node[1], normalize_name(node[3])) not in conflicts
++        if node[1] in projects and (node[1] != root or node[3] != "__base__") and
++           (node[1], node[3] if node[3] == "__base__" else normalize_name(node[3])) not in conflicts
+         for dep, markers in deps.items()
+         if dep[1] not in projects
+     ]
+diff --git a/uv/private/extension/tests/projectfile_test.bzl b/uv/private/extension/tests/projectfile_test.bzl
+--- a/uv/private/extension/tests/projectfile_test.bzl
++++ b/uv/private/extension/tests/projectfile_test.bzl
+@@ -952,6 +952,49 @@
+     _collect_activated_extras_project_extras_test_impl,
+ )
+ 
++def _collect_activated_extras_workspace_members_test_impl(ctx):
++    """A virtual root with its own groups still offers what its members need."""
++    env = unittest.begin(ctx)
++    project_data = {
++        "project": {"name": "root"},
++        "dependency-groups": {"dev": ["devtool"]},
++    }
++    lock_data = {
++        "manifest": {"members": ["root", "member", "clashing"]},
++        "conflicts": [[{"package": "clashing"}, {"package": "other"}]],
++    }
++    default_versions = {"devtool": ("lock", "devtool", "1.0.0", "__base__")}
++    graph = {
++        ("lock", "devtool", "1.0.0", "__base__"): {},
++        ("lock", "member", "1.0.0", "__base__"): {
++            ("lock", "needed", "1.0.0", "__base__"): {"": 1},
++        },
++        ("lock", "clashing", "1.0.0", "__base__"): {
++            ("lock", "excluded", "1.0.0", "__base__"): {"": 1},
++        },
++        ("lock", "needed", "1.0.0", "__base__"): {},
++        ("lock", "excluded", "1.0.0", "__base__"): {},
++    }
++
++    _cfg_names, activated_extras = collect_activated_extras(
++        "//:pyproject.toml",
++        "lock",
++        project_data,
++        lock_data,
++        default_versions,
++        graph,
++    )
++
++    needed = ("lock", "needed", "1.0.0", "__base__")
++    asserts.true(env, "dev" in activated_extras.get(needed, {}))
++    asserts.false(env, ("lock", "excluded", "1.0.0", "__base__") in activated_extras)
++
++    return unittest.end(env)
++
++collect_activated_extras_workspace_members_test = unittest.make(
++    _collect_activated_extras_workspace_members_test_impl,
++)
++
+ def projectfile_test_suite():
+     unittest.suite(
+         "extract_requirement_marker_pairs_tests",
+@@ -978,4 +1021,5 @@
+         collect_activated_extras_conflict_no_dep_groups_test,
+         collect_activated_extras_conflict_normalized_group_name_test,
+         collect_activated_extras_project_extras_test,
++        collect_activated_extras_workspace_members_test,
+     )

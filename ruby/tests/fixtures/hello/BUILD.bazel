@@ -39,6 +39,20 @@ dx_direct_sources_test(
     target_under_test = ":main_outside_srcs",
 )
 
+ruby_binary(
+    name = "hello_script_bin",
+    srcs = ["bin/hello_script"],
+    main = "bin/hello_script",
+    deps = [":hello_lib"],
+)
+
+dx_direct_sources_test(
+    name = "hello_script_quality_test",
+    size = "small",
+    expected = {"ruby": ["hello_script"]},
+    target_under_test = ":hello_script_bin",
+)
+
 ruby_test(
     name = "hello_test",
     srcs = ["test/hello_test.rb"],

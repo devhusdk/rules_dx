@@ -45,6 +45,9 @@ common --enable_platform_specific_config
 # Make LLVM coverage write lcov data.
 coverage --test_env=GENERATE_LLVM_LCOV=1
 
+# List the shared libraries a C++ test or binary loads, so LLVM coverage counts their lines too.
+coverage --generate_llvm_lcov
+
 # Merge the coverage of every test into one lcov report.
 coverage --combined_report=lcov
 
@@ -297,9 +300,6 @@ common --experimental_repository_cache_gc_max_size=30G
 
 # Drop repository cache downloads unused for 30 days.
 common --experimental_repository_cache_gc_max_age=30d
-
-# Collect the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.
-common --experimental_repository_cache_gc_idle_delay=10s
 
 # Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.
 common --repo_contents_cache_gc_max_size=80G

@@ -138,6 +138,20 @@ mod tests {
     }
 
     #[test]
+    fn an_image_with_extra_binaries_holds_each_of_them_beside_the_entrypoint() {
+        let path = env_rootpaths("DX_IMAGES")
+            .into_iter()
+            .find(|path| path.file_name() == "image_mixed")
+            .expect("image_mixed");
+        let image = Image::read(&path.resolve());
+        assert_eq!(image.entrypoint, ["/app/hello_rs"]);
+        for extra in ["/app/hello_cc", "/app/hello_go"] {
+            let bytes = image.file(extra).unwrap_or_else(|| panic!("no {extra}"));
+            assert!(bytes.starts_with(b"\x7fELF"), "{extra}");
+        }
+    }
+
+    #[test]
     fn every_demo_image_holds_the_interpreter_of_the_program_it_starts() {
         let mut dynamic = Vec::new();
         let mut fixed = Vec::new();
@@ -178,6 +192,7 @@ mod tests {
                 "image_dotnet_runtime",
                 "image_java",
                 "image_java_runtime",
+                "image_mixed",
                 "image_multi_image_amd64",
                 "image_multi_image_arm64",
                 "image_node",

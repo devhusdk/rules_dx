@@ -20,7 +20,7 @@ go_test(
 dx_conformance_fail_test(
     name = "lib_fails_test",
     subject = ":lib_test",
-    text = "contains no tests. Add one, or remove the target.",
+    text = "no tests, benchmarks, fuzz targets or examples with output in the sources of this go_test",
 )
 
 dx_direct_sources_test(

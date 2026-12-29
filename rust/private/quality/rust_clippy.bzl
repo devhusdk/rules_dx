@@ -145,6 +145,12 @@ def _variant(target, crate_info, deps, dep_info, metadata):
         dep_info = dep_info,
     )
 
+def _forces_unused_dependencies(label, crate_info, infos):
+    """Returns whether every dependency of this crate is its own to use: a test, or a binary beside its package's library, shares its package's dependencies."""
+    if crate_info.is_test:
+        return False
+    return crate_info.type != "bin" or not any([owner.repo_name == label.repo_name and owner.package == label.package for owner in infos])
+
 def _dx_clippy_aspect_impl(target, ctx):
     """Runs Clippy on the crate against the Clippy metadata of its libraries, and the rustc metadata of those that write none."""
     forwarded = forwarded_info(ctx.rule.attr, DxClippyInfo)
@@ -183,13 +189,15 @@ def _dx_clippy_aspect_impl(target, ctx):
     lint_config = getattr(ctx.rule.attr, "lint_config", None)
     if lint_config and lint_config.label == UNSAFE_CODE_ALLOWED:
         flags = flags + [ALLOW_UNSAFE_CODE]
+    if _forces_unused_dependencies(ctx.label, crate_info, infos):
+        flags = flags + [UNUSED_CRATE_DEPENDENCIES]
     dep_info = rust_clippy_action.action(
         ctx = ctx,
         process_wrapper = ctx.executable._process_wrapper,
         crate_info = clippy_crate_info,
         config = rust_clippy_action.get_clippy_config(ctx, clippy_crate_info),
         cap_at_warnings = True,
-        extra_clippy_flags = flags + [UNUSED_CRATE_DEPENDENCIES, PRINT_FULL_TYPES],
+        extra_clippy_flags = flags + [PRINT_FULL_TYPES],
         error_format = error_format,
         clippy_diagnostics_file = diagnostics,
         metadata_output = metadata,
@@ -206,7 +214,7 @@ dx_clippy_aspect = aspect(
     implementation = _dx_clippy_aspect_impl,
     attr_aspects = _TESTED_CRATE_ATTRS + ["deps"] + _FORWARDED_ATTRS,
     propagation_predicate = language_helper_admits("rust"),
-    doc = "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics, which dx lint and the lint tests both read. Each library's Clippy also writes the .rmeta its dependents' Clippy reads, as cargo clippy does, so dx check type-checks a library once.",
+    doc = "Runs clippy, with unused_crate_dependencies forced to a warning on libraries and lone binaries, and keeps its JSON diagnostics, which dx lint and the lint tests both read. Each library's Clippy also writes the .rmeta its dependents' Clippy reads, as cargo clippy does, so dx check type-checks a library once.",
     fragments = ["cpp"],
     attrs = {
         "_clippy_error_format": attr.label(default = "@rules_rust//rust/settings:clippy_error_format"),

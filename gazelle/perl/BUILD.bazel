@@ -16,6 +16,7 @@ go_library(
         "parser.go",
         "programs.go",
         "support.go",
+        "testfolders.go",
         "webapp.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/perl",
@@ -47,9 +48,13 @@ go_test(
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",
+        "testfolders_test.go",
         "webapp_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":perl"],
     deps = [
         "//gazelle/common/fixture",

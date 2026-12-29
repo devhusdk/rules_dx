@@ -14,7 +14,10 @@ csharp_binary(
     root_namespace = "Pages.Site",
     static_web_assets = glob(["wwwroot/**"]),
     visibility = ["//visibility:public"],
-    deps = ["//Widgets"],
+    deps = [
+        "//Tiles",
+        "//Widgets",
+    ],
 )
 
 starlark_library(

@@ -308,6 +308,19 @@ function writableLaravel(array $argv): void
     }
 }
 
+function writableSymfony(): void
+{
+    if (!class_exists("Symfony\\Bundle\\FrameworkBundle\\FrameworkBundle")) {
+        return;
+    }
+    foreach (["cache", "build", "share", "log"] as $folder) {
+        setDefault(
+            "APP_" . strtoupper($folder) . "_DIR",
+            scratch() . "/dx-symfony/" . $folder,
+        );
+    }
+}
+
 function loadOwnClassesByTheirRealPaths(mixed $loader): void
 {
     if (!($loader instanceof ClassLoader)) {
@@ -354,6 +367,7 @@ if (!$pest) {
     loadOwnClassesByTheirRealPaths($loader);
 }
 writableLaravel($argv);
+writableSymfony();
 
 $version = Version::id();
 $major = (int) $version;

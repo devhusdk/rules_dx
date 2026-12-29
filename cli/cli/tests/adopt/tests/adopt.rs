@@ -50,7 +50,10 @@ fn dx_command(root: &Path, home: &Path, args: &[&str]) -> Command {
         .arg("--workspace")
         .arg(root)
         .current_dir(root)
-        .env("GIT_CEILING_DIRECTORIES", home.parent().expect("base"));
+        .env(
+            "GIT_CEILING_DIRECTORIES",
+            env::join_paths([home, root].map(|dir| dir.parent().expect("base"))).expect("ceilings"),
+        );
     command
 }
 

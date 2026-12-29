@@ -505,7 +505,7 @@ capnproto_library(
 )
 ```
 
-`/include` starts at the repo root, `include` at the package. `dx generate` keeps the value and resolves imports and C++ `#include` lines by the shorter path. It doesn't add the attribute for you. Import each schema one way, or lint can fail with `Duplicate ID`.
+`/include` starts at the repo root, `include` at the package. `dx generate` adds it when an import that starts with `/` names a schema below that folder, and keeps a value you wrote. Imports and C++ `#include` lines then resolve by the shorter path. Import each schema one way, or lint can fail with `Duplicate ID`.
 
 ## Docs and markup
 

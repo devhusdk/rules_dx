@@ -210,6 +210,28 @@ fn the_first_pubspec_lock_takes_the_plain_name_when_the_root_has_no_pubspec() {
 }
 
 #[test]
+fn a_taken_root_hub_name_still_wires_the_pubspec_locks_of_other_folders() {
+    let module =
+        format!("{MODULE}bazel_dep(name = \"other\", version = \"1\", repo_name = \"pub_deps\")\n");
+    let hubs = plan(&[
+        (MODULE_FILE, module.as_str()),
+        ("pubspec.yaml", "name: root\n"),
+        ("pubspec.lock", ""),
+        ("tool/pubspec.yaml", "name: tool\n"),
+        ("tool/pubspec.lock", ""),
+    ]);
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "pub",
+            vec![from_lock("pub_deps_tool", "//tool:pubspec.lock", &[])],
+            &["pub_deps_tool"]
+        )]
+    );
+    assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
+}
+
+#[test]
 fn a_new_pubspec_lock_joins_the_wired_one() {
     let dir = tempdir("lock_hubs");
     let wired = "pub = use_extension(\"@rules_dx//dart:extensions.bzl\", \"pub\")\npub.from_lock(\n    name = \"pub_deps\",\n    lock = \"//:pubspec.lock\",\n)\nuse_repo(pub, \"pub_deps\")\n";
@@ -248,8 +270,8 @@ fn a_pubspec_lock_that_cannot_be_read_is_named_and_the_others_are_wired() {
             &["pub_deps_example"]
         )]
     );
-    let [note] = hubs.notes.as_slice() else {
-        panic!("{:?}", hubs.notes);
+    let [note] = hubs.unread.as_slice() else {
+        panic!("{:?}", hubs.unread);
     };
     assert!(
         note.starts_with("pubspec.lock: ") && note.ends_with("; not wired"),

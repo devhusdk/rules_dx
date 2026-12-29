@@ -4,6 +4,7 @@ use prost::Message;
 use serde::Deserialize;
 
 use super::common::ParseError;
+use super::jvm_diagnostics::unnamed_jars;
 use super::rust_unused_deps::UnusedDependency;
 
 pub const RULE_ID: &str = "unused_deps";
@@ -180,10 +181,14 @@ pub fn parse_missing_dependencies(
     tool: &'static str,
     map: &[u8],
     jdeps: &[u8],
+    log: &[u8],
 ) -> Result<Vec<MissingDependency>, ParseError> {
     let deps_map = read_map(tool, map)?;
-    let used = used_jars(jdeps, &NOT_NAMED_IN_SOURCE_KINDS)
+    let mut used = used_jars(jdeps, &NOT_NAMED_IN_SOURCE_KINDS)
         .map_err(|detail| ParseError::Shape { detail, tool })?;
+    for jar in unnamed_jars(tool, log)? {
+        let _: bool = used.remove(&config_free(&jar));
+    }
     let mut labels = BTreeSet::new();
     for item in deps_map
         .indirect
@@ -308,6 +313,8 @@ fn used_jars(bytes: &[u8], not_used: &[i32]) -> Result<BTreeSet<String>, String>
 mod tests {
     use super::*;
 
+    const NAMING_ALL: &[u8] = br#"{"tool":"kotlinc","exit":0,"diagnostics":[]}"#;
+
     const MAP: &str = r#"{"package":"p","target":"lib","label":"//p:lib"}
 {"dep":"//a:used","jars":["a.jar"]}
 {"dep":"//b:idle","jars":["b.jar"]}
@@ -408,26 +415,42 @@ mod tests {
         jdeps.extend(dependency("u.jar", 0));
         jdeps.extend(dependency("u2.jar", 1));
         jdeps.extend(dependency("i.jar", 2));
-        let found = parse_missing_dependencies("kotlinc", INDIRECT_MAP.as_bytes(), &jdeps).unwrap();
+        let found =
+            parse_missing_dependencies("kotlinc", INDIRECT_MAP.as_bytes(), &jdeps, NAMING_ALL)
+                .unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].label, "//u:used");
         assert_eq!(found[0].target, "lib");
     }
 
     #[test]
+    fn jar_that_no_source_names_is_not_missing() {
+        let jdeps = dependency("bazel-out/k8-opt/bin/u.jar", 0);
+        let map = INDIRECT_MAP.replace("\"u.jar\"", "\"bazel-out/cfg/bin/u.jar\"");
+        let log = br#"{"tool":"kotlinc","exit":0,"diagnostics":[],"unnamed_jars":["bazel-out/k8-opt/bin/u.jar"]}"#;
+        let found = parse_missing_dependencies("kotlinc", map.as_bytes(), &jdeps, log).unwrap();
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
     fn jar_of_the_target_or_a_known_jar_is_not_missing() {
         let mut jdeps = dependency("own.jar", 0);
         jdeps.extend(dependency("std.jar", 0));
-        let found = parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps).unwrap();
+        let found =
+            parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps, NAMING_ALL)
+                .unwrap();
         assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]
     fn jar_of_a_direct_dep_or_export_is_not_missing() {
         let jdeps = dependency("a.jar", 0);
-        let found = parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps).unwrap();
+        let found =
+            parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps, NAMING_ALL)
+                .unwrap();
         assert!(found.is_empty(), "{found:?}");
-        let actual = parse_missing_dependencies("javac", MAP.as_bytes(), &jdeps).unwrap();
+        let actual =
+            parse_missing_dependencies("javac", MAP.as_bytes(), &jdeps, NAMING_ALL).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
     }
 

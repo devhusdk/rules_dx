@@ -6,10 +6,11 @@ load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
 load("//cc/private:defs.bzl", "CC_TEST_COVERAGE_ATTRS", "CC_TEST_COVERAGE_TOOLCHAINS", "declare_cc_binary", "declare_cc_test")
 load("//core:cells.bzl", "unsupported")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
+load("//core:entry.bzl", "dx_require_plain_list")
 load("//core:fuzz_bench.bzl", "dx_public_tags")
 load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//cuda/private:checks.bzl", "CUDA_CHECKS", "CUDA_SOURCE_SPECS")
@@ -204,7 +205,7 @@ def cuda_objects(name, srcs, gpu_archs, hdrs = None, deps = None, visibility = N
         srcs = srcs,
         hdrs = hdrs or [],
         archs = gpu_archs,
-        deps = list(deps or []) + [Label("@rules_cuda//cuda:runtime")],
+        deps = dx_list(deps) + [Label("@rules_cuda//cuda:runtime")],
         tags = dx_upstream_tags(tags),
         target_compatible_with = compatible + _UPSTREAM_ONLY_UNDER_TRANSITION,
         visibility = ["//visibility:private"],
@@ -214,6 +215,7 @@ def cuda_objects(name, srcs, gpu_archs, hdrs = None, deps = None, visibility = N
     _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs)
 
 def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, hdrs, visibility, tags, target_compatible_with, kwargs, library_tags = None, rdc = False, cuda_copts = None, executable_compatible_with = []):
+    dx_require_plain_list("cuda", name, "srcs", srcs)
     device, host = cuda_split_srcs(srcs)
     compatible = cuda_target_compatible_with(target_compatible_with)
     cuda_library(
@@ -316,8 +318,8 @@ def cuda_test(name, *, srcs, gpu_archs, deps = None, hdrs = None, visibility = N
     )
     user_tags = list(tags or [])
     kwargs["testonly"] = True
-    kwargs["env"] = dict(env or {}) | cuda_gpu_env(min_compute_capability, min_driver)
-    kwargs["data"] = list(data or []) + [name + "_gpu_check"]
+    kwargs["env"] = dx_dict(env) | cuda_gpu_env(min_compute_capability, min_driver)
+    kwargs["data"] = dx_list(data) + [name + "_gpu_check"]
     _cuda_executable(
         declare_cc_test,
         _cuda_forward_test,
@@ -325,7 +327,7 @@ def cuda_test(name, *, srcs, gpu_archs, deps = None, hdrs = None, visibility = N
         name,
         srcs,
         gpu_archs,
-        list(deps or []) + [":" + name + "_gpu_main"],
+        dx_list(deps) + [":" + name + "_gpu_main"],
         hdrs,
         visibility,
         user_tags + [tag for tag in _GPU_TAGS if tag not in user_tags],

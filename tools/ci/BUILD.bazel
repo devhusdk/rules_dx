@@ -254,6 +254,19 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "e2e_ruby_import_test",
+    size = "enormous",
+    args = [
+        "--exact",
+        "tests::a_gemfile_with_logic_is_imported_locked_and_its_gems_resolve",
+    ],
+    crate = ":e2e_consumer_test_crate",
+    data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
+    env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
     name = "e2e_upgrade_test",
     args = [
         "--exact",
@@ -264,6 +277,22 @@ nested_bazel_test(
     data = E2E_ANALYSIS_DATA,
     env = E2E_ANALYSIS_ENV,
     deps = E2E_CONSUMER_DEPS,
+)
+
+rust_test(
+    name = "workflow_step_test",
+    srcs = ["workflow_step_test.rs"],
+    crate_name = "workflow_step_test",
+    crate_root = "workflow_step_test.rs",
+    data = [
+        "//.github:workflows/reusable-docs.yml",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/ci/ci_workflow",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 nested_bazel_test(
@@ -357,6 +386,7 @@ rust_test(
 CARGO_LOCKS = [
     "//:Cargo.lock",
     "//core/quality/tools/taplo:Cargo.lock",
+    "//elixir/private/fuzz/crates:Cargo.lock",
     "//rust/private/quality/tools:Cargo.lock",
     "//rust/tests/fixtures/adopt_rust:Cargo.lock",
     "//rust/tests/fixtures/hello:Cargo.lock",

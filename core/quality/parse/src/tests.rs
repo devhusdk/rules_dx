@@ -114,6 +114,7 @@ fn texts(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 
 fn unchecked() -> Batch<'static> {
     Batch {
+        argv: &[],
         around: &[],
         config: None,
         cwd: Path::new(""),
@@ -1918,6 +1919,7 @@ fn findings_by_scratch_relative_name_land_on_the_staged_file() {
                 stdout: stdout.as_bytes().to_vec(),
             },
             &Batch {
+                argv: &[],
                 around: &[],
                 config: None,
                 cwd: root,
@@ -1966,6 +1968,7 @@ fn findings_by_workspace_name_land_on_the_staged_file() {
                 stdout: stdout.as_bytes().to_vec(),
             },
             &Batch {
+                argv: &[],
                 around: &[],
                 config: None,
                 cwd: Path::new("/s/scratch"),
@@ -2467,6 +2470,24 @@ fn a_tool_whose_findings_all_belong_elsewhere_passes_its_non_zero_exit() {
             paths(staged.diagnosed(&[parser], &[run], &files)),
             Ok(Vec::new()),
             "{parser}"
+        );
+    }
+}
+
+#[test]
+fn a_formatter_that_could_not_parse_one_file_fails_beside_an_unformatted_one() {
+    for tool in ["google_java_format", "ktfmt"] {
+        let out = Output {
+            code: Some(1i32),
+            stderr: b"a:2:11: error: expecting ')'\n".to_vec(),
+            stdout: b"b\n".to_vec(),
+        };
+        assert_eq!(
+            parse_output(tool, tool, &out, &unchecked()),
+            Err(Failure::Execution {
+                detail: "exit 1: a:2:11: error: expecting ')'".to_owned(),
+                tool_id: tool.to_owned(),
+            })
         );
     }
 }

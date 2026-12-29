@@ -25,6 +25,7 @@ const GOOGLE_GROUPS: [&str; 4] = [
     "com.google.firebase",
 ];
 const GRADLE_PLUGINS: &str = "https://plugins.gradle.org/m2/";
+const GRADLE_PLUGINS_HOST: &str = "//plugins.gradle.org/";
 const JUPITER_API: &str = "org.junit.jupiter:junit-jupiter-api";
 const JUNIT_RUNNER: [(&str, &str); 2] = [
     (JUPITER_API, MAVEN_JUNIT_ENGINE),
@@ -289,14 +290,23 @@ pub fn own_repositories<'name>(
     if declared.is_empty() {
         return Vec::new();
     }
-    let google = modules.into_iter().any(is_on_google)
-        && !declared
+    let modules: Vec<&str> = modules.into_iter().collect();
+    let lacks = |hosts: &[&str]| {
+        !declared
             .iter()
-            .any(|url| GOOGLE_HOSTS.iter().any(|host| url.contains(host)));
+            .any(|url| hosts.iter().any(|host| url.contains(host)))
+    };
+    let google = modules.iter().copied().any(is_on_google) && lacks(&GOOGLE_HOSTS);
+    let portal = modules.iter().any(|module| {
+        module
+            .split_once(':')
+            .is_some_and(|(_, artifact)| is_gradle_plugin(artifact))
+    }) && lacks(&[GRADLE_PLUGINS_HOST]);
     CENTRAL
         .into_iter()
         .chain(declared)
         .chain(google.then_some(GOOGLE))
+        .chain(portal.then_some(GRADLE_PLUGINS))
         .map(str::to_owned)
         .collect()
 }
@@ -309,6 +319,21 @@ pub fn has_credentials(url: &str) -> bool {
 
 fn is_gradle_plugin(artifact: &str) -> bool {
     artifact.split(['-', '.', '_']).any(|word| word == "gradle")
+}
+
+#[inline]
+pub fn modules(manifest: &str) -> Result<Vec<String>, String> {
+    let config: Value = serde_json::from_str(&config(manifest, &Repositories::default())?)
+        .map_err(|error| error.to_string())?;
+    Ok(["artifacts", "boms"]
+        .into_iter()
+        .filter_map(|key| config.get(key).and_then(Value::as_array))
+        .flatten()
+        .filter_map(|entry| {
+            let field = |name: &str| entry.get(name).and_then(Value::as_str);
+            Some(format!("{}:{}", field("group")?, field("artifact")?))
+        })
+        .collect())
 }
 
 #[inline]

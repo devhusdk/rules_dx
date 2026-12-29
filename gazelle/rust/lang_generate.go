@@ -322,6 +322,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			continue
 		}
 		used := importedCrates(imports, includeDev)
+		addMacroDeps(used, imports, manifest)
 		if used[askamaCrate] {
 			if askamaErr := addAskamaTemplates(args.Config, args.Rel, r); askamaErr != nil {
 				l.fail(common.InPackage(args.Rel), "rust: %v", askamaErr)
@@ -374,6 +375,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
 			setInitialAttrs(args, t, defaults)
 			testUsed := importedCrates(imports, true)
+			addMacroDeps(testUsed, imports, manifest)
 			dropListedCrates(testUsed, args.File, listed, manifest, owned)
 			if args.File != nil {
 				if old := matchingRule(args.File.Rules, t); old != nil {
@@ -1698,7 +1700,7 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 			continue
 		}
 		for _, use := range facts.Uses {
-			if name := usedName(use); name != "" {
+			if name := usedName(use); name != "" && !companionReexport(use.Path, name) {
 				declare(file, use.Scope, name)
 			}
 		}
@@ -1734,7 +1736,9 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 	refs := [2]map[string]bool{{}, {}}
 	shadowed := [2]map[string]bool{{}, {}}
 	declared := make(map[string]bool)
+	var macroRefs []string
 	for _, facts := range tree {
+		macroRefs = append(macroRefs, facts.MacroRefs...)
 		names := fileNames(facts)
 		maps.Copy(declared, names)
 		for _, ref := range facts.PathRefs {
@@ -1754,6 +1758,7 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 	}
 	result := targetImports{
 		declared:     declared,
+		macroRefs:    macroRefs,
 		shadowedRefs: slices.Sorted(maps.Keys(shadowed[0])),
 		shadowedTest: slices.Sorted(maps.Keys(shadowed[1])),
 	}
@@ -1828,6 +1833,10 @@ func superGlobSource(tree map[string]*FileFacts, file string, use UseDecl) (stri
 	return file + "\x00" + scope, true
 }
 
+func companionReexport(usePath, name string) bool {
+	return strings.HasPrefix(useRoot(usePath), name+"_")
+}
+
 func fileNames(facts *FileFacts) map[string]bool {
 	names := make(map[string]bool)
 	for _, module := range facts.Modules {
@@ -1843,7 +1852,9 @@ func fileNames(facts *FileFacts) map[string]bool {
 	}
 	for _, use := range facts.Uses {
 		parts := strings.Split(use.Path, "::")
-		names[parts[len(parts)-1]] = true
+		if name := parts[len(parts)-1]; !companionReexport(use.Path, name) {
+			names[name] = true
+		}
 	}
 	return names
 }
@@ -2178,6 +2189,14 @@ func listedUnderLibName(name string, listed map[string]bool, manifest *cargoMani
 		}
 	}
 	return false
+}
+
+func addMacroDeps(used map[string]bool, imports targetImports, manifest *cargoManifest) {
+	for _, name := range imports.macroRefs {
+		if dep, ok := manifest.normalDeps[name]; ok && dep.external {
+			used[name] = true
+		}
+	}
 }
 
 func importedCrates(imports targetImports, test bool) map[string]bool {

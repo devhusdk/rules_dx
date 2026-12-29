@@ -110,7 +110,7 @@ A regression is slower than baseline by more than `<pct>` percent and by more th
 
 ## Output
 
-Text prints a table per target with `name`, `mean`, `stddev`, `unit` (plus `baseline` and `delta %` with a baseline). JSON has a `benchmark` event per target with `results` (`name`, `mean`, `stddev`, `unit`, `iterations`, and `baseline`, `delta_pct`). A run that exits `0` writes `.cache/dx/bench/last.json`; a failed run keeps the previous one. There are no reports.
+Text prints a table per target with `name`, `mean`, `stddev`, `unit` (plus `baseline` and `delta %` with a baseline). JSON has a `benchmark` event per target with `results` (`name`, `mean`, `stddev`, `unit`, `iterations`, and `baseline`, `delta_pct`). A run that exits `0` writes `.cache/dx/bench/last.json`; a failed run keeps the previous one. If Bazel skips every benchmark, dx exits `0`, says so and keeps the previous one. If no benchmark passes for any other reason, dx exits `1` with `bench_results`. There are no reports.
 
 A workspace without benchmarks exits `0` with `the workspace has no test tagged dx-bench`; a narrower scope without them fails with `no_tests`. Unbuildable ones are [skipped](build.md#skipped-targets).
 

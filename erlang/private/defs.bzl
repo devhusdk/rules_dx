@@ -4,7 +4,7 @@ load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary")
 load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
+load("//core:entry.bzl", "dx_rejection", "dx_require_plain_list", "dx_require_srcs")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test", "dx_public_tags")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:platform.bzl", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition", "platforms_transition")
@@ -549,6 +549,7 @@ def _test(upstream_rule, name, srcs, app, visibility, kwargs, data = []):
     kwargs = erlang_erlc_kwargs(kwargs, DEFAULT_TEST_ERLC_OPTS, test = True)
     app = test_app_label(app)
     deps = (kwargs.get("deps") or []) + (kwargs.pop("runtime_deps", None) or [])
+    dx_require_plain_list("erlang test", name, "srcs", srcs)
     erl, hdrs = split_test_sources(srcs)
     upstream = dx_test_upstream_kwargs(kwargs)
     compiled = _test_bytecode(name + "_modules", erl, hdrs, app, upstream)
@@ -576,6 +577,7 @@ def erlang_test(name, *, app, srcs = [], visibility = None, **kwargs):
 
 def erlang_ct_test(name, *, srcs, app, visibility = None, **kwargs):
     """Runs the one *_SUITE.erl in srcs with Common Test against app, which names an erlang_app itself. The other srcs are compiled with it."""
+    dx_require_plain_list("erlang_ct_test", name, "srcs", srcs)
     suites = [_module_name(src) for src in srcs if src.endswith("_SUITE.erl")]
     data = native.glob(["test/" + suite + "_data/**/*" for suite in suites], allow_empty = True)
     _test(_ct_test, name, srcs, app, visibility, kwargs | {"ct_run_extra_args": ct_run_args(kwargs.get("ct_run_extra_args", []))}, data)

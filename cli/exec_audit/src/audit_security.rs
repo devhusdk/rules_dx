@@ -116,7 +116,7 @@ struct TargetCtx<'input> {
 struct SecurityAcc {
     candidates: Vec<VulnCandidate>,
     diagnostics: Vec<DiagnosticEvent>,
-    incomplete: Option<DxError>,
+    incomplete: Vec<DxError>,
     incomplete_code: ErrorCode,
     mirrored: Vec<String>,
     unassessed: Vec<DxError>,
@@ -129,10 +129,10 @@ struct SecurityAcc {
 
 impl SecurityAcc {
     fn note_incomplete(&mut self, code: ErrorCode, error: DxError) {
-        if self.incomplete.is_none() {
-            self.incomplete = Some(error);
+        if self.incomplete.is_empty() {
             self.incomplete_code = code;
         }
+        self.incomplete.push(error);
     }
 }
 
@@ -542,7 +542,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
             finding.level = "info";
         }
     }
-    if let Some(problem) = problems.first() {
+    for problem in &problems {
         acc.note_incomplete(
             ErrorCode::AuditFailed,
             DxError::failure(format!("failed to assess {label}: {problem}"))
@@ -711,7 +711,6 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         },
         &|set| is_whole && !sets.iter().any(|target| target.name() == set),
     );
-    let policy_incomplete = joined(&exception_problems).or(secrets_incomplete);
     let ctx = TargetCtx {
         ask: &advisory_fetch::query,
         workspace,
@@ -728,7 +727,10 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         outside_packages: Vec::new(),
         unaccepted: Vec::new(),
         candidates: Vec::new(),
-        incomplete: policy_incomplete,
+        incomplete: exception_problems
+            .into_iter()
+            .chain(secrets_incomplete)
+            .collect(),
         incomplete_code: ErrorCode::AuditFailed,
         mirrored: Vec::new(),
         private_registry: false,
@@ -737,7 +739,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     for target in sets {
         assess_target(&ctx, target, &mut acc);
     }
-    if is_whole && acc.incomplete.is_none() {
+    if is_whole && acc.incomplete.is_empty() {
         note_unused_mirrors(&policy, &mut acc);
     }
     let images = inputs.images(&bazel, &policy, &live_exceptions);
@@ -746,9 +748,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     for image in &images.excluded {
         acc.unchecked.add_excluded_image(image);
     }
-    if acc.incomplete.is_none() {
-        acc.incomplete = images.incomplete;
-    }
+    acc.incomplete.extend(images.incomplete);
     let problems: Vec<DxError> = acc
         .incomplete
         .into_iter()

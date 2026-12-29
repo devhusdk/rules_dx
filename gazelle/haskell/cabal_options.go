@@ -66,6 +66,18 @@ func withImports(fields []cabalField, shared map[string][]cabalField) []cabalFie
 	return out
 }
 
+func words(value string) []string {
+	var out []string
+	for _, m := range optionRe.FindAllStringSubmatch(value, -1) {
+		if strings.HasPrefix(m[0], `"`) {
+			out = append(out, m[1])
+		} else {
+			out = append(out, m[0])
+		}
+	}
+	return out
+}
+
 func newComponent(dir, kind string, fields []cabalField) cabalComponent {
 	component := cabalComponent{library: kind == "library", test: kind == "test-suite"}
 	var extensions, options []string
@@ -85,12 +97,12 @@ func newComponent(dir, kind string, fields []cabalField) cabalComponent {
 			for _, name := range listed(field.value) {
 				extensions = append(extensions, "-X"+name)
 			}
+		case "cpp-options":
+			for _, option := range words(field.value) {
+				options = append(options, "-optP"+option)
+			}
 		case "ghc-options":
-			for _, m := range optionRe.FindAllStringSubmatch(field.value, -1) {
-				option := m[0]
-				if strings.HasPrefix(option, `"`) {
-					option = m[1]
-				}
+			for _, option := range words(field.value) {
 				if linkOptionRe.MatchString(option) || codeOptionRe.MatchString(option) && !warningRe.MatchString(option) {
 					options = append(options, option)
 				}

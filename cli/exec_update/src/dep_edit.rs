@@ -179,10 +179,12 @@ fn unwired_reasons(workspace: &Path, set: &str) -> Vec<String> {
         return Vec::new();
     };
     match dx_adopt::plan_lock_hubs(&SourceTree::changing(workspace)) {
-        Ok(mut hubs) => {
+        Ok(hubs) => {
             let prefix = format!("{manifest} ");
-            hubs.notes.retain(|note| note.starts_with(&prefix));
-            hubs.notes
+            let mut reasons = hubs.notes;
+            reasons.extend(hubs.unread);
+            reasons.retain(|reason| reason.starts_with(&prefix));
+            reasons
         }
         Err(error) => vec![format!("{manifest} not checked: {error}")],
     }

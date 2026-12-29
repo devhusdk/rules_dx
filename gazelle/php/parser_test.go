@@ -180,6 +180,45 @@ func TestDeclaresTestCase(t *testing.T) {
 	}
 }
 
+func TestParsePestTests(t *testing.T) {
+	for src, want := range map[string]bool{
+		"<?php\ntest('adds', function () {});\n":                                         true,
+		"<?php\nit('adds', fn () => 1)->with([1])->skip();\n":                            true,
+		"<?php\ndescribe('sum', function () {});\n":                                      true,
+		"<?php\narch()->preset()->php();\n":                                              true,
+		"<?php\ntodo('later');\n":                                                        true,
+		"<?php\nnamespace N;\n\\test('adds', function () {});\n":                         true,
+		"<?php\nnamespace N {\nit('adds', function () {});\n}\n":                         true,
+		"<?php\nfunction test() {}\n":                                                    false,
+		"<?php\ndataset('n', [1]);\n":                                                    false,
+		"<?php\n$case->test('adds');\n":                                                  false,
+		"<?php\nSuite::it('adds');\n":                                                    false,
+		"<?php\nclass A {\n\tpublic function run(): void {\n\t\ttest('adds');\n\t}\n}\n": false,
+	} {
+		if got := parseFile([]byte(src)).pest; got != want {
+			t.Errorf("parseFile(%q).pest = %t, want %t", src, got, want)
+		}
+	}
+}
+
+func TestPestBootFiles(t *testing.T) {
+	for file, want := range map[string]bool{
+		"tests/Pest.php":                    true,
+		"lib/tests/app/tests/Pest.php":      true,
+		"tests/Helpers/Money.php":           true,
+		"tests/Datasets/Numbers.php":        true,
+		"tests/Feature/Datasets.php":        true,
+		"tests/Feature/Pest.php":            false,
+		"tests/Feature/Helpers/Money.php":   false,
+		"src/Pest.php":                      false,
+		"tests/Support/ExampleDataSets.php": false,
+	} {
+		if got := isPestBootFile(file); got != want {
+			t.Errorf("isPestBootFile(%q) = %t, want %t", file, got, want)
+		}
+	}
+}
+
 func TestParseQuotedClasses(t *testing.T) {
 	for literal, want := range map[string][]string{
 		`'Acme\Http\Client'`:             {`Acme\Http\Client`},

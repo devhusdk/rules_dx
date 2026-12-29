@@ -10,7 +10,7 @@ sourcePaths "code" "more"
 importPaths "windows" platform="windows"
 dependency "vibe-d:http" version="~>0.9.4" // web
 dependency "app:sub" version="*"
-dependency "mir-core" version=">=1.7.1 <2.0.0" optional=true
+dependency "mir-core" version=">=1.7.1 <2.0.0" optional=true default=true
 dependency "near" path="../near"
 dependency "forked" repository="git+https://user:secret@example.com/f.git" version="0123abc"
 dependency "tip" version="~master"
@@ -28,18 +28,57 @@ subPackage {
   "dependencies": {
     "dxml": "~>0.4.3",
     "mir-core": {
+      "default": true,
       "optional": true,
       "version": ">=1.7.1 <2.0.0"
     },
     "silly": "~>1.1.1",
     "vibe-d:http": "~>0.9.4"
   },
+  "importPaths-windows": [
+    "windows"
+  ],
   "name": "app",
   "sourcePaths": [
     "code",
     "more"
   ],
   "targetType": "executable"
+}
+"#;
+
+    const SETTINGS: &str = r#"name "app"
+license "MIT"
+versions "Foo" "Bar"
+libs "ssl"
+libs "ws2_32" platform="windows"
+lflags "-s"
+subConfiguration "vibe-stream:tls" "openssl-3.0"
+preBuildCommands "./gen.sh"
+configuration "fast" {
+  dflags "-O3"
+}
+"#;
+
+    const SETTINGS_OUT: &str = r#"{
+  "dependencies": {},
+  "lflags": [
+    "-s"
+  ],
+  "libs": [
+    "ssl"
+  ],
+  "libs-windows": [
+    "ws2_32"
+  ],
+  "name": "app",
+  "subConfigurations": {
+    "vibe-stream:tls": "openssl-3.0"
+  },
+  "versions": [
+    "Foo",
+    "Bar"
+  ]
 }
 "#;
 
@@ -79,6 +118,15 @@ subPackage {
                     "dub.sdl:11: tip ~master; add it to dub.json with a released version",
                     "dub.sdl:12: bare without a version; add it to dub.json with a version",
                 ][..],
+            ),
+            (
+                &[("dub.sdl", SETTINGS)],
+                &["dub.sdl"],
+                SETTINGS_OUT,
+                &[
+                    "dub.sdl:8: preBuildCommands ./gen.sh; add it to dub.json",
+                    "dub.sdl:9: configuration fast; add it to dub.json",
+                ],
             ),
             (
                 &[("one/dub.sdl", ONE), ("two/dub.sdl", TWO)],

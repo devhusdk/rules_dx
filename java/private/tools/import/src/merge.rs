@@ -71,10 +71,11 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
     }
     let entries: Vec<Entry> = boms.into_iter().chain(libraries).collect();
     let bundles = bundles::bundles(output, &entries);
+    let excluded = reactor_modules(output);
     let manifest = match existing {
-        Some(existing) => catalog::amended(existing, &entries, &bundles)
+        Some(existing) => catalog::amended(existing, &entries, &bundles, &excluded)
             .map_err(|error| Error::new(format!("{CATALOG}: {error}")))?,
-        None => catalog::text(&entries, &bundles),
+        None => catalog::text(&entries, &bundles, &excluded),
     };
     let declared: BTreeSet<&str> = output
         .projects
@@ -82,10 +83,9 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
         .flat_map(|project| &project.repositories)
         .map(String::as_str)
         .collect();
-    let repositories = java_lock::own_repositories(
-        declared,
-        entries.iter().map(|entry| entry.key.module.as_str()),
-    );
+    let modules =
+        java_lock::modules(&manifest).map_err(|error| Error::new(format!("{CATALOG}: {error}")))?;
+    let repositories = java_lock::own_repositories(declared, modules.iter().map(String::as_str));
     Ok(Imported {
         manifest,
         repositories,
@@ -96,6 +96,23 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
             .collect(),
         ..Imported::default()
     })
+}
+
+fn reactor_modules(output: &Output) -> Vec<String> {
+    let maven = output
+        .projects
+        .iter()
+        .filter(|project| project.listed)
+        .all(|project| project.file.ends_with("pom.xml"));
+    if !maven {
+        return Vec::new();
+    }
+    let used: BTreeSet<&String> = output
+        .projects
+        .iter()
+        .flat_map(|project| &project.test_projects)
+        .collect();
+    used.into_iter().cloned().collect()
 }
 
 fn note(file: &str, what: String, next: &str) -> Unmoved {
@@ -284,6 +301,22 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             file,
             format!("Kotlin compiler plugins: {}", list(&names)),
             "declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
+        ));
+    }
+    if !project.processors.is_empty() {
+        let names: Vec<&str> = project.processors.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("annotation processors: {}", list(&names)),
+            "declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
+        ));
+    }
+    if !project.options.is_empty() {
+        let names: Vec<&str> = project.options.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("compiler options: {}", list(&names)),
+            "set them as javacopts or kotlinc_opts of the targets that need them",
         ));
     }
     if !project.opt_ins.is_empty() {

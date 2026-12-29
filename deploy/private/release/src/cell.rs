@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Display;
 use core::iter;
 use core::time::Duration;
 use std::env::consts::{ARCH, OS};
@@ -297,10 +298,10 @@ struct VerifyArgs {
 struct Verdicts(Vec<Check>);
 
 impl Verdicts {
-    fn note(&mut self, name: &str, outcome: Result<(), String>) {
+    fn note<E: Display>(&mut self, name: &str, outcome: Result<(), E>) {
         let (verdict, detail) = match outcome {
             Ok(()) => (Verdict::Ok, String::new()),
-            Err(failure) => (Verdict::Failed, failure),
+            Err(failure) => (Verdict::Failed, failure.to_string()),
         };
         self.0.push(Check {
             detail,
@@ -373,6 +374,59 @@ pub enum CellError {
     UnknownArgument { flag: String },
     #[error("unknown cell {}", quoted(.name))]
     UnknownCell { name: String },
+}
+
+#[derive(Debug, thiserror::Error)]
+enum CheckError {
+    #[error("archive is named {have}, want {want}")]
+    ArchiveName { have: String, want: String },
+    #[error("blocked: extract failed")]
+    Blocked,
+    #[error(transparent)]
+    Cell(#[from] CellError),
+    #[error("container {have}, want {want}")]
+    Container {
+        have: &'static str,
+        want: &'static str,
+    },
+    #[error("cannot extract: {0}")]
+    Extract(#[source] io::Error),
+    #[error("archive is {have}, want {want}")]
+    Format { have: &'static str, want: String },
+    #[error("{0}")]
+    Identity(String),
+    #[error("want one image, found {0}")]
+    ImageCount(usize),
+    #[error(transparent)]
+    Image(#[from] dx_binfmt::Error),
+    #[error("not shipped and not a system import: {0}")]
+    Imports(String),
+    #[error("machine {have}, want {want}")]
+    Machine { have: String, want: String },
+    #[error("missing {missing}, unexpected {unexpected}")]
+    Members { missing: String, unexpected: String },
+    #[error("{0}")]
+    Modes(String),
+    #[error("cannot move the install: {0}")]
+    Move(#[source] io::Error),
+    #[error("no image: {0}")]
+    NoImage(#[source] Box<Self>),
+    #[error("cannot read {name}: {source}")]
+    Read { name: String, source: io::Error },
+    #[error("rebuild is {rebuilt}, archive is {archive}; {difference}")]
+    Rebuild {
+        rebuilt: String,
+        archive: String,
+        difference: String,
+    },
+    #[error("cannot read the .sha256 sidecar: {0}")]
+    Sidecar(#[source] io::Error),
+    #[error("sidecar lists {}, archive is {archive}", quoted(.listed))]
+    SidecarDigest { listed: String, archive: String },
+    #[error("symbols rebuild is {rebuild}, symbols archive is {archive}")]
+    Symbols { rebuild: String, archive: String },
+    #[error("version printed {}, want it to contain {}", quoted(.printed), quoted(.want))]
+    Version { printed: String, want: String },
 }
 
 fn failure_output(stderr: &str, stdout: &str) -> String {
@@ -530,8 +584,11 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn sha256_file(path: &Path) -> Result<(String, u64), String> {
-    let read_error = |error: io::Error| format!("cannot read {}: {error}", path.display());
+fn sha256_file(path: &Path) -> Result<(String, u64), CheckError> {
+    let read_error = |source| CheckError::Read {
+        name: path.display().to_string(),
+        source,
+    };
     let digest = dx_digest::sha256_file_hex(path).map_err(read_error)?;
     let size = fs::metadata(path).map_err(read_error)?.len();
     Ok((digest, size))
@@ -695,16 +752,20 @@ fn stage_consumer_in(
     Ok(dir)
 }
 
-fn version_check(runner: &dyn Runner, exe: &Path, cwd: &Path, version: &str) -> Result<(), String> {
-    let stdout = ran(runner, exe, &["--version"], cwd).map_err(|error| error.to_string())?;
+fn version_check(
+    runner: &dyn Runner,
+    exe: &Path,
+    cwd: &Path,
+    version: &str,
+) -> Result<(), CheckError> {
+    let stdout = ran(runner, exe, &["--version"], cwd)?;
     if stdout.contains(version) {
         return Ok(());
     }
-    Err(format!(
-        "version printed {}, want it to contain {}",
-        quoted(stdout.trim()),
-        quoted(version)
-    ))
+    Err(CheckError::Version {
+        printed: stdout.trim().to_owned(),
+        want: version.to_owned(),
+    })
 }
 
 fn parse_identity(text: &str) -> BTreeMap<String, String> {
@@ -750,11 +811,10 @@ fn note_layout(
         if have == want {
             Ok(())
         } else {
-            Err(format!(
-                "missing {}, unexpected {}",
-                quoted_list(want.difference(&have)),
-                quoted_list(have.difference(&want))
-            ))
+            Err(CheckError::Members {
+                missing: quoted_list(want.difference(&have)),
+                unexpected: quoted_list(have.difference(&want)),
+            })
         },
     );
     let mut wrong: Vec<String> = listing
@@ -770,7 +830,7 @@ fn note_layout(
         if wrong.is_empty() {
             Ok(())
         } else {
-            Err(wrong.join("; "))
+            Err(CheckError::Modes(wrong.join("; ")))
         },
     );
 }
@@ -805,46 +865,37 @@ fn note_binary(
         if mismatched.is_empty() {
             Ok(())
         } else {
-            Err(mismatched.join("; "))
+            Err(CheckError::Identity(mismatched.join("; ")))
         },
     );
     let inspected = fs::read(exe)
-        .map_err(|error| format!("cannot read {}: {error}", cell.exe))
+        .map_err(|source| CheckError::Read {
+            name: cell.exe.clone(),
+            source,
+        })
         .and_then(|bytes| {
             binary.sha256 = dx_digest::sha256_hex(&bytes);
             binary.bytes = len_u64(bytes.len());
-            dx_binfmt::inspect(&bytes).map_err(|error| error.to_string())
+            Ok(dx_binfmt::inspect(&bytes)?)
         })
         .and_then(|found| match <[dx_binfmt::Image; 1]>::try_from(found) {
             Ok([only]) => Ok(only),
-            Err(rest) => Err(format!("want one image, found {}", rest.len())),
+            Err(rest) => Err(CheckError::ImageCount(rest.len())),
         });
-    if let Ok(ref parsed) = inspected {
-        parsed.format.name().clone_into(&mut binary.format);
-        binary.machine.clone_from(&parsed.machine);
-        binary.abi = parsed.abi.name();
-        binary.needed.clone_from(&parsed.needed);
+    match inspected {
+        Ok(ref parsed) => {
+            parsed.format.name().clone_into(&mut binary.format);
+            binary.machine.clone_from(&parsed.machine);
+            binary.abi = parsed.abi.name();
+            binary.needed.clone_from(&parsed.needed);
+            verdicts.note("binary", image_matches(cell, parsed));
+        }
+        Err(ref error) => verdicts.note("binary", Err(error)),
     }
-    verdicts.note(
-        "binary",
-        inspected
-            .as_ref()
-            .map_err(String::clone)
-            .and_then(|parsed| {
-                let want = container_for(&cell.os);
-                if parsed.format.name() != want {
-                    return Err(format!("container {}, want {want}", parsed.format.name()));
-                }
-                if parsed.machine != cell.machine {
-                    return Err(format!("machine {}, want {}", parsed.machine, cell.machine));
-                }
-                Ok(())
-            }),
-    );
     verdicts.note(
         "imports",
         inspected
-            .map_err(|error| format!("no image: {error}"))
+            .map_err(|error| CheckError::NoImage(Box::new(error)))
             .and_then(|parsed| {
                 let missing: Vec<&String> = parsed
                     .needed
@@ -854,41 +905,55 @@ fn note_binary(
                 if missing.is_empty() {
                     Ok(())
                 } else {
-                    Err(format!(
-                        "not shipped and not a system import: {}",
-                        quoted_list(missing)
-                    ))
+                    Err(CheckError::Imports(quoted_list(missing)))
                 }
             }),
     );
 }
 
+fn image_matches(cell: &Cell, image: &dx_binfmt::Image) -> Result<(), CheckError> {
+    let want = container_for(&cell.os);
+    if image.format.name() != want {
+        return Err(CheckError::Container {
+            have: image.format.name(),
+            want,
+        });
+    }
+    if image.machine != cell.machine {
+        return Err(CheckError::Machine {
+            have: image.machine.clone(),
+            want: cell.machine.clone(),
+        });
+    }
+    Ok(())
+}
+
+fn sidecar_matches(sidecar: &Path, archive: &ArchiveFacts) -> Result<(), CheckError> {
+    let text = fs::read_to_string(sidecar).map_err(CheckError::Sidecar)?;
+    let first_word = text.split_whitespace().next().unwrap_or_default();
+    let listed = first_word.strip_prefix('\\').unwrap_or(first_word);
+    if listed == archive.sha256 {
+        Ok(())
+    } else {
+        Err(CheckError::SidecarDigest {
+            listed: listed.to_owned(),
+            archive: archive.sha256.clone(),
+        })
+    }
+}
+
 fn note_digests(
     inputs: &QualifyInputs,
     archive: &ArchiveFacts,
-    readable: Result<(), String>,
+    readable: Result<(), &CheckError>,
     verdicts: &mut Verdicts,
 ) {
     let mut sidecar = inputs.archive.clone().into_os_string();
     sidecar.push(".sha256");
-    verdicts.note(
-        "digest",
-        readable.and_then(|()| {
-            let text = fs::read_to_string(&sidecar)
-                .map_err(|error| format!("cannot read the .sha256 sidecar: {error}"))?;
-            let first_word = text.split_whitespace().next().unwrap_or_default();
-            let listed = first_word.strip_prefix('\\').unwrap_or(first_word);
-            if listed == archive.sha256 {
-                Ok(())
-            } else {
-                Err(format!(
-                    "sidecar lists {}, archive is {}",
-                    quoted(listed),
-                    archive.sha256
-                ))
-            }
-        }),
-    );
+    match readable {
+        Ok(()) => verdicts.note("digest", sidecar_matches(Path::new(&sidecar), archive)),
+        Err(error) => verdicts.note("digest", Err(error)),
+    }
     verdicts.note(
         "determinism",
         sha256_file(&inputs.rebuild)
@@ -896,11 +961,11 @@ fn note_digests(
                 if rebuilt == archive.sha256 {
                     Ok(())
                 } else {
-                    Err(format!(
-                        "rebuild is {rebuilt}, archive is {}; {}",
-                        archive.sha256,
-                        differing_members(inputs)
-                    ))
+                    Err(CheckError::Rebuild {
+                        rebuilt,
+                        archive: archive.sha256.clone(),
+                        difference: differing_members(inputs),
+                    })
                 }
             })
             .and_then(|()| inputs.symbols.as_ref().map_or(Ok(()), symbols_match)),
@@ -922,12 +987,12 @@ fn installed_checks(
     verdicts.note(
         "run",
         ran(runner, &exe, &["help"], &install)
-            .map_err(|error| error.to_string())
+            .map_err(CheckError::from)
             .and_then(|_| version_check(runner, &exe, &install, &inputs.version)),
     );
     let moved = inputs.work.join(MOVED_DIR);
     let renamed = rename_with_retry(&install, &moved, RENAME_ATTEMPTS, RENAME_BACKOFF)
-        .map_err(|error| format!("cannot move the install: {error}"));
+        .map_err(CheckError::Move);
     let home = if renamed.is_ok() { moved } else { install };
     let moved_exe = home.join(&cell.exe);
     verdicts.note(
@@ -951,7 +1016,7 @@ fn installed_checks(
             cell.os == "windows",
             runner,
         )
-        .map_err(|error| error.to_string())
+        .map_err(CheckError::from)
         .and_then(|dir| {
             [
                 vec!["build", "//..."],
@@ -962,7 +1027,7 @@ fn installed_checks(
             .try_for_each(|args| {
                 ran(runner, &moved_exe, &args, &dir)
                     .map(drop)
-                    .map_err(|error| error.to_string())
+                    .map_err(CheckError::from)
             })
         }),
     );
@@ -1022,23 +1087,43 @@ fn differing_members(inputs: &QualifyInputs) -> String {
     }
 }
 
-fn symbols_match(symbols: &Symbols) -> Result<(), String> {
+fn symbols_match(symbols: &Symbols) -> Result<(), CheckError> {
     let (first, _) = sha256_file(&symbols.archive)?;
     let (second, _) = sha256_file(&symbols.rebuild)?;
     if first == second {
         Ok(())
     } else {
-        Err(format!(
-            "symbols rebuild is {second}, symbols archive is {first}"
-        ))
+        Err(CheckError::Symbols {
+            rebuild: second,
+            archive: first,
+        })
     }
+}
+
+fn archive_matches(cell: &Cell, raw: &[u8], name: &str) -> Result<(), CheckError> {
+    let found = magic_format(raw);
+    if found != cell.format {
+        return Err(CheckError::Format {
+            have: found,
+            want: cell.format.clone(),
+        });
+    }
+    if name != cell.archive_name() {
+        return Err(CheckError::ArchiveName {
+            have: name.to_owned(),
+            want: cell.archive_name(),
+        });
+    }
+    Ok(())
 }
 
 fn qualify(inputs: &QualifyInputs, runner: &dyn Runner) -> CellRecord {
     let cell = &inputs.cell;
     let mut verdicts = Verdicts(Vec::new());
-    let archive_bytes = fs::read(&inputs.archive)
-        .map_err(|error| format!("cannot read {}: {error}", inputs.archive.display()));
+    let archive_bytes = fs::read(&inputs.archive).map_err(|source| CheckError::Read {
+        name: inputs.archive.display().to_string(),
+        source,
+    });
     let archive_name = file_name(&inputs.archive);
     let archive = ArchiveFacts {
         bytes: archive_bytes.as_ref().map_or(0, |raw| len_u64(raw.len())),
@@ -1048,38 +1133,20 @@ fn qualify(inputs: &QualifyInputs, runner: &dyn Runner) -> CellRecord {
             .map(|raw| dx_digest::sha256_hex(raw))
             .unwrap_or_default(),
     };
-    verdicts.note(
-        "format",
-        archive_bytes
-            .as_ref()
-            .map_err(String::clone)
-            .and_then(|raw| {
-                let found = magic_format(raw);
-                if found != cell.format {
-                    return Err(format!("archive is {found}, want {}", cell.format));
-                }
-                if archive_name != cell.archive_name() {
-                    return Err(format!(
-                        "archive is named {archive_name}, want {}",
-                        cell.archive_name()
-                    ));
-                }
-                Ok(())
-            }),
-    );
+    match archive_bytes {
+        Ok(ref raw) => verdicts.note("format", archive_matches(cell, raw, &archive_name)),
+        Err(ref error) => verdicts.note("format", Err(error)),
+    }
     note_digests(
         inputs,
         &archive,
-        archive_bytes.as_ref().map(drop).map_err(String::clone),
+        archive_bytes.as_ref().map(drop),
         &mut verdicts,
     );
     let extracted =
         dx_deploy_tools::archive_extract(&inputs.archive, &inputs.work.join(INSTALL_DIR))
-            .map_err(|error| format!("cannot extract: {error}"));
-    verdicts.note(
-        "extract",
-        extracted.as_ref().map(drop).map_err(String::clone),
-    );
+            .map_err(CheckError::Extract);
+    verdicts.note("extract", extracted.as_ref().map(drop));
     let mut binary = BinaryFacts::default();
     let members = if let Ok(ref listing) = extracted {
         installed_checks(inputs, listing, runner, &mut verdicts, &mut binary);
@@ -1093,7 +1160,7 @@ fn qualify(inputs: &QualifyInputs, runner: &dyn Runner) -> CellRecord {
             .collect()
     } else {
         for blocked in CHECKS.iter().skip(4) {
-            verdicts.note(blocked, Err("blocked: extract failed".to_owned()));
+            verdicts.note(blocked, Err(CheckError::Blocked));
         }
         Vec::new()
     };
@@ -1155,7 +1222,7 @@ fn record_errors(
             "archive {} hashes to {sha256}, record says {}",
             record.archive.name, record.archive.sha256
         )),
-        Err(error) => errors.push(error),
+        Err(error) => errors.push(error.to_string()),
     }
     let names: Vec<&str> = record
         .checks

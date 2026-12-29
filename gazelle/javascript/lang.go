@@ -38,10 +38,7 @@ var javascriptKinds = map[string]rule.KindInfo{
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {NonEmptyAttrs: map[string]bool{}},
-	packageKind: {
-		NonEmptyAttrs:  map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{"srcs": true},
-	},
+	packageKind: common.NpmPackageKindInfo(),
 }
 
 func testKindInfo() rule.KindInfo {
@@ -70,9 +67,10 @@ func NewLanguage() language.Language { return newLang() }
 
 func newLang() *common.SingleLang {
 	return common.NewSingleLang(common.SingleLangSpec{
-		LanguageName: languageName,
-		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, linkKind, packageKind},
+		LanguageName:   languageName,
+		LibraryKind:    libraryKind,
+		NpmPackageKind: packageKind,
+		ExtraKinds:     []string{testKind, binaryKind, linkKind, packageKind},
 		KindDefs: map[string]string{
 			linkKind:    linkDefs,
 			packageKind: "@aspect_rules_js//npm:defs.bzl",

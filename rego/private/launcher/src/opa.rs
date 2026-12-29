@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_path_resolve::Resolver;
-use dx_process_core::capture::run_captured;
+use dx_process_core::capture::{Captured, run_captured};
 
 pub(crate) const MANIFEST_ENV: &str = "DX_REGO_TEST_MANIFEST";
 
@@ -160,14 +160,19 @@ pub(crate) fn run(
         OPA_TIMEOUT,
     )
     .map_err(|error| bad(error.to_string()))?;
-    let code = output
-        .code
-        .ok_or_else(|| bad("opa ended without an exit code"))?;
-    Ok(Outcome {
-        code: u8::try_from(code).unwrap_or(1),
+    Ok(outcome(&output))
+}
+
+pub(crate) fn outcome(output: &Captured) -> Outcome {
+    let mut stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    if output.code.is_none() {
+        stderr = format!("{stderr}\nopa {}\n", output.exit());
+    }
+    Outcome {
+        code: u8::try_from(output.shell_code()).unwrap_or(1),
         stdout: output.stdout_text(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-    })
+        stderr,
+    }
 }
 
 pub(crate) fn run_from_env() -> io::Result<u8> {

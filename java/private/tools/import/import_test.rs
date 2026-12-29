@@ -224,7 +224,9 @@ mod tests {
         .expect("import");
         assert_eq!(
             imported.manifest,
-            r#"[versions]
+            r#"excluded_artifacts = ["org.app:api"]
+
+[versions]
 client = "5"
 kit = "1.10"
 
@@ -479,6 +481,62 @@ tasks.register('compileKotlin', Compile) {
     }
 
     #[test]
+    fn maven_annotation_processor_paths_are_named() {
+        let root = project(
+            "<groupId>org.app</groupId><artifactId>app</artifactId><version>1</version>
+            <build><plugins><plugin><artifactId>maven-compiler-plugin</artifactId><configuration><annotationProcessorPaths><path>
+            <groupId>org.mapstruct</groupId><artifactId>mapstruct-processor</artifactId><version>1.6.3</version>
+            </path></annotationProcessorPaths></configuration></plugin></plugins></build>",
+        );
+        let imported = run(&[("pom.xml", root)]).expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "pom.xml: annotation processors: org.mapstruct:mapstruct-processor; declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
+            ]
+        );
+    }
+
+    #[test]
+    fn annotation_processors_are_named() {
+        let build = "plugins { id 'java' }
+dependencies {
+    annotationProcessor 'org.projectlombok:lombok:1.18.30'
+    testAnnotationProcessor 'com.google.dagger:dagger-compiler:2.51'
+}
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "build.gradle: annotation processors: com.google.dagger:dagger-compiler, org.projectlombok:lombok; declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
+            ]
+        );
+    }
+
+    #[test]
+    fn gradle_compiler_options_are_named() {
+        let build = "plugins { id 'java' }
+tasks.withType(JavaCompile).configureEach { options.compilerArgs.add('-parameters') }
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "build.gradle: compiler options: -parameters; set them as javacopts or kotlinc_opts of the targets that need them",
+            ]
+        );
+    }
+
+    #[test]
     fn a_broken_gradle_build_fails_with_the_words_of_gradle() {
         let error = run(&[(
             "app/build.gradle",
@@ -515,6 +573,10 @@ tasks.register('compileKotlin', Compile) {
                 "sbt.version = 1.11.7\n".to_owned(),
             ),
             ("other/build.sbt", String::new()),
+            (
+                "gradle/libs.versions.toml",
+                "[libraries]\nbench = \"me.champeau.jmh:jmh-gradle-plugin:0.7.4\"\n".to_owned(),
+            ),
             ("answer-1.json", answer.to_owned()),
         ])
         .expect("import");
@@ -526,6 +588,7 @@ tasks.register('compileKotlin', Compile) {
                 "https://maven-central.storage-download.googleapis.com/maven2/",
                 "https://repo1.maven.org/maven2/",
                 "https://repo.example.com/",
+                "https://plugins.gradle.org/m2/",
             ]
         );
         assert_eq!(

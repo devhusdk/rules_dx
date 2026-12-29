@@ -194,6 +194,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if meta.Name == "" && appSrcPath != "" {
 		meta.Name = strings.TrimSuffix(path.Base(appSrcPath), ".app.src")
 	}
+	if appSrcPath == "" && slices.Contains(args.RegularFiles, "Makefile") {
+		makefile, err := common.ReadSource(filepath.Join(args.Dir, "Makefile"))
+		if err != nil {
+			return fail("read Makefile: %v", err)
+		}
+		meta = parseErlangMk(makefile)
+	}
 	if meta.Name == "" {
 		meta.Name = filepath.Base(args.Dir)
 		if args.Rel == "" {

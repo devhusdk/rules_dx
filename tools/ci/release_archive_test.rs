@@ -90,8 +90,8 @@ mod tests {
             ),
             (
                 "file",
-                r#"{"type":"SOURCE_FILE","sourceFile":{"name":"//:MODULE.bazel.lock"}}"#,
-                vec!["//:MODULE.bazel.lock (needed by //)"],
+                r#"{"type":"SOURCE_FILE","sourceFile":{"name":"//:.dx/bazelrc"}}"#,
+                vec!["//:.dx/bazelrc (needed by //)"],
             ),
             (
                 "file in a test directory of a shipped package",

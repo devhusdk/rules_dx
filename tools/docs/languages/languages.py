@@ -29,6 +29,8 @@ LOAD_ITEM = re.compile(r"(?:(\w+)\s*=\s*)?\"(\w+)\"")
 ALIAS = re.compile(r"^(\w+)\s*=\s*(\w+)\s*$", re.MULTILINE)
 EXPORT = re.compile(r"^(?:def (?=\w+\()|(?=\w+ = ))([a-z]\w*)", re.MULTILINE)
 EXTENSIONS = "extensions.bzl"
+CODE = re.compile(r"(```.*?```|`[^`]*`)", re.DOTALL)
+TAG_OPEN = re.compile(r"<(?=[A-Za-z/!])")
 LINK = re.compile(r"\]\(([^)\s#?]+)")
 STRING = re.compile(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', re.DOTALL)
 MAX_DESCRIBE_DEPTH = 6
@@ -403,6 +405,13 @@ def bullets(items: Sequence[str], fmt: str = "`%s`") -> str:
     return "\n".join("- " + fmt % item for item in items) + "\n" if items else "None.\n"
 
 
+def prose(text: str) -> str:
+    """Escape what Markdown would read as an HTML tag, outside code."""
+    parts = CODE.split(text)
+    parts[::2] = [TAG_OPEN.sub(r"\\<", part) for part in parts[::2]]
+    return "".join(parts)
+
+
 def render(name: str, info: Info | None) -> list[str]:
     """Render the Markdown blocks documenting the definition info of name."""
     out: list[str] = []
@@ -420,14 +429,14 @@ def render(name: str, info: Info | None) -> list[str]:
     if signature:
         out.append(f"```python\n{name}({signature})\n```\n")
     if doc:
-        out.append(doc + "\n")
+        out.append(prose(doc) + "\n")
     if attrs:
         out.append(
             "| Attribute | Type | Required | Description |\n| --- | --- | --- | --- |"
         )
         for attr_name, attr_type, mandatory, text in attrs:
             required = "yes" if mandatory else "no"
-            cell = text.replace("|", "\\|")
+            cell = prose(text).replace("|", "\\|")
             out.append(f"| `{attr_name}` | `{attr_type}` | {required} | {cell} |")
         out.append("")
     if not (signature or doc or attrs):

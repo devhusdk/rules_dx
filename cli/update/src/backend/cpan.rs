@@ -1,4 +1,4 @@
-use super::resolver::{self, resolver, resolver_argv};
+use super::resolver::{resolver, resolver_argv};
 use super::{
     BackendError, BackendPlan, CheckPlan, DxError, Path, Request, ResolvedSet, Run, Selection,
     bazel, carton_argv, carton_env, set_dir, shell,
@@ -30,69 +30,94 @@ pub(super) fn install_dir_name(set: &ResolvedSet) -> Result<String, BackendError
         })
 }
 
+pub(super) fn plan_edit(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    match *request.selection {
+        Selection::Full => install_then_lock(request),
+        Selection::Packages(_) => plan(request),
+    }
+}
+
+fn install_then_lock(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        head,
+        ..
+    } = *request;
+    request.online()?;
+    Ok(BackendPlan::Sequence(vec![
+        Run {
+            argv: carton_argv(workspace, set, head, EMPTY_INSTALL_DIR, &["install"])?,
+            env: carton_env(set)?,
+        },
+        Run {
+            argv: resolver_argv(workspace, set, head, &[])?,
+            env: Vec::new(),
+        },
+    ]))
+}
+
 pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     let Request {
         workspace,
         set,
         selection,
-        head,
         ..
     } = *request;
     match *selection {
-        Selection::Full if !has_snapshot(workspace, set)? => {
-            request.online()?;
-            Ok(BackendPlan::Sequence(vec![
-                Run {
-                    argv: carton_argv(workspace, set, head, EMPTY_INSTALL_DIR, &["install"])?,
-                    env: carton_env(set)?,
-                },
-                Run {
-                    argv: resolver_argv(workspace, set, head, &[])?,
-                    env: Vec::new(),
-                },
-            ]))
-        }
-        Selection::Full => resolver::plan(request),
-        Selection::Packages(ref modules) => {
-            request.online()?;
-            let dir = workspace.join(&set.dir);
-            let mut command = vec!["update"];
-            command.extend(modules.iter().map(String::as_str));
-            Ok(BackendPlan::Sequence(vec![
-                Run {
-                    argv: carton_argv(
-                        workspace,
-                        set,
-                        head,
-                        REUSE_OR_EMPTY_INSTALL_DIR,
-                        &["install"],
-                    )?,
-                    env: carton_env(set)?,
-                },
-                Run {
-                    argv: carton_argv(workspace, set, head, RECORD_INSTALLED, &command)?,
-                    env: carton_env(set)?,
-                },
-                Run {
-                    argv: bazel(
-                        head,
-                        "run",
-                        &[
-                            &format!(
-                                "--run_under=cd {} &&{CONFIRM_INSTALLED}",
-                                shell::quote(&set_dir(workspace, set)?)
-                            ),
-                            &resolver(workspace, set)?,
-                            "--",
-                            "--dir",
-                            &dir.to_string_lossy(),
-                        ],
-                    ),
-                    env: carton_env(set)?,
-                },
-            ]))
-        }
+        Selection::Full if !has_snapshot(workspace, set)? => install_then_lock(request),
+        Selection::Full => update_then_lock(request, &[]),
+        Selection::Packages(ref modules) => update_then_lock(request, modules),
     }
+}
+
+fn update_then_lock(
+    request: &Request<'_>,
+    modules: &[String],
+) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        head,
+        ..
+    } = *request;
+    request.online()?;
+    let dir = workspace.join(&set.dir);
+    let mut command = vec!["update"];
+    command.extend(modules.iter().map(String::as_str));
+    Ok(BackendPlan::Sequence(vec![
+        Run {
+            argv: carton_argv(
+                workspace,
+                set,
+                head,
+                REUSE_OR_EMPTY_INSTALL_DIR,
+                &["install"],
+            )?,
+            env: carton_env(set)?,
+        },
+        Run {
+            argv: carton_argv(workspace, set, head, RECORD_INSTALLED, &command)?,
+            env: carton_env(set)?,
+        },
+        Run {
+            argv: bazel(
+                head,
+                "run",
+                &[
+                    &format!(
+                        "--run_under=cd {} &&{CONFIRM_INSTALLED}",
+                        shell::quote(&set_dir(workspace, set)?)
+                    ),
+                    &resolver(workspace, set)?,
+                    "--",
+                    "--dir",
+                    &dir.to_string_lossy(),
+                ],
+            ),
+            env: carton_env(set)?,
+        },
+    ]))
 }
 
 fn has_snapshot(workspace: &Path, set: &ResolvedSet) -> Result<bool, BackendError> {

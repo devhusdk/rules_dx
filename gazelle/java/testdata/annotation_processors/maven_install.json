@@ -1,0 +1,1 @@
+{ "artifacts": { "org.kit:inject": { "version": "1", "shasums": { "jar": "a" } }, "org.kit:serde": { "version": "1", "shasums": { "jar": "b" } } }, "packages": {}, "services": { "org.kit:inject": { "javax.annotation.processing.Processor": ["org.kit.Beans", "org.kit.Mixins"] }, "org.kit:serde": { "org.kit.Visitor": ["org.kit.Serde"] } } }

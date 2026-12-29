@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "app_entrypoint", "image_app_entrypoint", "image_app_runfile", "image_binary_name", "image_entrypoint", "image_main_error", "image_program_link", "image_runtime_dest", "image_sidecar_link")
+load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "app_entrypoint", "image_app_entrypoint", "image_app_runfile", "image_binary_name", "image_entrypoint", "image_main_error", "image_program_link", "image_runtime_dest", "image_sidecar_link", "oci_image_from_binary")
 load(":image_checks.bzl", "image_owner_tags")
 load(":validate_image.bzl", "image_options_error")
 
@@ -311,6 +311,43 @@ def image_unit_tests(name):
                 True,
             ),
         ],
+    )
+
+def image_propagation_tests(name):
+    """Checks that every target of an image gets its testonly and target_compatible_with."""
+    subject = name + "_subject"
+    oci_image_from_binary(
+        name = subject,
+        base = "python",
+        binary = "//deploy/private/image_demo:hello_py",
+        extra_binaries = ["//deploy/private/image_demo:hello_rs"],
+        runtime = True,
+        tags = ["manual"],
+        target_compatible_with = ["@platforms//:incompatible"],
+        testonly = True,
+    )
+    oci_image_from_binary(
+        name = subject + "_jars",
+        base = "java",
+        binary = "//deploy/private/image_demo:hello_java",
+        tags = ["manual"],
+        target_compatible_with = ["@platforms//:incompatible"],
+        testonly = True,
+    )
+    incompatible = str(Label("@platforms//:incompatible"))
+    starlark_test(
+        name = name,
+        size = "small",
+        mode = "unit",
+        checks = [expect_equal(
+            "targets without testonly or target_compatible_with",
+            sorted([
+                target
+                for target, rule in native.existing_rules().items()
+                if target.startswith(subject) and "owner_compatible_with" not in rule and (not rule.get("testonly") or incompatible not in [str(label) for label in rule.get("target_compatible_with") or []])
+            ]),
+            [],
+        )],
     )
 
 def _base_checked_test_impl(env, target):

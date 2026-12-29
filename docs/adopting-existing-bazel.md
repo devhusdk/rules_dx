@@ -45,10 +45,41 @@ package at a time.
 6. Move one package (a directory with a `BUILD.bazel` file) at a time. Point
    its `load()` lines at `@rules_dx//`, then check and test it:
 
+   First move and rename its tests to match the [test layout](#test-layout).
+
    ```sh
+   dx generate --apply pkg
    dx check //pkg/...
    dx test //pkg/...
    ```
+
+## Test layout
+
+Each language has one place and name for tests. When `dx generate` finds a test
+elsewhere, it stops and names the file, often with the `git mv` command that
+fixes it:
+
+```sh
+mkdir -p tests && git mv src/demo/core_test.py tests/test_core.py
+```
+
+| Language               | Where tests go                                                             |
+| ---------------------- | -------------------------------------------------------------------------- |
+| C and C++              | `*_test.c` or `*_test.cc`                                                  |
+| C#, F#                 | a `tests/` or `test/` folder, or a `<Name>.Tests` project next to the code |
+| Dart                   | `*_test.dart` under `test/`                                                |
+| Elixir                 | `*_test.exs` under `test/`                                                 |
+| Erlang                 | `*_tests.erl` in `test/`                                                   |
+| Go                     | `*_test.go`, next to the code                                              |
+| Haskell, OCaml         | under `test/` or `tests/`                                                  |
+| Java, Kotlin, Scala    | `src/test/java/`, `src/test/kotlin/` or `src/test/scala/`                  |
+| JavaScript, TypeScript | `<name>.test.ts` (or `.test.js`), next to the file; not `.spec` or `_test` |
+| Perl                   | `*.t` under `t/` or `xt/`                                                  |
+| PHP                    | under `tests/` or `test/`                                                  |
+| Python                 | `tests/test_*.py`                                                          |
+| Ruby                   | `*_spec.rb` under `spec/`, `*_test.rb` under `test/`                       |
+| Rust                   | unit tests in a `#[cfg(test)]` module in the file, others in `tests/*.rs`  |
+| Swift                  | under `Tests/<Name>Tests/`, or a `testTarget` with its own `path`          |
 
 ## Example
 

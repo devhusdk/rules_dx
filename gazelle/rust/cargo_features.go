@@ -2,6 +2,7 @@ package rust
 
 import (
 	"maps"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -48,6 +49,21 @@ func closeFeatures(table map[string][]string, seeds ...string) map[string]bool {
 		}
 	}
 	return enabled
+}
+
+func selfFeatures(packageName string, devDeps []featureDep) []string {
+	var out []string
+	for _, dep := range devDeps {
+		if dep.key == packageName || dep.path != "" && path.Clean(dep.path) == "." {
+			out = append(out, dep.features...)
+		}
+	}
+	return out
+}
+
+func (m *cargoManifest) setTestCfgs(enabled map[string]bool) {
+	seeds := slices.Concat(slices.Sorted(maps.Keys(enabled)), m.selfDevCfgs)
+	m.testCfgs = m.declaredOf(closeFeatures(m.featureTable, seeds...))
 }
 
 func requestedOf(enabled map[string]bool, key string) []string {
@@ -185,6 +201,7 @@ func (l *rustLang) unifyFeatures(repoRoot, rel string, manifest *cargoManifest) 
 	}
 	if enabled, ok := w.unify()[rel]; ok {
 		manifest.defaultCfgs = manifest.declaredOf(enabled)
+		manifest.setTestCfgs(enabled)
 		manifest.markMissingFeatures(enabled)
 	}
 	return nil

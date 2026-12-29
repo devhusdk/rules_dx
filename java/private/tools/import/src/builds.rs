@@ -235,7 +235,7 @@ fn relative(root: &Path, path: &Path) -> String {
 }
 
 fn name_once(projects: &mut [Project]) {
-    let mut seen = [const { BTreeSet::new() }; 9];
+    let mut seen = [const { BTreeSet::new() }; 8];
     for project in projects {
         let lists = [
             &mut project.compiler_plugins,
@@ -244,7 +244,6 @@ fn name_once(projects: &mut [Project]) {
             &mut project.opt_ins,
             &mut project.options,
             &mut project.plugins,
-            &mut project.processors,
             &mut project.repositories,
             &mut project.unused,
         ];

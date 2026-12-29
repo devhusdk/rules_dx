@@ -731,6 +731,16 @@ def fuzz_bench_kwargs_tests(name):
                 ({"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"], "toolchains": [":vars"]},) * 2,
             ),
             expect_equal(
+                "bench split gives the exec attributes to both parts",
+                split_test_kwargs({"exec_compatible_with": [":c"], "exec_group_compatible_with": {"test": [":c"]}, "exec_properties": {"cpu": "4"}}),
+                ({"exec_compatible_with": [":c"], "exec_group_compatible_with": {"test": [":c"]}, "exec_properties": {"cpu": "4"}},) * 2,
+            ),
+            expect_equal(
+                "bench split sends env_inherit to the runner",
+                split_test_kwargs({"env_inherit": ["HOME"], "deps": ["d"]}),
+                ({"deps": ["d"]}, {"env_inherit": ["HOME"]}),
+            ),
+            expect_equal(
                 "only testonly = False is rejected",
                 [dx_testonly_rejection(kwargs) != None for kwargs in [{"testonly": False}, {"testonly": True}, {"testonly": None}, {}]],
                 [True, False, False, False],

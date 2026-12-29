@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "app",
+    srcs = ["App.java"],
+    plugins = [
+        "//:annotation_processors",
+        "@maven//:org_kit_inject__java_plugin__org_kit_Beans",
+        "@maven//:org_kit_inject__java_plugin__org_kit_Mixins",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

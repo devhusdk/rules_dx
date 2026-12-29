@@ -1,0 +1,64 @@
+#[cfg(test)]
+mod tests {
+    use dx_testing::CommandExt as _;
+    use std::env;
+    use std::fs;
+    use std::process::Command;
+
+    struct Ran {
+        ok: bool,
+        output: String,
+        asked: bool,
+    }
+
+    fn run(name: &str, event: &str, reply: &str, exit: &str) -> Ran {
+        let scratch = dx_test_scratch::tempdir(name);
+        let dir = scratch.path().to_path_buf();
+        let gh = dir.join("gh");
+        let _bytes = fs::copy(dx_testing::env_file("DX_STUB_TOOL"), &gh).expect("copy the stub");
+        fs::write(dir.join("gh.stdout"), reply).expect("reply");
+        fs::write(dir.join("gh.exit"), exit).expect("exit code");
+        let output = dir.join("output");
+        fs::write(&output, "").expect("output file");
+        let mut path = vec![dir.clone()];
+        path.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+        let done = Command::new("bash")
+            .arg(dx_testing::env_file("DX_UNCHECKED_COMMIT_SCRIPT"))
+            .env_clear()
+            .env("PATH", env::join_paths(path).expect("join PATH"))
+            .env("DX_FULL_CHECK", "full")
+            .env("GITHUB_EVENT_NAME", event)
+            .env("GITHUB_OUTPUT", &output)
+            .env("GITHUB_REPOSITORY", "owner/repo")
+            .env("GITHUB_SHA", "tested")
+            .run_output()
+            .expect("run unchecked_commit.sh");
+        Ran {
+            ok: done.status.success(),
+            output: fs::read_to_string(&output).expect("outputs"),
+            asked: dir.join("gh.calls").exists(),
+        }
+    }
+
+    #[test]
+    fn a_scheduled_run_checks_a_commit_once() {
+        let new = run("new", "schedule", "0\n", "0");
+        assert_eq!(new.output, "run=true\n");
+        let checked = run("checked", "schedule", "1\n", "0");
+        assert_eq!(checked.output, "run=false\n");
+    }
+
+    #[test]
+    fn a_run_that_a_person_starts_checks_the_commit_again() {
+        let ran = run("manual", "workflow_dispatch", "1\n", "0");
+        assert_eq!(ran.output, "run=true\n");
+        assert!(!ran.asked);
+    }
+
+    #[test]
+    fn an_unreadable_history_fails_instead_of_choosing() {
+        let ran = run("unreadable", "schedule", "", "1");
+        assert!(!ran.ok);
+        assert_eq!(ran.output, "");
+    }
+}

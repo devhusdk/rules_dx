@@ -4,6 +4,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 
 const MAIN: &str = "runtime";
 const TEST: &str = "testRuntime";
+const PROCESSOR: &str = "annotationProcessor";
+const TEST_PROCESSOR: &str = "testAnnotationProcessor";
 
 pub(crate) type Bundles = BTreeMap<String, Vec<usize>>;
 
@@ -31,7 +33,16 @@ pub(crate) fn bundles(output: &Output, entries: &[Entry]) -> Bundles {
             .filter_map(|library| indexes.get(&library.key()).copied())
             .collect()
     };
+    let processors = |names: &[String]| -> BTreeSet<usize> {
+        entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| !entry.bom && names.contains(&entry.key.module))
+            .map(|(index, _)| index)
+            .collect()
+    };
     let mut folders: BTreeMap<&str, (BTreeSet<usize>, BTreeSet<usize>)> = BTreeMap::new();
+    let mut compiled: BTreeMap<&str, (BTreeSet<usize>, BTreeSet<usize>)> = BTreeMap::new();
     for &project in &moved {
         let main = members(&closure(&modules, project), |library| library.runtime);
         let needed: Vec<&Project> = project
@@ -45,26 +56,53 @@ pub(crate) fn bundles(output: &Output, entries: &[Entry]) -> Bundles {
         let folder = folders.entry(folder(&project.file)).or_default();
         folder.0.extend(main);
         folder.1.extend(test);
+        let used = compiled.entry(self::folder(&project.file)).or_default();
+        used.0.extend(processors(&project.processors));
+        used.1.extend(processors(&project.test_processors));
     }
     let mut bundles = Bundles::new();
     for (name, (main, test)) in &folders {
         let extra: Vec<usize> = test.difference(main).copied().collect();
-        let inherits = ancestors(name).any(|above| {
-            folders
-                .get(above)
-                .is_some_and(|(used, tried)| !used.is_empty() || !tried.is_empty())
-        });
-        for (bundle, listed) in [(MAIN, main.iter().copied().collect()), (TEST, extra)] {
-            let listed: Vec<usize> = listed;
-            if !listed.is_empty() || inherits {
-                bundles
-                    .entry(format!("{bundle}{}", suffix(name)))
-                    .or_default()
-                    .extend(listed);
-            }
-        }
+        add(
+            &mut bundles,
+            &folders,
+            name,
+            [(MAIN, main.iter().copied().collect()), (TEST, extra)],
+        );
+    }
+    for (name, (main, test)) in &compiled {
+        add(
+            &mut bundles,
+            &compiled,
+            name,
+            [
+                (PROCESSOR, main.iter().copied().collect()),
+                (TEST_PROCESSOR, test.iter().copied().collect()),
+            ],
+        );
     }
     bundles
+}
+
+fn add(
+    bundles: &mut Bundles,
+    folders: &BTreeMap<&str, (BTreeSet<usize>, BTreeSet<usize>)>,
+    name: &str,
+    wanted: [(&str, Vec<usize>); 2],
+) {
+    let inherits = ancestors(name).any(|above| {
+        folders
+            .get(above)
+            .is_some_and(|(used, tried)| !used.is_empty() || !tried.is_empty())
+    });
+    for (bundle, listed) in wanted {
+        if !listed.is_empty() || inherits {
+            bundles
+                .entry(format!("{bundle}{}", suffix(name)))
+                .or_default()
+                .extend(listed);
+        }
+    }
 }
 
 fn closure<'output>(

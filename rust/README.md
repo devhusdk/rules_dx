@@ -303,10 +303,7 @@ rust_test(
 
 rust_test(
     name = "parser_test",
-    srcs = [
-        "src/lib.rs",
-        "src/tests.rs",
-    ],
+    srcs = ["src/lib.rs"],
     coverage_lib = ":parser",
 )
 ```
@@ -590,7 +587,7 @@ load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_test")
 
 rust_wasm_bindgen_test(
     name = "browser_test",
-    srcs = ["browser_test.rs"],
+    srcs = ["tests/browser_test.rs"],
 )
 ```
 
@@ -638,7 +635,7 @@ A `rust_test` with `platforms = ["wasip1_wasm32"]` runs under Wasmtime:
 ```python
 rust_test(
     name = "tool_wasi_test",
-    srcs = ["tool_test.rs"],
+    srcs = ["tests/tool_test.rs"],
     data = ["input.txt"],
     env = {"TOOL_INPUT": "$(rlocationpath input.txt)"},
     platforms = ["wasip1_wasm32"],

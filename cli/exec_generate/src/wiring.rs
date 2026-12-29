@@ -588,7 +588,7 @@ pub(super) fn wire_pnpm_settings(
             );
             continue;
         }
-        match dx_atomic_fs::write_atomic(&workspace.join(&path), text.as_bytes()) {
+        match dx_atomic_fs::write_through(&workspace.join(&path), text.as_bytes()) {
             Ok(()) => wiring.info(err, format!("wrote {path}")),
             Err(error) => wiring.failed(err, format!("{path} not created: {error}")),
         }

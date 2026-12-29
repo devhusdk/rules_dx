@@ -1,10 +1,12 @@
 use super::manifest_name;
-use crate::stage::package_relative_paths;
+use crate::stage::{PackageFile, package_relative_paths};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub(super) fn crates_package_paths(crate_files: &[PathBuf]) -> io::Result<Vec<(PathBuf, String)>> {
+pub(super) fn crates_package_paths(
+    crate_files: &[PackageFile],
+) -> io::Result<Vec<(PathBuf, String)>> {
     if crate_files.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -15,7 +17,7 @@ pub(super) fn crates_package_paths(crate_files: &[PathBuf]) -> io::Result<Vec<(P
 }
 
 pub(super) fn crates_build_vendor(
-    crate_files: &[PathBuf],
+    crate_files: &[PackageFile],
     outdir: &Path,
     crate_name: &str,
     version: &str,

@@ -1,0 +1,9 @@
+{
+	"compilerOptions": {
+		"jsx": "preserve",
+		"paths": {
+			"@/*": ["./*"]
+		}
+	},
+	"include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"]
+}

@@ -1,0 +1,41 @@
+name: walkthrough-tmp
+on:
+  push:
+    branches: [claude/project-thread-nabhbo]
+    paths: [.github/walkthrough/**, .github/workflows/walkthrough-tmp.yml]
+permissions: {}
+jobs:
+  walk:
+    name: new projects (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      MSYS2_ARG_CONV_EXCL: "//"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          build-dx: true
+          free-disk: true
+      - name: Run the walkthrough
+        run: |
+          if [[ -n ${BB_ARGS-} ]]; then printf 'common %s\n' "${BB_ARGS}" >>"$(cygpath -u "${USERPROFILE}")/.bazelrc"; fi
+          python .github/walkthrough/walk.py --projects .github/walkthrough/projects --rules-dx "$(cygpath -m "${GITHUB_WORKSPACE}")" --work "$(cygpath -m "${RUNNER_TEMP}")/w"
+      - uses: ./.github/actions/upload-scanned
+        if: ${{ !cancelled() }}
+        with:
+          name: walkthrough-${{ matrix.runner }}
+          path: ${{ runner.temp }}/w/logs

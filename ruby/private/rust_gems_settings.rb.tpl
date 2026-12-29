@@ -62,7 +62,7 @@ unless ENV["DX_CARGO_HOME"] == home
     ENV["CARGO_BUILD_TARGET"] = triple
     ENV["CARGO_TARGET_#{triple.upcase.tr("-", "_")}_LINKER"] = RbConfig::CONFIG["CC"]
     ENV["RUSTFLAGS"] = [ENV["RUSTFLAGS"], remap].compact.join(" ")
-    ENV["BINDGEN_EXTRA_CLANG_ARGS"] = "--target=#{triple}"
+    ENV["BINDGEN_EXTRA_CLANG_ARGS"] = "--target=#{triple} -resource-dir \"#{sysroot}\""
   else
     rustc = File.join(root, settings.fetch("rustc"))
     cargo = File.join(root, settings.fetch("cargo"))

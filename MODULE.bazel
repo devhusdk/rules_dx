@@ -1330,6 +1330,11 @@ dx_pins.pin(
     pins = "//ruby:pins.json",
 )
 dx_pins.archive(
+    name = "dx_clang_headers",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
     name = "dx_libclang_linux_arm64",
     build = "//ruby/private:libclang.BUILD.bazel",
     pins = "//ruby:pins.json",
@@ -2756,6 +2761,7 @@ use_repo(
     "dx_archive_starlark",
     "dx_aspnetcore_ref",
     "dx_atheris",
+    "dx_clang_headers",
     "dx_cmake__linux_arm64",
     "dx_cmake__linux_x86_64",
     "dx_cmake__macos_arm64",

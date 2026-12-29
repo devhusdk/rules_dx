@@ -38,7 +38,7 @@ _MINGW_TRIPLES = {
 [
     mingw_rust(
         name = name + "_mingw_rust",
-        components = [
+        components = ["@dx_clang_headers//:files"] + [
             "@dx_mingw_%s_%s//:files" % (component, name)
             for component in [
                 "cargo",

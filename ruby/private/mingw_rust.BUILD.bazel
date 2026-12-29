@@ -3,6 +3,7 @@ filegroup(
     srcs = glob(
         [
             "bin/**",
+            "include/**",
             "lib/**",
         ],
         allow_empty = True,

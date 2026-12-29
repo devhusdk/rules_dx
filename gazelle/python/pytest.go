@@ -78,9 +78,9 @@ func configurePytest(c *config.Config, rel string, f *rule.File, rep common.Repo
 				continue
 			}
 			if holds {
-				module, err := pytestDjangoSettings(candidate.name, content)
-				if err != nil {
-					rep.Fail(common.InPackage(rel), "python: %s: read pytest settings: %v", file, err)
+				module, settingsErr := pytestDjangoSettings(candidate.name, content)
+				if settingsErr != nil {
+					rep.Fail(common.InPackage(rel), "python: %s: read pytest settings: %v", file, settingsErr)
 					continue
 				}
 				state.rel, state.file, state.settings = rel, candidate.name, nil
@@ -112,8 +112,10 @@ func pytestDjangoSettings(name string, content []byte) (string, error) {
 		if nested, ok := table["ini_options"].(map[string]any); ok {
 			table = nested
 		}
-		module, _ := table[djangoSettingsVariable].(string)
-		return module, nil
+		if module, ok := table[djangoSettingsVariable].(string); ok {
+			return module, nil
+		}
+		return "", nil
 	}
 	header := "[pytest]"
 	if name == "setup.cfg" {

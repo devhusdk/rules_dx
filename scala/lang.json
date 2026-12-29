@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "scala",
 	"title": "Scala",
+	"test_layout": "under `src/test/scala/`",
 	"family": "core",
 	"ecosystems": ["maven"],
 	"semver": false,

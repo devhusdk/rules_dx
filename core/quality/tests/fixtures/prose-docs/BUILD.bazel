@@ -53,8 +53,8 @@ dx_tool_config(
 
 rust_test(
     name = "bundle_test",
-    srcs = ["@rules_dx//tools/testing:runfiles_present_test.rs"],
-    crate_root = "@rules_dx//tools/testing:runfiles_present_test.rs",
+    srcs = ["@rules_dx//tools/testing:tests/runfiles_present/mod.rs"],
+    crate_root = "@rules_dx//tools/testing:tests/runfiles_present/mod.rs",
     data = [
         "//core/quality/tests/fixtures/prose-docs/guide:pages",
         "//core/quality/tests/fixtures/prose-docs/handbook:pages",

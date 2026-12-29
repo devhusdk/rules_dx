@@ -31,7 +31,7 @@ filegroup(
 
 rust_test(
     name = "extract_test",
-    srcs = ["extract_test.rs"],
+    srcs = ["tests/extract_test.rs"],
     data = [
         "yard_dump.rb",
         ":fixture_yard_json",

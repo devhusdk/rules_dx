@@ -290,7 +290,7 @@ A test in another folder sees `internal` types only when you add its target name
 
 - With a `Cargo.toml`, targets get its default features in `crate_features`; lists you wrote stay, so update them when features change. A target with unmet `required-features` gets no rule.
 - `src/bin/` files become `rust_binary` targets, with a `_bin_test` when they have unit tests.
-- Without `Cargo.toml`, `*_test.rs` files get a `rust_test`.
+- Integration tests live in a `tests/` folder, as in Cargo. Each `tests/*.rs` file with a test gets a `rust_test`; put shared test code in `tests/<name>/mod.rs`. `dx generate` fails on a `*_test.rs` test root outside `tests/` and names the `git mv` to run. Unit tests stay in the file they test.
 
 ### Other languages
 

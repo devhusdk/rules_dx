@@ -5,3 +5,8 @@ starlark_library(
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+exports_files(
+    ["extract_test.rs"],
+    visibility = ["//tools/docs/go:__pkg__"],
+)

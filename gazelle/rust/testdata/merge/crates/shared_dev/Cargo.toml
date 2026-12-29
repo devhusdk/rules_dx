@@ -9,8 +9,8 @@ toml = "0.8"
 
 [[test]]
 name = "json_test"
-path = "json_test.rs"
+path = "tests/json_test.rs"
 
 [[test]]
 name = "toml_test"
-path = "toml_test.rs"
+path = "tests/toml_test.rs"

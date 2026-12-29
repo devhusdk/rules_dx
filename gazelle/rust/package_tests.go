@@ -93,6 +93,42 @@ func partOfOtherTest(args language.GenerateArgs, name string) bool {
 	return part
 }
 
+func (l *rustLang) requireTestsDir(args language.GenerateArgs, root string) {
+	if underTestsDir(root) || rootsProgramOrLibrary(args, relativeTo(args.Rel, root)) {
+		return
+	}
+	moved := path.Join(path.Dir(root), "tests", path.Base(root))
+	message := fmt.Sprintf("rust: %s: %s is an integration test, and integration tests live in a tests directory: git mv %s %s", args.Rel, root, root, moved)
+	if !slices.ContainsFunc(l.errors, func(e common.GenerationError) bool { return e.Message == message }) {
+		l.fail(common.InPackage(args.Rel), "%s", message)
+	}
+}
+
+func (l *rustLang) requireWrittenTestsDirs(args language.GenerateArgs) {
+	if args.File == nil {
+		return
+	}
+	for _, r := range args.File.Rules {
+		if r.Kind() != testKind || r.Attr("crate") != nil {
+			continue
+		}
+		name, ok := common.LocalSource(args.Rel, effectiveCrateRoot(r))
+		if ok && strings.HasSuffix(name, packageTestSuffix) {
+			l.requireTestsDir(args, path.Join(args.Rel, name))
+		}
+	}
+}
+
+func rootsProgramOrLibrary(args language.GenerateArgs, name string) bool {
+	return args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool {
+		return r.Kind() != testKind && (hasCrateRoot(args.Rel, r, name) || r.Name()+".rs" == name && mayRootCrate(args.File, r, name))
+	})
+}
+
+func underTestsDir(root string) bool {
+	return slices.Contains(strings.Split(path.Dir(root), "/"), "tests")
+}
+
 func noticeIgnoredParent(args language.GenerateArgs, tests []TestTarget) {
 	dir := strings.TrimSuffix(path.Dir(args.Rel), ".")
 	file := common.BuildFile(args.Config, dir)

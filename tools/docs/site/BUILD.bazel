@@ -97,10 +97,10 @@ rust_test(
     name = "browser_test",
     size = "medium",
     srcs = [
-        "browser_test.rs",
-        "preview_server.rs",
+        "tests/browser_test.rs",
+        "tests/preview_server/mod.rs",
     ],
-    crate_root = "browser_test.rs",
+    crate_root = "tests/browser_test.rs",
     data = [
         ":user_site",
         "//tools/docs/site/browser:firefox",
@@ -128,10 +128,10 @@ rust_test(
     name = "deploy_smoke_test",
     size = "medium",
     srcs = [
-        "deploy_smoke_test.rs",
-        "preview_server.rs",
+        "tests/deploy_smoke_test.rs",
+        "tests/preview_server/mod.rs",
     ],
-    crate_root = "deploy_smoke_test.rs",
+    crate_root = "tests/deploy_smoke_test.rs",
     data = [
         ":user_site",
         "//tools/docs/site/browser:firefox",
@@ -161,7 +161,7 @@ rust_test(
 rust_test(
     name = "serve_test",
     size = "medium",
-    srcs = ["serve_test.rs"],
+    srcs = ["tests/serve_test.rs"],
     data = [":user_site"],
     env = {"DX_USER_SITE": "$(rootpath :user_site)"},
     tags = ["no-coverage"],
@@ -175,7 +175,7 @@ rust_test(
 
 rust_test(
     name = "rendered_site_test",
-    srcs = ["rendered_site_test.rs"],
+    srcs = ["tests/rendered_site_test.rs"],
     data = [
         ":consumer_site",
         ":demo_changed_site",
@@ -203,7 +203,7 @@ rust_test(
 
 rust_test(
     name = "site_check_test",
-    srcs = ["site_check_test.rs"],
+    srcs = ["tests/site_check_test.rs"],
     data = ["@dx_prebuilt//dx:site_check"],
     env = {"DX_SITE_CHECK": "$(rootpath @dx_prebuilt//dx:site_check)"},
     deps = [
@@ -227,7 +227,7 @@ lint_results(
 
 rust_test(
     name = "docs_lint_test",
-    srcs = ["docs_lint_test.rs"],
+    srcs = ["tests/docs_lint_test.rs"],
     data = [":docs_lint_results"],
     env = {"DX_DOCS_LINT_RESULTS": "$(rootpaths :docs_lint_results)"},
     deps = [

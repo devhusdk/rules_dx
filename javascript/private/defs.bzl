@@ -3,6 +3,7 @@
 load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", _js_binary = "js_binary", _js_library = "js_library", _js_test = "js_test")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo", _js_info = "js_info")
+load("@jq.bzl//jq:jq.bzl", "jq")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_plain_list")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
@@ -259,5 +260,28 @@ def javascript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
             "data": [":" + name + "_bin", node_modules] + dx_list(srcs) + dx_list(data),
             "fixed_args": fixed_args,
         },
+        **kwargs,
+    )
+
+_COMPILED_MANIFEST_FILTER = r"""
+def compiled: walk(
+    if type == "string" and (test("\\.d\\.[cm]?ts$") | not)
+    then sub("\\.tsx?$"; ".js") | sub("\\.mts$"; ".mjs") | sub("\\.cts$"; ".cjs")
+    else .
+    end
+);
+reduce ("main", "module", "types", "typings", "browser", "bin", "exports", "imports") as $key (
+    .;
+    if has($key) then .[$key] |= compiled else . end
+)
+"""
+
+def javascript_manifest(name, src = "package.json", **kwargs):
+    """Writes <name>/package.json, the manifest with each TypeScript entry point renamed to its compiled JavaScript."""
+    jq(
+        name = name,
+        srcs = [src],
+        filter = _COMPILED_MANIFEST_FILTER,
+        out = name + "/package.json",
         **kwargs,
     )

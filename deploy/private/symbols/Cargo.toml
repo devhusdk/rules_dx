@@ -31,12 +31,12 @@ thiserror = "2"
 
 [[test]]
 name = "dsym_test"
-path = "dsym_test.rs"
+path = "tests/dsym_test.rs"
 
 [[test]]
 name = "pdb_test"
-path = "pdb_test.rs"
+path = "tests/pdb_test.rs"
 
 [[test]]
 name = "symbols_test"
-path = "symbols_test.rs"
+path = "tests/symbols_test.rs"

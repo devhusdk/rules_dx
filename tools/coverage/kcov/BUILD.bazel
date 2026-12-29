@@ -67,7 +67,7 @@ cc_binary(
 rust_library(
     name = "smoke_test_crate",
     testonly = True,
-    srcs = ["smoke_test.rs"],
+    srcs = ["tests/smoke_test.rs"],
 )
 
 rust_test(
@@ -110,7 +110,7 @@ rust_test(
 
 rust_test(
     name = "release_launcher_test",
-    srcs = ["release_launcher_test.rs"],
+    srcs = ["tests/release_launcher_test.rs"],
     data = [
         "smoke.c",
         ":kcov_launcher",
@@ -136,7 +136,7 @@ rust_test(
 
 rust_test(
     name = "runfile_test",
-    srcs = ["runfile_test.rs"],
+    srcs = ["tests/runfile_test.rs"],
     data = [
         ":kcov_launcher",
         "//tools/coverage/lib:runfile.sh",

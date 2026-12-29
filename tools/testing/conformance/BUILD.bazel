@@ -28,10 +28,10 @@ rust_library(
 rust_test(
     name = "cross_runner",
     srcs = [
-        "cross_test.rs",
-        "runfiles_manifest.rs",
+        "tests/cross_test.rs",
+        "tests/runfiles_manifest/mod.rs",
     ],
-    crate_root = "cross_test.rs",
+    crate_root = "tests/cross_test.rs",
     env = {"DX_CONFORMANCE_CASE_FILTER": CASE_FILTER},
     deps = [
         "//cli/path:dx_path",
@@ -45,10 +45,10 @@ rust_test(
 rust_test(
     name = "runner",
     srcs = [
-        "runfiles_manifest.rs",
-        "runner_test.rs",
+        "tests/runfiles_manifest/mod.rs",
+        "tests/runner_test.rs",
     ],
-    crate_root = "runner_test.rs",
+    crate_root = "tests/runner_test.rs",
     env = {"DX_CONFORMANCE_CASE_FILTER": CASE_FILTER},
     deps = [
         ":conformance_quality",
@@ -106,7 +106,7 @@ write_file(
 
 rust_test(
     name = "pending_test",
-    srcs = ["pending_test.rs"],
+    srcs = ["tests/pending_test.rs"],
     data = [
         "pending.bzl",
         ":manifest",

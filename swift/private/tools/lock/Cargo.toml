@@ -14,11 +14,11 @@ path = "src/main.rs"
 
 [[test]]
 name = "resolve_test"
-path = "resolve_test.rs"
+path = "tests/resolve_test.rs"
 
 [[test]]
 name = "subcommand_test"
-path = "subcommand_test.rs"
+path = "tests/subcommand_test.rs"
 
 [dependencies]
 serde_json = "1"

@@ -673,6 +673,7 @@ rust_test(
     data = [
         "check.sh",
         "disk_watch.sh",
+        "merge.sh",
         "remote_cache_rc.sh",
         "unchecked_commit.sh",
         "//.github:workflows",
@@ -756,6 +757,23 @@ rust_test(
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "merge_test",
+    srcs = ["tests/merge_test.rs"],
+    data = ["merge.sh"],
+    env = {"DX_MERGE": "$(rootpath merge.sh)"},
+    # Why: the stand-ins for dx and gh are shell scripts, which Windows cannot start.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
@@ -856,6 +874,11 @@ shell_binary(
 shell_binary(
     name = "remote_cache_rc_bin",
     srcs = ["remote_cache_rc.sh"],
+)
+
+shell_binary(
+    name = "merge",
+    srcs = ["merge.sh"],
 )
 
 shell_binary(

@@ -283,9 +283,24 @@ func onlyApp(tree *treesitter.Tree, ext *treesitter.Node) bool {
 	return !slices.ContainsFunc(ext.Children(), func(parent *treesitter.Node) bool { return parent.IsNamed() && !isApp(tree, parent) })
 }
 
+var appTraits = map[string][]string{
+	"scala":       {"App"},
+	"cats.effect": {"IOApp", "IOApp.Simple", "ResourceApp", "ResourceApp.Simple", "ResourceApp.Forever"},
+	"zio":         {"ZIOAppDefault"},
+}
+
 func isApp(tree *treesitter.Tree, parent *treesitter.Node) bool {
 	kind := tree.Type(parent)
-	return (kind == "type_identifier" || kind == "stable_type_identifier") && slices.Contains([]string{"App", "scala.App", "_root_.scala.App"}, named(tree, parent))
+	if kind != "type_identifier" && kind != "stable_type_identifier" {
+		return false
+	}
+	written := strings.TrimPrefix(named(tree, parent), "_root_.")
+	for pkg, traits := range appTraits {
+		if slices.Contains(traits, strings.TrimPrefix(written, pkg+".")) {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeImport(dotted string, onDemand bool) string {

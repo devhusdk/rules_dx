@@ -60,20 +60,26 @@ def _packaging_checks():
         android_apk_errors("", "com.example.app", ["arm64-v8a"], {}, 1),
         android_apk_errors("app_apk", "app", ["arm64-v8a"], {}, 1),
         android_apk_errors("app_apk", "com.example.app", ["mips"], {}, 1),
-        android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], {"android": "29"}, 1),
+        android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], {"android": "20"}, 1),
         android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], {}, 0),
     ]
     checks.append(expect_equal("each bad apk field alone is rejected", [errors for errors in bad_apk if not errors], []))
     checks.append(expect_equal(
         "apk errors for every bad field are the errors of each field alone",
-        android_apk_errors("", "app", ["mips"], {"android": "29"}, 0),
+        android_apk_errors("", "app", ["mips"], {"android": "20"}, 0),
         [error for errors in bad_apk for error in errors],
     ))
     checks.append(expect_equal("min_os errors for the floor", min_os_errors({"android": "31"}), []))
+    checks.append(expect_equal("min_os errors below the default", min_os_errors({"android": "21"}), []))
+    checks.append(expect_equal(
+        "a level below the default is written to the API level flag",
+        abi_transition_settings(["x86_64"], {"android": "24"}, {})[str(Label("//platforms:android_api_level"))],
+        24,
+    ))
     checks.append(expect_equal(
         "low min_os errors",
-        min_os_errors({"android": "29"}),
-        ["android_apk: min_os android 29 is below 31"],
+        min_os_errors({"android": "20"}),
+        ["android_apk: min_os android 20 is below 21"],
     ))
     checks.append(expect_equal(
         "min_os errors for a version that is no API level",
@@ -92,14 +98,14 @@ def _packaging_checks():
     ))
     bad_manifest = [
         android_apk_manifest_errors("app", {}, 1, "android.app.NativeActivity"),
-        android_apk_manifest_errors("com.example.app", {"android": "29"}, 1, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", {"android": "20"}, 1, "android.app.NativeActivity"),
         android_apk_manifest_errors("com.example.app", {}, 0, "android.app.NativeActivity"),
         android_apk_manifest_errors("com.example.app", {}, 1, ""),
     ]
     checks.append(expect_equal("each bad manifest field alone is rejected", [errors for errors in bad_manifest if not errors], []))
     checks.append(expect_equal(
         "manifest errors for every bad field are the errors of each field alone",
-        android_apk_manifest_errors("app", {"android": "29"}, 0, ""),
+        android_apk_manifest_errors("app", {"android": "20"}, 0, ""),
         [error for errors in bad_manifest for error in errors],
     ))
     checks.append(expect_contains(
@@ -146,8 +152,8 @@ def _packaging_checks():
     ))
     checks.append(expect_equal(
         "low min sdk sign errors",
-        android_release_sign_errors(["v2"], 21),
-        ["android_sign: min_sdk 21 is below 31"],
+        android_release_sign_errors(["v2"], 20),
+        ["android_sign: min_sdk 20 is below 21"],
     ))
     checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {}, {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {str(Label("//platforms:android_api_level")): 0, "//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
     both = abi_transition_settings(["x86_64"], {"android": "33"}, {})
@@ -397,8 +403,8 @@ def _toolchain_checks():
     ))
     checks.append(expect_equal(
         "downgraded api fails",
-        toolchain_repo_errors(29, "shared"),
-        ["android_ndk_toolchain: api_level 29 is below 31"],
+        toolchain_repo_errors(20, "shared"),
+        ["android_ndk_toolchain: api_level 20 is below 21"],
     ))
     checks.append(expect_equal(
         "unknown runtime fails",

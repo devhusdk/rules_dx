@@ -166,6 +166,12 @@
 				"macos_arm64": "d0dd408aa6efd4c1d93858df73b283e524e9b8df8dd58ba4fb2333e47c9a39fa"
 			}
 		},
+		"pmd_patch": {
+			"release": "prebuilt-pmd_patch-1416ad598402",
+			"sha256": {
+				"any": "b83d620a5c199724e33d21bcc1103f20699fde420c59a0d430459e1910e5bb1c"
+			}
+		},
 		"portable_ruby": {
 			"inputs_sha256": "e36011c92255185e2e76f409cc1011bb652425bec6bb6e2800aadfb2e1494566-885185fabbc01bf695550d7375e610ae85084f5340474c837e5d00ec6c6cc234",
 			"release": "prebuilt-portable_ruby-82175096a34d",
@@ -195,9 +201,9 @@
 			}
 		},
 		"source_files": {
-			"release": "prebuilt-source_files-3500af7f6112",
+			"release": "prebuilt-source_files-2ea66b1572ce",
 			"sha256": {
-				"any": "1bdf098da5cbcc9e23f4763580b3c79e5c897240da232d5ddda6b00969976899"
+				"any": "dbb6607255c2608501a29c15121f0f58907291486e26fbb6ceb29e8622a90273"
 			}
 		},
 		"taplo": {

@@ -80,6 +80,7 @@ func binaryKindInfo() rule.KindInfo {
 		MergeableAttrs: map[string]bool{
 			"main":         true,
 			"main_module":  true,
+			"entry_point":  true,
 			"imports":      true,
 			"deps":         true,
 			"aspect_hints": true,
@@ -569,6 +570,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if metadata.bindsIn(args.Rel) {
 		result.Gen = append(result.Gen, metadataRule(metadata))
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
+		for _, s := range firstPartyScripts(args, metadata, sources) {
+			bin, refs, err := s.rule()
+			if err != nil {
+				rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
+				return language.GenerateResult{}
+			}
+			bin.SetAttr("imports", importsFor(depth))
+			needDepGroup(args, bin)
+			result.Gen = append(result.Gen, bin)
+			result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
+		}
 	} else if common.ExistingRule(args.File, metadataKind, metadataName) != nil {
 		result.Empty = append(result.Empty, rule.NewRule(metadataKind, metadataName))
 	}
@@ -1043,6 +1055,9 @@ func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Ru
 		case benchKind:
 			return !common.HasSourcesOnDisk(args, r)
 		case binaryKind:
+			if target := r.AttrString(entryPointAttr); target != "" {
+				return !common.Commented(args.File, r) && droppedScript(args, target)
+			}
 			return lostProgram(r)
 		case ruffKind:
 			return generatedRuffRule(r)

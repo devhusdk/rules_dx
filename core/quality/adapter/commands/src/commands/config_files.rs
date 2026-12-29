@@ -50,6 +50,10 @@ const LYCHEE_FIXED: &[&str] = &[
     "[$]FLUTTER_BASE_HREF$",
 ];
 
+const LYCHEE_PROTOCOL_RELATIVE_OFFLINE: &[&str] = &["--exclude", "^file://[^/]"];
+
+const LYCHEE_PROTOCOL_RELATIVE_ONLINE: &[&str] = &["--remap", "^file://([^/].*) https://$1"];
+
 const TAPLO_LINT_SCHEMA_REL: &str = "dx-taplo-lint/schema.json";
 
 pub(super) fn buildifier(
@@ -248,6 +252,12 @@ pub fn lychee_check(
             .filter(|flag| !online || **flag != "--offline")
             .map(OsString::from),
     );
+    let protocol_relative = if online {
+        LYCHEE_PROTOCOL_RELATIVE_ONLINE
+    } else {
+        LYCHEE_PROTOCOL_RELATIVE_OFFLINE
+    };
+    head.extend(protocol_relative.iter().map(OsString::from));
     if online {
         for scheme in ["http", "https"] {
             head.push(OsString::from("--scheme"));

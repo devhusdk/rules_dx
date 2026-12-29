@@ -18,7 +18,7 @@ const (
 
 var (
 	runtimeDataKinds = []string{"javascript_binary", "javascript_test"}
-	scriptKinds      = append([]string{javascriptLibraryKind, typescriptLibraryKind, "typescript_binary", "typescript_test"}, runtimeDataKinds...)
+	scriptKinds      = append([]string{javascriptLibraryKind, typescriptLibraryKind, "typescript_binary", "typescript_test", "astro_library", "svelte_library", "vue_library"}, runtimeDataKinds...)
 )
 
 func (l *leftovers) planImports(r *rule.Rule) {
@@ -56,7 +56,7 @@ func (l *leftovers) runsLibrary(r *rule.Rule) bool {
 }
 
 func (l *leftovers) importsOf(script string) namedFiles {
-	if !common.IsScript(path.Base(script)) {
+	if !common.ImportsFiles(path.Base(script)) {
 		return namedFiles{complete: true}
 	}
 	c := l.args.Config

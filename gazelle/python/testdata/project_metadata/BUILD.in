@@ -1,1 +1,9 @@
 # gazelle:resolve python pytest @pypi//pytest
+
+load("@rules_dx//python:defs.bzl", "python_binary")
+
+python_binary(
+    name = "dropped",
+    entry_point = "min.cli:dropped",
+    deps = ["//src/min"],
+)

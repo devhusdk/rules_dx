@@ -1,0 +1,12 @@
+{
+	"projects": {
+		"fixture": {
+			"root": "",
+			"architect": {
+				"test": {
+					"builder": "@angular/build:unit-test"
+				}
+			}
+		}
+	}
+}

@@ -46,6 +46,15 @@ func ImportedFiles(c *config.Config, paths *TSPaths, script string) ([]string, e
 	for _, ref := range ParseImportRefs(content, dir) {
 		specs = append(specs, ref.Spec)
 	}
+	rel := dir
+	if rel == "." {
+		rel = ""
+	}
+	resources, err := AngularResources(c, rel, content)
+	if err != nil {
+		return nil, err
+	}
+	specs = append(specs, resources...)
 	return importedFiles(c, paths, dir, specs)
 }
 

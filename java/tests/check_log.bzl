@@ -33,6 +33,7 @@ def _check_logs_impl(ctx):
             inputs = depset(files + ctx.files.compiler + ctx.files.data),
             outputs = [log],
             mnemonic = "CompilerCheckLog",
+            execution_requirements = {"requires-worker-protocol": "json", "supports-workers": "1"},
             progress_message = "Checking %s of %%{label}" % case,
         )
         logs.append(log)

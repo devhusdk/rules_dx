@@ -48,7 +48,7 @@ function unpinned(report) {
 		return null;
 	}
 	return (
-		`typescript_playwright_test has only Chromium, not ${[...names].sort().join(" or ")}: ` +
+		`typescript_playwright_test has only Chromium, not ${[...names].sort((a, b) => a.localeCompare(b)).join(" or ")}: ` +
 		"remove those projects from the config, or pass --project; `playwright install` has no effect here"
 	);
 }

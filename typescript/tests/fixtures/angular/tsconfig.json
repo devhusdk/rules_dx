@@ -1,0 +1,10 @@
+{
+	"compilerOptions": {
+		"experimentalDecorators": true,
+		"importHelpers": true,
+		"module": "preserve",
+		"strict": true,
+		"target": "ES2022",
+		"types": ["vitest/globals"]
+	}
+}

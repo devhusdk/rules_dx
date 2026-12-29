@@ -3384,7 +3384,10 @@ perl_tools_cpan = use_extension("//perl:extensions.bzl", "cpan")
 perl_tools_cpan.lock(
     name = "dx_perl_cpan",
     lock = "//perl/private/tools:cpan.lock.json",
-    patches = ["//patches:carton/update_transitive_module.patch"],
+    patches = [
+        "//patches:carton/update_transitive_module.patch",
+        "//patches:ppi/mojo_base_signatures.patch",
+    ],
 )
 use_repo(perl_tools_cpan, "dx_perl_cpan")
 
@@ -3985,9 +3988,14 @@ npm_dev.npm_translate_lock(
     name = "dx_js_node_app",
     pnpm_lock = "//javascript/tests/fixtures/node_app:pnpm-lock.yaml",
 )
+npm_dev.npm_translate_lock(
+    name = "dx_angular_fixture",
+    pnpm_lock = "//typescript/tests/fixtures/angular:pnpm-lock.yaml",
+)
 use_repo(
     npm_dev,
     "dx_npm",
+    npm_angular_fixture = "dx_angular_fixture",
     npm_node_app = "dx_js_node_app",
 )
 

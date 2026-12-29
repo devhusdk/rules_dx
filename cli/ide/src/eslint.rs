@@ -4,11 +4,14 @@ use crate::{Ctx, Needs, Plugin, link};
 use dx_error::DxError;
 use dx_path::state::NODE_MODULES;
 
+pub(crate) const LANGUAGES: &[&str] =
+    &["astro", "javascript", "mdx", "svelte", "typescript", "vue"];
+
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "eslint",
     needs: Needs::Tool {
         id: "eslint",
-        languages: &["astro", "javascript", "mdx", "svelte", "typescript", "vue"],
+        languages: LANGUAGES,
     },
     commands: &[("javascript", "eslint_packages")],
     targets: &[],

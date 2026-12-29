@@ -781,6 +781,19 @@ pub fn plan_swift_state(
     })
 }
 
+#[inline]
+pub fn plan_cpan_state(
+    workspace: &Path,
+    set: &ResolvedSet,
+    head: &dx_process::BazelHead,
+) -> Result<DirRun, BackendError> {
+    Ok(DirRun {
+        argv: carton_argv(workspace, set, head, cpan::EMPTY_INSTALL_DIR, &["install"])?,
+        dir: set.dir.clone(),
+        env: carton_env(set)?,
+    })
+}
+
 #[must_use]
 #[inline]
 pub fn downloader_config(workspace: &Path, head: &dx_process::BazelHead) -> Option<PathBuf> {

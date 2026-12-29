@@ -608,3 +608,97 @@ func TestClassLangRefusesTestsOutsideTheTestSourceSet(t *testing.T) {
 		})
 	}
 }
+
+func TestClassLangRequiresSourcesInASourceSet(t *testing.T) {
+	const main, test = "package demo\n", "package demo\n"
+	for _, tc := range []struct {
+		name, rel, file, content string
+		play                     bool
+		want                     string
+	}{
+		{name: "main", rel: "src/main/java/demo", file: "Demo.cls", content: main},
+		{name: "kotlin under java", rel: "app/src/main/java/demo", file: "Demo.cls", content: main},
+		{name: "android variant", rel: "app/src/debug/kotlin/demo", file: "Demo.cls", content: main},
+		{name: "test fixtures", rel: "lib/src/testFixtures/java/demo", file: "Demo.cls", content: main},
+		{name: "multiplatform", rel: "lib/src/commonMain/kotlin/demo", file: "Demo.cls", content: main},
+		{name: "scala version folder", rel: "src/main/scala-2.13/demo", file: "Demo.cls", content: main},
+		{name: "java templates", rel: "src/main/java-templates/demo", file: "Demo.cls", content: main},
+		{name: "multi-release java folder", rel: "src/main/java11/demo", file: "Demo.cls", content: main},
+		{name: "play app", rel: "web/app/demo", file: "Demo.cls", content: main, play: true},
+		{name: "play test helper", rel: "web/test/demo", file: "Demo.cls", content: main, play: true},
+		{name: "play test", rel: "web/test/demo", file: "DemoTest.cls", content: test, play: true},
+		{
+			name: "package folder", rel: "tools/demo", file: "Demo.cls", content: main,
+			want: "mkdir -p tools/src/main/cls/demo && git mv tools/demo/Demo.cls tools/src/main/cls/demo/Demo.cls",
+		},
+		{
+			name: "folder that is not a package", rel: "lib", file: "Demo.cls", content: main,
+			want: "mkdir -p lib/src/main/cls/demo && git mv lib/Demo.cls lib/src/main/cls/demo/Demo.cls",
+		},
+		{
+			name: "source set without language folder", rel: "lib/src/main/demo", file: "Demo.cls", content: main,
+			want: "mkdir -p lib/src/main/cls/demo && git mv lib/src/main/demo/Demo.cls lib/src/main/cls/demo/Demo.cls",
+		},
+		{
+			name: "source folder without source set", rel: "lib/src/demo", file: "Demo.cls", content: main,
+			want: "mkdir -p lib/src/main/cls/demo && git mv lib/src/demo/Demo.cls lib/src/main/cls/demo/Demo.cls",
+		},
+		{
+			name: "language folder without source set", rel: "lib/java/demo", file: "Demo.cls", content: main,
+			want: "mkdir -p lib/src/main/cls/demo && git mv lib/java/demo/Demo.cls lib/src/main/cls/demo/Demo.cls",
+		},
+		{
+			name: "app without conf", rel: "web/app/demo", file: "Demo.cls", content: main,
+			want: "git mv web/app/demo/Demo.cls web/app/src/main/cls/demo/Demo.cls",
+		},
+		{
+			name: "test without conf", rel: "web/test/demo", file: "DemoTest.cls", content: test,
+			want: "git mv web/test/demo/DemoTest.cls web/test/src/test/cls/demo/DemoTest.cls",
+		},
+		{
+			name: "outside app in play", rel: "web/lib", file: "Demo.cls", content: main, play: true,
+			want: "git mv web/lib/Demo.cls web/app/demo/Demo.cls",
+		},
+		{
+			name: "test in play app", rel: "web/app/demo", file: "DemoTest.cls", content: test, play: true,
+			want: "git mv web/app/demo/DemoTest.cls web/test/demo/DemoTest.cls",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := clsSpec()
+			spec.MavenLayout = true
+			spec.Tests = &TestSpec{Kind: "cls_test", Name: func(src string) (string, error) { return SnakeName(src, spec.Exts) }}
+			l := NewClassLang(spec)
+			l.Before(context.Background())
+			root := t.TempDir()
+			dotFile(t, root, tc.rel+"/"+tc.file, tc.content)
+			if tc.play {
+				dotFile(t, root, "web/app/keep", "")
+				dotFile(t, root, "web/conf/application.conf", "")
+			}
+			l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, tc.rel), Rel: tc.rel, RegularFiles: []string{tc.file}})
+			got := strings.Join(l.Errors(), "\n")
+			if tc.want == "" && l.Failed() || !strings.Contains(got, tc.want) {
+				t.Fatalf("errors = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClassLangExemptsHandwrittenSources(t *testing.T) {
+	spec := clsSpec()
+	spec.MavenLayout = true
+	l := NewClassLang(spec)
+	l.Before(context.Background())
+	root := t.TempDir()
+	dotFile(t, root, "lib/Demo.cls", "package demo\n")
+	dotFile(t, root, "lib/Harness.cls", "package demo\nmain()\n")
+	f, err := rule.LoadData(filepath.Join(root, "lib/BUILD.bazel"), "lib", []byte("load(\"@rules_dx//cls:defs.bzl\", \"cls_fuzz_test\")\n\ncls_fuzz_test(name = \"harness_fuzz\", srcs = [\"Harness.cls\"])\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "lib"), Rel: "lib", File: f, RegularFiles: []string{"BUILD.bazel", "Demo.cls", "Harness.cls"}})
+	if errs := l.Errors(); len(errs) != 1 || !strings.Contains(errs[0], "lib/Demo.cls is not in a source set") {
+		t.Fatalf("errors = %q", errs)
+	}
+}

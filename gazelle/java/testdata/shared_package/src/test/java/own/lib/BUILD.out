@@ -13,7 +13,7 @@ java_test(
     test_class = "com.own.checks.ThingTest",
     deps = [
         ":lib",
-        "//own/other",
+        "//src/main/java/own/other",
     ],
 )
 

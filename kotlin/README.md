@@ -183,6 +183,14 @@ kotlin_library(
 
 `dx generate` keeps `plugins`.
 
+## Source layout
+
+Put sources under `src/main/kotlin`, or the Kotlin folder of another source
+set, such as `src/commonMain/kotlin` (Kotlin also goes in `src/main/java`). `dx generate` fails on a file elsewhere, and
+prints the `mkdir` and `git mv` that move it. Targets you write yourself are
+exempt. In a Play app (`app/` beside `conf/`), sources go in `app/` and tests in
+`test/`.
+
 ## Tests
 
 Put test files under `src/test/kotlin`, or in a multiplatform test source set such

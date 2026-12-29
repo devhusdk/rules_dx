@@ -167,7 +167,9 @@ imported assets and `tslib` (with `importHelpers`).
 ### Browser tests
 
 `typescript_playwright_test` runs Playwright in a pinned headless Chromium that
-Bazel downloads. Add `@playwright/test` 1.66.0 to the root `package.json`.
+Bazel downloads. Add `@playwright/test` 1.66.1 to the root `package.json`. Only Chromium is there,
+so remove the `firefox` and `webkit` projects that `npm init playwright` writes.
+`dx generate` does not write this target.
 
 ```python
 load("@rules_dx//typescript:defs.bzl", "typescript_playwright_test")

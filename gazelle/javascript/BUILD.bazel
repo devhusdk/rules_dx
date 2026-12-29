@@ -1,9 +1,16 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
+
+copy_file(
+    name = "eslint_packages",
+    src = "//javascript/private/quality/bin:eslint_packages.json",
+    out = "eslint_packages.json",
+)
 
 go_library(
     name = "javascript",
@@ -13,6 +20,7 @@ go_library(
         "lang.go",
         "naming.go",
     ],
+    embedsrcs = ["eslint_packages.json"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/javascript",
     visibility = [
         "//gazelle/dispatch:__pkg__",

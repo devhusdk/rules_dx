@@ -64,6 +64,8 @@ packageExtensions:
   you; add a root `tsconfig.json` or add the folder to your pnpm workspace.
 - A type error in a test does not stop the test from running. Its type check
   fails separately, in `dx test` and `dx typecheck`.
+- Declaration files (`.d.ts`) are not type-checked, so dependencies' types do not
+  fail your build. Set `"skipLibCheck": false` in your tsconfig to check them.
 
 `typescript_binary` runs the compiled `main`, or the source named after the target
 or the only source. Don't set `entry_point`. To run a file a library in the same

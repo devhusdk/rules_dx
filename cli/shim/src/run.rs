@@ -11,6 +11,7 @@ use crate::module;
 use crate::own;
 use crate::pin;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
+use crate::recover;
 use dx_error::stdio;
 use dx_families::DX;
 use dx_module_bazel::release_url;
@@ -236,7 +237,7 @@ fn asks_version(args: &[OsString]) -> bool {
         .is_some_and(|first| first == "--version" || first == "-V")
 }
 
-fn command(args: &[OsString]) -> Option<&OsString> {
+pub(crate) fn command(args: &[OsString]) -> Option<&OsString> {
     args.iter()
         .find(|arg| !arg.as_encoded_bytes().starts_with(b"-"))
 }
@@ -351,10 +352,14 @@ fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, 
     let env_get = |name: &str| env::var(name).ok();
     let lane = lease_for_dir(workspace).map(|_| worktree_lane(&env_get));
     let startup = startup_args(&env_get, workspace, &rc::read_file, lane);
-    exec(
-        Path::new("bazel"),
-        source_argv(startup, dx_label(workspace)?, args),
-    )
+    let label = dx_label(workspace)?;
+    if recover::writes_generated(&args) && recover::includes_generated(workspace)? {
+        let cache = cache_dir(&crate::run::env_get, Os::host())?;
+        if let Some(bin) = recover::dx(workspace, &startup, &label, &cache)? {
+            return exec(&bin, args);
+        }
+    }
+    exec(Path::new("bazel"), source_argv(startup, label, args))
 }
 
 #[cfg(unix)]

@@ -16,7 +16,9 @@ use dx_atomic_fs::path_io::if_exists;
 use dx_error::DxError;
 use dx_generate::{GITLAB_CI, generated_attributes};
 use dx_merge::block;
-use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
+use dx_module_bazel::{
+    Call, ModuleFile, USER_PATCHES_LABEL, Value, compare_module_versions,
+};
 pub use dx_user_patches::{MODULES, Module, Patch};
 use std::fs;
 
@@ -30,7 +32,6 @@ const PACKAGE: &str = "//third_party/rules_dx:";
 
 const INCLUDE_FILE: &str = "rules_dx.MODULE.bazel";
 
-const INCLUDE_LABEL: &str = "//third_party/rules_dx:rules_dx.MODULE.bazel";
 
 const HEADER: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\n";
 
@@ -128,15 +129,15 @@ fn is_dev(call: &Call) -> bool {
 
 fn include_text(dev: bool, eol: &str) -> String {
     if dev {
-        format!("include({eol}    \"{INCLUDE_LABEL}\",{eol}    dev_dependency = True,{eol})")
+        format!("include({eol}    \"{USER_PATCHES_LABEL}\",{eol}    dev_dependency = True,{eol})")
     } else {
-        format!("include(\"{INCLUDE_LABEL}\")")
+        format!("include(\"{USER_PATCHES_LABEL}\")")
     }
 }
 
 fn our_includes(file: &ModuleFile) -> impl Iterator<Item = &Call> {
     file.calls_named("include")
-        .filter(|call| first_str(call, 0, "label") == Some(INCLUDE_LABEL))
+        .filter(|call| first_str(call, 0, "label") == Some(USER_PATCHES_LABEL))
 }
 
 fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
@@ -387,7 +388,7 @@ fn rooted_labels(line: &str) -> String {
 
 fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
     let read_include = |label: &str| {
-        if label == INCLUDE_LABEL {
+        if label == USER_PATCHES_LABEL {
             Ok(String::new())
         } else {
             module_include(root, label)

@@ -26,6 +26,8 @@ type TypesStep struct {
 	Modules []string `json:"modules"`
 	Written []string `json:"written"`
 
+	Aliases map[string][]string `json:"aliases"`
+
 	TypesPackages bool `json:"types_packages"`
 }
 

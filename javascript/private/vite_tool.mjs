@@ -20,6 +20,7 @@ const NEUTRAL_SCOPE = {
 };
 
 process.env.ASTRO_TELEMETRY_DISABLED = "1";
+process.env.NUXT_TELEMETRY_DISABLED = "1";
 process.env.NO_COLOR = "1";
 process.env.FORCE_COLOR = "0";
 
@@ -523,10 +524,37 @@ function serveNext(args) {
 	createRequire(bin)(bin);
 }
 
+function pointIntoCopy(copy, generated) {
+	const quoted = /(["'])([^"'\n]*)\1/g;
+	const files = generated
+		.flatMap((dir) =>
+			fs.readdirSync(dir, { recursive: true, withFileTypes: true }),
+		)
+		.filter((entry) => entry.isFile())
+		.map((entry) => path.join(entry.parentPath, entry.name));
+	for (const file of files) {
+		const text = fs.readFileSync(file, "utf8");
+		const rewritten = text.replace(quoted, (match, quote, value) => {
+			const inBin = toPosix(value).includes(BIN.slice(1))
+				? pathInBin(toPosix(path.resolve(path.dirname(file), value)))
+				: undefined;
+			if (inBin === undefined) {
+				return match;
+			}
+			const target = path.join(copy, inBin);
+			const relative = toPosix(path.relative(path.dirname(file), target));
+			return `${quote}${relative.startsWith(".") ? relative : `./${relative}`}${quote}`;
+		});
+		if (rewritten !== text) {
+			fs.writeFileSync(file, rewritten);
+		}
+	}
+}
+
 function generateTypes({ prefix, tree, config }) {
 	const step = JSON.parse(config);
 	const app = tree.app ? `${toPosix(tree.app)}/` : "";
-	const { root } = materialize(tree, (entry) => entry.startsWith(app));
+	const { root, bin } = materialize(tree, (entry) => entry.startsWith(app));
 	runPackage({ root, prefix }, step.package, step.command);
 	const generated = step.outs.map((out) => path.join(root, out));
 	if (step.from) {
@@ -538,6 +566,7 @@ function generateTypes({ prefix, tree, config }) {
 	for (const dir of generated) {
 		fs.mkdirSync(dir, { recursive: true });
 	}
+	pointIntoCopy(bin, generated);
 	declareSources(root, generated);
 	const declarations = step.declarations.filter((file) =>
 		fs.existsSync(path.join(root, file)),
@@ -561,9 +590,15 @@ function generateTypes({ prefix, tree, config }) {
 			}),
 		].join(""),
 	);
-	return Object.fromEntries(
-		step.outs.map((out) => [out, path.join(root, out)]),
-	);
+	const written = [...step.outs];
+	if (step.tsconfig) {
+		fs.writeFileSync(
+			path.join(root, step.base),
+			`${JSON.stringify({ extends: `./${step.tsconfig}` })}\n`,
+		);
+		written.push(step.base);
+	}
+	return Object.fromEntries(written.map((out) => [out, path.join(root, out)]));
 }
 
 async function reportErrors(prefix, root, build) {

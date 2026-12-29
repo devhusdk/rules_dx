@@ -245,7 +245,7 @@ func (spec SingleDirSpec) withGlobals(args language.GenerateArgs) (shared Single
 		if !spec.IsSource(file) {
 			continue
 		}
-		content, readErr := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
+		content, readErr := ReadText(filepath.Join(args.Dir, filepath.FromSlash(file)))
 		if readErr != nil {
 			return spec, file, readErr
 		}

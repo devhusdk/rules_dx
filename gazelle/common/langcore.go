@@ -477,7 +477,7 @@ func GenerateSingleFile(args language.GenerateArgs, kinds map[string]rule.KindIn
 	}
 	var plans []plan
 	for _, src := range sources {
-		content, err := ReadSource(filepath.Join(args.Dir, src))
+		content, err := ReadText(filepath.Join(args.Dir, src))
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, src, err)
 			continue
@@ -553,8 +553,15 @@ func ReadText(path string) ([]byte, error) {
 	return content, nil
 }
 
+func ReadOptionalText(path string) ([]byte, error) {
+	return optional(ReadText(path))
+}
+
 func ReadOptional(path string) ([]byte, error) {
-	content, err := ReadSource(path)
+	return optional(ReadSource(path))
+}
+
+func optional(content []byte, err error) ([]byte, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -622,7 +629,7 @@ func ReadManifest(repoRoot, rel string, parse func(content []byte) error) error 
 func ReadImports(args language.GenerateArgs, languageName string, files []string, parse func(content []byte) []string, rep Reporter) []string {
 	names := make(map[string]bool)
 	for _, file := range files {
-		content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
+		content, err := ReadText(filepath.Join(args.Dir, filepath.FromSlash(file)))
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", languageName, args.Rel, file, err)
 			continue
@@ -962,7 +969,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 				continue
 			}
-			content, err := ReadSource(filepath.Join(args.Dir, src))
+			content, err := ReadText(filepath.Join(args.Dir, src))
 			if err != nil {
 				rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, src, err)
 				continue
@@ -1161,7 +1168,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	parsedSources := make(map[string]ParsedSource, len(sources))
 	var raw []string
 	for _, file := range append(append([]string{}, sources...), headers...) {
-		content, readErr := ReadSource(filepath.Join(args.Dir, file))
+		content, readErr := ReadText(filepath.Join(args.Dir, file))
 		if readErr != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, file, readErr)
 			continue

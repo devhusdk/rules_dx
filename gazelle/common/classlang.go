@@ -369,7 +369,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			if ok {
 				delete(parsed, path)
 			} else {
-				content, err := ReadOptional(path)
+				content, err := ReadOptionalText(path)
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}

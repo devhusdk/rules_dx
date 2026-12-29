@@ -150,6 +150,25 @@ def optInsOf = { project ->
         .sort()
 }
 
+def androidOf = { project ->
+    def android = project.extensions.findByName('android')
+    def isOther = ['com.android.dynamic-feature', 'com.android.test'].any { project.pluginManager.hasPlugin(it) }
+    if (isOther || !android?.hasProperty('namespace') || !android.namespace) {
+        return null
+    }
+    def defaults = android.defaultConfig
+    def of = { String name -> defaults.hasProperty(name) ? defaults."$name" : null }
+    def isLibrary = project.pluginManager.hasPlugin('com.android.library')
+    [
+        application_id: isLibrary ? null : of('applicationId') ?: (project.pluginManager.hasPlugin('com.android.application') ? android.namespace : null),
+        min_sdk: of('minSdk'),
+        namespace: android.namespace,
+        target_sdk: of('targetSdk'),
+        version_code: of('versionCode'),
+        version_name: of('versionName'),
+    ]
+}
+
 def describe = { project ->
     def all = project.configurations.toList()
     def ends = all.findAll(isUsed)
@@ -212,6 +231,7 @@ def describe = { project ->
         repositories.addAll(gradle.settings.dependencyResolutionManagement.repositories)
     }
     [
+        android: androidOf(project),
         boms: boms,
         compiler_plugins: compilerPluginsOf(project),
         excluded: excluded,

@@ -527,7 +527,8 @@ impl Done {
         graph: &Graph<'_>,
         placed: &mut Placed,
     ) -> Result<(), String> {
-        if !(imported.manifest.is_empty() && imported.extra.is_empty()) {
+        if !(imported.manifest.is_empty() && imported.extra.is_empty() && imported.files.is_empty())
+        {
             self.place(root, found, imported, placed)?;
         }
         if !imported.modules.is_empty() {
@@ -760,7 +761,8 @@ impl Done {
             let rel = format!("{folder}{name}");
             (rel, text)
         });
-        for (rel, text) in extras.chain(
+        let files = imported.files.iter().map(|(rel, text)| (rel.clone(), text));
+        for (rel, text) in extras.chain(files).chain(
             (!is_same && !imported.manifest.is_empty())
                 .then(|| (manifest.to_owned(), &imported.manifest)),
         ) {
@@ -966,6 +968,7 @@ mod tests {
         modules: &'static [(&'static str, &'static str)],
         toolchains: &'static [(&'static str, &'static str)],
         bazelrc: &'static [&'static str],
+        files: &'static [(&'static str, &'static str)],
     }
 
     impl QueryRunner for Adapter {
@@ -1009,6 +1012,11 @@ mod tests {
                 extra: (!self.empty)
                     .then(|| ("notes.txt".to_owned(), "extra\n".to_owned()))
                     .into_iter()
+                    .collect(),
+                files: self
+                    .files
+                    .iter()
+                    .map(|&(path, text)| (path.to_owned(), text.to_owned()))
                     .collect(),
                 manifest: if self.empty || self.extra_only {
                     String::new()
@@ -1463,6 +1471,35 @@ mod tests {
         assert!(!root.join("*.opam").exists());
     }
 
+    #[test]
+    fn files_an_import_writes_are_placed_from_the_root_and_never_replaced() {
+        let dir = tempdir("dx-import-files-");
+        let root = dir.path();
+        write(root, "dune-project", "old\n").unwrap();
+        write(root, "lib/BUILD.bazel", "mine\n").unwrap();
+        let hubs = [hub("deps/*.opam", &["dune-project"], "//ocaml:import")];
+        let adapter = Adapter {
+            empty: true,
+            files: &[("app/BUILD.bazel", "app\n"), ("lib/BUILD.bazel", "lib\n")],
+            ..Adapter::default()
+        };
+        let (code, out, err) = import_as(adapter, root, &["init", "--apply"], &hubs);
+        assert_eq!(
+            (code, out.as_str()),
+            (0i32, "wrote app/BUILD.bazel\n"),
+            "{err}"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("app/BUILD.bazel")).unwrap(),
+            "app\n"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("lib/BUILD.bazel")).unwrap(),
+            "mine\n"
+        );
+        assert!(err.contains("lib/BUILD.bazel: it exists"), "{err}");
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_symlinked_bazelrc_gets_the_lines_through_the_link() {
@@ -1708,6 +1745,7 @@ mod tests {
         modules: &[("fmt", "10.0.0"), ("zlib", "1.3")],
         toolchains: &[],
         bazelrc: &[],
+        files: &[],
     };
 
     const UNMOVED: &str = "dx: lib/vcpkg.json:4: a plugin from https://(credentials)@example.invalid/x; write it by hand";

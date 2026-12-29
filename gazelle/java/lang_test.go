@@ -807,3 +807,17 @@ func TestSpringScanArgumentsNameThePackagesToScan(t *testing.T) {
 		})
 	}
 }
+
+func TestUnimportedRClassDependsOnAndroidResources(t *testing.T) {
+	written := `load("@rules_dx//android:defs.bzl", "android_resources")
+
+android_resources(
+    name = "resources",
+    custom_package = "demo",
+    manifest = "AndroidManifest.xml",
+    resource_files = [],
+)
+`
+	source := "package demo;\n\nclass Screen {\n  int title() {\n    return R.string.app_name;\n  }\n}\n"
+	fixture.CheckMergedDepsAt(t, NewLanguage, "pkg/src/main/java/demo", map[string]string{"Screen.java": source}, written, `[":resources"]`)
+}

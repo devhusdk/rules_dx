@@ -2,7 +2,7 @@ load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test", "codegen_shared_schema_test")
+load("//core/codegen:codegen_tests.bzl", "codegen_one_plan_test", "codegen_shard_argv_test", "codegen_shared_schema_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_conform_test", "flatbuffers_library")
 load("//flatbuffers:java.bzl", "flatbuffers_java_library")
 load("//flatbuffers:rust.bzl", "flatbuffers_rust_library")
@@ -143,11 +143,29 @@ failure_tests(
     },
 )
 
+codegen_one_plan_test(
+    name = "rust_libraries_of_one_schema_test",
+    libraries = [
+        ":base_rs_generated",
+        ":shapes_rs_generated",
+        "//flatbuffers/tests/fixtures/api:api_rust_generated",
+        "//flatbuffers/tests/fixtures/base:base_rust_generated",
+    ],
+)
+
+codegen_one_plan_test(
+    name = "cc_object_api_plan_test",
+    libraries = [
+        ":shapes_cc",
+        ":shapes_cc_obj",
+    ],
+)
+
 codegen_shard_argv_test(
     name = "shapes_rs_shard_argv_test",
     size = "small",
     entries = [
-        "gen/shape_generated.rs|gen||flatbuffers/tests/shapes_rs_generated_fbs_rs/shape_generated.rs",
+        "gen/flatbuffers/tests/shapes_rs_generated_fbs_rs/shape_generated.rs|gen||flatbuffers/tests/shapes_rs_generated_fbs_rs/shape_generated.rs",
     ],
     language = "rust",
     output = "flatbuffers/tests/shapes_rs_generated.dxcodegen.pb",

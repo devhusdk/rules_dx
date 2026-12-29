@@ -870,7 +870,10 @@ impl Runner {
             if result.passed && asked {
                 for target in events
                     .iter()
-                    .filter(|event| event.name == "build_failure")
+                    .filter(|event| {
+                        event.name == "build_failure"
+                            && event.category.as_deref() != Some("target_not_built")
+                    })
                     .filter_map(|event| event.target.as_deref())
                 {
                     let rule = rule_of(target);

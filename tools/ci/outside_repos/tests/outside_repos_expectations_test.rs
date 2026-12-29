@@ -650,6 +650,8 @@ mod tests {
         let test_app = failure("//app:greeter_test_app");
         let deploy_jar = failure("//app:greeter_deploy.jar");
         let unknown = failure("//app:absent_upstream");
+        let consequence = json!({"event": "build_failure", "target": "//app:absent", "category": "target_not_built"})
+            .to_string();
         let allowed = |count: u32| {
             format!("[ \"$(grep -c 'warnings_as_errors = False' app/BUILD.bazel)\" -lt {count} ]")
         };
@@ -657,7 +659,7 @@ mod tests {
         let both = format!(
             "if {}; then\n{}elif {}; then\n{}fi\n",
             allowed(1),
-            fails(&[&greeter, asks, RED]),
+            fails(&[&greeter, &consequence, asks, RED]),
             allowed(2),
             fails(&[&second, asks, RED]),
         );

@@ -109,11 +109,6 @@
 				"reason": "a test compiles declaration-emit.ts to declarations/index.d.ts, so the file is not in the repository"
 			},
 			{
-				"path": "tests/smoke/deno/tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import typescript @std/assert",
-				"reason": "Deno runs these tests, and deno.json declares @std/assert in place of a package.json"
-			},
-			{
 				"path": "tests/smoke/esm/tests/BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import javascript axios",
 				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"

@@ -125,7 +125,7 @@ where
         path: path.to_path_buf(),
         source,
     })?;
-    crate::write_atomic(path, text.as_bytes()).map_err(|source| {
+    crate::write_dx_file(path, text.as_bytes()).map_err(|source| {
         JsonError::Io(PathIoError::Write {
             path: path.to_path_buf(),
             source,

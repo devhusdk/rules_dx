@@ -316,7 +316,7 @@ fn tidy_apply(
         }
         changed = true;
         if ran != Ok(0i32) {
-            dx_atomic_fs::write_atomic(path, bytes).map_err(|error| RefreshError::Restore {
+            dx_atomic_fs::write_user_file(path, bytes).map_err(|error| RefreshError::Restore {
                 message: error.to_string(),
                 path: path.display().to_string(),
             })?;

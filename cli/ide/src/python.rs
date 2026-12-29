@@ -127,7 +127,7 @@ fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
     publish(&groups, &target)
         .and_then(|()| {
             let text = serde_json::to_string_pretty(&groups)?;
-            dx_atomic_fs::write_atomic(&record, text.as_bytes())
+            dx_atomic_fs::write_dx_file(&record, text.as_bytes())
         })
         .map_err(|error| {
             DxError::from_io(

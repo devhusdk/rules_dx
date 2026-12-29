@@ -50,7 +50,7 @@ fn edit(
         DxError::failure(format!("{rel}: {error}"))
             .with_location(Some(Location::new(rel).with_line(error.line())))
     })?;
-    dx_atomic_fs::write_through(&path, text_owned.as_bytes()).map_err(|error| {
+    dx_atomic_fs::write_user_file(&path, text_owned.as_bytes()).map_err(|error| {
         DxError::from_io(format!("cannot write {rel}: {error}"), &error)
             .with_location(Some(Location::new(rel)))
     })
@@ -187,7 +187,7 @@ fn released_patches(
         })?;
     let file = dir.path().join("released.json");
     let list = dir.path().join("patches.txt");
-    dx_atomic_fs::write_atomic(&list, paths.join("\n").as_bytes())
+    dx_atomic_fs::write_dx_file(&list, paths.join("\n").as_bytes())
         .map_err(|error| DxError::from_io(format!("cannot list patches for {target}"), &error))?;
     let mut argv = dx_process::BazelHead::default()
         .with_startup(startup.to_vec())

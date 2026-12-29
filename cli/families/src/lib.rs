@@ -128,9 +128,11 @@ impl Hub {
     #[inline]
     #[must_use]
     pub fn records_toolchain(&self, name: &str) -> bool {
-        self.toolchain_inputs
-            .iter()
-            .any(|label| label.rsplit_once(':').is_some_and(|(_, target)| target == name))
+        self.toolchain_inputs.iter().any(|label| {
+            label
+                .rsplit_once(':')
+                .is_some_and(|(_, target)| target == name)
+        })
     }
 
     #[inline]

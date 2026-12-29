@@ -18,8 +18,10 @@ machine:
 
 ```sh
 bazel run @@rules_go+//go -- mod tidy
-dx add --apply go:github.com/google/go-cmp
+dx generate --apply
 ```
+
+After that, `dx add --apply go:<module>` adds a module and refreshes `go.sum`.
 
 `dx generate` fills `importpath` from the module path and directory. Only modules
 `go.mod` requires directly resolve, not `// indirect` ones.
@@ -46,11 +48,6 @@ go_proto_library(
     grpc = True,
     importpath = "example.com/app/greeter",
     proto = ":greeter_proto",
-    deps = [
-        "@org_golang_google_grpc//:grpc",
-        "@org_golang_google_grpc//codes",
-        "@org_golang_google_grpc//status",
-    ],
 )
 ```
 

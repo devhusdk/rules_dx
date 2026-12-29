@@ -481,7 +481,7 @@ pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Resul
     )
     .into_bytes();
     marked.extend_from_slice(body);
-    dx_atomic_fs::write_atomic(&lock_path, &marked)
+    dx_atomic_fs::write_user_file(&lock_path, &marked)
         .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }

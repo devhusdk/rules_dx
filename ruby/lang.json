@@ -55,7 +55,7 @@
 	],
 	"quality": {
 		"bzl": "ruby/private/quality:ruby.bzl",
-		"file_extensions": [".rb", ".rbs"]
+		"file_extensions": [".gemspec", ".rake", ".rb", ".rbs", ".ru"]
 	},
 	"docs": {
 		"bzl": "tools/docs/ruby:aspect.bzl"

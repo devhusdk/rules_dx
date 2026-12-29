@@ -139,8 +139,7 @@ def _wrapper_cc_subject_impl(ctx):
     cc_inputs = len(wrapper[CcInfo].linking_context.linker_inputs.to_list())
     ucc_inputs = len(upstream[CcInfo].linking_context.linker_inputs.to_list())
     fields = _wrapper_fields(ctx, crate, ucrate)
-    fields["cc_linker_inputs"] = str(cc_inputs)
-    fields["preserved_cc_inputs"] = str(cc_inputs == ucc_inputs)
+    fields["preserved_cc_inputs"] = str(cc_inputs > 0 and cc_inputs == ucc_inputs)
     return _subject_providers(ctx, fields)
 
 dx_wrapper_cc_subject = rule(

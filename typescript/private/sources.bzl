@@ -1,5 +1,7 @@
 """The TypeScript sources behind compiled targets."""
 
+visibility("private")
+
 _SourcesInfo = provider(doc = "TypeScript sources of a target and its dependencies.", fields = ["files"])
 
 _FOLLOWED = ["actual", "deps", "ts_project"]

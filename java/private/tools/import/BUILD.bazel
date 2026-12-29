@@ -21,6 +21,7 @@ java_library(
     name = "maven_projects_lib",
     srcs = [
         "src/dx/java/maven/BuildTree.java",
+        "src/dx/java/maven/CompilerSettings.java",
         "src/dx/java/maven/Dependencies.java",
         "src/dx/java/maven/Downloads.java",
         "src/dx/java/maven/Leftovers.java",
@@ -35,6 +36,7 @@ java_library(
         "src/dx/java/maven/Project.java",
         "src/dx/java/maven/Report.java",
         "src/dx/java/maven/Repositories.java",
+        "src/dx/java/maven/TestSettings.java",
         "src/dx/java/maven/Unapplied.java",
         "src/dx/java/maven/Unfetched.java",
     ],
@@ -64,6 +66,7 @@ rust_library(
         "src/projects.rs",
         "src/sbt.rs",
         "src/scala.rs",
+        "src/settings.rs",
     ],
     clippy_config = "//cli:clippy.toml",
     compile_data = [

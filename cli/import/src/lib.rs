@@ -34,6 +34,7 @@ pub struct Attribute {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Rules {
+    Below(Vec<String>),
     Every(Vec<String>),
     FirstAlone(Vec<String>),
 }
@@ -44,6 +45,7 @@ pub enum AttributeValue {
     Flag(bool),
     Names(Vec<String>),
     Text(String),
+    Dict(BTreeMap<String, String>),
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

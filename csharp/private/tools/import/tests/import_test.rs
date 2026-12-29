@@ -275,6 +275,7 @@ mod tests {
                     format!("{} = {}", attribute.name, names.join(" "))
                 }
                 AttributeValue::Text(text) => format!("{} = {text}", attribute.name),
+                AttributeValue::Dict(entries) => format!("{} = {entries:?}", attribute.name),
             })
             .collect()
     }

@@ -132,7 +132,7 @@ func (l *leftovers) readSchemas(file string) ([]string, error) {
 	follow = func(from string, refs []string) error {
 		for _, ref := range refs {
 			schema, inside := schemaPath(from, ref)
-			if !inside || seen[schema] || !isSchema(schema) || !common.IsFile(l.args.Config, schema) {
+			if !inside || seen[schema] || !isSchema(schema) || !common.IsFile(l.args.Config, schema) || l.gitIgnored(schema, false) {
 				continue
 			}
 			seen[schema] = true

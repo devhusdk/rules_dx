@@ -111,7 +111,7 @@ julia_test(
 
 dx_coverage_test(
     name = "partial_test_report_test",
-    size = "medium",
+    size = "small",
     covered_source = "hello/Partial.jl",
     subject = ":partial_test",
     target_compatible_with = JULIA_COMPATIBLE_WITH,

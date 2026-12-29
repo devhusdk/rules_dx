@@ -47,7 +47,7 @@ def pins_upstream_tests(name):
             files.append(out)
         native_test(
             name = test,
-            size = "medium",
+            size = "small",
             src = ":update",
             args = ["--verify-only", "--tool", tool],
             data = files,

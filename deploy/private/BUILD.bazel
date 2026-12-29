@@ -9,7 +9,7 @@ load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("//core:defs.bzl", "shell_binary")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
-load("//deploy/private/image_demo:demos.bzl", "BINARY_RULES_WITHOUT_IMAGE", "BINARY_RULE_IMAGES")
+load("//deploy/private/image_demo:demos.bzl", "BINARY_RULES_WITHOUT_IMAGE", "BINARY_RULE_IMAGES", "MANUAL_IMAGE_STARTS")
 load("//java:defs.bzl", "java_library")
 load("//python:defs.bzl", "python_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -40,6 +40,7 @@ load(":hex.bzl", "hex_deploy")
 load(":hex_tests.bzl", "hex_unit_tests")
 load(":homebrew.bzl", "homebrew_tap_deploy")
 load(":homebrew_tests.bzl", "homebrew_unit_tests")
+load(":image_start.bzl", "image_start_tests")
 load(":image_tests.bzl", "image_base_tests", "image_missing_main_tests", "image_propagation_tests", "image_unit_tests")
 load(":interpreter_launch_tests.bzl", "interpreter_launch_unit_tests")
 load(":linux_package_tests.bzl", "linux_package_unit_tests")
@@ -268,9 +269,7 @@ rust_test(
 rust_test(
     name = "image_coverage_test",
     srcs = ["tests/image_coverage_test.rs"],
-    data = [
-        "//tools/api:starlark_docs",
-    ] + ["//deploy/private/image_demo:" + image for image in BINARY_RULE_IMAGES.values()],
+    data = ["//tools/api:starlark_docs"],
     env = {
         "DX_BINARY_RULE_IMAGES": json.encode(BINARY_RULE_IMAGES),
         "DX_BINARY_RULES_WITHOUT_IMAGE": json.encode(BINARY_RULES_WITHOUT_IMAGE),
@@ -283,6 +282,19 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
+)
+
+rust_library(
+    name = "image_start_test_crate",
+    testonly = True,
+    srcs = ["image_start_test.rs"],
+    allow_unsafe_code = True,
+    target_compatible_with = platform_constraints("linux_x86_64"),
+)
+
+image_start_tests(
+    images = BINARY_RULE_IMAGES,
+    manual = MANUAL_IMAGE_STARTS,
 )
 
 rust_test(
@@ -2070,6 +2082,7 @@ starlark_library(
         "image_checks.bzl",
         "image_providers.bzl",
         "image_quality.bzl",
+        "image_start.bzl",
         "image_tests.bzl",
         "interpreter_launch.bzl",
         "interpreter_launch_tests.bzl",

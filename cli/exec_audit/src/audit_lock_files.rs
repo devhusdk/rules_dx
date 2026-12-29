@@ -1,8 +1,9 @@
 use crate::audit_locks::no_dependency_sets;
 use crate::audit_unchecked::Unchecked;
 use dx_adopt::SourceTree;
-use dx_adopt::dependency_sets::{Ecosystem, Registry, ResolvedSet, Selectors, split_selectors};
-use dx_audit::DEFAULT_SCOPE;
+use dx_adopt::dependency_sets::{
+    Ecosystem, Registry, ResolvedSet, Selectors, selects_file, selects_workspace, split_selectors,
+};
 use dx_exec_core::failure::Failure;
 use dx_exec_core::lock_scope::{LockScope, LockScopeError, lock_scope};
 use dx_module_bazel::MODULE_BAZEL;
@@ -24,8 +25,13 @@ pub(crate) fn choose_lock_files<'registry>(
     has_modules: bool,
 ) -> Result<LockScope<'registry>, Failure> {
     let has_no_sets = registry.sets.is_empty();
+    let set_scopes: Vec<String> = scopes
+        .iter()
+        .filter(|scope| !selects_file(scope, ROOT_LOCK))
+        .cloned()
+        .collect();
     let selectors =
-        split_selectors(registry, scopes).map_err(|error| Failure::dependency_sets(&error))?;
+        split_selectors(registry, &set_scopes).map_err(|error| Failure::dependency_sets(&error))?;
     if let Some((set, packages)) = selectors.packages.first_key_value() {
         return Err(Failure::invalid_arguments(&format!(
             "dx {} checks whole dependency sets: pass {set}, not {set}:{}",
@@ -56,7 +62,7 @@ pub(crate) fn module_set(
 ) -> Result<Option<ResolvedSet>, &'static str> {
     let asks_for_modules = scopes
         .iter()
-        .any(|scope| [DEFAULT_SCOPE, MODULE_BAZEL, ROOT_LOCK].contains(&scope.as_str()));
+        .any(|scope| selects_workspace(scope) || selects_file(scope, ROOT_LOCK));
     if !matches!(command, Command::Security | Command::License) || !asks_for_modules {
         return Ok(None);
     }

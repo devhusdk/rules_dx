@@ -662,6 +662,8 @@ digest. Choose one with `base`:
 | `node`   | `gcr.io/distroless/nodejs22-debian13` |
 | `dotnet` | `mcr.microsoft.com/dotnet/runtime`    |
 
+None of these base images has a shell.
+
 For [`oci_image`](#oci_image), pull the base yourself in `MODULE.bazel`:
 
 ```starlark

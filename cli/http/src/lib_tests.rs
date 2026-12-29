@@ -1139,3 +1139,70 @@ fn a_remote_file_with_a_wrong_part_or_too_much_data_is_an_error() {
         assert!(error.contains(wanted), "{error}");
     }
 }
+
+fn helpers(root: &Path, values: &[String]) -> CredentialHelpers {
+    CredentialHelpers::new(root, values.to_vec(), None).expect("values")
+}
+
+fn answering(root: &Path, name: &str, token: &str) -> String {
+    let tool = dx_testing::stub_tool(root, name);
+    let reply = format!(r#"{{"headers":{{"x-token":["{token}"]}}}}"#);
+    fs::write(root.join(format!("{name}.exit")), "0").expect("exit");
+    fs::write(root.join(format!("{name}.get.stdout")), reply).expect("reply");
+    tool.display().to_string()
+}
+
+#[test]
+fn a_credential_helper_is_asked_again_for_each_redirect_host() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-http-helper-");
+    let root = scratch.path();
+    let target = Server::start(&[Reply::Full(200, b"alpha")]);
+    let elsewhere = target.url.replace("127.0.0.1", "localhost");
+    let origin = Server::start(&[Reply::Redirect(format!("{elsewhere}/b").leak())]);
+    let values = [format!(
+        "127.0.0.1={}",
+        answering(root, "first", "for-the-origin")
+    )];
+    let client = client(quick()).with_credential_helpers(Some(helpers(root, &values)));
+    assert_eq!(
+        client.text(&format!("{}/a", origin.url), &[], 1024),
+        Ok("alpha".to_owned())
+    );
+    assert_eq!(origin.seen()[0].header("x-token"), Some("for-the-origin"));
+    assert_eq!(target.seen()[0].header("x-token"), None);
+}
+
+#[test]
+fn a_matching_credential_helper_replaces_netrc_and_is_named_on_a_refusal() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-http-helper-");
+    let root = scratch.path();
+    let helper = answering(root, "only", "made-up");
+    let url = start_tls();
+    let with = netrc_client(MADE_UP)
+        .with_credential_helpers(Some(helpers(root, core::slice::from_ref(&helper))));
+    assert_eq!(with.text(&url, &[], 1024), Ok("alpha".to_owned()));
+    let hint = with.credential_hint(&url, 403).expect("hint");
+    assert!(hint.contains(&helper), "{hint}");
+}
+
+#[test]
+fn a_failing_credential_helper_fails_the_download() {
+    let server = Server::start(&[Reply::Full(200, b"alpha")]);
+    let scratch = dx_test_scratch::tempdir("dx-http-helper-");
+    let values = ["/no/such/helper".to_owned()];
+    let error = client(quick())
+        .with_credential_helpers(Some(helpers(scratch.path(), &values)))
+        .text(&format!("{}/a", server.url), &[], 1024)
+        .expect_err("no helper");
+    assert!(error.to_string().contains("/no/such/helper"), "{error}");
+    assert_eq!(server.requests(), Vec::<String>::new());
+}
+
+#[test]
+fn credential_helpers_survive_the_trip_through_the_environment() {
+    let values = vec!["a.test=one".to_owned(), "two".to_owned()];
+    let sent = CredentialHelpers::new(Path::new("/ws"), values, Some("2m")).expect("values");
+    assert_eq!(CredentialHelpers::decode(&sent.encode()), Some(sent));
+}

@@ -1,3 +1,4 @@
+use dx_env_vars::STOP_AT;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,6 @@ use core::time::Duration;
 use dx_atomic_fs::lease::{self, ExclusiveLease};
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
-use dx_cli::exec::AUDIT_TODAY_ENV;
 use dx_cli::framed_stream::{FramedStream, StreamHead};
 use dx_cli::portable_git;
 use dx_cli::shim_flags;
@@ -67,8 +67,6 @@ use std::sync::Mutex;
 use std::sync::PoisonError;
 use std::time::UNIX_EPOCH;
 use std::vec;
-
-const STOP_AT_ENV: &str = "DX_STOP_AT";
 
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
@@ -200,7 +198,7 @@ fn install_forwarding() {
 }
 
 fn install_deadline() {
-    let Some(text) = env::var_os(STOP_AT_ENV) else {
+    let Some(text) = env::var_os(STOP_AT) else {
         return;
     };
     match text
@@ -211,14 +209,14 @@ fn install_deadline() {
             lifecycle::stop_at(UNIX_EPOCH + Duration::from_secs(seconds), announce_deadline);
         }
         None => eprintln!(
-            "dx: warning: ignoring {STOP_AT_ENV}={}: want seconds since the Unix epoch",
+            "dx: warning: ignoring {STOP_AT}={}: want seconds since the Unix epoch",
             text.to_string_lossy()
         ),
     }
 }
 
 fn announce_deadline() {
-    eprintln!("dx: {STOP_AT_ENV} reached: stopping and writing the results so far");
+    eprintln!("dx: {STOP_AT} reached: stopping and writing the results so far");
 }
 
 #[cfg(unix)]
@@ -745,7 +743,7 @@ fn run() -> i32 {
         state_loss::recorded,
     );
     let mut after_first = AfterFirstLine::new(&mut reported, pending);
-    let audit_today = env::var(AUDIT_TODAY_ENV).ok();
+    let audit_today = env::var(dx_env_vars::AUDIT_TODAY).ok();
     let edit_commit_json = env::var(COMMIT_JSON_ENV).ok();
     let actions = ActionTally::default();
     let code = resolve::with_analysis_query(

@@ -11,6 +11,7 @@ pub(crate) enum Kind {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AttrSpec {
+    pub doc: &'static str,
     pub kind: Kind,
     pub name: &'static str,
     pub required: bool,
@@ -20,6 +21,7 @@ pub(crate) struct AttrSpec {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TagSpec {
     pub attrs: &'static [AttrSpec],
+    pub doc: &'static str,
     pub name: &'static str,
 }
 

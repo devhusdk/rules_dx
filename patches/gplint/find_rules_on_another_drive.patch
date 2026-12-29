@@ -1,4 +1,4 @@
-Upstream: held (gplint/gplint)
+Upstream: gplint/gplint#1297
 Why: Finds gplint's rule files relative to their directory instead of with an absolute glob. On Windows, tinyglobby joins an absolute glob to the working directory when the two are on different drives, looks in `C:\D:\...`, finds no rules, and gplint then rejects every rule in the config as unknown. Remove it once a gplint release finds its rules from another drive.
 
 --- build/rules.js

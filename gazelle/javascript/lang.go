@@ -403,7 +403,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 		case packageKind, common.NpmManifestKind:
 			return false
 		case libraryKind:
-			return naming.Generates(args, r)
+			return naming.LostLibrary(args, r)
 		case testKind:
 			return naming.LostTest(args, r)
 		case binaryKind:

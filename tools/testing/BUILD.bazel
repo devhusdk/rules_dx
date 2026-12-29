@@ -798,6 +798,7 @@ starlark_library(
         "stub_target.bzl",
         "test_macros.bzl",
         "typescript_rebuilt_identical.bzl",
+        "uninstrumented_binary.bzl",
         "web_hello.bzl",
     ],
 )

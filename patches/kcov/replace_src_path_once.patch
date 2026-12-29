@@ -1,5 +1,5 @@
-Upstream: held (SimonKagstrom/kcov)
-Why: Compiles the `--replace-src-path` regex once and remembers each rewritten source path. Before, kcov compiled and ran the regex for every source line in the debug info, so a Zig test under coverage spent about 19 s in path rewriting before the test even started (upstream: held, SimonKagstrom/kcov; drop when a kcov release caches the rewrite).
+Upstream: SimonKagstrom/kcov#533
+Why: Compiles the `--replace-src-path` regex once and remembers each rewritten source path. Before, kcov compiled and ran the regex for every source line in the debug info, so a Zig test under coverage spent about 19 s in path rewriting before the test even started.
 kcov compiled and ran the --replace-src-path regex for every source line it parsed; this compiles the regex once and remembers each mangled path.
 --- a/src/filter.cc
 +++ b/src/filter.cc

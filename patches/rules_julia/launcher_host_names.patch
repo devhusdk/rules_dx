@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#88, held (periareon/rules_julia)
 Why: gives every build of an action the same launcher path and home directory. A second build that shared the temporary directory got a launcher with a random name, and Julia looked up the home directory of the account; both strings change where objects lie in the heap, so the images differed.
 --- a/julia/private/rules_julia_common.jl
 +++ b/julia/private/rules_julia_common.jl

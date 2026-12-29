@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2557
 Why: The name of a target can hold a slash, and the name of a GHC package cannot
 --- a/haskell/private/cc_libraries.bzl
 +++ b/haskell/private/cc_libraries.bzl

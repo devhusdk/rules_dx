@@ -117,7 +117,34 @@ If a test fails with `cannot access HttpServletResponse`, add
 ### Native methods
 
 C or C++ that includes `<jni.h>` needs `deps = ["@rules_dx//java:jni"]`, which
-`dx generate` writes.
+`dx generate` writes. To load it at run time, build a shared library from the
+`cc_library` and hand that to your program:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_shared_library")
+
+cc_shared_library(
+    name = "add",
+    visibility = ["//visibility:public"],
+    deps = [":native"],
+)
+```
+
+```starlark
+java_binary(
+    name = "Main",
+    data = ["//native:add"],
+    jvm_flags = [
+        "-Djava.library.path=$${JAVA_RUNFILES}/_main/native",
+        "--enable-native-access=ALL-UNNAMED",
+    ],
+    main_class = "app.Main",
+    runtime_deps = [":app"],
+)
+```
+
+`System.loadLibrary("add")` then finds it. Give the library that makes this call
+`javacopts = ["-Xlint:-restricted"]`.
 
 ### Protobuf and gRPC
 

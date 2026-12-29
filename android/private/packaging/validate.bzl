@@ -1,6 +1,6 @@
 """Validation of the Android packaging attributes."""
 
-load("//android/private/platforms:defs.bzl", "api_floor")
+load("//android/private/platforms:defs.bzl", "api_lowest")
 load("//platforms/private:min_os.bzl", "min_os_error")
 load(":repos.bzl", "abi_errors", "app_id_errors")
 
@@ -59,8 +59,8 @@ def android_release_sign_errors(schemes, min_sdk):
         errors.append("android_sign: schemes holds duplicates")
     if "v4" in schemes and "v2" not in schemes and "v3" not in schemes:
         errors.append("android_sign: scheme v4 needs v2 or v3")
-    if min_sdk != 0 and min_sdk < api_floor():
-        errors.append("android_sign: min_sdk " + str(min_sdk) + " is below " + str(api_floor()))
+    if min_sdk != 0 and min_sdk < api_lowest():
+        errors.append("android_sign: min_sdk " + str(min_sdk) + " is below " + str(api_lowest()))
     return errors
 
 def android_apk_set_errors(label, aab_count, spec_count):

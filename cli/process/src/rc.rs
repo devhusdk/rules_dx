@@ -2,6 +2,7 @@ use alloc::collections::BTreeSet;
 use core::fmt;
 use core::iter;
 use core::sync::atomic::{AtomicU64, Ordering};
+use dx_env_vars::PROFILE_DIR;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -61,7 +62,6 @@ const EXECUTION_LOG_FLAGS: [&str; 3] = [
 const NESTED_SHARED_ENV: &str = "DX_NESTED_SHARED";
 const NESTED_REMOTE_RC: &str = "remote.bazelrc";
 const WRITABLE_PATH_FLAG: &str = "--sandbox_writable_path";
-const PROFILE_DIR_ENV: &str = "DX_PROFILE_DIR";
 
 static PROFILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -333,7 +333,7 @@ impl BazelRcPolicy {
         };
         fs::create_dir_all(dir).map_err(|error| {
             format!(
-                "cannot create {PROFILE_DIR_ENV} directory {}: {error}",
+                "cannot create {PROFILE_DIR} directory {}: {error}",
                 dir.display()
             )
         })
@@ -577,13 +577,13 @@ impl BazelRcPolicy {
             nested_remote_root: nested_root.clone().filter(|_| !ci),
             nested_shared: nested_root
                 .filter(|_| !dx_rc::any_line_sets(&lines, &[WRITABLE_PATH_FLAG])),
-            profile_dir: env_get(PROFILE_DIR_ENV)
+            profile_dir: env_get(PROFILE_DIR)
                 .filter(|dir| !dir.is_empty())
                 .map(|dir| expand_path(&dir, env_get, workspace)),
             rc_color: BazelRcColor::from_lines(&lines),
             read_user_rc: true,
             remote: Ok(None),
-            remote_cache_read_only: match env_get("DX_REMOTE_CACHE_READ_ONLY") {
+            remote_cache_read_only: match env_get(dx_env_vars::REMOTE_CACHE_READ_ONLY) {
                 Some(value) if !value.is_empty() => is_ci_value(Some(&value)),
                 _ => lane.is_some() && !ci,
             },

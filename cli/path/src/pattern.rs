@@ -14,6 +14,12 @@ struct ParsedPattern<'a> {
     repo: &'a str,
 }
 
+#[must_use]
+#[inline]
+pub fn names_every_package(scope: &str) -> bool {
+    matches!(scope.strip_prefix("./").unwrap_or(scope), "..." | "//...")
+}
+
 fn is_clean_package(package: &str) -> bool {
     package.is_empty()
         || package

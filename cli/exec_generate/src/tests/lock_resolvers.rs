@@ -372,6 +372,14 @@ fn script_launchers(harness: &Harness, resolvers: &[&str]) {
     });
 }
 
+const PREPARING: &str = "preparing the lock tools with Bazel";
+
+fn lock_notes(err: &str) -> Vec<&str> {
+    let mut notes = dx_notes(err);
+    notes.retain(|note| *note != PREPARING);
+    notes
+}
+
 fn launcher_of(resolver: &str) -> String {
     dx_tool_resolve::join_under("/exec/root", &launcher_path(resolver))
         .to_string_lossy()
@@ -385,7 +393,7 @@ fn apply_runs_the_built_launcher_without_bazel_run() {
     let resolver = hub.resolver.as_deref().expect("resolver");
     script_launchers(&harness, &[resolver]);
     let (_, out, err) = harness.run(&["generate", "--apply"]);
-    assert_eq!(dx_notes(&err), Vec::<&str>::new(), "{out}");
+    assert_eq!(dx_notes(&err), [PREPARING], "{out}");
     let dir = harness.workspace.join("php").to_string_lossy().into_owned();
     let launcher = launcher_of(resolver);
     let builds = harness.build_argv.borrow();
@@ -455,7 +463,7 @@ fn apply_reports_a_broken_cargo_manifest_once_and_does_the_other_steps() {
         }
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 1i32, "{name}: {out}{err}");
-        let (blaming, others): (Vec<_>, Vec<_>) = dx_notes(&err)
+        let (blaming, others): (Vec<_>, Vec<_>) = lock_notes(&err)
             .into_iter()
             .partition(|note| note.contains(blamed));
         assert_eq!(blaming.len(), 1, "{name}: {err}");
@@ -752,7 +760,7 @@ fn a_failed_batch_build_names_the_resolver_that_did_not_build() {
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_notes(&err),
+        lock_notes(&err),
         [format!(
             "lock of web not written: {broken} did not build: bazel exited 1"
         )]
@@ -838,7 +846,7 @@ fn a_resolver_that_breaks_fails_the_apply() {
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_notes(&err),
+        lock_notes(&err),
         [format!(
             "lock of web not written: {} exited 2",
             hub.resolver.as_deref().expect("resolver")
@@ -854,7 +862,7 @@ fn a_resolver_that_does_not_build_fails_the_apply() {
     let resolver = hub.resolver.as_deref().expect("resolver");
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_notes(&err),
+        lock_notes(&err),
         [format!(
             "lock of web not written: {resolver} did not build: bazel exited 1"
         )]
@@ -1482,5 +1490,55 @@ fn a_pnpm_lock_that_pnpm_rejects_is_reported_and_apply_locks_it_again() {
             Some(expected) => assert!(dx_notes(&err).contains(&expected), "{codes:?} {err}"),
             None => assert!(dx_notes(&err).is_empty(), "{codes:?} {err}"),
         }
+    }
+}
+
+#[test]
+fn an_accepted_pnpm_lock_is_asked_about_again_only_after_an_input_changes() {
+    let mut harness = Harness::new("generate-pnpm-stamp");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("package.json", "{}");
+    harness.write_source("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+    harness.launch_codes = vec![0i32; 8];
+    let request = GenerateRequest {
+        bazel_options: Vec::new(),
+        bazel_startup_options: Vec::new(),
+        common: CommonOptions {
+            color: ColorMode::Never,
+            include_edits: false,
+            max_findings: None,
+            output: OutputMode::Text { quiet: false },
+            quiet: false,
+            reports: Vec::new(),
+            verbose: false,
+        },
+        drop_deps: false,
+        list_unresolved: false,
+        mode: OperationMode::Check,
+        targets: Vec::new(),
+        workspace: None,
+    };
+    for (changed, content, launches) in [
+        (None, "", 1usize),
+        (None, "", 1),
+        (Some("main.go"), "package main\n", 1),
+        (Some("package.json"), "{\"name\": \"app\"}", 2),
+        (Some("web/package.json"), "{}", 3),
+        (Some(".npmrc"), "strict-peer-dependencies=true\n", 4),
+        (Some(".pnpmfile.cjs"), "module.exports = {}\n", 5),
+        (None, "", 6),
+    ] {
+        if let Some(file) = changed {
+            harness.write_source(file, content);
+        }
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        check_pnpm_lock(
+            &request,
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut Wiring::default(),
+            Ecosystem::Npm.lockfile(),
+        );
+        assert_eq!(harness.build_argv.borrow().len(), launches, "{changed:?}");
     }
 }

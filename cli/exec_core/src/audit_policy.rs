@@ -11,8 +11,6 @@ use std::io::ErrorKind;
 
 use std::path::Path;
 
-pub const AUDIT_TODAY_ENV: &str = "DX_AUDIT_TODAY";
-
 #[derive(Debug, thiserror::Error)]
 pub enum PolicyError {
     #[error("could not read {rel}: not valid UTF-8")]

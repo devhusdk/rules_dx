@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_py)
+Upstream: aspect-build/rules_py#1820
 Why: Post-install wheel patches ran the host's patch program, so they needed it on PATH and failed on Windows. `//patches/rules_py/tests:post_install_patch_test` checks the forms of patches it applies
 
 diff --git a/docs/uv-patching.md b/docs/uv-patching.md

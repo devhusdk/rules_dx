@@ -1,5 +1,4 @@
 use super::test_support::{ACME_MODULE, encode_bep, install_fake_bazel};
-use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::process::{Command, ExitStatus, Stdio};
@@ -60,7 +59,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (ExitStatus, String, String, Option<S
         .env("PATH", dx_testing::path_value([&bin]))
         .envs(dx_testing::hermetic_vars(&base))
         .env("TMPDIR", &tmp)
-        .env(WARN_BELOW_ENV, "0")
+        .env(dx_env_vars::DISK_WARN_BELOW_BYTES, "0")
         .env("FAKE_BEPS", &base)
         .env("FAKE_BUILD", "failure")
         .env("FAKE_EXIT", "1")
@@ -159,7 +158,7 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
         .env("PATH", dx_testing::path_value([&bin]))
         .envs(dx_testing::hermetic_vars(base))
         .env("TMPDIR", &tmp)
-        .env(WARN_BELOW_ENV, "0")
+        .env(dx_env_vars::DISK_WARN_BELOW_BYTES, "0")
         .stdin(Stdio::null())
         .run_output()
         .expect("dx runs");

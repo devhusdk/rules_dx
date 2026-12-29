@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/bazel-gazelle)
+Upstream: bazel-contrib/bazel-gazelle#2554, held (bazel-contrib/bazel-gazelle)
 Why: `go_deps` takes one `go.mod`, so a folder whose `go.mod` replaces a module with a sibling folder resolves its modules apart from that sibling, and a program that uses both got packages they share twice and failed to link; now one `go_deps` takes a `from_file` per `go.mod`, and a module replaced with a folder that has its own `from_file` is that folder and not a second copy
 --- a/internal/bzlmod/go_deps.bzl
 +++ b/internal/bzlmod/go_deps.bzl

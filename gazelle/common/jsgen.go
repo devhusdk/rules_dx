@@ -324,6 +324,11 @@ func (n JSNaming) isNodeTest(args language.GenerateArgs, r *rule.Rule) bool {
 	return NamedByDx(args, srcs[0], r.Name()) && r.AttrString("main") == ranFile(srcs[0])
 }
 
+func (n JSNaming) LostLibrary(args language.GenerateArgs, r *rule.Rule) bool {
+	onlyDeps := r.Attr("deps") != nil && r.Attr("qml_srcs") == nil && len(ruleSources(args.File, r)) == 0
+	return !onlyDeps && n.Generates(args, r)
+}
+
 func (n JSNaming) LostTest(args language.GenerateArgs, r *rule.Rule) bool {
 	return n.Generates(args, r) && (r.AttrString("runner") == "" || (IsVitest(r) && !KeptAttr(r, "runner") || n.isNodeTest(args, r)) && !HasSourceOnDisk(args, r))
 }

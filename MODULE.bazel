@@ -708,6 +708,7 @@ single_version_override(
         "//patches:rules_android/dex_forwarded_deps.patch",
         "//patches:rules_android/java8_dex_runfiles.patch",
         "//patches:rules_android/jvm_no_initial_heap.patch",
+        "//patches:rules_android/min_sdk_floor.patch",
         "//patches:rules_android/public_bzl_library.patch",
         "//patches:rules_android/python_explicit_init.patch",
         "//patches:rules_android/r8_globals_deterministic.patch",
@@ -738,6 +739,7 @@ single_version_override(
         "//patches:rules_kotlin/lazy_lcov_merger.patch",
         "//patches:rules_kotlin/common_srcs.patch",
         "//patches:rules_kotlin/associates_of_several_libraries.patch",
+        "//patches:rules_kotlin/coverage_abi_compile_jar.patch",
     ],
     version = "2.5.0",
 )
@@ -3775,7 +3777,7 @@ oci.pull(
 )
 oci.pull(
     name = "dotnet_runtime",
-    digest = "sha256:2aab48e9619381d996363a9cdfc23d7f3b3c33a4d86f79e8c5c5b9be716ed7ab",
+    digest = "sha256:639f4ab807acb664990296050054c96d1e3375caaf49a416805bc9ce6391ca7e",
     image = "mcr.microsoft.com/dotnet/runtime",
     platforms = [
         "linux/amd64",
@@ -4284,6 +4286,11 @@ crate.annotation_select(
 )
 crate.annotation(
     crate = "lcov",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
+    crate = "zlib-rs",
     repositories = ["dx_crates"],
     rustc_flags = ["-Copt-level=3"],
 )

@@ -80,6 +80,10 @@ impl Schemas {
         }
     }
 
+    pub(crate) fn has(&self, path: &str) -> bool {
+        self.broken.contains_key(path) || self.listed.0.contains_key(&url(path))
+    }
+
     pub(crate) fn validator(&self, path: &str, owner: &str) -> Result<Validator, Refused> {
         let invalid = |detail: &str| Refused {
             kind: INVALID,

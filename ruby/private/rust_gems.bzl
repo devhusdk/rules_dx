@@ -6,27 +6,18 @@ _CARGO = "@rules_rust//cargo:toolchain_type"
 
 _RUSTC = "@rules_rust//rust:toolchain_type"
 
-_MingwStdInfo = provider(doc = "The Rust standard library for the Windows GNU ABI of the Ruby there.", fields = ["files", "sysroot", "triple"])
+_MingwRustInfo = provider(doc = "A Rust toolchain whose host is the Windows GNU ABI of the Ruby there.", fields = ["files", "triple"])
 
-def _mingw_platform_impl(_settings, attr):
-    return {"//command_line_option:platforms": str(attr.platform)}
+def _mingw_rust_impl(ctx):
+    return [_MingwRustInfo(files = depset(ctx.files.components), triple = ctx.attr.triple)]
 
-_mingw_platform = transition(
-    implementation = _mingw_platform_impl,
-    inputs = [],
-    outputs = ["//command_line_option:platforms"],
-)
-
-def _mingw_rust_std_impl(ctx):
-    toolchain = ctx.toolchains[_RUSTC]
-    return [_MingwStdInfo(files = toolchain.all_files, sysroot = toolchain.sysroot, triple = toolchain.target_triple.str)]
-
-mingw_rust_std = rule(
-    implementation = _mingw_rust_std_impl,
-    cfg = _mingw_platform,
-    doc = "Takes the Rust standard library of a Windows platform with the ABI of the MinGW Ruby.",
-    attrs = {"platform": attr.label(mandatory = True, doc = "The platform whose Rust toolchain has that standard library.")},
-    toolchains = [_RUSTC],
+mingw_rust = rule(
+    implementation = _mingw_rust_impl,
+    doc = "Groups the rustc, Cargo and standard library archives of a Windows GNU host.",
+    attrs = {
+        "components": attr.label_list(mandatory = True, allow_files = True, doc = "The files of the archives, merged into one sysroot."),
+        "triple": attr.string(mandatory = True, doc = "Host and target triple of the archives."),
+    },
 )
 
 def _rust_gems_impl(ctx):
@@ -43,11 +34,18 @@ def _rust_gems_impl(ctx):
         "sysroot": toolchain.sysroot,
         "target": toolchain.target_triple.str,
     }
-    files = [toolchain.all_files]
-    if _MingwStdInfo in ctx.attr._mingw_std:
-        std = ctx.attr._mingw_std[_MingwStdInfo]
-        settings["mingw"] = {"sysroot": std.sysroot, "triple": std.triple}
-        files.append(std.files)
+    inputs = ctx.files.crates + [libclang]
+    files = []
+    if _MingwRustInfo in ctx.attr._mingw_rust:
+        mingw = ctx.attr._mingw_rust[_MingwRustInfo]
+        settings["mingw"] = {
+            "files": [[file.path, file.path.removeprefix(file.owner.workspace_root + "/")] for file in mingw.files.to_list()],
+            "triple": mingw.triple,
+        }
+        files.append(mingw.files)
+    else:
+        inputs += [cargo, toolchain.rustc]
+        files.append(toolchain.all_files)
     ctx.actions.expand_template(
         template = ctx.file._template,
         output = script,
@@ -56,7 +54,7 @@ def _rust_gems_impl(ctx):
     return [DefaultInfo(
         files = depset([script]),
         runfiles = ctx.runfiles(
-            ctx.files.crates + [libclang, cargo, toolchain.rustc],
+            inputs,
             transitive_files = depset(transitive = files),
         ),
     )]
@@ -67,7 +65,7 @@ rust_gems = rule(
     attrs = {
         "crates": attr.label_list(allow_files = [".crate"], doc = "Every crate the Cargo.lock files of the gems pin."),
         "_libclang": attr.label(default = ":libclang", allow_single_file = True, cfg = "exec"),
-        "_mingw_std": attr.label(default = ":mingw_rust_std"),
+        "_mingw_rust": attr.label(default = ":mingw_rust", cfg = "exec"),
         "_template": attr.label(default = ":rust_gems_settings.rb.tpl", allow_single_file = True),
     },
     toolchains = [_CARGO, _RUSTC],

@@ -54,6 +54,60 @@
       ],
       "version": "18.1.1"
     },
+    "dx_mingw_cargo_windows_arm64": {
+      "version": "1.99.1",
+      "sha256": "d1f5aeeec44e84ef532dc936c2e8a7f04f2969446d04645809d9b6e21132eb69",
+      "strip_prefix": "cargo-1.99.1-aarch64-pc-windows-gnullvm/cargo",
+      "type": "tar.xz",
+      "urls": [
+        "https://static.rust-lang.org/dist/cargo-1.99.1-aarch64-pc-windows-gnullvm.tar.xz"
+      ]
+    },
+    "dx_mingw_cargo_windows_x86_64": {
+      "version": "1.99.1",
+      "sha256": "e4b9107e9f655d37200c884294e74930829f236a3e81982fc678e9fc56ae9a6b",
+      "strip_prefix": "cargo-1.99.1-x86_64-pc-windows-gnu/cargo",
+      "type": "tar.xz",
+      "urls": [
+        "https://static.rust-lang.org/dist/cargo-1.99.1-x86_64-pc-windows-gnu.tar.xz"
+      ]
+    },
+    "dx_mingw_rust_std_windows_arm64": {
+      "version": "1.99.1",
+      "sha256": "cf14a1b1fb7f32b90369d91f97fa157fe1ca43edb64235df951006baab677a95",
+      "strip_prefix": "rust-std-1.99.1-aarch64-pc-windows-gnullvm/rust-std-aarch64-pc-windows-gnullvm",
+      "type": "tar.xz",
+      "urls": [
+        "https://static.rust-lang.org/dist/rust-std-1.99.1-aarch64-pc-windows-gnullvm.tar.xz"
+      ]
+    },
+    "dx_mingw_rust_std_windows_x86_64": {
+      "version": "1.99.1",
+      "sha256": "b17e3bc962ff24b3bc47a750d838defed85b280746250e3a3ad029e6c1a29dd7",
+      "strip_prefix": "rust-std-1.99.1-x86_64-pc-windows-gnu/rust-std-x86_64-pc-windows-gnu",
+      "type": "tar.xz",
+      "urls": [
+        "https://static.rust-lang.org/dist/rust-std-1.99.1-x86_64-pc-windows-gnu.tar.xz"
+      ]
+    },
+    "dx_mingw_rustc_windows_arm64": {
+      "version": "1.99.1",
+      "sha256": "352430190ed8abbbc66f1669092c0e316a1f8263f08a933610add0f84977a815",
+      "strip_prefix": "rustc-1.99.1-aarch64-pc-windows-gnullvm/rustc",
+      "type": "tar.xz",
+      "urls": [
+        "https://static.rust-lang.org/dist/rustc-1.99.1-aarch64-pc-windows-gnullvm.tar.xz"
+      ]
+    },
+    "dx_mingw_rustc_windows_x86_64": {
+      "version": "1.99.1",
+      "sha256": "a48f186defb3d57538b34e14a24a94f6e29906f191630b627dcb091198bae438",
+      "strip_prefix": "rustc-1.99.1-x86_64-pc-windows-gnu/rustc",
+      "type": "tar.xz",
+      "urls": [
+        "https://static.rust-lang.org/dist/rustc-1.99.1-x86_64-pc-windows-gnu.tar.xz"
+      ]
+    },
     "rules_ruby": {
       "sha256": "146cc29f7837de61b30d6cc3dc44ecdd530f1c1244ab05ec9bce3c48fe0c3513",
       "strip_prefix": "rules_ruby-82a5df325c8b68d7f08d78293fd541047503ddac",

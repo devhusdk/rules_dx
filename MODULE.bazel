@@ -1354,6 +1354,36 @@ dx_pins.archive(
     build = "//ruby/private:libclang.BUILD.bazel",
     pins = "//ruby:pins.json",
 )
+dx_pins.archive(
+    name = "dx_mingw_cargo_windows_arm64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_rust_std_windows_arm64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_rustc_windows_arm64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_cargo_windows_x86_64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_rust_std_windows_x86_64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_rustc_windows_x86_64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
 dx_pins.pin(
     name = "dx_coreutils",
     build = "//core/coreutils:coreutils.build",
@@ -2793,6 +2823,12 @@ use_repo(
     "dx_luafilesystem",
     "dx_luals",
     "dx_luzer",
+    "dx_mingw_cargo_windows_arm64",
+    "dx_mingw_cargo_windows_x86_64",
+    "dx_mingw_rust_std_windows_arm64",
+    "dx_mingw_rust_std_windows_x86_64",
+    "dx_mingw_rustc_windows_arm64",
+    "dx_mingw_rustc_windows_x86_64",
     "dx_msys2__windows_x86_64",
     "dx_netcore_ref",
     "dx_ninja__linux_arm64",

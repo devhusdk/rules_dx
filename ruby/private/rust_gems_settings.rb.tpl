@@ -46,22 +46,30 @@ unless ENV["DX_CARGO_HOME"] == home
     offline = true
   TOML
 
-  rustc = File.join(root, settings.fetch("rustc"))
-  cargo = File.join(root, settings.fetch("cargo"))
   remap = "--remap-path-prefix=#{root.chomp("/")}=/proc/self/cwd --remap-path-prefix=#{home}=/cargo"
   mingw = settings.fetch("mingw", nil)
 
-  script = lambda do |path, body|
-    File.write(path, "#!/bin/sh\n#{body}\n")
-    File.chmod(0o755, path)
-  end
   if mingw
+    sysroot = File.join(home, "sysroot")
+    mingw.fetch("files").each do |source, relative|
+      target = File.join(sysroot, relative)
+      FileUtils.mkdir_p(File.dirname(target))
+      FileUtils.cp(File.join(root, source), target)
+    end
     triple = mingw.fetch("triple")
+    cargo = File.join(sysroot, "bin", "cargo.exe")
+    rustc = File.join(sysroot, "bin", "rustc.exe")
     ENV["CARGO_BUILD_TARGET"] = triple
     ENV["CARGO_TARGET_#{triple.upcase.tr("-", "_")}_LINKER"] = RbConfig::CONFIG["CC"]
-    ENV["RUSTFLAGS"] = [ENV["RUSTFLAGS"], "--sysroot=#{File.join(root, mingw.fetch("sysroot"))}", remap].compact.join(" ")
+    ENV["RUSTFLAGS"] = [ENV["RUSTFLAGS"], remap].compact.join(" ")
     ENV["BINDGEN_EXTRA_CLANG_ARGS"] = "--target=#{triple}"
   else
+    rustc = File.join(root, settings.fetch("rustc"))
+    cargo = File.join(root, settings.fetch("cargo"))
+    script = lambda do |path, body|
+      File.write(path, "#!/bin/sh\n#{body}\n")
+      File.chmod(0o755, path)
+    end
     cargo_wrapper = File.join(bin, "cargo")
     rustc_wrapper = File.join(bin, "rustc")
     script.(File.join(compilers, "cc"), 'eval exec "$DX_CC" \'"$@"\'')

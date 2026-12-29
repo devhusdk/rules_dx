@@ -109,7 +109,6 @@ dx_wrapper_contract_tests(
             [
                 "-release",
                 "-w",
-                "-de",
             ],
         ),
         expect_equal(

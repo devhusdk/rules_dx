@@ -861,6 +861,24 @@ fn a_failed_lock_update_leaves_the_cargo_members_as_they_were() {
 }
 
 #[test]
+fn unresolved_imports_after_a_failed_lock_point_back_at_the_lock() {
+    let error =
+        r#"{"language":"rust","kind":"unresolved_import","import":"serde","message":"no crate"}"#;
+    for (exit, expected) in [(101i32, true), (0i32, false)] {
+        let mut harness = cargo_members("generate-members-unresolved", "default", "version = 4\n");
+        harness.bazel_code = exit;
+        harness.intended = Some(intended_witness_failed("default", error));
+        let (code, out, err) = harness.run(&["generate", "--apply"]);
+        assert_ne!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            err.contains("fix the failed step above first: 1 unresolved imports"),
+            expected,
+            "{err}"
+        );
+    }
+}
+
+#[test]
 fn generate_updates_a_lock_that_an_interrupted_run_left_behind() {
     let root = "[workspace]\nmembers = [\"tool\"]\n";
     let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuse_repo(crate, \"crates\")\n";

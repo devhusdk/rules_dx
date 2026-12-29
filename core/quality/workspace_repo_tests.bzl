@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "config_target", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "refused_settings", "root_problem", "selected_tools", "tool_binding", "with_companions", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "config_target", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "layout_policy", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "refused_settings", "root_problem", "selected_tools", "tool_binding", "with_companions", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -177,6 +177,11 @@ export * from "./again.mjs"; export { default } from "./twice.mjs";
 export default [...base, { files: ["./src/**"], rules: { quotes: ["error", "double"] } }];
 """
 
+_LAYOUT_TOOLS = [
+    struct(id = "sniff", config = struct(files = ["ruleset.xml"], suffixes = [".xml"], sets_layout = "php")),
+    struct(id = "pretty", config = struct(files = [".prettyrc"], suffixes = [".prettyrc"], sets_layout = "")),
+]
+
 def workspace_repo_unit_tests(name):
     ids = [tool.id for tool in TOOLS]
     configs = {tool.id: config_candidates(tool.config) for tool in TOOLS}
@@ -204,6 +209,26 @@ def workspace_repo_unit_tests(name):
                 "a policy replaces the tools of a family, adds one and turns one off",
                 selected_tools(["extra", "python", "shell"], {"families": {"extra": {"lint": ["vale"]}, "python": {"lint": ["ruff"]}, "shell": {}}}, _DEFAULTS),
                 ["ruff", "vale"],
+            ),
+            expect_equal(
+                "an owned ruleset turns the default formatter of its family off, unless the formatter has an owned config or the policy names the family",
+                [
+                    layout_policy(families, policy, owned, _LAYOUT_TOOLS, {"php": {"format": ["pretty"], "lint": ["sniff"]}})
+                    for families, policy, owned in [
+                        (["php"], {}, ["ruleset.xml"]),
+                        (["php"], {}, []),
+                        (["php"], {}, ["ruleset.xml", ".prettyrc"]),
+                        (["css"], {}, ["ruleset.xml"]),
+                        (["php"], {"families": {"php": {"format": ["pretty"]}}}, ["ruleset.xml"]),
+                    ]
+                ],
+                [
+                    {"families": {"php": {"format": [], "lint": ["sniff"]}}},
+                    {},
+                    {},
+                    {},
+                    {"families": {"php": {"format": ["pretty"]}}},
+                ],
             ),
             expect_equal(
                 "a tool flag is off only when no selected tool runs its binary",

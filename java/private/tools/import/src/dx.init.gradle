@@ -135,7 +135,7 @@ def optInsOf = { project ->
     project.tasks.names
         .findAll { it.startsWith('compile') && it.contains('Kotlin') }
         .collect { project.tasks.getByName(it) }
-        .findAll { it.hasProperty('compilerOptions') && it.compilerOptions.hasProperty('optIn') }
+        .findAll { it.hasProperty('compilerOptions') && it.compilerOptions.hasProperty('jvmTarget') }
         .collectMany { it.compilerOptions.optIn.get().toList() }
         .toSet()
         .sort()

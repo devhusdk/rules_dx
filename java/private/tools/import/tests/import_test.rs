@@ -456,6 +456,10 @@ dependencies {
     kotlinCompilerPluginClasspathMain 'org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable:2.2.0'
 }
 class Options {
+    Object jvmTarget
+    Object optIn
+}
+class NativeOptions {
     Object optIn
 }
 class Compile extends DefaultTask {
@@ -463,7 +467,14 @@ class Compile extends DefaultTask {
     Options compilerOptions = new Options()
 }
 tasks.register('compileKotlin', Compile) {
-    compilerOptions.optIn = providers.provider { ['kotlin.ExperimentalStdlibApi'] }
+    compilerOptions.optIn = providers.provider { ['kotlin.ExperimentalStdlibApi', 'org.lib.Unstable'] }
+}
+class NativeCompile extends DefaultTask {
+    @Internal
+    NativeOptions compilerOptions = new NativeOptions()
+}
+tasks.register('compileKotlinNative', NativeCompile) {
+    compilerOptions.optIn = providers.provider { ['kotlin.native.OnlyNative'] }
 }
 ";
         let imported = run(&[
@@ -475,8 +486,31 @@ tasks.register('compileKotlin', Compile) {
             unmoved(&imported),
             [
                 "build.gradle: Kotlin compiler plugins: kotlin-serialization-compiler-plugin; declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
-                "build.gradle: Kotlin opt-ins: kotlin.ExperimentalStdlibApi; set them as x_optin of a kt_kotlinc_options target and pass it as --@rules_dx//kotlin:kotlinc_opts in .bazelrc",
+                "build.gradle: Kotlin opt-ins: org.lib.Unstable; set them as x_optin of a kotlinc_options target and name it in kotlinc_opts of the targets that need them",
             ]
+        );
+        assert_eq!(
+            imported.bazelrc,
+            ["common --@rules_dx//kotlin:kotlinc_opts=//gradle/kotlinc:options"]
+        );
+        assert_eq!(
+            imported
+                .extra
+                .get("kotlinc/BUILD.bazel")
+                .map(String::as_str),
+            Some(
+                r#"load("@rules_dx//kotlin:defs.bzl", "kotlinc_options")
+
+kotlinc_options(
+    name = "options",
+    visibility = ["//visibility:public"],
+    x_jsr_305 = "strict",
+    x_optin = [
+        "kotlin.ExperimentalStdlibApi",
+    ],
+)
+"#
+            )
         );
     }
 

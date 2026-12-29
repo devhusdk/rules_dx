@@ -1,12 +1,12 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
-load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test", "kotlinc_options")
 load("@rules_dx//tools/testing:javac_lint.bzl", "javac_lint_test")
 load("@rules_dx//tools/testing:javac_release.bzl", "javac_release_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load("@rules_java//java:defs.bzl", "java_plugin")
-load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
+load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//kotlin/private:docs_testing.bzl", "kotlin_library_docs")
 load(":toolchain_tests.bzl", "kotlin_binary_coverage_runner_test", "kotlin_compile_locale_test", "kotlin_jvm_level_tests", "kotlin_report_unused_deps_off_test")
@@ -31,7 +31,7 @@ kotlin_library(
     tags = ["manual"],
 )
 
-kt_kotlinc_options(
+kotlinc_options(
     name = "jvm21_opts",
     testonly = False,
     api_version = "2.3",

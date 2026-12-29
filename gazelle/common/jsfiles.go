@@ -66,7 +66,7 @@ func importedFiles(c *config.Config, paths *TSPaths, dir string, specs []string)
 		candidates := paths.Candidates(spec)
 		switch {
 		case strings.HasPrefix(spec, "/"):
-			candidates = []string{strings.TrimPrefix(path.Clean(spec), "/")}
+			candidates = servedFiles(c, dir, strings.TrimPrefix(path.Clean(spec), "/"))
 		case isRelativeSpec(spec):
 			candidates = []string{path.Join(dir, spec)}
 		}
@@ -87,6 +87,17 @@ func importedFiles(c *config.Config, paths *TSPaths, dir string, specs []string)
 		}
 	}
 	return files, nil
+}
+
+func servedFiles(c *config.Config, dir, file string) []string {
+	if dir == "." {
+		dir = ""
+	}
+	project, found := NearestDir(c, dir, "package.json")
+	if !found {
+		return []string{file}
+	}
+	return []string{path.Join(project, "public", file), path.Join(project, file), file}
 }
 
 func NearestTSPaths(c *config.Config, rel string) (*TSPaths, error) {

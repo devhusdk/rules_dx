@@ -61,6 +61,24 @@
 		"eslint_packages": "@rules_dx//javascript/private/ide:eslint_packages"
 	},
 	"tools": ["biome", "eslint"],
+	"types_steps": [
+		{
+			"package": "next",
+			"command": ["typegen"],
+			"from": ".next/types",
+			"outs": [".next-types"],
+			"declarations": [
+				".next-types/cache-life.d.ts",
+				".next-types/root-params.d.ts",
+				".next-types/routes.d.ts"
+			],
+			"references": ["next", "next/image-types/global"],
+			"sources": ["app", "pages", "src"],
+			"configs": ["next.config"],
+			"written": ["next-env.d.ts"],
+			"types_packages": true
+		}
+	],
 	"platforms": [
 		"linux_arm64",
 		"linux_x86_64",

@@ -64,7 +64,7 @@ path:line:column: severity: message [tool/rule]
 
 A repeated finding prints once with a count, such as `(x3)`. A summary on stderr tells you how many files need changes and the `--apply` command. `--apply` lists each file it wrote.
 
-With `--output json`, you get `command_started`, then `diagnostic` events (`tool`, `rule`, `severity`, `message`, `count`, `origins`) and `change` events, then `command_finished`. A change's `effect` is `proposed`, `applied` or `refused`, and a refused one has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed` (with `error`), `outside_workspace`, `incomplete_collection`, `breaks_build`, `conflicting_digests` or `conflicting_candidates`. Notices include `changes_proposed`, `tool_skipped`, `findings_truncated` and `unreadable_file`. When `dx lint` or `dx check` finds no default branch or merge base, a `files_unchecked` notice says it checked the working tree only.
+With `--output json`, you get `command_started`, then `diagnostic` events (`tool`, `rule`, `severity`, `message`, `count`, `origins`) and `change` events, then `command_finished`. A change's `effect` is `proposed`, `applied` or `refused`, and a refused one has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed` (with `error`), `outside_workspace`, `incomplete_collection`, `breaks_build`, `conflicting_digests` or `conflicting_candidates`. Notices include `changes_proposed`, `tool_skipped`, `findings_truncated`, `unreadable_file` and `fix_deferred`. When `dx lint` or `dx check` finds no default branch or merge base, a `files_unchecked` notice says it checked the working tree only.
 
 Severities are `info`, `warning` and `error`.
 
@@ -88,6 +88,7 @@ See [Exit codes](README.md#exit-codes) for the shared ones.
 
 - A target doesn't build (`incomplete_results`): no fixes are written. Fix the build.
 - Fixes or formatters disagree about a file (`Conflict:`). For formatters, set one version in the config, such as `runner.dialect` in `.scalafmt.conf`.
+- One tool fixes a line two ways in two targets, and one target found everything the others did and more. `--apply` writes that target's fix, warns `fix_deferred` and exits `1`. Run it again for the rest.
 - The lint fixes break the build (`verification_failed`): dx puts those files back. Run `dx lint --apply <file>` one file at a time to keep the good ones. Only targets in your scope are rebuilt, so other targets can still break.
 - Two tools keep undoing each other (`not_converged`).
 - The file changed while dx ran (run again), or links outside the workspace.

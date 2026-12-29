@@ -422,7 +422,14 @@
 		"url": "https://github.com/scopt/scopt",
 		"commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
 		"languages": ["scala"],
-		"allow_warnings": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them"
+		"allow_warnings": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them",
+		"expect_failed_tests": [
+			{
+				"target": "//:my_project_test",
+				"case": "scopttest.ImmutableParserSpecJVM",
+				"reason": "reads test.txt relative to the sbt working directory"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/sharkdp/fd",

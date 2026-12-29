@@ -130,10 +130,13 @@ tests("ct", Root, Flags) ->
             stopped
     end;
 tests("eunit", Root, Flags) ->
-    Dirs =
-        [filename:join(package_dir(Root, Flags), Dir) || Dir <- values("pa", Flags)] ++
-            app_dirs(Flags),
+    Dirs = eunit_dirs(Root, Flags),
     [Module || Module <- values("module", Flags), has_tests(Module, Dirs)].
+
+-spec eunit_dirs(string(), flags()) -> [file:filename()].
+eunit_dirs(Root, Flags) ->
+    [filename:join(package_dir(Root, Flags), Dir) || Dir <- values("pa", Flags)] ++
+        app_dirs(Flags).
 
 -spec app_dirs(flags()) -> [file:filename()].
 app_dirs(Flags) ->
@@ -163,10 +166,12 @@ beam(Module, Dirs) ->
 exports_test(false) ->
     false;
 exports_test(Beam) ->
+    test_functions(Beam) =/= [].
+
+-spec test_functions(file:filename()) -> [atom()].
+test_functions(Beam) ->
     {ok, {_, [{exports, Exports}]}} = beam_lib:chunks(Beam, [exports]),
-    lists:any(
-        fun({Name, Arity}) -> Arity =:= 0 andalso is_test_name(atom_to_list(Name)) end, Exports
-    ).
+    [Function || {Function, 0} <- Exports, is_test_name(atom_to_list(Function))].
 
 -spec is_test_name(string()) -> boolean().
 is_test_name(Name) ->
@@ -197,7 +202,7 @@ run_ct(Root, Cases, Flags) ->
 -spec run_eunit(string(), flags()) -> non_neg_integer().
 run_eunit(Root, Flags) ->
     Done = filename:join(os:getenv("TEST_TMPDIR"), "done." ++ os:getpid()),
-    Mods = lists:join(",", [io_lib:write_atom(list_to_atom(M)) || M <- values("module", Flags)]),
+    Mods = lists:join(",", eunit_targets(Root, Flags)),
     Run = [
         "case eunit:test([",
         Mods,
@@ -213,6 +218,50 @@ run_eunit(Root, Flags) ->
     case {Status, file:delete(Done)} of
         {0, {error, enoent}} -> stopped("EUnit");
         _ -> finish(Status, Flags)
+    end.
+
+-spec eunit_targets(string(), flags()) -> [iolist()].
+eunit_targets(Root, Flags) ->
+    Modules = values("module", Flags),
+    case only() of
+        "" ->
+            [io_lib:write_atom(list_to_atom(M)) || M <- Modules];
+        Only ->
+            Dirs = eunit_dirs(Root, Flags),
+            Named = lists:usort(Modules ++ [M ++ "_tests" || M <- Modules]),
+            case lists:append([matching(M, Only, beam(M, Dirs)) || M <- Named]) of
+                [] ->
+                    io:format("No EUnit test in ~s is named ~s.~n", [target(), Only]),
+                    halt(1);
+                Targets ->
+                    Targets
+            end
+    end.
+
+-spec matching(string(), string(), file:filename() | false) -> [iolist()].
+matching(_, _, false) ->
+    [];
+matching(Module, Only, Beam) ->
+    [
+        [
+            "{",
+            eunit_kind(Name),
+            ",",
+            io_lib:write_atom(list_to_atom(Module)),
+            ",",
+            io_lib:write_atom(Function),
+            "}"
+        ]
+     || Function <- test_functions(Beam),
+        Name <- [atom_to_list(Function)],
+        lists:member(Only, [Name, Module ++ ":" ++ Name])
+    ].
+
+-spec eunit_kind(string()) -> string().
+eunit_kind(Name) ->
+    case lists:suffix("_test_", Name) of
+        true -> "generator";
+        false -> "test"
     end.
 
 -spec eunit_expression(iolist(), file:filename(), flags()) -> iolist().
@@ -239,7 +288,7 @@ eunit_expression(Run, Done, Flags) ->
 filter(Suite, Cases, Flags) ->
     Sharding = is_list(os:getenv("TEST_SHARD_STATUS_FILE")),
     Index = list_to_integer(os:getenv("TEST_SHARD_INDEX", "0")),
-    case os:getenv("FOCUS") of
+    case focus() of
         false when Sharding ->
             Total = list_to_integer(os:getenv("TEST_TOTAL_SHARDS")),
             Method = list_to_atom(value("sharding", Flags)),
@@ -257,6 +306,18 @@ filter(Suite, Cases, Flags) ->
             skip;
         Focus ->
             ["-suite", Suite | string:lexemes(Focus, " \t")]
+    end.
+
+-spec only() -> string().
+only() ->
+    os:getenv("TESTBRIDGE_TEST_ONLY", "").
+
+-spec focus() -> string() | false.
+focus() ->
+    case {os:getenv("FOCUS"), only()} of
+        {false, ""} -> false;
+        {false, Case} -> "-case " ++ Case;
+        {Focus, _} -> Focus
     end.
 
 -spec with_logdir(file:filename(), fun((file:filename()) -> Result)) -> Result.

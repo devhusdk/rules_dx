@@ -134,6 +134,10 @@ jobs:
     name: build (${{ matrix.platform }}, ${{ matrix.build }})
     needs: [resolve, app, preflight]
     timeout-minutes: 120
+    concurrency:
+      # Why: GitHub gives up on a job that waits too long for a macos_arm64 runner, so the second build waits for the first without asking for one.
+      group: ${{ github.workflow }}-build-${{ github.run_id }}-${{ matrix.platform }}${{ matrix.platform != 'macos_arm64' && format('-{0}', matrix.build) || '' }}
+      cancel-in-progress: false
     defaults:
       run:
         shell: bash

@@ -161,13 +161,13 @@ Its `cc_library` needs `alwayslink = True` and depends on
 It builds with the hermetic (Bazel-fetched) C++ toolchain. Only the Node-API C
 functions are provided, not the `node-addon-api` C++ wrapper (`napi.h`).
 
-| Attribute     | Default             | Use                                        |
-| ------------- | ------------------- | ------------------------------------------ |
-| `srcs`        | none                | The C and C++ files of the addon.          |
-| `deps`        | none                | The `cc_library` targets it links.         |
-| `library`     | none                | A `cc_shared_library` to use instead.      |
-| `module_name` | the target name     | The name of the `.node` file.              |
-| `types`       | none                | The `.node.d.ts` file of the addon.        |
+| Attribute     | Default         | Use                                   |
+| ------------- | --------------- | ------------------------------------- |
+| `srcs`        | none            | The C and C++ files of the addon.     |
+| `deps`        | none            | The `cc_library` targets it links.    |
+| `library`     | none            | A `cc_shared_library` to use instead. |
+| `module_name` | the target name | The name of the `.node` file.         |
+| `types`       | none            | The `.node.d.ts` file of the addon.   |
 
 ### Build and run a SvelteKit app
 

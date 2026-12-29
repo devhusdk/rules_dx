@@ -14,9 +14,9 @@ javascript_extension(
 
 javascript_test(
     name = "commonjs_test",
-    srcs = ["hello.test.js"],
+    srcs = ["hello.test.cjs"],
     data = [":hello"],
-    main = "hello.test.js",
+    main = "hello.test.cjs",
     runner = "node",
 )
 
@@ -60,9 +60,9 @@ javascript_extension(
 
 javascript_test(
     name = "linked_test",
-    srcs = ["linked.test.js"],
+    srcs = ["linked.test.cjs"],
     data = [":linked"],
-    main = "linked.test.js",
+    main = "linked.test.cjs",
     runner = "node",
 )
 

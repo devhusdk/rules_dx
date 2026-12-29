@@ -1,7 +1,10 @@
-const assert = require("node:assert");
+"use strict";
+const assert = require("node:assert/strict");
 const test = require("node:test");
 const { answer } = require("./linked.node");
 
+const expected = 42;
+
 test("loads a linked library", () => {
-    assert.strictEqual(answer(), 42);
+	assert.equal(answer(), expected);
 });

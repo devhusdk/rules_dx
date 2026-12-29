@@ -111,6 +111,12 @@ _toolchain_level_test = target_test(
     },
 )
 
+_project_opts_level_test = target_test(
+    _jvm_level_impl,
+    attrs = _JVM_LEVEL_ATTRS,
+    config_settings = {str(Label("//kotlin:kotlinc_opts")): str(Label("//kotlin/tests/fixtures/hello:jvm21_opts"))},
+)
+
 def kotlin_jvm_level_tests(name, library):
     """Asserts Kotlin and Java sources compile for the Java language version, and for the toolchain's own jvm_target when it has one."""
     _java_language_version_level_test(
@@ -123,5 +129,11 @@ def kotlin_jvm_level_tests(name, library):
         name = name + "_toolchain_test",
         size = "small",
         level = "11",
+        target_under_test = ":" + library + "_upstream",
+    )
+    _project_opts_level_test(
+        name = name + "_project_opts_test",
+        size = "small",
+        level = "21",
         target_under_test = ":" + library + "_upstream",
     )

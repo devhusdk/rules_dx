@@ -138,9 +138,11 @@ mod tests {
     #[test]
     fn a_package_built_for_an_older_framework_does_not_fail_the_docs() {
         let shard = shard("DX_FIXTURE_WIRE_SHARD").unwrap();
-        assert!(shard
-            .symbols
-            .iter()
-            .any(|sym| sym.signature_text == "public static ByteString Encode(string text)"));
+        assert!(
+            shard
+                .symbols
+                .iter()
+                .any(|sym| sym.signature_text == "public static ByteString Encode(string text)")
+        );
     }
 }

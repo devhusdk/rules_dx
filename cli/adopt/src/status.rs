@@ -298,6 +298,64 @@ fn load_modules(root: &Path) -> Result<Vec<ModuleFile>, String> {
     })
 }
 
+pub(crate) struct Declared {
+    pub used: bool,
+    pub versions: Vec<String>,
+}
+
+pub(crate) fn toolchain_versions<'a>(
+    modules: impl IntoIterator<Item = &'a ModuleFile>,
+    language: &str,
+) -> Declared {
+    let modules: Vec<&ModuleFile> = modules.into_iter().collect();
+    LANGUAGE_TOOLCHAINS
+        .iter()
+        .find(|row| row.language == language)
+        .map_or(
+            Declared {
+                used: false,
+                versions: Vec::new(),
+            },
+            |row| declared_versions(modules, row),
+        )
+}
+
+fn declared_versions<'a>(
+    modules: impl IntoIterator<Item = &'a ModuleFile>,
+    row: &LanguageToolchain,
+) -> Declared {
+    let mut used = false;
+    let mut versions: Vec<String> = Vec::new();
+    for module in modules {
+        let mut bindings = Vec::new();
+        for (bzl, name) in module.extensions() {
+            if name == row.extension && bzl.ends_with(row.bzl_suffix) {
+                bindings.extend(
+                    module
+                        .extension_bindings(bzl, name)
+                        .into_iter()
+                        .map(|(binding, _)| binding),
+                );
+            }
+        }
+        used |= !bindings.is_empty();
+        let Some(attribute) = row.attribute else {
+            continue;
+        };
+        for binding in &bindings {
+            let tag = format!("{binding}.{}", row.tag);
+            for call in module.calls_named(&tag) {
+                if let Some(version) = call.str(attribute)
+                    && !versions.iter().any(|seen| seen == version)
+                {
+                    versions.push(version.to_owned());
+                }
+            }
+        }
+    }
+    Declared { used, versions }
+}
+
 fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
     let hint = "bazel build //...";
     let modules = match load_modules(root) {
@@ -313,35 +371,7 @@ fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
     };
     let mut checks = Vec::new();
     for row in LANGUAGE_TOOLCHAINS {
-        let mut used = false;
-        let mut versions: Vec<String> = Vec::new();
-        for module in &modules {
-            let mut bindings = Vec::new();
-            for (bzl, name) in module.extensions() {
-                if name == row.extension && bzl.ends_with(row.bzl_suffix) {
-                    bindings.extend(
-                        module
-                            .extension_bindings(bzl, name)
-                            .into_iter()
-                            .map(|(binding, _)| binding),
-                    );
-                }
-            }
-            used |= !bindings.is_empty();
-            let Some(attribute) = row.attribute else {
-                continue;
-            };
-            for binding in &bindings {
-                let tag = format!("{binding}.{}", row.tag);
-                for call in module.calls_named(&tag) {
-                    if let Some(version) = call.str(attribute)
-                        && !versions.iter().any(|seen| seen == version)
-                    {
-                        versions.push(version.to_owned());
-                    }
-                }
-            }
-        }
+        let Declared { used, versions } = declared_versions(&modules, row);
         if !used {
             continue;
         }

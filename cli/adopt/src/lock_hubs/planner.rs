@@ -8,6 +8,9 @@ use super::{LockHubs, MODULE_FILE, PNPM_SETTINGS, PnpmSettings, joined};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::dependency_sets::flutter_pubspec;
+use crate::dependency_sets::python_version::pinned;
+use crate::dependency_sets::requires_python;
+use crate::status::toolchain_versions;
 use crate::go_work::{GO_WORK, read_go_work};
 use crate::includes::module_include;
 use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
@@ -16,6 +19,7 @@ use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
+use core::iter;
 use core::slice;
 use dx_ecosystems::pep503_name;
 use dx_error::DxError;
@@ -128,6 +132,8 @@ fn requires_two_versions<'used>(
         })
 }
 
+const PYTHON_EXTENSION: &str = "@rules_dx//python:extensions.bzl";
+
 struct Planner<'plan> {
     files: &'plan [&'plan ModuleFile],
     notes: Vec<String>,
@@ -199,6 +205,86 @@ impl Planner<'_> {
         self.text = file
             .insert_extension_block(used, tags, &repos)
             .map_err(refuse)?;
+        Ok(())
+    }
+
+    fn python_version(&mut self) -> Result<(), AdoptError> {
+        if !toolchain_versions(self.files.iter().copied(), "python")
+            .versions
+            .is_empty()
+        {
+            return Ok(());
+        }
+        let Some(default) = pinned().first() else {
+            return Ok(());
+        };
+        let manifest = manifest_of("uv")?;
+        let listing = self.listing()?;
+        let mut excludes = Excludes::new(self.root);
+        let mut ranges: Vec<(String, String)> = Vec::new();
+        let dirs = listing.files.iter().filter_map(|file| {
+            let (dir, base) = file.rsplit_once('/')?;
+            (base == manifest).then_some(dir)
+        });
+        for dir in iter::once("").chain(dirs) {
+            if !takes_folder(self.root, &listing, dir, manifest, &mut excludes)? {
+                continue;
+            }
+            let path = in_dir(dir, manifest);
+            match requires_python(self.root, &path) {
+                Ok(Some(range)) => ranges.push((path, range)),
+                Ok(None) => {}
+                Err(error) => self.unread.push(error.to_string()),
+            }
+        }
+        if ranges.iter().all(|(_, range)| default.allowed_by(range)) {
+            return Ok(());
+        }
+        let stated = |entries: &mut dyn Iterator<Item = &(String, String)>| {
+            entries
+                .map(|(path, range)| format!("{path} has requires-python = \"{range}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let Some(chosen) = pinned()
+            .iter()
+            .find(|version| ranges.iter().all(|(_, range)| version.allowed_by(range)))
+        else {
+            let minors: Vec<&str> = pinned().iter().map(|v| v.minor.as_str()).collect();
+            let narrow = stated(&mut ranges.iter().filter(|(_, range)| {
+                !pinned().iter().all(|version| version.allowed_by(range))
+            }));
+            return Err(refuse_at(DxError::failure(format!(
+                "no Python that rules_dx pins ({}) fits every requires-python, and one build has one interpreter: {narrow}",
+                minors.join(", ")
+            ))));
+        };
+        let narrow = stated(&mut ranges.iter().filter(|(_, range)| !default.allowed_by(range)));
+        let file = ModuleFile::parse(&self.text).map_err(refuse)?;
+        let extension = respell_rules_dx(&self.repo, PYTHON_EXTENSION);
+        let taken = file
+            .calls_named("use_extension")
+            .any(|call| call.binding.as_deref() == Some("python"));
+        let unused = if taken { "dx_python" } else { "python" };
+        let binding = file
+            .extension_bindings(&extension, "python")
+            .first()
+            .map_or(unused, |&(binding, _)| binding)
+            .to_owned();
+        let used = ExtensionUse {
+            binding: &binding,
+            bzl: &extension,
+            isolate: false,
+            name: "python",
+        };
+        let selected = tag("toolchain", vec![("python_version", string(&chosen.minor))]);
+        self.text = file
+            .insert_extension_block(used, &[selected], &[])
+            .map_err(refuse)?;
+        self.notes.push(format!(
+            "{MODULE_FILE}: python.toolchain selects Python {}, because {narrow}",
+            chosen.minor
+        ));
         Ok(())
     }
 
@@ -1168,7 +1254,7 @@ impl Planner<'_> {
         let uv = hub_of("uv")?;
         let text = self.text.clone();
         let planned = ModuleFile::parse(&text).map_err(refuse)?;
-        let files: Vec<&ModuleFile> = std::iter::once(&planned)
+        let files: Vec<&ModuleFile> = iter::once(&planned)
             .chain(self.files.iter().copied().skip(1))
             .collect();
         let mut locks: BTreeSet<&str> = BTreeSet::new();
@@ -1379,7 +1465,8 @@ pub fn plan_lock_hubs_for_init(tree: &SourceTree, module: String) -> Result<Lock
     let preset_comes = inspect_preset(tree.root())?.will_import();
     plan_over(tree, module, |plan| {
         plan.preset_comes = preset_comes;
-        add_hubs(plan)
+        add_hubs(plan)?;
+        plan.python_version()
     })
 }
 

@@ -111,6 +111,8 @@ A few sets behave differently:
 - An unsupported set fails the run. Refresh it with `dx update --apply <set>`.
 - `--offline` checks work only for `cargo`, `npm`, `uv`, Flutter `pub` and `maven` sets locked by rules_jvm_external (`composer` ignores the flag). `--apply --offline` fails.
 
+An `npm` update can leave a peer dependency at an old version that no longer fits. If pnpm installs peers for you, dx resolves them again. A peer that still doesn't fit fails the set; add it to `package.json` at a version in the range dx prints.
+
 dx leaves your tree clean when something goes wrong. A check that changes a file restores it and fails with `check_wrote`. A set that fails under `--apply` is restored while the others keep their updates, and the failure line ends with `(restored)`. If you stop dx mid-update, nothing is restored, so look at `git diff`.
 
 ### Prune

@@ -10,6 +10,7 @@ pub(crate) struct Output {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Project {
+    pub(crate) android: Option<Android>,
     pub(crate) boms: Vec<Library>,
     pub(crate) compiler_plugins: Vec<String>,
     pub(crate) error: Option<String>,
@@ -34,6 +35,17 @@ pub(crate) struct Project {
     pub(crate) test_projects: Vec<String>,
     pub(crate) unfetched: Vec<String>,
     pub(crate) unused: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Android {
+    pub(crate) application_id: Option<String>,
+    pub(crate) min_sdk: Option<u32>,
+    pub(crate) namespace: String,
+    pub(crate) target_sdk: Option<u32>,
+    pub(crate) version_code: Option<u64>,
+    pub(crate) version_name: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

@@ -207,6 +207,10 @@ _dx_framework_inputs = rule(
     attrs = {"srcs": attr.label_list(allow_files = True, doc = "The srcs of the build.", mandatory = True)},
 )
 
+def _dx_local_tags(tags):
+    """Returns `tags` without `requires-network`: a rule passes its tags on to the actions that copy sources, which other targets declare too."""
+    return [tag for tag in tags if tag != "requires-network"]
+
 def _dx_framework_run(name, builder, outs, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
     inputs = dx_list(srcs) + ([config] if builder != "types" else []) + ([package_json] if package_json else []) + dx_list(public) + dx_list(deps) + [node_modules + "/" + package for package in packages]
     _dx_framework_inputs(
@@ -227,7 +231,8 @@ def _dx_framework_run(name, builder, outs, srcs, config, node_modules, packages,
         out_dirs = outs,
         tool = tool,
         visibility = visibility,
-        tags = tags,
+        execution_requirements = {"requires-network": ""} if "requires-network" in tags else None,
+        tags = _dx_local_tags(tags),
         testonly = testonly,
         target_compatible_with = target_compatible_with,
         deprecation = deprecation,
@@ -245,7 +250,7 @@ def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_module
     if ssr_entry:
         _dx_framework_run(name + "_ssr", builder, [name + "_ssr"], srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))
 
-def javascript_next_app(name, srcs, config = "next.config.ts", node_modules = ":node_modules", package_json = "package.json", public = None, visibility = None, tags = [], testonly = None, target_compatible_with = None):
+def javascript_next_app(name, srcs, config = "next.config.ts", node_modules = [":node_modules"], package_json = "package.json", public = None, visibility = None, tags = [], testonly = None, target_compatible_with = None):
     """Builds a Next.js app with `next build` into `.next` and serves it with `next start` when `<name>` runs."""
     tool = _dx_framework_tool(name, tags, testonly)
     build = name + "_build"
@@ -256,7 +261,7 @@ def javascript_next_app(name, srcs, config = "next.config.ts", node_modules = ":
         chdir = native.package_name(),
         data = dx_list(srcs) + dx_list(node_modules) + [config, package_json, ":" + build] + dx_list(public),
         entry_point = ":" + name + "_dx_tool_entry",
-        tags = tags,
+        tags = _dx_local_tags(tags),
         testonly = testonly,
         target_compatible_with = target_compatible_with,
         visibility = visibility,

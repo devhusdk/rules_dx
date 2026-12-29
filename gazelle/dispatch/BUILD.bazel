@@ -55,7 +55,10 @@ genquery(
     visibility = ["//core/modules:__pkg__"],
 )
 
-language_generation_test(name = "generation_test")
+language_generation_test(
+    name = "generation_test",
+    by_content = {"shell": ["testdata/programs/perl/tool/bin/setup"]},
+)
 
 gazelle_languages_test_source(name = "all_languages_test_go")
 

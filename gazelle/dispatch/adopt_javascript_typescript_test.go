@@ -246,6 +246,16 @@ func TestTestRunnerSelection(t *testing.T) {
 					{Write: files{"../../package.json": "{}"}, Want: files{"a_test.runner": `"vitest"`}, Skipped: skipped(addVitest)},
 				},
 			},
+			{
+				name: "a playwright file gets a notice until a rule lists it",
+				steps: []fixture.Step{
+					{Write: with(vitest, files{src: "import { test } from '@playwright/test';\n"}), Want: files{"a_test": ""}, Skipped: skipped(map[string]string{
+						"javascript": `it imports "@playwright/test", and dx writes tests for jest, vitest and node:test; use one of those, or add "# gazelle:exclude ` + src + `"`,
+						"typescript": `it imports "@playwright/test": list it in the srcs of a typescript_playwright_test, which you write yourself`,
+					}[l.lang])},
+					{New: "typescript_playwright_test(\n    name = \"e2e_test\",\n    srcs = [\"" + src + "\"],\n    config = \"playwright.config.ts\",\n)\n", Want: files{"a_test": "", "e2e_test.srcs": `["` + src + `"]`}},
+				},
+			},
 		} {
 			t.Run(l.lang+"/"+tc.name, func(t *testing.T) {
 				fixture.Rerun(t, composedByName()[l.lang], tc.build, tc.steps...)

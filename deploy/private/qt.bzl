@@ -3,10 +3,11 @@
 load("//qt/private:bundle.bzl", "QT_CONF", "qt_runtime_members")
 load("//qt/private:cells.bzl", "QT_BUNDLE_COMPATIBLE_WITH", "QT_CONSUMER_COMPATIBLE_WITH", "qt_consumer_identity")
 load("//qt/private:constants.bzl", "QT_REPOSITORY")
+load("//qt/private:platform.bzl", "QT_PLATFORM_TRANSITION", "qt_platform_labels")
 load("//qt/private/toolchain:pins.bzl", "CELLS", "IDENTITIES")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 load("//qt/private/toolchain:sdk.bzl", "QT_VERSION")
-load(":archive.bzl", "consumer_archive")
+load(":archive.bzl", "consumer_archive_targets", "consumer_stage_rule")
 load(":native_runtime.bzl", "NativeRuntimeInfo")
 
 visibility(["//deploy", "//deploy/private/qt"])
@@ -32,6 +33,8 @@ QT_CONSUMER_RUNTIME = select(
     {_cell_setting(cell): [Label("//cc/private/toolchain:msvc_vcruntime")] for cell in _WINDOWS_CELLS} |
     {"//conditions:default": []},
 )
+
+_qt_consumer_stage = consumer_stage_rule(QT_PLATFORM_TRANSITION)
 
 def _qt_bundle_runtime_impl(ctx):
     prefix = "/" + ctx.attr.bundle.label.name + "/"
@@ -70,13 +73,15 @@ def qt_bundle_runtime(name, bundle, qt = None, **kwargs):
         **kwargs,
     )
 
-def qt_consumer_archive(name, app, min_runtime = None, runtime = [], **kwargs):
+def qt_consumer_archive(name, app, min_runtime = None, runtime = [], platforms = [], **kwargs):
     """Packages a qt_cc_binary with consumer_archive for the targeted Qt cell."""
-    consumer_archive(
-        name = name,
-        app = app,
-        min_runtime = min_runtime or QT_CONSUMER_MIN_RUNTIME,
+    consumer_archive_targets(
+        _qt_consumer_stage,
+        QT_CONSUMER_COMPATIBLE_WITH,
+        name,
+        app,
+        min_runtime or QT_CONSUMER_MIN_RUNTIME,
         runtime = QT_CONSUMER_RUNTIME + runtime,
-        target_compatible_with = (kwargs.pop("target_compatible_with", None) or []) + QT_CONSUMER_COMPATIBLE_WITH,
+        platforms = qt_platform_labels(platforms),
         **kwargs,
     )

@@ -12,7 +12,7 @@ load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:providers.bzl", "display_label")
 load(":image_checks.bzl", "oci_image")
 load(":interpreter_launch.bzl", "InterpreterInfo", "interpreter_aspect")
-load(":program_runfiles.bzl", "ProgramInfo", "program_aspect")
+load(":program_runfiles.bzl", "ProgramInfo", "native_library_name", "program_aspect")
 load(":validate_image.bzl", "IMAGE_APP_BASES", "IMAGE_BASES", "IMAGE_DEFAULT_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
 
 visibility(["//deploy/private/image_demo"])
@@ -81,6 +81,10 @@ def image_program_link(root, workspace, short_path, program):
 
 _SIDECAR_SUFFIXES = [".launch", "_upstream.launch", ".luaentry", "_upstream.luaentry"]
 
+def image_loads_solib(short_paths):
+    """Returns True when a runfile is a shared library in Bazel's solib folder, which only run paths relative to the program's own folder find."""
+    return any([path.startswith("_solib_") and native_library_name(path.rpartition("/")[2]) for path in short_paths])
+
 def image_sidecar_link(root, workspace, short_path, program_dirs):
     """Returns the path in /app and the link target of a launcher file that the program reads next to itself, or None."""
     directory, _, basename = short_path.rpartition("/")
@@ -133,28 +137,40 @@ def _for_platform_impl(ctx):
     program = binary[ProgramInfo]
     launch = binary[InterpreterInfo]
     same = program.same if program.executable in files and not launch.interpreter else []
+    started = launch.interpreter
+    lines = launch.lines
+    real = None
+    program_dirs = {s.short_path.rpartition("/")[0]: True for s in same}
+    all_runfiles = runfiles.files.to_list()
+    if ctx.attr.native and same and image_loads_solib([f.short_path for f in all_runfiles]) and not any([
+        image_sidecar_link(files[0].basename, ctx.workspace_name, f.short_path, program_dirs)
+        for f in all_runfiles
+    ]):
+        real = files[0]
+        started = paths.normalize("%s/%s" % (ctx.workspace_name, real.short_path))
+        lines = ["program=" + started]
     kept = []
     links = {}
-    root = binary.label.name if launch.interpreter else files[0].basename
-    program_dirs = {s.short_path.rpartition("/")[0]: True for s in same}
-    for f in runfiles.files.to_list():
+    root = binary.label.name if started else files[0].basename
+    for f in all_runfiles:
         sidecar = image_sidecar_link(root, ctx.workspace_name, f.short_path, program_dirs)
         if sidecar:
             links[sidecar[0]] = sidecar[1]
-        if f in same:
-            path, target = image_program_link(root, ctx.workspace_name, f.short_path, program.executable.basename)
+        if f in same and f != real:
+            target_name = "%s.runfiles/%s" % (root, started) if real else program.executable.basename
+            path, target = image_program_link(root, ctx.workspace_name, f.short_path, target_name)
             links[path] = target
         elif image_app_runfile(f.short_path, ctx.attr.runtime_repo):
             kept.append(f)
     shipped = binary[DefaultInfo].files
     interpreter = None
-    if launch.interpreter:
+    if started:
         launcher = ctx.actions.declare_file(ctx.label.name + "/" + root)
         ctx.actions.symlink(output = launcher, target_file = ctx.executable._launcher, is_executable = True)
         descriptor = ctx.actions.declare_file(ctx.label.name + "/" + root + ".launch")
-        ctx.actions.write(descriptor, "\n".join(launch.lines) + "\n")
+        ctx.actions.write(descriptor, "\n".join(lines) + "\n")
         shipped = depset([launcher, descriptor])
-        interpreter = "/app/%s.runfiles/%s" % (root, launch.interpreter)
+        interpreter = "/app/%s.runfiles/%s" % (root, started)
     return [
         DefaultInfo(
             files = shipped,
@@ -188,6 +204,7 @@ _for_platform = rule(
             mandatory = True,
         ),
         "runtime_repo": attr.string(doc = "Canonical name of the managed runtime repository left out of the runfiles."),
+        "native": attr.bool(doc = "Whether the image starts the executable itself, so one with solib libraries starts from its runfiles, where its run paths find them."),
         "_launcher": attr.label(
             doc = "The native launcher that starts an interpreter, built for the platform.",
             default = Label("@dx_prebuilt//:launcher"),
@@ -471,6 +488,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 binary = binary,
                 platform = label,
                 runtime_repo = Label(IMAGE_RUNTIMES[base][platform]).repo_name if base in IMAGE_RUNTIMES else "",
+                native = base not in IMAGE_APP_BASES,
                 **propagated,
             )
             _program_links(

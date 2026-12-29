@@ -9,6 +9,15 @@ import (
 	bzl "github.com/bazelbuild/buildtools/build"
 )
 
+func MissingPackage(c *config.Config, from label.Label, value string) bool {
+	target := CanonicalLabel(from, value)
+	if target.Repo != "" || target.Relative || target.Pkg == "" {
+		return false
+	}
+	exists, folder, err := pathKind(c, target.Pkg)
+	return err == nil && !(exists && folder)
+}
+
 func CanonicalLabel(from label.Label, value string) label.Label {
 	target, err := label.Parse(value)
 	if err != nil {

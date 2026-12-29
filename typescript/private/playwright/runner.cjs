@@ -87,6 +87,13 @@ function main() {
 		env,
 		stdio: "inherit",
 	});
+	const report = process.env.XML_OUTPUT_FILE;
+	if (result.status !== 0 && report && fs.existsSync(report)) {
+		const hint = pins.unpinned(fs.readFileSync(report, "utf8"));
+		if (hint) {
+			process.stderr.write(`${hint}\n`);
+		}
+	}
 	process.exit(result.status === null ? 1 : result.status);
 }
 

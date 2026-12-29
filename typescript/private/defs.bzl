@@ -200,6 +200,10 @@ def typescript_output_options(kwargs, srcs, own):
         if not own.get(_KEPT_WITH.get(option, option), None) and not any([kwargs.get(attribute, None) for attribute in attributes])
     }
     options |= {option: None for option, attribute in _OUTPUT_PATHS.items() if not kwargs.get(attribute, None)}
+    if "sourceMap" in options and not own.get("inlineSourceMap", None):
+        options |= {"inlineSources": None, "sourceRoot": None}
+        if "declarationMap" in options:
+            options["mapRoot"] = None
     if kwargs.get("transpiler", None) in [None, "tsc"]:
         options["rewriteRelativeImportExtensions"] = True
     if type(srcs) == "list" and not kwargs.get("preserve_jsx", None) and all([str(src).endswith((".ts", ".mts", ".cts")) for src in srcs]):
@@ -444,6 +448,10 @@ def typescript_test_rejection(name, runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
     return node_test_runner_rejection("typescript_test", name, runner, node_modules, main, kwargs)
 
+def typescript_runnable_jsx_tsconfig(tsconfig):
+    """Returns tsconfig with the JSX compiled, for a program that runs under Node and so cannot keep it."""
+    return tsconfig | {"compilerOptions": tsconfig.get("compilerOptions", {}) | {"jsx": "react-jsx"}}
+
 def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, isolated_typecheck, declaration_srcs, kwargs, testonly = True, size = "small", is_test = False):
     """Declares the private ts_project for one TypeScript test or binary; size is the size of its typecheck test."""
     ts_kwargs = {}
@@ -462,6 +470,8 @@ def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, de
         ts_kwargs["isolated_typecheck"] = isolated_typecheck
     upstream_srcs = typescript_upstream_srcs(srcs, declaration_srcs)
     scoped = _dx_scoped_tsconfig(typescript_project_defaults(ts_kwargs), upstream_srcs)
+    if kwargs.pop("preserve_jsx", None):
+        scoped["tsconfig"] = typescript_runnable_jsx_tsconfig(scoped["tsconfig"])
     if is_test:
         scoped = typescript_test_compile_kwargs(scoped)
     dx_ts_project(

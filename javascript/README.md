@@ -230,35 +230,20 @@ with `dx run`. For an app from `create-next-app`:
    javascript_next_app(
        name = "site",
        srcs = [
-           "next-env.d.ts",
            "tsconfig.json",
-           "//app:types_srcs",
+           ":bundle_sources",
        ],
        public = glob(["public/**"]),
        tags = ["requires-network"],
    )
    ```
 
+3. Run `dx generate --apply` again. It writes `bundle_sources`, which lists the
+   files of every folder below. Run it after you add, move or delete a folder.
+
 ```sh
 dx run //:site              # http://localhost:3000
 dx run //:site -- -p 4000
-```
-
-`dx generate` writes the `types_srcs` target of `app`, `pages` and `src`. For
-any other folder the app imports, such as `lib`, add a target to its
-`BUILD.bazel` and list it in `srcs`:
-
-```starlark
-load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
-
-javascript_types_sources(
-    name = "sources",
-    data = glob(
-        ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
-    visibility = ["//visibility:public"],
-)
 ```
 
 | Attribute      | Default          | Use                           |

@@ -9,7 +9,7 @@ OCamlCmtInfo = provider(
     },
 )
 
-def cmt_entries(srcs, cmts, cmtis):
+def cmt_entries(srcs, cmts, cmtis, rewritten = []):
     """Returns the OCamlCmtInfo.owned entries for one target."""
     impl = [f for f in srcs if f.basename.endswith(".ml")]
     sig = [f for f in srcs if f.basename.endswith(".mli")]
@@ -22,6 +22,7 @@ def cmt_entries(srcs, cmts, cmtis):
         cmt = cmt,
         signature = sig[0] if sig and cmti else None,
         cmti = cmti,
+        rewritten = bool(rewritten),
     )]
 
 WARNING_OPTS = ["-w", "+a-4-40-42-44-45-70"]

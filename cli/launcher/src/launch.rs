@@ -511,7 +511,7 @@ pub(crate) fn run_with(
         return Ok(2);
     }
     if let Some(ref program) = descriptor.multicall {
-        return hand_over(&mut multicall(exe, program, user_args));
+        return hand_over(|| multicall(exe, program, user_args));
     }
     let (found, moved) = in_own_tree(resolver?, &descriptor)?;
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
@@ -559,19 +559,19 @@ fn start(
     env: &[(String, OsString)],
     runfiles: (&str, &Path),
 ) -> io::Result<i32> {
-    hand_over(&mut command(plan, unset, env, runfiles, &[]))
+    hand_over(|| command(plan, unset, env, runfiles, &[]))
 }
 
 #[cfg(unix)]
-fn hand_over(command: &mut Command) -> io::Result<i32> {
+fn hand_over(build: impl FnOnce() -> Command) -> io::Result<i32> {
     use std::os::unix::process::CommandExt as _;
-    Err(command.exec())
+    Err(build().exec())
 }
 
 #[cfg(windows)]
-fn hand_over(command: &mut Command) -> io::Result<i32> {
+fn hand_over(build: impl FnOnce() -> Command) -> io::Result<i32> {
     use dx_process_core::lifecycle::run_command_streamed;
-    Ok(run_command_streamed(command)?.shell_code())
+    Ok(run_command_streamed(&build())?.shell_code())
 }
 
 pub(crate) fn invoked_path(

@@ -107,7 +107,7 @@ func TestBindingImports(t *testing.T) {
 	if err := os.MkdirAll(pkg, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	src := "package api;\noption java_package = \"com.x\";\nservice Users {}\n"
+	src := "package api;\noption java_package = \"com.x\";\nmessage UserRow {}\nservice Users {}\n"
 	if err := os.WriteFile(filepath.Join(pkg, "user-name.proto"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +138,7 @@ func TestBindingImports(t *testing.T) {
 		javaGRPCKind: {"java:com.x.UsersGrpc"},
 		ccKind:       {"cc:api/user-name.pb.h"},
 		ccGRPCKind:   {"cc:api/user-name.grpc.pb.h"},
+		kotlinKind:   {"java:com.x.userRow", "java:com.x.UserRowKt"},
 	}
 	for kind, want := range cases {
 		for _, attr := range []string{"proto", "srcs", "deps"} {

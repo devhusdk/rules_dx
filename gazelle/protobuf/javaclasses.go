@@ -22,6 +22,7 @@ type JavaNames struct {
 	Declared   []string
 	Services   []string
 	TopLevel   []string
+	Messages   []string
 	Outer      string
 	Multiple   string
 	OnePerFile bool
@@ -39,6 +40,7 @@ func parseJavaNames(text string) JavaNames {
 			} else if depth == 0 {
 				names.TopLevel = append(names.TopLevel, m[2])
 				if m[1] == "message" {
+					names.Messages = append(names.Messages, m[2])
 					names.TopLevel = append(names.TopLevel, m[2]+"OrBuilder")
 				}
 			}

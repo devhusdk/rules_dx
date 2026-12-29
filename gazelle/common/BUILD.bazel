@@ -208,6 +208,7 @@ go_library(
         "shebang.go",
         "singlelang.go",
         "sourcecircles.go",
+        "sourcewalk.go",
         "stale.go",
         "starlarkvalue.go",
         "testdata.go",

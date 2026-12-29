@@ -210,6 +210,18 @@ def _args(ctx, context, mode):
     args.add_all(["ocaml_dune", mode, "--jobs", str(ctx.attr.jobs), "--ocaml-bin", context.ocaml_bin])
     return args
 
+def _exec_dune_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".exe")
+    ctx.actions.symlink(output = out, target_file = ctx.executable.dune, is_executable = True)
+    return [DefaultInfo(files = depset([out]), executable = out)]
+
+dx_exec_dune = rule(
+    implementation = _exec_dune_impl,
+    doc = "The dune executable built for the exec platform, so a target that runs it shares the build that actions use.",
+    attrs = {"dune": attr.label(mandatory = True, executable = True, cfg = "exec", doc = "The dune executable to run.")},
+    executable = True,
+)
+
 def _dune_bootstrap_impl(ctx):
     context = _context(ctx)
     scripts = [f for f in ctx.files.srcs if f.path.endswith("/boot/bootstrap.ml")]

@@ -1,7 +1,29 @@
-"""Checks that the runfiles of a data target reach every binary and test that takes it, directly or through a library."""
+"""Checks that every language's wrappers keep what their upstream rules give: data runfiles and providers."""
 
+load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
+load("@rules_cc//cc/common:debug_package_info.bzl", "DebugPackageInfo")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "DotnetBinaryInfo", "StaticWebAssetsInfo")
+load("@rules_go//go:def.bzl", "GoArchive", "GoInfo")
+load("@rules_haskell//haskell:providers.bzl", "HaskellInfo")
+load("@rules_java//java/common:java_common.bzl", "java_common")
+load("@rules_java//java/common:java_info.bzl", "JavaInfo")
+load("@rules_java//java/common:proguard_spec_info.bzl", "ProguardSpecInfo")
+load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
+load("@rules_perl//perl:defs.bzl", "PerlInfo")
+load("@rules_powershell//powershell:defs.bzl", "PwshInfo")
+load("@rules_py//py:defs.bzl", "PyInfo", "PyWheelsInfo")
+load("@rules_py//py/private:import_dirs_info.bzl", "ImportDirsInfo")
+load("@rules_py//py/private:pyc.bzl", "PycInfo")
+load("@rules_ruby//ruby/private:providers.bzl", "RubyFilesInfo")
+load("@rules_rust//rust:defs.bzl", "rust_common")
+load("@rules_rust//rust/private:providers.bzl", "AllocatorLibrariesImplInfo")
+load("@rules_scala//scala:jars_to_labels.bzl", "JarsToLabelsInfo")
+load("@rules_scala//scala:providers.bzl", "ScalaInfo")
+load("@rules_swift//swift:providers.bzl", "SwiftInfo")
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//core:defs.bzl", "shell_binary", "shell_test")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
@@ -57,6 +79,53 @@ _data_runfiles_test = analysistest.make(
     attrs = {"subjects": attr.label_list()},
 )
 
+_PROVIDERS = {
+    "AllocatorLibrariesImplInfo": AllocatorLibrariesImplInfo,
+    "CcInfo": CcInfo,
+    "CcSharedLibraryInfo": CcSharedLibraryInfo,
+    "CrateInfo": rust_common.crate_info,
+    "DebugPackageInfo": DebugPackageInfo,
+    "DepInfo": rust_common.dep_info,
+    "DotnetAssemblyCompileInfo": DotnetAssemblyCompileInfo,
+    "DotnetAssemblyRuntimeInfo": DotnetAssemblyRuntimeInfo,
+    "DotnetBinaryInfo": DotnetBinaryInfo,
+    "GoArchive": GoArchive,
+    "GoInfo": GoInfo,
+    "HaskellInfo": HaskellInfo,
+    "ImportDirsInfo": ImportDirsInfo,
+    "JarsToLabelsInfo": JarsToLabelsInfo,
+    "JavaInfo": JavaInfo,
+    "JavaRuntimeClasspathInfo": java_common.JavaRuntimeClasspathInfo,
+    "JsInfo": JsInfo,
+    "KtJvmInfo": KtJvmInfo,
+    "PerlInfo": PerlInfo,
+    "ProguardSpecInfo": ProguardSpecInfo,
+    "PwshInfo": PwshInfo,
+    "PyInfo": PyInfo,
+    "PyWheelsInfo": PyWheelsInfo,
+    "PycInfo": PycInfo,
+    "RubyFilesInfo": RubyFilesInfo,
+    "ScalaInfo": ScalaInfo,
+    "StaticWebAssetsInfo": StaticWebAssetsInfo,
+    "SwiftInfo": SwiftInfo,
+}
+
+def _providers_impl(ctx):
+    env = analysistest.begin(ctx)
+    lost = [
+        "%s: %s" % (subject.label.name, name)
+        for subject, upstream in zip(ctx.attr.subjects, ctx.attr.upstreams)
+        for name, provider in _PROVIDERS.items()
+        if provider in upstream and provider not in subject
+    ]
+    asserts.equals(env, [], lost)
+    return analysistest.end(env)
+
+_providers_test = analysistest.make(
+    _providers_impl,
+    attrs = {"subjects": attr.label_list(), "upstreams": attr.label_list()},
+)
+
 _MAIN = {"main_class": "p.Main"}
 
 _TEST_CLASS = {"test_class": "p.ATest"}
@@ -95,12 +164,14 @@ def _source(name):
 def _subjects():
     data = [":carrier"]
     subjects = []
+    libraries = []
     for language, spec in _LANGUAGES.items():
         kinds = [(kind, getattr(spec, kind)) for kind in ["binary", "test"] if hasattr(spec, kind)]
         library = language + "_data_library"
         if hasattr(spec, "library"):
             src = getattr(spec, "library_src", "{}." + spec.ext).format(library)
             spec.library(name = library, srcs = [_source(src)], data = data, testonly = True, tags = ["manual"], **getattr(spec, "library_attrs", {}))
+            libraries.append(":" + library)
         for kind, macro in kinds:
             attrs = dict(getattr(spec, kind + "_attrs", {}), testonly = True, tags = ["manual"])
             direct = language + "_direct_" + kind
@@ -113,7 +184,7 @@ def _subjects():
                 attrs[getattr(spec, "deps", "deps")] = [":" + library]
                 macro(name = through, srcs = [_source(through + "." + spec.ext)], **attrs)
                 subjects.append(":" + through)
-    return subjects
+    return struct(programs = subjects, libraries = libraries)
 
 def _erlang_and_elixir_subjects():
     data = [":carrier"]
@@ -125,24 +196,45 @@ def _erlang_and_elixir_subjects():
     elixir_app(name = "elixir_data_app", app_name = "elixir_data_app", srcs = [_source("elixir_data_app.ex")], **attrs)
     elixir_binary(name = "elixir_direct_binary", app = ":elixir_data_app", data = data, **attrs)
     elixir_test(name = "elixir_direct_test", deps = [":elixir_data_app"], srcs = [_source("elixir_data_test.exs")], data = data, **attrs)
-    return [
-        ":erlang_direct_binary",
-        ":erlang_direct_test",
-        ":erlang_direct_ct_test",
-        ":elixir_direct_binary",
-        ":elixir_direct_test",
-    ]
+    return struct(
+        programs = [
+            ":erlang_direct_binary",
+            ":erlang_direct_test",
+            ":erlang_direct_ct_test",
+            ":elixir_direct_binary",
+            ":elixir_direct_test",
+        ],
+        wrapped = [
+            ":erlang_data_app",
+            ":erlang_direct_test",
+            ":erlang_direct_ct_test",
+            ":elixir_data_app",
+            ":elixir_direct_test",
+        ],
+    )
 
-def data_runfiles_test(name, **kwargs):
-    """Declares a binary and a test of each language on a data target with runfiles, and the test that they keep them."""
+def wrapper_tests(data_runfiles_name, providers_name, **kwargs):
+    """Declares a library, a binary and a test of each language, and the tests that their wrappers keep data runfiles and providers."""
     _carrier(name = "carrier", testonly = True)
+    subjects = _subjects()
+    beam = _erlang_and_elixir_subjects()
+    wrapped = subjects.libraries + subjects.programs + beam.wrapped
+    linux_only = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//os:none"],
+    })
     _data_runfiles_test(
-        name = name,
-        subjects = _subjects() + _erlang_and_elixir_subjects(),
+        name = data_runfiles_name,
+        subjects = subjects.programs + beam.programs,
         target_under_test = ":carrier",
-        target_compatible_with = select({
-            "@platforms//os:linux": [],
-            "//conditions:default": ["@platforms//os:none"],
-        }),
+        target_compatible_with = linux_only,
+        **kwargs,
+    )
+    _providers_test(
+        name = providers_name,
+        subjects = wrapped,
+        upstreams = [subject + "_upstream" for subject in wrapped],
+        target_under_test = ":carrier",
+        target_compatible_with = linux_only,
         **kwargs,
     )

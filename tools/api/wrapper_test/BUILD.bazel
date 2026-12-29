@@ -1,9 +1,10 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load(":defs.bzl", "data_runfiles_test")
+load(":defs.bzl", "wrapper_tests")
 
-data_runfiles_test(
-    name = "data_runfiles_test",
+wrapper_tests(
     size = "small",
+    data_runfiles_name = "data_runfiles_test",
+    providers_name = "providers_test",
 )
 
 starlark_library(

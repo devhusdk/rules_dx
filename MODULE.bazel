@@ -1823,6 +1823,7 @@ dx_pins.archive(
         "//patches:rules_dotnet/package_interceptors.patch",
         "//patches:rules_dotnet/program_deps_json.patch",
         "//patches:rules_dotnet/package_metadata.patch",
+        "//patches:rules_dotnet/web_framework_assets.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -3085,7 +3086,7 @@ swiftpm.lock(
 use_repo(swiftpm, "swiftpkg")
 
 # floor: equals tested
-bazel_dep(name = "rules_dart", version = "0.12.1")
+bazel_dep(name = "rules_dart", version = "0.13.0")
 single_version_override(
     module_name = "rules_dart",
     patch_strip = 1,
@@ -3103,7 +3104,7 @@ single_version_override(
         "//patches:rules_dart/files_package_metadata.patch",
         "//patches:rules_dart/trimmed_analyzer_source.patch",
     ],
-    version = "0.12.1",
+    version = "0.13.0",
 )
 
 dart = use_extension("//dart:extensions.bzl", "dart")
@@ -3383,7 +3384,10 @@ perl_tools_cpan = use_extension("//perl:extensions.bzl", "cpan")
 perl_tools_cpan.lock(
     name = "dx_perl_cpan",
     lock = "//perl/private/tools:cpan.lock.json",
-    patches = ["//patches:carton/update_transitive_module.patch"],
+    patches = [
+        "//patches:carton/update_transitive_module.patch",
+        "//patches:ppi/mojo_base_signatures.patch",
+    ],
 )
 use_repo(perl_tools_cpan, "dx_perl_cpan")
 

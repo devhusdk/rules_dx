@@ -168,4 +168,23 @@ sub run {
         );
         assert_success(&out);
     }
+    #[test]
+    fn a_mojolicious_signature_is_not_a_prototype() {
+        for (import, is_prototype) in [
+            ("use Mojo::Base 'Mojolicious', -signatures;", false),
+            ("use Mojo::Base 'Mojolicious';", true),
+        ] {
+            let out = config_findings(
+                "App.pm",
+                &format!("package App;\n{import}\n\nsub startup ($self) {{\n    return $self;\n}}\n\n1;\n"),
+            );
+            assert_eq!(
+                out.stdout
+                    .contains("Subroutines::ProhibitSubroutinePrototypes"),
+                is_prototype,
+                "{import}: {}",
+                out.combined()
+            );
+        }
+    }
 }

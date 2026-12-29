@@ -252,8 +252,7 @@ fn wants_resolver_lock(root: &Path, ecosystem: &str) -> Result<bool, AdoptError>
             !terraform_lock::read_requirements(root).is_ok_and(|wanted| wanted.is_empty())
                 && !binds_extension(root, ecosystem)?
         }
-        "cpan" => has_state(root, ecosystem)? && !binds_extension(root, ecosystem)?,
-        "opam" => {
+        "cpan" | "opam" => {
             (has_state(root, ecosystem)? || declares(may_declare_dependency))
                 && !binds_extension(root, ecosystem)?
         }

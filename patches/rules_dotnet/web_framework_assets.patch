@@ -1,0 +1,147 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: from .NET 10 a web application serves the Blazor scripts from the Microsoft.AspNetCore.App.Internal.Assets pack, so without it _framework/blazor.web.js returns 404.
+--- a/dotnet/private/BUILD.bazel
++++ b/dotnet/private/BUILD.bazel
+@@ -189,6 +189,21 @@
+     visibility = ["//dotnet:__subpackages__"],
+ )
+ 
++# The Blazor scripts a web application serves itself from .NET 10. Earlier
++# frameworks serve them from inside the ASP.NET Core runtime.
++alias(
++    name = "web_framework_assets",
++    actual = select(
++        {
++            "//dotnet:tfm_" + tfm: "@{}//{}:internal_assets".format(WASM_PACK_REPO, tfm)
++            for tfm in wasm_pack_tfms()
++            if "internal_assets" in wasm_tool_pack_names(tfm)
++        } | {"//conditions:default": ":no_pack"},
++    ),
++    tags = ["manual"],
++    visibility = ["//dotnet:__subpackages__"],
++)
++
+ # The runtime pack a Blazor WebAssembly application runs on, and the packs that
+ # publish it, for the framework being published. Behind aliases because a rule
+ # attribute default cannot itself be a select, and generated from the band table
+--- a/dotnet/private/rules/common/attrs.bzl
++++ b/dotnet/private/rules/common/attrs.bzl
+@@ -244,7 +244,14 @@
+ }
+ 
+ # These are attributes that are common across all binary/test rules
++def _web_framework_assets(project_sdk):
++    return Label("//dotnet/private:web_framework_assets") if project_sdk == "web" else None
++
+ BINARY_COMMON_ATTRS = dicts.add(STATIC_WEB_ASSETS_ATTRS, {
++    "_web_framework_assets": attr.label(
++        default = _web_framework_assets,
++        allow_files = True,
++    ),
+     # Binaries override this with `WINEXE_ATTRS`; tests are always console executables.
+     "winexe": attr.bool(
+         doc = "Has no effect on tests.",
+--- a/dotnet/private/rules/common/binary.bzl
++++ b/dotnet/private/rules/common/binary.bzl
+@@ -253,6 +253,15 @@
+             staged.append(link)
+     return staged
+ 
++_WEB_FRAMEWORK_SCRIPTS = ["blazor.server.js", "blazor.web.js"]
++
++def _web_framework_scripts(ctx):
++    return [
++        struct(file = file, subpath = "_framework/" + file.basename, scoped_css_bundle = False)
++        for file in getattr(ctx.files, "_web_framework_assets", [])
++        if file.basename in _WEB_FRAMEWORK_SCRIPTS
++    ]
++
+ def _stage_static_web_assets(ctx, out_dir, assembly_name, generated_assets):
+     """Lays out the servable tree next to the binary, so `bazel run` serves what a publish would.
+ 
+@@ -266,7 +275,7 @@
+         files = ctx.files.static_web_assets,
+         deps = ctx.attr.deps,
+         is_application = True,
+-        generated = generated_assets,
++        generated = generated_assets + _web_framework_scripts(ctx),
+     )
+     static_web_assets = plan_static_web_assets(
+         ctx.actions,
+--- a/dotnet/private/sdk/README.md
++++ b/dotnet/private/sdk/README.md
+@@ -61,7 +61,7 @@
+ Only these need a release of rules_dotnet:
+ 
+ 1. A release that ships a kind of pack the earlier ones did not, or stops
+-   needing one: `_PACKS_SINCE` and `_PACKS_DROPPED` in `pack_bands.bzl`, and the
++   needing one: `_PACKS_SINCE` in `pack_bands.bzl`, and the
+    tests under `dotnet/private/tests/packs`.
+ 2. A release that changes what a feature reads out of a pack. .NET 11, for one,
+    moved `blazor.webassembly.js` from `Microsoft.AspNetCore.App.Internal.Assets`
+--- a/dotnet/private/sdk/pack_bands.bzl
++++ b/dotnet/private/sdk/pack_bands.bzl
+@@ -11,7 +11,7 @@
+ bundles. See `pack_bands`.
+ 
+ That includes the releases declared ahead of time, which are taken to need what
+-the newest release in `_PACKS_SINCE` and `_PACKS_DROPPED` does. An SDK only knows
++the newest release in `_PACKS_SINCE` does. An SDK only knows
+ the bands up to its own, so the others have no version until an SDK that knows
+ them is registered.
+ """
+@@ -85,14 +85,6 @@
+     (10, ["wasm", "wasm_sdk", "illink", "internal_assets", "devserver"]),
+ ]
+ 
+-# The packs a band from .NET 6 onwards no longer needs, by the major release
+-# that stopped needing them.
+-_PACKS_DROPPED = [
+-    # .NET 11 serves `blazor.webassembly.js` from the application's own
+-    # Microsoft.AspNetCore.Components.WebAssembly package.
+-    (11, ["internal_assets"]),
+-]
+-
+ def _major(tfm):
+     return int(tfm[len("net"):].split(".")[0])
+ 
+@@ -125,11 +117,6 @@
+             for pack in packs:
+                 band[pack] = version
+ 
+-    for (major, packs) in _PACKS_DROPPED:
+-        if _major(tfm) >= major:
+-            for pack in packs:
+-                band.pop(pack)
+-
+     return band
+ 
+ def pack_bands(versions = {}):
+--- a/dotnet/private/tests/packs/packs_test.bzl
++++ b/dotnet/private/tests/packs/packs_test.bzl
+@@ -397,8 +397,8 @@
+         wasm_tool_packs("net10.0", bands = _BANDS),
+     )
+ 
+-    # .NET 11 serves the starter script from the application's own package.
+-    asserts.equals(env, ["wasm_sdk", "illink", "devserver"], wasm_tool_pack_names("net11.0"))
++    # A web application still takes its Blazor scripts from the pack in .NET 11.
++    asserts.equals(env, ["wasm_sdk", "illink", "internal_assets", "devserver"], wasm_tool_pack_names("net11.0"))
+ 
+     for tfm in ["netcoreapp3.1", "net5.0", "net9.0"]:
+         asserts.equals(
+@@ -432,12 +432,11 @@
+     asserts.equals(env, "net11.0", sdk_band_tfms("net11.0")[-1])
+     asserts.equals(env, SDK_BAND_TFMS, sdk_band_tfms(SDK_BAND_TFMS[-1]))
+ 
+-    # A release declared ahead ships the packs the newest spelled out does:
+-    # .NET 10's, less the internal assets .NET 11 no longer needs.
++    # A release declared ahead ships the packs the newest spelled out does.
+     for tfm in _DECLARED_AHEAD:
+         asserts.equals(
+             env,
+-            sorted([field for field in PACK_BANDS["net10.0"] if field != "internal_assets"]),
++            sorted(PACK_BANDS["net10.0"].keys()),
+             sorted(PACK_BANDS[tfm].keys()),
+             tfm,
+         )

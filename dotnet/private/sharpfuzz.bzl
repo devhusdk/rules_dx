@@ -1,6 +1,6 @@
 """SharpFuzz instrumentation and the `<name>` harness plus `<name>_run` runner shared by the .NET fuzz macros."""
 
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "StaticWebAssetsInfo")
 load("//core:entry.bzl", "dx_require_plain_list")
 load("//core:fuzz.bzl", "dx_fuzz_target")
 load("//core:wrapper.bzl", "dx_private_dep_rule")
@@ -92,7 +92,7 @@ def _instrument_impl(ctx):
         ),
         lib[DotnetAssemblyCompileInfo],
         info.runtime,
-    ]
+    ] + ([lib[StaticWebAssetsInfo]] if StaticWebAssetsInfo in lib else [])
 
 dx_sharpfuzz_instrument = rule(
     implementation = _instrument_impl,

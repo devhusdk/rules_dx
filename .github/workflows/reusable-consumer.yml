@@ -192,7 +192,7 @@ jobs:
           done
       - name: Prepare the Linux runner
         if: ${{ runner.os == 'Linux' }}
-        uses: devhusdk/rules_dx/.github/actions/linux-runner@c48ce72eacd196281878a61316a745eee3c2a6d2  # main
+        uses: devhusdk/rules_dx/.github/actions/linux-runner@3d2a47ae4c724f4be4d9f827e8cc3d635436b5ce  # main
         with:
           free-disk: ${{ runner.environment == 'github-hosted' }}
       - name: Pin the base for the changed-line minimum

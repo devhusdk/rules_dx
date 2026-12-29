@@ -158,8 +158,20 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.MergeStaleOwned(args, result, kinds, owns)
 }
 
+func dropManifestData(args language.GenerateArgs) {
+	if args.File == nil {
+		return
+	}
+	for _, r := range args.File.Rules {
+		if r.Kind() == LibraryKind && !r.ShouldKeep() && !common.Commented(args.File, r) && slices.Equal(r.AttrStrings("data"), []string{ProjectFile}) {
+			r.DelAttr("data")
+		}
+	}
+}
+
 func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, adopting *adopter, rep common.Reporter) (packageRules, error) {
 	if !slices.Contains(args.RegularFiles, ProjectFile) {
+		dropManifestData(args)
 		return packageRules{owns: common.OwnsByName(args, "")}, nil
 	}
 	fail := func(format string, a ...any) (packageRules, error) { return packageRules{}, fmt.Errorf(format, a...) }

@@ -271,6 +271,11 @@ func importedRepos(c *config.Config) map[string]string {
 	})
 }
 
+func ImportedRepo(c *config.Config, repo string) bool {
+	_, imported := importedRepos(c)[repo]
+	return imported
+}
+
 func isGoPackage(repo, pkg, imp string) bool {
 	mod := imp
 	if pkg != "" {

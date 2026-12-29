@@ -79,6 +79,8 @@ type jvmRunner struct {
 	deps     []string
 }
 
+const sbtRunnerName = "sbt"
+
 func testRunner(c *config.Config, use junitUse) jvmRunner {
 	runner := junitRunner(c, use.junit)
 	if !use.kotest {
@@ -120,7 +122,7 @@ func sbtRunner(c *config.Config, sources []ParsedSource, frameworks []SbtFramewo
 	if len(used) == 0 && !hasMavenPackage(c, scalaTest) {
 		used = frameworks
 	}
-	runner := jvmRunner{name: "sbt"}
+	runner := jvmRunner{name: sbtRunnerName}
 	for _, framework := range used {
 		labels, _ := ExternalLabels(c, "maven", framework.Package)
 		known, _ := ExternalLabels(c, "maven", framework.Import)

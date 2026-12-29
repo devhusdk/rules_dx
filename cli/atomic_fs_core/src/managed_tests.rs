@@ -41,6 +41,13 @@ fn hard_file_pointer_resolves_relative_targets_without_a_symlink() {
     scratch.close().expect("cleanup");
 }
 
+fn symlink_to_file(target: &Path, link: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file(target, link);
+}
+
 #[test]
 fn hard_file_pointer_names_the_file_behind_a_relative_symlink() {
     let scratch = tempdir("dx-fs-hard-behind-link-");
@@ -48,7 +55,7 @@ fn hard_file_pointer_names_the_file_behind_a_relative_symlink() {
     fs::create_dir_all(&tools).expect("tools");
     fs::write(tools.join("multicall"), b"payload").expect("write");
     let alias = tools.join("alias");
-    link_file(Path::new("multicall"), &alias).expect("alias");
+    symlink_to_file(Path::new("multicall"), &alias).expect("alias");
     let pointer = scratch.path().join("pointer");
     file_pointer(&alias, &pointer, true).expect("pointer");
     assert_eq!(classify(&pointer).expect("kind"), EntryKind::File);

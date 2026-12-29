@@ -115,7 +115,10 @@ fn copy_name(path: &str) -> String {
     format!("{stem}.schema.json")
 }
 
-fn remote(file: &str, declared: &Declared) -> Problem {
+const NOT_HERE: &str = "is not a file of this repository, and dx downloads no schema";
+const IN_PACKAGE: &str = "is in an npm package, and dx reads no schema from node_modules";
+
+fn remote(file: &str, declared: &Declared, why: &str) -> Problem {
     let path = declared.path.as_str();
     let name = copy_name(path);
     let copy = file.rsplit_once('/').map_or_else(
@@ -124,7 +127,7 @@ fn remote(file: &str, declared: &Declared) -> Problem {
     );
     let line = (declared.line)(&format!("./{name}"));
     let mut message = format!(
-        "not validated: {path} is not a file of this repository, and dx downloads no schema; save a copy as `{copy}`, name it with `{line}` and add it to the schemas of the target that owns {file}, or put the tag no-typecheck on that target"
+        "not validated: {path} {why}; save a copy as `{copy}`, name it with `{line}` and add it to the schemas of the target that owns {file}, or put the tag no-typecheck on that target"
     );
     if on_draft_host(path).is_some() {
         let known: Vec<String> = DRAFTS
@@ -140,7 +143,10 @@ fn remote(file: &str, declared: &Declared) -> Problem {
 fn beside(file: &str, declared: &Declared) -> Result<String, Problem> {
     let path = declared.path.as_str();
     if path.contains("://") || path.starts_with('/') {
-        return Err(remote(file, declared));
+        return Err(remote(file, declared, NOT_HERE));
+    }
+    if path.split('/').any(|part| part == "node_modules") {
+        return Err(remote(file, declared, IN_PACKAGE));
     }
     if path.is_empty() || path.contains('#') {
         return Err(Problem::new(
@@ -155,7 +161,7 @@ fn beside(file: &str, declared: &Declared) -> Result<String, Problem> {
         match part {
             "" | "." => {}
             ".." => {
-                let _parent = parts.pop().ok_or_else(|| remote(file, declared))?;
+                let _parent = parts.pop().ok_or_else(|| remote(file, declared, NOT_HERE))?;
             }
             name => parts.push(name),
         }

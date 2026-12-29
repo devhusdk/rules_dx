@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//java:defs.bzl", "java_plugin")
+
+java_plugin(
+    name = "annotation_processors",
+    visibility = ["//visibility:public"],
+    deps = ["@maven//:org_kit_serde"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["gradle/libs.versions.toml"],
+    visibility = ["//visibility:public"],
+)

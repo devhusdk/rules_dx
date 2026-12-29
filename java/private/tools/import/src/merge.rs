@@ -74,6 +74,7 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
         .collect();
     for project in &output.projects {
         notes(project, &used, &mut unmoved);
+        unlisted_processors(project, &used, &mut unmoved);
     }
     let entries: Vec<Entry> = boms.into_iter().chain(libraries).collect();
     let bundles = bundles::bundles(output, &entries);
@@ -295,6 +296,24 @@ fn list(names: &[&str]) -> String {
     }
 }
 
+fn unlisted_processors(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>) {
+    let names: BTreeSet<&str> = project
+        .processors
+        .iter()
+        .chain(&project.test_processors)
+        .filter(|name| !used.contains(*name))
+        .map(String::as_str)
+        .collect();
+    if !names.is_empty() {
+        let names: Vec<&str> = names.into_iter().collect();
+        unmoved.push(note(
+            &project.file,
+            format!("annotation processors: {}", list(&names)),
+            "add each to the version catalog and to its annotationProcessor bundle",
+        ));
+    }
+}
+
 fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>) {
     let file = project.file.as_str();
     if project.makes_plugins {
@@ -339,14 +358,6 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             file,
             format!("Kotlin compiler plugins: {}", list(&names)),
             "declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
-        ));
-    }
-    if !project.processors.is_empty() {
-        let names: Vec<&str> = project.processors.iter().map(String::as_str).collect();
-        unmoved.push(note(
-            file,
-            format!("annotation processors: {}", list(&names)),
-            "declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
         ));
     }
     if !project.options.is_empty() {

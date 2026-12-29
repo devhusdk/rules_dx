@@ -179,6 +179,7 @@ def _app_info(ctx, beam, deps, name = None):
         srcs = ctx.files.srcs,
         deps = deps,
         name = name,
+        priv_targets = ctx.attr.priv,
     )
 
 def _test_info(ctx, compiled):

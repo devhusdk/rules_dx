@@ -67,7 +67,7 @@ def distinct(items):
     """Returns the items without repeats, in their first order."""
     return {item: None for item in items}.keys()
 
-def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [], license_files = [], srcs = [], deps = [], name = None):
+def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [], license_files = [], srcs = [], deps = [], name = None, priv_targets = []):
     """Links this app once into its own ERL_LIBS root, which every compile that depends on it shares, and returns its ErlangAppInfo and DefaultInfo."""
     root = "dx_erl_libs/" + (name or ctx.label.name)
     files = _link_app(ctx, ctx.label, app_name, include, beam, priv, path_join(root, app_name))
@@ -89,7 +89,7 @@ def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [],
         ),
         DefaultInfo(
             files = depset(beam),
-            runfiles = ctx.runfiles(beam + priv).merge_all([dep[DefaultInfo].default_runfiles for dep in deps]),
+            runfiles = ctx.runfiles(beam + priv).merge_all([target[DefaultInfo].default_runfiles for target in deps + priv_targets]),
         ),
     ]
 

@@ -274,7 +274,7 @@ _x64_windows = platforms_transition(
 )
 
 def _nif_x64_lib_impl(ctx):
-    return [DefaultInfo(files = ctx.attr.lib[0][DefaultInfo].files)]
+    return [DefaultInfo(files = ctx.attr.lib[0][DefaultInfo].files, runfiles = ctx.attr.lib[0][DefaultInfo].default_runfiles)]
 
 _nif_x64_lib = rule(
     implementation = _nif_x64_lib_impl,
@@ -293,7 +293,7 @@ def _erlang_nif_impl(ctx):
     objects = ctx.actions.declare_file(ctx.label.name + "_runtime_objects_list.txt")
     ctx.actions.write(objects, placed.short_path + "\n")
     return [
-        DefaultInfo(files = depset([placed]), runfiles = ctx.runfiles([placed])),
+        DefaultInfo(files = depset([placed]), runfiles = ctx.runfiles([placed]).merge(ctx.attr.lib[0][DefaultInfo].default_runfiles)),
         ErlangNifInfo(libraries = depset([placed]), objects_lists = depset([objects])),
         coverage_common.instrumented_files_info(ctx, dependency_attributes = ["lib"]),
     ]

@@ -8,7 +8,7 @@ mod tests {
     };
     use core::time::Duration;
     use dx_testing::{read_json, shell_script};
-    use outside_repos::{ExpectFindings, FailedTest, UserMove, UserStep};
+    use outside_repos::{ExpectFindings, FailedBuild, FailedTest, UserMove, UserStep};
     use serde_json::{Value, json};
 
     const FINDING: &str = r#"{"event":"diagnostic","severity":"warning","tool":"ruff","message":"unused import","path":"greeter.py","correlation":"check/lint"}"#;
@@ -291,6 +291,52 @@ mod tests {
             let summary = dx_testing::read(&fixture.runner.out.join("report.md"));
             assert!(
                 summary.contains("//:cli_test TestBuild: runs go build"),
+                "{summary}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_named_targets_may_fail_to_build() {
+        let failure = |target: &str, category: &str| {
+            json!({"event": "build_failure", "target": target, "category": category}).to_string()
+        };
+        let named = failure("//:cli", "action_failed");
+        let consequence = failure("//:cli_alias", "target_not_built");
+        let other = failure("//:lib", "action_failed");
+        let red = r#"{"event":"error","code":"bazel_failed","message":"Bazel build failed"}"#;
+        let refused = r#"{"event":"error","code":"wiring_failed","message":"not wired"}"#;
+        let finished = r#"{"event":"command_finished","exit_code":1}"#;
+        for (lines, exit, want) in [
+            (vec![named.as_str(), &consequence, red, finished], 1, None),
+            (
+                vec![&named, &other, red, finished],
+                1,
+                Some("does not name a failure: build_failure: //:lib"),
+            ),
+            (vec![&named, refused, finished], 1, Some("not wired")),
+            (vec![&named, red], 1, Some("before command_finished")),
+            (
+                vec![&consequence, red, finished],
+                1,
+                Some("//:cli does not fail"),
+            ),
+            (vec![FINISHED], 0, Some("//:cli does not fail")),
+        ] {
+            let mut fixture = fixture("outside-failed-build", &only("build", &lines, exit));
+            fixture.repo.expect_failed_builds = vec![FailedBuild {
+                target: "//:cli".to_owned(),
+                reason: "imports a file the project does not have".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            if let Some(want) = want {
+                assert_fails(&report, "build", want);
+                continue;
+            }
+            assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
+            let summary = dx_testing::read(&fixture.runner.out.join("report.md"));
+            assert!(
+                summary.contains("//:cli: imports a file the project does not have"),
                 "{summary}"
             );
         }

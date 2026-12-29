@@ -3,6 +3,7 @@ use alloc::collections::BTreeSet;
 use serde::Deserialize;
 
 const PERMISSIVE_RATINGS: [&str; 4] = ["Model", "Gold", "Silver", "Bronze"];
+const PERMISSIVE_BESIDES_BLUEOAK: [&str; 1] = ["Artistic-1.0-Perl"];
 
 #[derive(Deserialize)]
 struct Rating {
@@ -22,6 +23,7 @@ pub(crate) fn permissive_ids() -> Result<BTreeSet<String>, serde_json::Error> {
         .filter(|rating| PERMISSIVE_RATINGS.contains(&rating.name.as_str()))
         .flat_map(|rating| rating.licenses)
         .map(|license| license.id)
+        .chain(PERMISSIVE_BESIDES_BLUEOAK.map(str::to_owned))
         .collect())
 }
 

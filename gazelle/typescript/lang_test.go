@@ -1202,6 +1202,7 @@ func TestGenerateWritesWhatTheConfigNeeds(t *testing.T) {
 		{"own extends", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], extends = "//cfg:base")`, "", ""},
 		{"program", "main.ts", `{}`, "", "False", ""},
 		{"test", "lib.test.ts", `{}`, "", "False", ""},
+		{"test with jsx", "view.test.tsx", bundler, "", "False", "True"},
 	} {
 		file := regenerate(t, map[string]string{tc.src: "import \"node:test\";\n", "tsconfig.json": tc.config, "base.json": isolated}, tc.build+"\n")
 		found := false

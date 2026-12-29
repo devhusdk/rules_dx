@@ -23,7 +23,7 @@ const (
 	testKind     = "typescript_test"
 	binaryKind   = "typescript_binary"
 	configKind   = "typescript_config"
-	packageKind  = "npm_package"
+	packageKind  = common.NpmPackageKind
 	configName   = "tsconfig"
 	tsconfigFile = "tsconfig.json"
 	packageName  = "pkg"
@@ -585,7 +585,7 @@ func setTSConfig(args language.GenerateArgs, r *rule.Rule, tsconfig string, mode
 	if !modes.IsolatedDeclarations && (existing == nil || existing.Attr("isolated_typecheck") == nil) {
 		r.SetAttr("isolated_typecheck", false)
 	}
-	if modes.PreserveJSX && r.Kind() == libraryKind && slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return strings.HasSuffix(src, ".tsx") }) && (existing == nil || existing.Attr("preserve_jsx") == nil) {
+	if modes.PreserveJSX && slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return strings.HasSuffix(src, ".tsx") }) && (existing == nil || existing.Attr("preserve_jsx") == nil) {
 		r.SetAttr("preserve_jsx", true)
 	}
 }
@@ -628,7 +628,7 @@ func usesGoneConfig(args language.GenerateArgs, r *rule.Rule) bool {
 	if target.Repo != "" || target.Name != configName || common.IsFile(args.Config, path.Join(target.Pkg, tsconfigFile)) {
 		return false
 	}
-	return configGoes(inPackage(args, target.Pkg))
+	return common.MissingPackage(args.Config, label.New(args.Config.RepoName, args.Rel, ""), config) || configGoes(inPackage(args, target.Pkg))
 }
 
 func inPackage(args language.GenerateArgs, pkg string) language.GenerateArgs {

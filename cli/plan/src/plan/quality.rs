@@ -36,6 +36,8 @@ enum Pending {
     Secret,
 }
 
+const QUIET_RESULTS_FLAG: &str = "--show_result=0";
+
 pub const QUALITY_COMMANDS: [Command; 3] = [Command::Format, Command::Lint, Command::Typecheck];
 
 fn shaped_options(group: &str, bazel_options: &[String], bep_path: &str) -> Vec<String> {
@@ -43,6 +45,7 @@ fn shaped_options(group: &str, bazel_options: &[String], bep_path: &str) -> Vec<
         format!("--output_groups={group}"),
         download_flag(bazel_options).to_owned(),
         KEEP_GOING_FLAG.to_owned(),
+        QUIET_RESULTS_FLAG.to_owned(),
     ];
     required.extend(bep_options(bep_path));
     required

@@ -130,6 +130,25 @@ func TestGenerateSpecRequiresOptionsFile(t *testing.T) {
 	}
 }
 
+func TestGenerateMarksTestSupportTestonly(t *testing.T) {
+	for _, tc := range []struct {
+		pkg, src string
+		testonly bool
+	}{
+		{"spec", "spec_helper.rb", true},
+		{"test/support", "factory.rb", true},
+		{"lib/test", "server.rb", false},
+		{"app", "shop.rb", false},
+	} {
+		result := fixture.GenerateAt(t, NewLanguage(), tc.pkg, map[string]string{
+			path.Join(tc.pkg, tc.src): "module Helper\nend\n",
+		}, []string{tc.src})
+		if len(result.Gen) != 1 || result.Gen[0].AttrBool("testonly") != tc.testonly {
+			t.Errorf("%s/%s: rules %v, want testonly %v", tc.pkg, tc.src, result.Gen, tc.testonly)
+		}
+	}
+}
+
 func TestGenerateDepsFollowRequiredGlobs(t *testing.T) {
 	for _, pattern := range []string{
 		`File.expand_path('support/**/*.rb', __dir__)`,

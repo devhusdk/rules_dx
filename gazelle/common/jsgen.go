@@ -237,7 +237,12 @@ var runnerImports = []struct{ module, runner string }{
 
 var typedForNode = []string{vitestRunner, "vite"}
 
-var foreignRunners = []string{"@playwright/test", "ava", "bun:test", "mocha", "tap", "tape", "uvu"}
+const (
+	playwrightModule   = "@playwright/test"
+	typescriptTestKind = "typescript_test"
+)
+
+var foreignRunners = []string{playwrightModule, "ava", "bun:test", "mocha", "tap", "tape", "uvu"}
 
 var jestOnlyAttrs = []string{"config", "snapshots", "run_in_band", "colors", "auto_configure_reporters", "auto_configure_test_sequencer", "snapshots_ext", "quiet_snapshot_updates", "node_modules"}
 
@@ -387,7 +392,9 @@ func (t *JSTests) Rule(source JSSource) (r *rule.Rule, refs []ImportRef, err err
 	}
 	if reason != "" {
 		t.left[source.Name] = true
-		NoticeSkippedFile(path.Join(t.args.Rel, source.Src), "gets no generated test: "+reason)
+		if file := path.Join(t.args.Rel, source.Src); !namedByRule(t.args, file, t.naming.TestKind) {
+			NoticeSkippedFile(file, "gets no generated test: "+reason)
+		}
 		return nil, nil, nil
 	}
 	return r, refs, nil
@@ -404,6 +411,9 @@ func (t *JSTests) runner(source JSSource, existing *rule.Rule) (runner, reason s
 		}
 	}
 	if runner == "" {
+		if t.naming.TestKind == typescriptTestKind && slices.Contains(source.Imports, playwrightModule) {
+			return "", "it imports \"" + playwrightModule + "\": list it in the srcs of a typescript_playwright_test, which you write yourself", nil
+		}
 		if i := slices.IndexFunc(source.Imports, func(name string) bool { return slices.Contains(foreignRunners, name) }); i >= 0 {
 			return "", "it imports \"" + source.Imports[i] + "\", and dx writes tests for jest, vitest and node:test; use one of those, or add \"# gazelle:exclude " + source.Src + "\"", nil
 		}

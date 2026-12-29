@@ -4,6 +4,7 @@ load("@rules_dx//julia:defs.bzl", "julia_library", "julia_standalone_binary")
 package(
     default_testonly = True,
     default_visibility = [
+        "//deploy/private/image_demo:__pkg__",
         "//julia/tests:__pkg__",
         "//julia/tests/fixtures/hello:__pkg__",
     ],

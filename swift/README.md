@@ -178,7 +178,7 @@ dx.tools(
 [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md). Export
 `LLVMFuzzerTestOneInput` with `@_cdecl`. AddressSanitizer checks it on Linux
 and macOS, not Windows. `swift_bench` times a loop with
-`dxBench` for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md):
+`dxBench` from `import DxBench` for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md):
 
 ```python
 load("@rules_dx//swift:defs.bzl", "swift_bench", "swift_fuzz_test")

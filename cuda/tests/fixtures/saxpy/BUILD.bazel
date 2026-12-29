@@ -36,6 +36,10 @@ cuda_binary(
         "compute_89:compute_89,sm_89",
         "sm_120",
     ],
+    visibility = [
+        "//cuda/tests:__subpackages__",
+        "//deploy/private/image_demo:__pkg__",
+    ],
     deps = [":saxpy"],
 )
 

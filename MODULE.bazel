@@ -2454,6 +2454,7 @@ dx_pins.archive(
         "//patches:rules_ruby/tools_by_name.patch",
         "//patches:rules_ruby/runtime_toolchain.patch",
         "//patches:rules_ruby/gem_install_platform.patch",
+        "//patches:rules_ruby/cross_compile_native_gems.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -2946,10 +2947,14 @@ ruby_dev.lock(
     lock = "//ruby/private/deps:ruby.lock.json",
 )
 ruby_dev.lock(
+    name = "platform_gem_fixture",
+    lock = "//ruby/tests/fixtures/platform_gem:ruby.lock.json",
+)
+ruby_dev.lock(
     name = "rust_gem_fixture",
     lock = "//ruby/tests/fixtures/rust_gem:ruby.lock.json",
 )
-use_repo(ruby_dev, "gems", "rust_gem_fixture")
+use_repo(ruby_dev, "gems", "platform_gem_fixture", "rust_gem_fixture")
 
 # floor: equals tested
 bazel_dep(name = "rules_swift", version = "4.5.0")

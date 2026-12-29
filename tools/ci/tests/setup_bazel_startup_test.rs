@@ -209,6 +209,16 @@ mod tests {
     }
 
     fn choose_roots(work: &Path, os: &str, shared: bool, mnt_free: Option<u64>) -> Roots {
+        choose_roots_on("", work, os, shared, mnt_free)
+    }
+
+    fn choose_roots_on(
+        drive: &str,
+        work: &Path,
+        os: &str,
+        shared: bool,
+        mnt_free: Option<u64>,
+    ) -> Roots {
         let bin = work.join("bin");
         fs::create_dir_all(&bin).expect("bin dir");
         let made = work.join("made");
@@ -250,6 +260,7 @@ mod tests {
             ],
             &[
                 ("RUNNER_OS", os),
+                ("DX_BAZEL_DRIVE", drive),
                 (
                     "FREE_DISK",
                     if mnt_free.is_some() { "true" } else { "false" },
@@ -288,12 +299,19 @@ mod tests {
 
     #[test]
     fn the_windows_folders_share_one_drive() {
-        let scratch = dx_test_scratch::tempdir("setup_one_drive");
-        let roots = choose_roots(scratch.path(), "Windows", true, None);
-        let drive = |path: &str| path.split_once(":/").expect("a drive path").0.to_owned();
-        let user_root = drive(&roots.output["user-root"]);
-        assert_eq!(drive(contents_cache(&roots)), user_root);
-        assert_eq!(drive(&roots.output["nested"]), user_root);
+        for (named, used) in [("", "D:/"), ("V:", "V:/")] {
+            let scratch = dx_test_scratch::tempdir("setup_one_drive");
+            let roots = choose_roots_on(named, scratch.path(), "Windows", true, None);
+            let tests = roots
+                .rc
+                .lines()
+                .find_map(|line| line.strip_prefix("build:windows --test_env=DX_NESTED_SHARED="))
+                .expect("the folder of nested tests");
+            assert_eq!(tests, roots.output["nested"]);
+            for path in [&roots.output["user-root"], contents_cache(&roots), tests] {
+                assert!(path.starts_with(used), "{path}");
+            }
+        }
     }
 
     #[test]

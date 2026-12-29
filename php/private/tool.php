@@ -470,6 +470,25 @@ function package(array $args): void
     }
 }
 
+function reuseRunningLoader(string $file, string $suffix): void
+{
+    $source = (string) file_get_contents($file);
+    $require = "require_once __DIR__ . '/composer/autoload_real.php';\n";
+    if (!str_contains($source, $require)) {
+        fail("composer wrote an autoload.php without " . trim($require));
+    }
+    $class = "ComposerAutoloaderInit" . $suffix;
+    // Why: on Windows without symlinks a runfiles tree holds copies of files
+    // and junctions to folders, so PHP can load this file from two paths.
+    $guard =
+        "if (class_exists('" .
+        $class .
+        "', false)) {\n    return " .
+        $class .
+        "::getLoader();\n}\n\n";
+    writeFile($file, str_replace($require, $guard . $require, $source));
+}
+
 function stageAutoloader(string $work, string $out): void
 {
     foreach (["composer.json", "vendor/autoload.php"] as $path) {
@@ -716,6 +735,7 @@ function autoload(array $args): void
         removeTree($work);
         fail("composer dump-autoload failed:\n" . trim($output));
     }
+    reuseRunningLoader($work . "/vendor/autoload.php", $suffix);
     stageAutoloader($work, $out);
     foreach ($data as $target => $path) {
         stage($path, $out . "/" . $target);

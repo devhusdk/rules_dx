@@ -43,6 +43,7 @@ rust_library(
         "src/exec.rs",
         "src/exec/auto_sync.rs",
         "src/exec/watch.rs",
+        "src/framed_stream.rs",
         "src/lib.rs",
         "src/multicall.rs",
         "src/portable_git.rs",
@@ -306,6 +307,7 @@ rust_test(
         "src/exec/watch_probe_tests.rs",
         "src/exec/watch_relaunch_tests.rs",
         "src/exec/worktree_tests.rs",
+        "src/framed_stream.rs",
         "src/lib.rs",
         "src/multicall.rs",
         "src/portable_git.rs",
@@ -698,4 +700,18 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+)
+
+rust_test(
+    name = "command_contract_test",
+    srcs = ["tests/contract/command_contract.rs"],
+    crate_name = "command_contract",
+    data = [":dx"],
+    deps = [
+        "//cli/plan:dx_plan",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//clap",
+        "@dx_crates//serde_json",
+    ],
 )

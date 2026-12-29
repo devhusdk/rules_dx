@@ -7,6 +7,7 @@ pub(crate) mod test_support;
 mod watch;
 #[cfg(test)]
 mod worktree_tests;
+use crate::framed_stream::{FramedStream, StreamHead};
 use core::time::Duration;
 use dx_adopt::SourceTree;
 use dx_error::code::ErrorCode;
@@ -114,7 +115,8 @@ pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let mut latched = LatchedOut::new(out);
+    let mut framed = FramedStream::new(out, StreamHead::of(invocation));
+    let mut latched = LatchedOut::new(&mut framed);
     let code = dispatch(
         invocation,
         Env {

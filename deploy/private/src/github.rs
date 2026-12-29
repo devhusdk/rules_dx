@@ -70,7 +70,9 @@ pub(crate) enum GithubError {
     NoRelease,
     #[error("tag = \"current\" but no tag points at HEAD")]
     NoTagAtHead,
-    #[error("release notes need the full history, but this clone is shallow: check out with fetch-depth: 0")]
+    #[error(
+        "release notes need the full history, but this clone is shallow: check out with fetch-depth: 0"
+    )]
     ShallowClone,
     #[error("release notes: {0}")]
     Notes(#[source] PathIoError),
@@ -315,7 +317,14 @@ fn previous_tag(
     {
         return Ok(None);
     }
-    let previous = git(&["describe", "--tags", "--abbrev=0", "--match", pattern, &parent])?;
+    let previous = git(&[
+        "describe",
+        "--tags",
+        "--abbrev=0",
+        "--match",
+        pattern,
+        &parent,
+    ])?;
     Ok(Some(previous.trim().to_owned()))
 }
 

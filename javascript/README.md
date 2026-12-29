@@ -107,6 +107,74 @@ dx generate --apply
 dx run //:server   # http://localhost:3000
 ```
 
+### Build and run a Next.js app
+
+This runs `next build` as a Bazel target and `next start` with `dx run`, for an
+app with `app/` and `lib/` folders.
+
+1. Run `dx generate --apply`.
+2. Add a `sources` target to the `BUILD.bazel` of `app`, `lib` and every other
+   folder the build reads, such as `public`:
+
+   ```starlark
+   load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+
+   javascript_types_sources(
+       name = "sources",
+       data = glob(
+           ["**"],
+           exclude = ["BUILD.bazel"],
+       ),
+       visibility = ["//visibility:public"],
+   )
+   ```
+
+3. Add the app to the root `BUILD.bazel`:
+
+   ```starlark
+   load("@npm//:next/package_json.bzl", next_bin = "bin")
+
+   next_bin.next(
+       name = "site",
+       srcs = [
+           "next.config.ts",
+           "next-env.d.ts",
+           "package.json",
+           "tsconfig.json",
+           ":node_modules",
+           "//app:sources",
+           "//lib:sources",
+       ],
+       args = ["build"],
+       env = {"NEXT_TELEMETRY_DISABLED": "1"},
+       out_dirs = [".next"],
+   )
+
+   next_bin.next_binary(
+       name = "start",
+       args = ["start"],
+       data = [
+           "next.config.ts",
+           "package.json",
+           "tsconfig.json",
+           ":node_modules",
+           ":site",
+       ],
+   )
+   ```
+
+```sh
+dx run //:start   # http://localhost:3000
+```
+
+`next build` fails with `EROFS` when it wants to rewrite `tsconfig.json` or
+`next-env.d.ts`, because Bazel inputs are read-only. Run `next build` once
+outside Bazel, or copy both files from `create-next-app`, and commit them.
+
+`next-env.d.ts` belongs to Next.js, so add `tags = ["no-lint"]` to its
+`typescript_library`. If `dx check` can't find `./globals.css`, add a
+`styles.d.ts` with `declare module "*.css";` and run `dx generate --apply`.
+
 ### Build and run a Vue app
 
 For a TypeScript project with router from `npm create vue@latest`:

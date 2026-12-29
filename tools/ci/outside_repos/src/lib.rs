@@ -1348,6 +1348,7 @@ fn read(path: &Path) -> Result<String, String> {
 }
 
 fn rule_of(target: &str) -> &str {
+    let target = target.strip_suffix("_deploy.jar").unwrap_or(target);
     target
         .rsplit_once("_upstream")
         .map_or(target, |(rule, _part)| rule)

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"maps"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -297,6 +298,13 @@ func (l *SingleLang) sourceImports(c *config.Config, r *rule.Rule, f *rule.File)
 	}
 	defaults := defaultFiles(f, r.Kind(), func(attr string) bool { return r.Attr(attr) != nil })
 	for _, src := range append(LocalSources(f, r, l.spec.ImportAttr), defaults...) {
+		if f != nil && l.spec.ProgramKind != "" && path.Ext(src) == razorExt {
+			namespace, unread, err := razorNamespace(filepath.Dir(f.Path), src, r)
+			if err != nil {
+				l.FailRead(f.Pkg, unread, err)
+			}
+			add(namespace)
+		}
 		if !isSource(src) {
 			continue
 		}

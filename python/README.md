@@ -112,6 +112,13 @@ filterwarnings = [
 To allow every warning of a target, set `warnings_as_errors = False` on it.
 `tempfile` writes under `TEST_TMPDIR`.
 
+`pytest-asyncio` warns until you name its fixture loop scope, so every test fails
+until you add this under `[tool.pytest.ini_options]`:
+
+```toml
+asyncio_default_fixture_loop_scope = "function"
+```
+
 pytest reads the nearest `pytest.toml`, `pytest.ini`, `pyproject.toml`,
 `tox.ini` or `setup.cfg`, and `dx generate` adds it to each test's `data`. Every
 `pytest-*` package of the `dep_group` is included. If you also run `pytest`

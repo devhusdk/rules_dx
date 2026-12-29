@@ -95,7 +95,7 @@ func TestAFileInAnUncheckedFilegroupGetsNoTarget(t *testing.T) {
 				return call + "(\n    name = \"group\",\n    srcs = [\"" + tc.file + "\"],\n    tags = [" + tags + "],\n)\n"
 			}
 			t.Run(tc.file+" "+call, func(t *testing.T) {
-				fixture.Rerun(t, composedByName()[tc.lang], group(`"no-format", "no-lint", "no-typecheck"`),
+				fixture.RerunAt(t, composedByName()[tc.lang], packageRel(tc.lang), group(`"no-format", "no-lint", "no-typecheck"`),
 					fixture.Step{Write: files{tc.file: tc.content}, Want: files{tc.target: ""}})
 			})
 			t.Run(tc.file+" "+call+" that keeps a check", func(t *testing.T) {
@@ -103,7 +103,7 @@ func TestAFileInAnUncheckedFilegroupGetsNoTarget(t *testing.T) {
 				if tc.lang == "go" {
 					written["go.mod"] = "module example.test/demo\n"
 				}
-				fixture.Rerun(t, composedByName()[tc.lang], group(`"no-format", "no-lint"`),
+				fixture.RerunAt(t, composedByName()[tc.lang], packageRel(tc.lang), group(`"no-format", "no-lint"`),
 					fixture.Step{Write: written, Want: files{tc.target + ".srcs": `["` + tc.file + `"]`}})
 			})
 		}
@@ -140,7 +140,7 @@ func TestAFileThatMovesToAnUncheckedFilegroupLeavesItsTarget(t *testing.T) {
 			if tc.left != "" {
 				after = files{tc.target + ".srcs": tc.left}
 			}
-			fixture.Rerun(t, composedByName()[tc.lang], "filegroup(\n    name = \"group\",\n    srcs = [],\n    tags = [\"no-format\", \"no-lint\", \"no-typecheck\"],\n)\n",
+			fixture.RerunAt(t, composedByName()[tc.lang], packageRel(tc.lang), "filegroup(\n    name = \"group\",\n    srcs = [],\n    tags = [\"no-format\", \"no-lint\", \"no-typecheck\"],\n)\n",
 				fixture.Step{Write: tc.write, Want: files{tc.target + ".srcs": tc.before}},
 				fixture.Step{Replace: "srcs = [],", New: "srcs = [\"" + tc.moved + "\"],", Want: after})
 		})
@@ -157,7 +157,7 @@ func TestAFileOfOursStaysWhenAnotherProjectListsIt(t *testing.T) {
 		for _, build := range []string{ours + "\n" + tc.other, tc.other + "\n" + ours} {
 			t.Run(tc.name, func(t *testing.T) {
 				want := map[string]string{"demo.srcs": `["A.kt","B.kt"]`, "other.srcs": `["A.kt"]`}
-				fixture.Rerun(t, composedByName()["kotlin"], "load(\"@rules_dx//kotlin:defs.bzl\", \"kotlin_library\")\n"+tc.load+"\n"+build,
+				fixture.RerunAt(t, composedByName()["kotlin"], packageRel("kotlin"), "load(\"@rules_dx//kotlin:defs.bzl\", \"kotlin_library\")\n"+tc.load+"\n"+build,
 					fixture.Step{Write: sources, Want: want}, fixture.Step{Want: want})
 			})
 		}

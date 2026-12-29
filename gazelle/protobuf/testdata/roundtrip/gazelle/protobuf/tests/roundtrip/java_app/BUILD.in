@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 java_library(
     name = "java_app",
     testonly = True,
+    srcs = ["src/main/java/java_app/App.java"],
     deps = [
         "@protobuf//java/core",  # keep
     ],

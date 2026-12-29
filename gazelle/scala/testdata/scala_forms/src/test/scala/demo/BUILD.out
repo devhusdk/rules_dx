@@ -8,7 +8,7 @@ scala_library(
         "Chained.scala",
     ],
     visibility = ["//visibility:public"],
-    deps = ["//widget"],
+    deps = ["//src/main/scala/widget"],
 )
 
 scala_test(

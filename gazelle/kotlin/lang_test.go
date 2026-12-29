@@ -418,8 +418,8 @@ func TestResolveMultiplatformSourceSets(t *testing.T) {
 			for dep := range strings.FieldsSeq(tc.written) {
 				written += fmt.Sprintf("%q, ", dep)
 			}
-			build := fmt.Sprintf("load(\"@rules_dx//kotlin:defs.bzl\", \"kotlin_library\")\n\nkotlin_library(\n    name = %q,\n    srcs = [\"Demo.kt\"],\n    deps = [%s],\n)\n", path.Base(tc.from), written)
-			r := fixture.ResolveWritten(t, lang, LibraryKind, tc.from, build, map[string]string{"Demo.kt": "package demo\n\nimport com.acme.Buffer\n"}, srcs)
+			build := fmt.Sprintf("load(\"@rules_dx//kotlin:defs.bzl\", \"kotlin_library\")\n\nkotlin_library(\n    name = %q,\n    srcs = [\"src/main/kotlin/Demo.kt\"],\n    deps = [%s],\n)\n", path.Base(tc.from), written)
+			r := fixture.ResolveWritten(t, lang, LibraryKind, tc.from, build, map[string]string{"src/main/kotlin/Demo.kt": "package demo\n\nimport com.acme.Buffer\n"}, srcs)
 			if deps := strings.Join(r.AttrStrings("deps"), " "); deps != tc.deps {
 				t.Errorf("deps = %q, want %q", deps, tc.deps)
 			}

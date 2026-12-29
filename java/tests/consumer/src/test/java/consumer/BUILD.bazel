@@ -5,7 +5,7 @@ java_test(
     name = "greet_test",
     srcs = ["GreetTest.java"],
     test_class = "consumer.GreetTest",
-    deps = ["//:my_project"],
+    deps = ["//src/main/java/consumer"],
 )
 
 starlark_library(

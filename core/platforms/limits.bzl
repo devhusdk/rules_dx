@@ -2,7 +2,7 @@
 
 load("@dx_langs//:langs.bzl", "LANGS")
 load("//core:cells.bzl", "compat_cases")
-load("//core/modules:platforms.bzl", "PLATFORMS", "HOST_PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
 visibility("//...")
 

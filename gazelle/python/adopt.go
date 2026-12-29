@@ -62,6 +62,12 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 			}
 			out.Mentioned = append(out.Mentioned, localModules(names, pkgDotted)...)
 			refs = dropLocalRefs(refs, names, pkgDotted)
+			if isDjangoTest(args.File, r) {
+				modules, modulesErr := djangoTestModules(args, pkgDotted)
+				discovered, refsErr := importRefs(modules, "")
+				out.Partial = out.Partial || modulesErr != nil || refsErr != nil
+				refs = append(refs, discovered...)
+			}
 			if runner := r.AttrString("runner"); r.Kind() == testKind && (r.Attr("runner") == nil || runner == "pytest") {
 				refs = append(refs, pytestRefs...)
 			}

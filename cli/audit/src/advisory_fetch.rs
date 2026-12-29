@@ -392,6 +392,7 @@ pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
         for item in distribution.advisories {
             for versions in item.affected_versions {
                 found.push(Advisory {
+                    aliases: Vec::new(),
                     fixed: item
                         .fixed_versions
                         .iter()
@@ -430,6 +431,7 @@ pub fn yanked_advisories(set: &str, yanked: &[(String, String)]) -> Vec<Advisory
         .map(|entry| {
             let (name, version) = (&entry.0, &entry.1);
             Advisory {
+                aliases: Vec::new(),
                 fixed: Vec::new(),
                 id: format!("YANKED-{version}"),
                 kind: AdvisoryKind::Yanked,

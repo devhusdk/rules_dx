@@ -12,6 +12,23 @@ pub use verbatim::{verbatim, without_verbatim, without_verbatim_in, without_verb
 
 use dx_host::drive_prefix;
 use idna_adapter as _;
+use std::ffi::OsString;
+
+pub const ARGV0_FLAG: &str = "--argv0";
+
+#[must_use]
+#[inline]
+pub fn program_and_args(
+    mut argv: impl Iterator<Item = OsString>,
+) -> Option<(OsString, Vec<OsString>)> {
+    let own = argv.next()?;
+    let mut rest: Vec<OsString> = argv.collect();
+    if rest.len() >= 2 && rest.first().is_some_and(|flag| flag == ARGV0_FLAG) {
+        let named = rest.drain(..2).nth(1)?;
+        return Some((named, rest));
+    }
+    Some((own, rest))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathProblem {

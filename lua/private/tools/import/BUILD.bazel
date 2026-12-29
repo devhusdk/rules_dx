@@ -43,7 +43,7 @@ dx_subcommand(
 rust_test(
     name = "import_test",
     size = "small",
-    srcs = ["import_test.rs"],
+    srcs = ["tests/import_test.rs"],
     data = [":driver"],
     env = {"DRIVER": "$(rootpath :driver)"},
     tags = ["block-network"],

@@ -14,7 +14,7 @@ load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS
 
 rust_test(
     name = "runner",
-    srcs = ["fixture_test.rs"],
+    srcs = ["tests/fixture_test.rs"],
     crate_name = "consumer_fixture_test",
     env = {"DX_CONFORMANCE_CASE_FILTER": CASE_FILTER},
     deps = [
@@ -32,7 +32,7 @@ consumer_fixture_tests(
 
 rust_test(
     name = "tutorial_test",
-    srcs = ["tutorial_test.rs"],
+    srcs = ["tests/tutorial_test.rs"],
     data = FAKE_GENERATE_DATA + [
         "//core/quality/configs/ruff:config.toml",
         "//docs:tutorial.md",
@@ -218,7 +218,7 @@ rust_test(
 
 rust_test(
     name = "cold_start_test",
-    srcs = ["cold_start_test.rs"],
+    srcs = ["tests/cold_start_test.rs"],
     data = COLD_START_LISTS + [
         "cold_start/limits.txt",
         "//config/tests:shared_reset_packages",
@@ -311,9 +311,9 @@ PREBUILT_GUARD_ENV = {
 
 nested_bazel_test(
     name = "prebuilt_guard_consumer_test",
-    srcs = ["prebuilt_guard_consumer_test.rs"],
+    srcs = ["tests/prebuilt_guard_consumer_test.rs"],
     crate_name = "prebuilt_guard_consumer_test",
-    crate_root = "prebuilt_guard_consumer_test.rs",
+    crate_root = "tests/prebuilt_guard_consumer_test.rs",
     data = PREBUILT_GUARD_DATA,
     env = PREBUILT_GUARD_ENV,
     shard_count = 6,
@@ -322,9 +322,9 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "on_demand_consumer_test",
-    srcs = ["on_demand_consumer_test.rs"],
+    srcs = ["tests/on_demand_consumer_test.rs"],
     crate_name = "on_demand_consumer_test",
-    crate_root = "on_demand_consumer_test.rs",
+    crate_root = "tests/on_demand_consumer_test.rs",
     data = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + ["generated/on_demand_consumer.json"],
     env = PREBUILT_GUARD_ENV | {"DX_GUARD_CONSUMER": "$(rlocationpath generated/on_demand_consumer.json)"},
     deps = PREBUILT_GUARD_DEPS,
@@ -332,9 +332,9 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "without_cc_consumer_test",
-    srcs = ["without_cc_consumer_test.rs"],
+    srcs = ["tests/without_cc_consumer_test.rs"],
     crate_name = "without_cc_consumer_test",
-    crate_root = "without_cc_consumer_test.rs",
+    crate_root = "tests/without_cc_consumer_test.rs",
     data = [
         "generated/without_cc_consumer.json",
         ":guard_module_srcs",
@@ -345,9 +345,9 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "toolchain_library_consumer_test",
-    srcs = ["toolchain_library_consumer_test.rs"],
+    srcs = ["tests/toolchain_library_consumer_test.rs"],
     crate_name = "toolchain_library_consumer_test",
-    crate_root = "toolchain_library_consumer_test.rs",
+    crate_root = "tests/toolchain_library_consumer_test.rs",
     data = [
         "generated/toolchain_library_consumer.json",
         ":guard_module_srcs",
@@ -376,9 +376,9 @@ nested_bazel_test(
 [
     nested_bazel_test(
         name = lang + "_fetch_guard_test",
-        srcs = ["fetch_guard_test.rs"],
+        srcs = ["tests/fetch_guard_test.rs"],
         crate_name = "fetch_guard_test",
-        crate_root = "fetch_guard_test.rs",
+        crate_root = "tests/fetch_guard_test.rs",
         data = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + [
             "fetch_exceptions.txt",
             "generated/%s_fetch_guard_consumer.json" % lang,

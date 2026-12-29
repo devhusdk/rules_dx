@@ -124,8 +124,8 @@ rust_test(
 rust_test(
     name = "tools_test",
     size = "small",
-    srcs = ["tools_test.rs"],
-    crate_root = "tools_test.rs",
+    srcs = ["tests/tools_test.rs"],
+    crate_root = "tests/tools_test.rs",
     data = [
         ":msvc_lib",
         ":msvc_link",

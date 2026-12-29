@@ -6,4 +6,4 @@ edition = "2024"
 
 [[test]]
 name = "extract_test"
-path = "extract_test.rs"
+path = "tests/extract_test.rs"

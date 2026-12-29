@@ -14,4 +14,4 @@ path = "src/lib.rs"
 
 [[test]]
 name = "site_shard_test"
-path = "site_shard_test.rs"
+path = "tests/site_shard_test.rs"

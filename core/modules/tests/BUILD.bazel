@@ -15,3 +15,12 @@ starlark_library(
         "cuda_redistrib_tests.bzl",
     ],
 )
+
+exports_files(
+    [
+        "consumer_deps_test.rs",
+        "generated_attributes_test.rs",
+        "lang_json_test.rs",
+    ],
+    visibility = ["//core/modules:__pkg__"],
+)

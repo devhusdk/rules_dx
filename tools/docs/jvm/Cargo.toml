@@ -6,12 +6,12 @@ edition = "2024"
 
 [[test]]
 name = "java_extract_test"
-path = "java_extract_test.rs"
+path = "tests/java_extract_test.rs"
 
 [[test]]
 name = "kotlin_extract_test"
-path = "kotlin_extract_test.rs"
+path = "tests/kotlin_extract_test.rs"
 
 [[test]]
 name = "scala_extract_test"
-path = "scala_extract_test.rs"
+path = "tests/scala_extract_test.rs"

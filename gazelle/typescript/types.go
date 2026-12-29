@@ -180,7 +180,10 @@ func sourceLabels(args language.GenerateArgs, dirs []string, rep common.Reporter
 
 func packageOf(c *config.Config, dir, top string) string {
 	for dir != top {
-		if _, owned := common.AncestorOwner(c, dir); !owned || common.HasBuildFile(c, dir) {
+		if common.HasBuildFile(c, dir) {
+			return dir
+		}
+		if _, owned := common.AncestorOwner(c, dir); !owned && !common.MergedFolder(c, dir) {
 			return dir
 		}
 		if dir = path.Dir(dir); dir == "." {

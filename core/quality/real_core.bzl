@@ -8,7 +8,7 @@ load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "check_only_sources", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "own_source_files", "plain_source_class", "quality_admits", "spec_extensions", "spec_source_files", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "own_source_files", "plain_source_class", "quality_admits", "served_path", "spec_extensions", "spec_source_files", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "format_needs_config", "lists_findings", "native_config_scratch_rel", "policy_config_targets", "preferred_config_rels", "staged_config_rel", "takes_config")
@@ -959,6 +959,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 if f.short_path in sibling_pairs:
                     fail(what + ": duplicate link '" + f.short_path + "'")
                 sibling_pairs[f.short_path] = f
+
+        public_dir = getattr(ctx.rule.attr, "public_dir", "")
+        for ws_path, f in sibling_pairs.items():
+            served = served_path(f, public_dir, getattr(ctx.rule.attr, "site_root", ""))
+            if served and served not in path_to_file and served not in sibling_pairs:
+                sibling_pairs[served] = f
 
     refs = []
     request_stages = [

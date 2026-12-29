@@ -1,0 +1,60 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
+load("@rules_dx//ruby:defs.bzl", "ruby_library", "ruby_test")
+
+package(default_testonly = True)
+
+exports_files([
+    "Gemfile",
+    "ruby.lock.json",
+])
+
+ruby_test(
+    name = "query_test",
+    size = "small",
+    srcs = ["test/query_test.rb"],
+    main = "test/query_test.rb",
+    deps = [
+        "@platform_gem_fixture//minitest",
+        "@platform_gem_fixture//sqlite3",
+    ],
+)
+
+filegroup(
+    name = "installed_gems",
+    srcs = ["@platform_gem_fixture"],
+    output_group = "gems",
+)
+
+platform_transition_filegroup(
+    name = "arm64_gems",
+    srcs = [":installed_gems"],
+    target_platform = "//platforms:linux_arm64",
+)
+
+ruby_test(
+    name = "cross_gem_test",
+    size = "small",
+    srcs = ["test/cross_gem_test.rb"],
+    data = [":arm64_gems"],
+    env = {"GEMS": "$(rootpath :arm64_gems)"},
+    main = "test/cross_gem_test.rb",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "@gems//minitest",
+        "@platform_gem_fixture//minitest",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+ruby_library(
+    name = "platform_gem",
+    srcs = ["Gemfile"],
+)
+
+dx_dependency_set(name = "platform_gem_fixture")

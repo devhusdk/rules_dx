@@ -3,6 +3,7 @@ mod tests {
 
     use core::cell::RefCell;
     use std::collections::BTreeMap;
+    use std::fmt::Write as _;
     use std::fs;
     use std::path::Path;
 
@@ -316,6 +317,76 @@ mod tests {
             assert_eq!(providers(dir.path(), "rails"), [provider], "{gems:?}");
             assert_eq!(lock(dir.path(), &rails(), true), Ok(Outcome::Fresh));
         }
+    }
+
+    fn native() -> Served {
+        let mut served = BTreeMap::new();
+        for (name, lines) in [
+            (
+                "native",
+                [
+                    ("1.0.0", "portile:~> 2.8"),
+                    ("1.0.0-aarch64-linux-gnu", ""),
+                    ("1.0.0-x86_64-linux-gnu", ""),
+                    ("1.0.0-x86_64-linux-musl", ""),
+                ]
+                .as_slice(),
+            ),
+            ("portile", [("2.8.9", "")].as_slice()),
+        ] {
+            let mut info = "---\n".to_owned();
+            for &(version, deps) in lines {
+                let bytes = gem("lib", &[format!("lib/{name}.rb").as_str()]);
+                writeln!(
+                    info,
+                    "{version} {deps}|checksum:{}",
+                    dx_digest::sha256_hex(&bytes)
+                )
+                .expect("index line");
+                let _gem = served.insert(
+                    format!("https://rubygems.org/gems/{name}-{version}.gem"),
+                    bytes,
+                );
+            }
+            let _info = served.insert(
+                format!("https://rubygems.org/info/{name}"),
+                info.into_bytes(),
+            );
+        }
+        Served(served)
+    }
+
+    #[test]
+    fn a_platform_of_the_gemfile_lock_pins_its_build_beside_the_source_gem() {
+        let dir = set(&gemfile(&["native"]));
+        fs::write(
+            dir.path().join("Gemfile.lock"),
+            "GEM\n  specs:\n\nPLATFORMS\n  aarch64-linux\n  x86_64-linux\n",
+        )
+        .expect("state");
+        assert_eq!(lock(dir.path(), &native(), false), Ok(Outcome::Written));
+        let text = fs::read_to_string(dir.path().join("ruby.lock.json")).expect("lock");
+        let written = Lock::from_json(&text).expect("lock parses");
+        let locked = written.packages.first().expect("native");
+        let archives: Vec<(&str, String)> = locked
+            .archives
+            .iter()
+            .map(|archive| (archive.platform.as_str(), archive.urls.join("")))
+            .collect();
+        let url = |version: &str| format!("https://rubygems.org/gems/native-{version}.gem");
+        assert_eq!(
+            archives,
+            [
+                ("", url("1.0.0")),
+                ("linux_arm64", url("1.0.0-aarch64-linux-gnu")),
+                ("linux_x86_64", url("1.0.0-x86_64-linux-gnu")),
+            ]
+        );
+        assert_eq!(
+            serde_json::to_string(&locked.extra).expect("extra"),
+            r#"{"gem_deps":{"portile":"~> 2.8"},"gem_platform_deps":{"linux_arm64":{},"linux_x86_64":{}}}"#
+        );
+        assert_eq!(lock(dir.path(), &native(), true), Ok(Outcome::Fresh));
     }
 
     #[test]

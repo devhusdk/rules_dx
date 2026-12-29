@@ -28,9 +28,12 @@ def _gemfile(packages):
         lines.append("gem \"%s\", \"= %s\"" % (package["name"], package["version"]))
     return "\n".join(lines) + "\n"
 
-def locked_gem(package, host):
+def locked_gem(package, host, from_source = False):
     """Returns the archive a host installs for one locked gem, with its full name and the platform of a platform build, or None when the gem has no build for the host."""
-    pins = [pin for pin in package.get("archives", []) if pin.get("platform", host) == host]
+    archives = package.get("archives", [])
+    source = [pin for pin in archives if "platform" not in pin]
+    built = [pin for pin in archives if pin.get("platform") == host]
+    pins = source if source and (from_source or not built) else built
     if len(pins) != 1:
         return None
     full_name = pins[0]["urls"][0].rpartition("/")[2].removesuffix(".gem") if "platform" in pins[0] else "%s-%s" % (package["name"], package["version"])
@@ -41,19 +44,33 @@ def locked_gem(package, host):
         version = full_name.removeprefix(package["name"] + "-"),
     )
 
+_CROSS_CELLS = {"linux_arm64": "linux_x86_64", "linux_x86_64": "linux_arm64"}
+
+def installed_gems(packages, host, from_source):
+    """Returns per gem the builds to install: the host's, then the one of the other Linux CPU where it differs, or None when the host has no build."""
+    installed = []
+    for package in packages:
+        source = package["name"] in from_source
+        gem = locked_gem(package, host, source)
+        cross = locked_gem(package, _CROSS_CELLS[host], source) if host in _CROSS_CELLS else None
+        installed.append([gem] + ([cross] if cross and cross.full_name != gem.full_name else []) if gem else None)
+    return installed
+
 def _gemfile_lock(packages, installed):
     lines = ["GEM", "  remote: " + _REMOTE, "  specs:"]
-    for package, gem in zip(packages, installed):
+    builds = [(package, gem) for package, gems in zip(packages, installed) for gem in gems]
+    for package, gem in builds:
         lines.append("    %s (%s)" % (package["name"], gem.version))
-        deps = package.get("extra", {}).get("gem_deps", {})
+        extra = package.get("extra", {})
+        deps = extra.get("gem_platform_deps", {}).get(gem.pin.get("platform"), extra.get("gem_deps", {}))
         for dep in sorted(deps):
             lines.append("      %s (%s)" % (dep, deps[dep]) if deps[dep] else "      " + dep)
-    platforms = sorted({gem.platform: True for gem in installed if gem.platform}.keys())
+    platforms = sorted({gem.platform: True for _, gem in builds if gem.platform}.keys())
     lines += ["", "PLATFORMS", "  ruby"] + ["  " + platform for platform in platforms] + ["", "DEPENDENCIES"]
     for package in packages:
         lines.append("  %s (= %s)" % (package["name"], package["version"]))
     lines += ["", "CHECKSUMS"]
-    for package, gem in zip(packages, installed):
+    for package, gem in builds:
         lines.append("  %s (%s) sha256=%s" % (package["name"], gem.version, gem.pin["sha256"]))
     lines += ["", "BUNDLED WITH", "   " + _BUNDLER["version"], ""]
     return "\n".join(lines)
@@ -130,25 +147,26 @@ def _ruby_gems_impl(rctx):
     bundler = "bundler-" + _BUNDLER["version"]
     downloads = {bundler: _download(_BUNDLER, bundler)}
     host = host_cell(rctx)
-    installed = []
-    for package in packages:
-        gem = locked_gem(package, host)
-        if not gem:
+    native_gems = json.decode(rctx.attr.native_gems)
+    installed = installed_gems(packages, host, native_gems)
+    builds = []
+    for package, gems in zip(packages, installed):
+        if not gems:
             fail("gem %s %s of hub %s has no build for %s" % (package["name"], package["version"], name, host))
-        installed.append(gem)
-        downloads[gem.full_name] = _download(gem.pin, gem.full_name)
-    full_names = [gem.full_name for gem in installed]
+        for gem in gems:
+            builds.append((package, gem))
+            downloads[gem.full_name] = _download(gem.pin, gem.full_name)
+    full_names = [gem.full_name for _, gem in builds]
     fetch_files(rctx, downloads.values())
     contents = [_contents(rctx, full_name) for full_name in full_names]
     rctx.delete("_unpacked")
-    crates = _rust_crates(packages, contents)
+    crates = _rust_crates([package for package, _ in builds], contents)
     fetch_files(rctx, [crates[path] for path in sorted(crates)])
     locked_gems = [full_name for full_name in full_names if full_name != bundler]
     gems = [":" + full_name for full_name in locked_gems + [bundler]]
     fragments = ["rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, _gem_path(full_name)) for full_name in locked_gems]
     fragments.append("rb_gem_install(\n    name = %r,\n    gem = %r,\n)\n" % (bundler, _gem_path(bundler)))
-    native_gems = json.decode(rctx.attr.native_gems)
-    for package, gem in zip(packages, contents):
+    for (package, _), gem in zip(builds, contents):
         if package["name"] in native_gems and not gem.native:
             fail("ruby.native_gem names the gem %s of hub %s, which has no native extension" % (package["name"], name))
     settings = {gem: "native_gem-" + gem for gem in native_gems}

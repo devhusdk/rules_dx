@@ -1,14 +1,20 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_swift//swift:swift_binary.bzl", "swift_binary")
+load("@rules_swift//swift:swift_binary.bzl", upstream_swift_binary = "swift_binary")
 load("@rules_swift//swift:swift_compiler_plugin.bzl", "swift_compiler_plugin")
-load("//swift:defs.bzl", "swift_library")
+load("//swift:defs.bzl", "swift_binary", "swift_library")
 
 package(default_testonly = True)
 
 _LINUX = ["@platforms//os:linux"]
 
 swift_binary(
+    name = "program",
+    srcs = ["Program.swift"],
+    target_compatible_with = _LINUX,
+)
+
+upstream_swift_binary(
     name = "generator",
     srcs = ["Program.swift"],
     module_name = "Generator",
@@ -42,7 +48,11 @@ build_test(
     name = "tool_programs_test",
     size = "small",
     target_compatible_with = _LINUX,
-    targets = [":library"],
+    targets = [
+        ":generator",
+        ":library",
+        ":macros",
+    ],
 )
 
 starlark_library(

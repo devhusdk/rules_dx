@@ -1,5 +1,6 @@
 ---
 name: evidence
+run-name: ${{ startsWith(inputs.concurrency_key, 'land-') && format('evidence {0}', inputs.concurrency_key) || 'evidence' }}
 on:
   workflow_dispatch:
     inputs:
@@ -91,7 +92,7 @@ jobs:
         run: bash tools/ci/evidence/post_status.sh pending
   evidence:
     name: evidence (${{ matrix.platform }})
-    timeout-minutes: ${{ inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}
+    timeout-minutes: ${{ startsWith(inputs.concurrency_key, 'land-') && 360 || inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}
     defaults:
       run:
         shell: bash
@@ -174,7 +175,7 @@ jobs:
           DX_TEST_TIMEOUT: ${{ steps.inputs.outputs.test_timeout }}
           DX_FLAGS: ${{ steps.inputs.outputs.flags }}
           DX_RELOCATE: ${{ steps.inputs.outputs.relocate }}
-          DX_JOB_TIMEOUT_MINUTES: ${{ inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}
+          DX_JOB_TIMEOUT_MINUTES: ${{ startsWith(inputs.concurrency_key, 'land-') && 360 || inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}
         run: bash tools/ci/evidence/run_task.sh
       - name: Print the failing test log tails
         if: ${{ failure() && steps.task.outcome == 'failure' && steps.inputs.outputs.task == 'test' }}

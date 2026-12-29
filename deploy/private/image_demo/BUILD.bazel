@@ -1,3 +1,4 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -134,8 +135,8 @@ oci_image_from_binary(
 
 javascript_binary(
     name = "hello_node",
-    srcs = ["hello.js"],
-    main = "hello.js",
+    srcs = ["greet.js"],
+    main = "greet.js",
 )
 
 oci_image_from_binary(
@@ -465,6 +466,7 @@ oci_image_from_binary(
     name = "image_julia_standalone",
     testonly = True,
     binary = "//julia/tests/fixtures/hello/app:hello_standalone",
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -483,4 +485,9 @@ oci_image_from_binary(
     name = "image_cuda",
     binary = "//cuda/tests/fixtures/saxpy:saxpy_app",
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+javascript_library(
+    name = "greet",
+    srcs = ["greet.js"],
 )

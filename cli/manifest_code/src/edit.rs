@@ -9,6 +9,14 @@ pub struct Editor<'text> {
     text: &'text str,
     code: Vec<Range<usize>>,
     edits: Vec<(Range<usize>, String)>,
+    lines_cut: Vec<usize>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Enclosure {
+    pub span: Range<usize>,
+    pub head: Range<usize>,
+    pub statements: Vec<Range<usize>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -30,6 +38,7 @@ impl<'text> Editor<'text> {
                 .map(|token| token.span)
                 .collect(),
             edits: Vec::new(),
+            lines_cut: Vec::new(),
         }
     }
 
@@ -48,12 +57,19 @@ impl<'text> Editor<'text> {
         self.edits.sort_by_key(|(span, _)| (span.start, span.end));
         let mut out = String::new();
         let mut at = 0_usize;
+        let mut seams = Vec::new();
         for (span, with) in self.edits {
             out.push_str(self.text.get(at..span.start).unwrap_or_default());
+            if self.lines_cut.contains(&span.start) {
+                seams.push(out.len());
+            }
             out.push_str(&with);
             at = at.max(span.end);
         }
         out.push_str(self.text.get(at..).unwrap_or_default());
+        for seam in seams.into_iter().rev() {
+            join_blank_lines(&mut out, seam);
+        }
         out
     }
 
@@ -100,7 +116,9 @@ impl<'text> Editor<'text> {
     fn cut(&mut self, span: Range<usize>) {
         let whole = self.starts_line(span.start) && self.ends_line(span.end);
         let cut = if whole {
-            self.line_start(span.start)..self.line_end(span.end)
+            let start = self.line_start(span.start);
+            self.lines_cut.push(start);
+            start..self.line_end(span.end)
         } else {
             span
         };
@@ -116,6 +134,34 @@ impl<'text> Editor<'text> {
             0
         };
         self.cut(span.start..span.end.saturating_add(gap));
+    }
+
+    #[inline]
+    pub fn remove_statements(&mut self, mut gone: Vec<Range<usize>>, enclosures: &[Enclosure]) {
+        for enclosure in enclosures {
+            let emptied = !enclosure.statements.is_empty()
+                && enclosure
+                    .statements
+                    .iter()
+                    .all(|statement| gone.contains(statement));
+            if emptied && !self.holds_comment(enclosure.head.end..enclosure.span.end) {
+                gone.retain(|span| {
+                    span.start < enclosure.span.start || span.end > enclosure.span.end
+                });
+                gone.push(enclosure.span.clone());
+            }
+        }
+        for span in gone {
+            self.remove_statement(span);
+        }
+    }
+
+    fn holds_comment(&self, span: Range<usize>) -> bool {
+        let text = self.text.get(span).unwrap_or_default();
+        self.syntax
+            .line_comments
+            .iter()
+            .any(|mark| text.contains(mark))
     }
 
     #[inline]
@@ -264,6 +310,25 @@ impl<'text> Editor<'text> {
         } else {
             self.replace(end..end, format!(" {item}{trailing}"));
         }
+    }
+}
+
+fn join_blank_lines(text: &mut String, seam: usize) {
+    let (before, after) = text.split_at(seam);
+    let blank = |line: &str| line.trim_end_matches(['\r', '\n']).trim().is_empty();
+    let previous = before.split_inclusive('\n').next_back();
+    if !previous.is_none_or(blank) {
+        return;
+    }
+    let following = after.split_inclusive('\n').next();
+    if let Some(line) = following.filter(|line| blank(line)) {
+        let end = seam.saturating_add(line.len());
+        text.replace_range(seam..end, "");
+    } else if after.is_empty()
+        && let Some(line) = previous
+    {
+        let start = seam.saturating_sub(line.len());
+        text.replace_range(start..seam, "");
     }
 }
 

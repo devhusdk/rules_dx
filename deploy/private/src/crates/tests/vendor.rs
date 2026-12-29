@@ -3,7 +3,7 @@ use crate::archive::basename;
 use crate::crates::manifest_name;
 use crate::crates::vendor::{crates_build_vendor, crates_package_paths};
 use crate::stage::{resolve_runfile, stage_mapped};
-use crate::test_support::{runfiles_env, scratch_dir};
+use crate::test_support::{package_files, runfiles_env, scratch_dir};
 use alloc::collections::BTreeMap;
 use core::error::Error as _;
 use dx_testing::CommandExt as _;
@@ -25,7 +25,7 @@ fn crates_vendor_builds_checksums() {
     fs::write(&source, b"pub fn hello() -> &str { \"hello\" }\n").expect("write src");
     let outdir = scratch.path().join("out");
     fs::create_dir_all(&outdir).expect("outdir");
-    let files = vec![manifest, source];
+    let files = package_files(&[manifest, source]);
     let house = crates_build_vendor(&files, &outdir, "crates_demo", "0.0.0").expect("vendor");
     let checksum = fs::read_to_string(
         house
@@ -38,8 +38,8 @@ fn crates_vendor_builds_checksums() {
         .iter()
         .map(|src| {
             (
-                basename(src).expect("base"),
-                dx_digest::sha256_file_hex(src).expect("hex"),
+                basename(&src.file).expect("base"),
+                dx_digest::sha256_file_hex(&src.file).expect("hex"),
             )
         })
         .collect::<BTreeMap<_, _>>();
@@ -128,14 +128,14 @@ fn crates_vendor_preserves_package_paths() {
 fn crates_vendor_keeps_explicit_manifest_paths() {
     let scratch = scratch_dir();
     let root = scratch.path().join("in");
-    let files = vec![
+    let files = package_files(&[
         dx_testing::write_at(
             &root,
             manifest_name(),
             "[package]\nname = \"crates_demo\"\nversion = \"0.0.0\"\n[lib]\npath = \"custom/entry.rs\"\n",
         ),
         dx_testing::write_at(&root, "custom/entry.rs", "pub fn hello() {}\n"),
-    ];
+    ]);
     let house = crates_build_vendor(&files, &scratch.path().join("out"), "crates_demo", "0.0.0")
         .expect("vendor");
     assert!(house.join("vendor/crates_demo/custom/entry.rs").is_file());
@@ -147,47 +147,54 @@ fn crates_package_paths_reject_collisions_and_escapes() {
     let root = scratch.path().join("in");
     let manifest = dx_testing::write_at(&root, manifest_name(), "[package]\n");
     let outside = dx_testing::write_at(scratch.path(), "other/lib.rs", "");
-    let error = crates_package_paths(&[manifest.clone(), outside]).expect_err("outside");
+    let error =
+        crates_package_paths(&package_files(&[manifest.clone(), outside])).expect_err("outside");
     assert!(
         error.to_string().contains("outside the package root"),
         "{error}"
     );
     let dotdot = root.join("src/../lib.rs");
     let _unused10 = dx_testing::write_at(&root, "lib.rs", "");
-    let error_3 = crates_package_paths(&[manifest.clone(), dotdot]).expect_err("dotdot");
+    let error_3 =
+        crates_package_paths(&package_files(&[manifest.clone(), dotdot])).expect_err("dotdot");
     assert!(
         error_3.to_string().contains("unsafe package path"),
         "{error_3}"
     );
-    let error_2 =
-        crates_package_paths(&[manifest.clone(), root.join("lib.rs"), root.join("lib.rs")])
-            .expect_err("dup");
+    let error_2 = crates_package_paths(&package_files(&[
+        manifest.clone(),
+        root.join("lib.rs"),
+        root.join("lib.rs"),
+    ]))
+    .expect_err("dup");
     assert!(error_2.to_string().contains("path collision"), "{error_2}");
     let file = dx_testing::write_at(&root, "src", "");
     let nested = dx_testing::write_at(&root, "src_dir/x.rs", "");
-    let _success =
-        crates_package_paths(&[manifest.clone(), file, nested]).expect("expected success");
+    let _success = crates_package_paths(&package_files(&[manifest.clone(), file, nested]))
+        .expect("expected success");
     let file_path = root.join("src");
     let child = root.join("src/lib.rs");
-    let error_owned = crates_package_paths(&[manifest, file_path, child]).expect_err("file+dir");
+    let error_owned =
+        crates_package_paths(&package_files(&[manifest, file_path, child])).expect_err("file+dir");
     assert!(
         error_owned
             .to_string()
             .contains("both a file and a directory"),
         "{error_owned}"
     );
-    let error_inner = crates_package_paths(&[dx_testing::write_at(&root, "lib.rs", "")])
-        .expect_err("no manifest");
+    let error_inner =
+        crates_package_paths(&package_files(&[dx_testing::write_at(&root, "lib.rs", "")]))
+            .expect_err("no manifest");
     assert!(
         error_inner
             .to_string()
             .contains(&format!("no {}", manifest_name())),
         "{error_inner}"
     );
-    let error_next = crates_package_paths(&[
+    let error_next = crates_package_paths(&package_files(&[
         dx_testing::write_at(&root, &format!("a/{}", manifest_name()), ""),
         dx_testing::write_at(&root, &format!("b/{}", manifest_name()), ""),
-    ])
+    ]))
     .expect_err("ambiguous");
     assert!(
         error_next.to_string().contains("ambiguous package root"),

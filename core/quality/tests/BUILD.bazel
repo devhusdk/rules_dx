@@ -19,7 +19,7 @@ load("//core/quality:pipeline_tests.bzl", "pipeline_unit_tests")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:policy_tests.bzl", "policy_analysis_tests", "policy_profile_analysis_tests", "policy_unit_tests")
-load("//core/quality:quality_tool.bzl", "check_helper", "dx_quality_tool")
+load("//core/quality:quality_tool.bzl", "check_helper", "dx_quality_tool", "hosted_quality_tool", "scala_check_helper", "scala_hosted_quality_tool", "shared_quality_tool")
 load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
 load("//core/quality:settings_tests.bzl", "settings_unit_tests")
@@ -240,9 +240,41 @@ check_helper(
     binary = ":probe_tool_file",
 )
 
+scala_check_helper(
+    name = "probe_scala_helper",
+    binary = ":probe_tool_file",
+)
+
+shared_quality_tool(
+    name = "probe_shared_tool",
+    binary = ":probe_tool_file",
+)
+
+hosted_quality_tool(
+    name = "probe_hosted_tool",
+    binary = ":probe_tool_file",
+    jars = ":probe_tool_file",
+)
+
+scala_hosted_quality_tool(
+    name = "probe_scala_hosted_tool",
+    binary = ":probe_tool_file",
+    jars = ":probe_tool_file",
+)
+
 quality_tool_analysis_tests(
     name = "quality_tool_analysis",
     helper = ":probe_helper",
+    own = {
+        "scala_own_helper": ":probe_scala_helper",
+        "scala_own_hosted_tool": ":probe_scala_hosted_tool",
+        "scala_own_tool": ":probe_tool",
+    },
+    shared = {
+        "scala_shared_helper": ":probe_helper",
+        "scala_shared_hosted_tool": ":probe_hosted_tool",
+        "scala_shared_tool": ":probe_shared_tool",
+    },
     tool = ":probe_tool",
 )
 

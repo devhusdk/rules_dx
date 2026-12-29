@@ -2,7 +2,7 @@ use crate::crates::CratesError;
 use crate::crates::crates_version;
 use crate::crates::manifest::manifest_version;
 use crate::crates::manifest_name;
-use crate::test_support::scratch_dir;
+use crate::test_support::{package_files, scratch_dir};
 use core::slice;
 
 #[test]
@@ -42,8 +42,12 @@ fn manifest_must_match_target() {
 fn crates_version_reports_an_unreadable_manifest() {
     let scratch = scratch_dir();
     let manifest = scratch.path().join(format!("pkg/{}", manifest_name()));
-    let error =
-        crates_version(slice::from_ref(&manifest), "crates_demo", "").expect_err("unreadable");
+    let error = crates_version(
+        &package_files(slice::from_ref(&manifest)),
+        "crates_demo",
+        "",
+    )
+    .expect_err("unreadable");
     assert!(matches!(&error, CratesError::Io(source) if source.path() == manifest));
     assert!(
         error.to_string().starts_with(&format!(

@@ -1,6 +1,7 @@
 {
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "astro",
+	"bundle_rules": ["astro_build"],
 	"title": "Astro",
 	"family": "core",
 	"ecosystems": ["npm"],

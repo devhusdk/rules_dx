@@ -28,7 +28,10 @@ go_test(
     name = "capnproto_test",
     size = "small",
     srcs = ["lang_test.go"],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":capnproto"],
 )
 

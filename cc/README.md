@@ -319,7 +319,9 @@ llvm-symbolizer --obj=app.exe --pdb=app.pdb --relative-address 0x1000
 
 ## Bench and fuzz
 
-`cc_bench` builds a Google Benchmark binary for `dx bench`:
+`cc_bench` builds a Google Benchmark binary for `dx bench`. `dx generate`
+writes one for a source that includes `<benchmark/benchmark.h>` and has
+`BENCHMARK_MAIN()` or `main`:
 
 ```starlark
 load("@rules_dx//cc:defs.bzl", "cc_bench")

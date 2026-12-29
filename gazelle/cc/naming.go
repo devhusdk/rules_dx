@@ -33,6 +33,8 @@ const TestKind = "cc_test"
 
 const BinaryKind = "cc_binary"
 
+const BenchKind = "cc_bench"
+
 const QtBinaryKind = "qt_cc_binary"
 
 const QtModuleKind = "qt_qml_module"

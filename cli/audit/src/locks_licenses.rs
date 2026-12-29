@@ -17,6 +17,8 @@ const CRATE_LIMITS: dx_archive::Limits = dx_archive::Limits {
 
 const MANIFEST_BYTES: u64 = 1 << 20;
 
+const LICENSE_FILES: [&str; 4] = ["LICENSE", "LICENCE", "COPYING", "UNLICENSE"];
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LicensedPackage {
     pub license: String,
@@ -37,9 +39,9 @@ pub fn cargo_cached_license(
     caches.iter().find_map(|cache| {
         read_cached_member(
             cache,
-            checksum,
+            ("sha256", checksum),
             dx_archive::Format::TarGz,
-            &member,
+            |entry| entry == member,
             |body| {
                 let mut text = String::new();
                 let _read = body.take(MANIFEST_BYTES).read_to_string(&mut text)?;
@@ -47,6 +49,41 @@ pub fn cargo_cached_license(
             },
         )
     })
+}
+
+fn is_license_file(path: &str) -> bool {
+    !path.contains('/')
+        && LICENSE_FILES.iter().any(|prefix| {
+            path.get(..prefix.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+        })
+}
+
+pub(crate) fn has_cached_license_file(
+    caches: &[PathBuf],
+    checksum: (&str, &str),
+    format: dx_archive::Format,
+) -> bool {
+    caches.iter().any(|cache| {
+        read_cached_member(
+            cache,
+            checksum,
+            format,
+            |entry| {
+                entry
+                    .split_once('/')
+                    .is_some_and(|(_, path)| is_license_file(path))
+            },
+            |_| Ok(Some(String::new())),
+        )
+        .is_some()
+    })
+}
+
+#[must_use]
+#[inline]
+pub fn cargo_cached_text(caches: &[PathBuf], checksum: &str) -> bool {
+    has_cached_license_file(caches, ("sha256", checksum), dx_archive::Format::TarGz)
 }
 
 #[derive(serde::Deserialize)]
@@ -61,9 +98,9 @@ pub fn gem_cached_license(caches: &[PathBuf], checksum: &str) -> Option<String> 
     caches.iter().find_map(|cache| {
         read_cached_member(
             cache,
-            checksum,
+            ("sha256", checksum),
             dx_archive::Format::Tar,
-            "metadata.gz",
+            |entry| entry == "metadata.gz",
             |body| {
                 let mut text = String::new();
                 let _read = GzDecoder::new(body)
@@ -125,22 +162,22 @@ fn gemspec_license(yaml: &str) -> Option<String> {
     (!licenses.is_empty()).then(|| licenses.join(" OR "))
 }
 
-fn read_cached_member(
+pub(crate) fn read_cached_member(
     cache: &Path,
-    checksum: &str,
+    (algorithm, checksum): (&str, &str),
     format: dx_archive::Format,
-    member: &str,
+    is_member: impl Fn(&str) -> bool,
     read: impl Fn(&mut dyn io::Read) -> io::Result<Option<String>>,
 ) -> Option<String> {
     let archive = cache
         .join("content_addressable")
-        .join("sha256")
+        .join(algorithm)
         .join(checksum)
         .join("file");
     let file = File::open(archive).ok()?;
     let mut found = None;
     let _stopped = dx_archive::visit(file, format, CRATE_LIMITS, |entry, kind, body| {
-        if kind != dx_archive::EntryKind::File || entry != member {
+        if kind != dx_archive::EntryKind::File || !is_member(entry) {
             return Ok(());
         }
         found = read(body)?;

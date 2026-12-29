@@ -272,9 +272,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 		}
 		if len(globals.deps) > 0 {
-			visible, err := visibleTypesDeps(args.Config, args.Rel)
-			if err != nil {
-				common.FailManifest(rep, err)
+			visible, visibleErr := visibleTypesDeps(args.Config, args.Rel)
+			if visibleErr != nil {
+				common.FailManifest(rep, visibleErr)
 				return language.GenerateResult{}
 			}
 			globals.deps = append(globals.deps, visible...)

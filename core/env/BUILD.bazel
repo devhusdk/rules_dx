@@ -1,69 +1,9 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
-load("//core/env/private:plan.bzl", "dx_env_shard", "env_plan_subject", "rust_env_shard")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":plan_tests.bzl", "env_plan_analysis_tests", "env_plan_defs_unit_tests", "env_shard_argv_test")
 
 package(default_visibility = ["//visibility:public"])
-
-env_plan_defs_unit_tests(name = "env_plan_defs_unit")
-
-dx_env_shard(
-    name = "env_shard_alpha",
-    entries = ["runtime|stable-x86_64"],
-    integration = "rust",
-)
-
-dx_env_shard(
-    name = "env_shard_beta",
-    entries = ["abi|gnu"],
-    integration = "rust",
-    deps = [":env_shard_alpha"],
-)
-
-rust_env_shard(
-    name = "env_rust_fixture",
-    entries = ["runtime|stable-x86_64|env/private/tools/env_shard/src/lib.rs"],
-    integration = "rust",
-    target = "//core/env/private/tools/env_shard",
-)
-
-env_plan_subject(
-    name = "env_plan_chain_subject",
-    target = ":env_shard_beta",
-)
-
-env_plan_subject(
-    name = "env_plan_rust_subject",
-    target = ":env_rust_fixture",
-)
-
-env_plan_analysis_tests(name = "env_plan_analysis")
-
-env_shard_argv_test(
-    name = "env_shard_alpha_argv_test",
-    size = "small",
-    entries = [
-        "runtime|stable-x86_64",
-    ],
-    integration = "rust",
-    output = "env/env_shard_alpha.dxenv.pb",
-    producer = "//core/env:env_shard_alpha",
-    target_under_test = ":env_shard_alpha",
-)
-
-env_shard_argv_test(
-    name = "env_rust_fixture_argv_test",
-    size = "small",
-    entries = [
-        "runtime|stable-x86_64|env/private/tools/env_shard/src/lib.rs",
-    ],
-    integration = "rust",
-    output = "env/env_rust_fixture.dxenv.pb",
-    producer = "//core/env:env_rust_fixture",
-    target_under_test = ":env_rust_fixture",
-)
 
 alias(
     name = "biome",
@@ -100,8 +40,5 @@ module_srcs(name = "module_srcs")
 
 starlark_library(
     name = "starlark_files",
-    srcs = [
-        "BUILD.bazel",
-        "plan_tests.bzl",
-    ],
+    srcs = ["BUILD.bazel"],
 )

@@ -231,13 +231,22 @@ func DropPackageWithoutManifest(args language.GenerateArgs, kinds map[string]rul
 	}
 	srcs := existing.AttrStrings("srcs")
 	entries := NewEntries(args, kinds)
-	manifestless := !slices.Contains(args.RegularFiles, npmManifestFile) && !slices.Contains(args.GenFiles, npmManifestFile) && !entries.generated(npmManifestFile)
-	if entries.Unedited(existing) && slices.ContainsFunc(srcs, isNpmManifestSource) && (manifestless || !slices.ContainsFunc(srcs, func(src string) bool {
+	if entries.Unedited(existing) && slices.ContainsFunc(srcs, isNpmManifestSource) && !slices.ContainsFunc(srcs, func(src string) bool {
 		return !entries.Gone(src) && (entries.classify(src) != LabelEntry || entries.generated(src))
-	})) {
+	}) {
 		result.Empty = append(result.Empty, rule.NewRule(kind, name))
 		if ExistingRule(args.File, NpmManifestKind, compiledManifestName) != nil {
 			result.Empty = append(result.Empty, rule.NewRule(NpmManifestKind, compiledManifestName))
+		}
+		return result
+	}
+	if entries.Gone(npmManifestFile) {
+		reason := path.Join(args.Rel, npmManifestFile) + " does not exist"
+		if slices.ContainsFunc(srcs, isNpmManifestSource) {
+			NoticeBroken(args.File, existing, reason)
+		}
+		if manifest := ExistingRule(args.File, NpmManifestKind, compiledManifestName); manifest != nil && manifest.AttrString("src") == npmManifestFile {
+			NoticeBroken(args.File, manifest, reason)
 		}
 	}
 	return result

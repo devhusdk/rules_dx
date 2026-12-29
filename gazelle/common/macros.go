@@ -120,9 +120,20 @@ func (m *macroOutputs) statement(stmt build.Expr, in *starlarkFile) {
 }
 
 func (m starlarkReader) languageKind(kind string) bool {
-	_, own := m.kinds[kind]
-	_, registered := registeredKinds()[kind]
-	return own || registered
+	known := func(kind string) bool {
+		_, own := m.kinds[kind]
+		_, registered := registeredKinds()[kind]
+		return own || registered
+	}
+	if known(kind) || m.args.Config == nil {
+		return known(kind)
+	}
+	for from := range m.args.Config.KindMap {
+		if known(from) && mappedKind(m.args.Config.KindMap, from) == kind {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *macroOutputs) call(call *build.CallExpr, in *starlarkFile, env map[string]string, depth int) {

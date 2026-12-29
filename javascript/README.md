@@ -171,10 +171,15 @@ functions are provided, not the `node-addon-api` C++ wrapper (`napi.h`).
 
 `svelte_build` builds a plain Vite app. For SvelteKit (with
 `@sveltejs/adapter-node`), run Vite's own command. Create `server.js` next to
-`vite.config.ts` with `import "./build/index.js";`, then add:
+`vite.config.ts`:
+
+```js
+await import(new URL("./build/index.js", import.meta.url).href);
+```
+
+Then add this to the root `BUILD.bazel`:
 
 ```starlark
-# gazelle:dx_ignore_import javascript build/index
 load("@npm//:vite/package_json.bzl", vite = "bin")
 load("@rules_dx//javascript:defs.bzl", "javascript_binary")
 
@@ -186,6 +191,8 @@ vite.vite(
         "vite.config.ts",
         ":node_modules",
         "//src:types_srcs",
+        "//src/lib:types_srcs",
+        "//src/lib/assets:types_srcs",
         "//src/routes:types_srcs",
         "//static:types_srcs",
     ],
@@ -195,7 +202,7 @@ vite.vite(
 )
 
 javascript_binary(
-    name = "server",
+    name = "serve",
     srcs = ["server.js"],
     data = [
         ":app",
@@ -212,7 +219,7 @@ javascript_binary(
 
 ```sh
 dx generate --apply
-dx run //:server   # http://localhost:3000
+dx run //:serve   # http://localhost:3000
 ```
 
 ### Build and run a Next.js app

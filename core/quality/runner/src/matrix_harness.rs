@@ -2,7 +2,7 @@
 
 extern crate alloc;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use core::time::Duration;
 use dx_path_resolve::Resolver;
@@ -137,6 +137,8 @@ pub struct ManifestTool {
     #[serde(default)]
     pub dialect: Option<String>,
     #[serde(default)]
+    pub dll_keys: Vec<String>,
+    #[serde(default)]
     pub edition: Option<String>,
     #[serde(default)]
     pub env: Vec<EnvEntry>,
@@ -164,6 +166,8 @@ struct Paths {
 #[derive(serde::Serialize)]
 struct Request<'a> {
     capability: &'a str,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    lists: BTreeMap<String, String>,
     producer: &'a str,
     resolves: Vec<RequestMapping>,
     schema_version: u32,
@@ -212,6 +216,8 @@ struct RequestTool {
     config: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     dialect: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    dll_lists: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     edition: Option<String>,
     env: Vec<RequestEnv>,
@@ -243,6 +249,7 @@ pub struct Resolved {
 #[derive(Debug)]
 pub struct ResolvedTool {
     pub binary: Option<PathBuf>,
+    pub dll_dirs: BTreeSet<PathBuf>,
     pub files: Vec<(String, PathBuf)>,
     pub path_tools: Vec<(String, PathBuf, Vec<String>)>,
     pub upstream: Vec<PathBuf>,
@@ -270,8 +277,21 @@ pub fn build_request(
 ) -> Result<Vec<u8>, HarnessError> {
     let manifest = &resolved.manifest;
     let mut tools = BTreeMap::new();
+    let mut lists = BTreeMap::new();
     for (tool, entry) in &manifest.tools {
         let paths = resolved.tools.get(tool);
+        let dirs: String = paths
+            .into_iter()
+            .flat_map(|paths| &paths.dll_dirs)
+            .flat_map(|dir| [display(dir), "\n".to_owned()])
+            .collect();
+        let dll_lists: Vec<String> = (!dirs.is_empty())
+            .then(|| format!("dll-{tool}"))
+            .into_iter()
+            .collect();
+        for name in &dll_lists {
+            let _unused = lists.insert(name.clone(), dirs.clone());
+        }
         let binary = paths.and_then(|paths| paths.binary.as_deref()).map(display);
         let runfiles = binary.as_ref().map(|_| RequestEnv {
             key: runfiles_env.0.to_owned(),
@@ -284,6 +304,7 @@ pub fn build_request(
                 binary,
                 config: entry.config.clone(),
                 dialect: entry.dialect.clone(),
+                dll_lists,
                 edition: entry.edition.clone(),
                 env: entry
                     .env
@@ -325,6 +346,7 @@ pub fn build_request(
     }
     let request = Request {
         capability: &manifest.capability,
+        lists,
         producer: &manifest.producer,
         resolves: request_mappings(&resolved.resolves),
         schema_version: REQUEST_SCHEMA_VERSION,
@@ -566,16 +588,15 @@ fn main() {
 #[must_use]
 #[inline]
 pub fn normalize_scratch(text: &str, scratch_parent: &str) -> String {
-    let flat = text.replace('\\', "/");
-    let prefix = format!(
-        "{}/",
-        scratch_parent.replace('\\', "/").trim_end_matches('/')
-    );
+    let (flat, origins) = one_separator_per_backslash_run(text);
+    let (parent, _) = one_separator_per_backslash_run(scratch_parent);
+    let prefix = format!("{}/", parent.trim_end_matches('/'));
+    let origin = |at: usize| origins.get(at).copied().unwrap_or(text.len());
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     while let Some(found) = flat.get(at..).unwrap_or_default().find(&prefix) {
         let start = at + found;
-        out.push_str(text.get(at..start).unwrap_or_default());
+        out.push_str(text.get(origin(at)..origin(start)).unwrap_or_default());
         out.push_str(SCRATCH_TOKEN);
         let after = start + prefix.len();
         let dir_end = flat
@@ -586,13 +607,69 @@ pub fn normalize_scratch(text: &str, scratch_parent: &str) -> String {
         let path_end = flat
             .get(dir_end..)
             .unwrap_or_default()
-            .find([' ', ':', '\n'])
+            .find([' ', ':', '\n', '"', '\\'])
             .map_or(flat.len(), |i| dir_end + i);
         out.push_str(flat.get(dir_end..path_end).unwrap_or_default());
         at = path_end;
     }
-    out.push_str(text.get(at..).unwrap_or_default());
+    out.push_str(text.get(origin(at)..).unwrap_or_default());
     out
+}
+
+fn one_separator_per_backslash_run(text: &str) -> (String, Vec<usize>) {
+    let mut flat = String::with_capacity(text.len());
+    let mut origins = Vec::with_capacity(text.len());
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, found)) = chars.next() {
+        let emitted = if found == '\\' {
+            let mut end = at + 1;
+            while let Some((next, _)) = chars.next_if(|(_, c)| *c == '\\') {
+                end = next + 1;
+            }
+            if chars.peek().is_some_and(|(_, c)| *c == '"') {
+                for escape in at..end {
+                    flat.push('\\');
+                    origins.push(escape);
+                }
+                continue;
+            }
+            '/'
+        } else {
+            found
+        };
+        flat.push(emitted);
+        origins.extend(at..at + emitted.len_utf8());
+    }
+    (flat, origins)
+}
+
+fn uncounted_gems(raw: &str) -> String {
+    let mut parts = raw.split(" total gem(s)").peekable();
+    let mut out = String::with_capacity(raw.len());
+    while let Some(part) = parts.next() {
+        if parts.peek().is_none() {
+            out.push_str(part);
+        } else {
+            out.push_str(part.trim_end_matches(|c: char| c.is_ascii_digit()));
+            out.push_str("$N total gem(s)");
+        }
+    }
+    out
+}
+
+fn forward_slashed(raw: &str, manifest: &Manifest) -> String {
+    manifest
+        .tools
+        .values()
+        .flat_map(|tool| {
+            tool.config
+                .iter()
+                .chain(tool.files.iter().map(|file| &file.mirror_rel))
+        })
+        .filter(|rel| rel.contains('/'))
+        .fold(raw.to_owned(), |text, rel| {
+            text.replace(&rel.replace('/', "\\"), rel)
+        })
 }
 
 #[inline]
@@ -756,6 +833,10 @@ pub fn resolve_manifest(resolver: &Resolver, manifest: Manifest) -> Result<Resol
         for file in &entry.files {
             files.push((file.mirror_rel.clone(), lookup(resolver, &file.key)?));
         }
+        let mut dll_dirs = BTreeSet::new();
+        for key in &entry.dll_keys {
+            dll_dirs.extend(lookup(resolver, key)?.parent().map(Path::to_path_buf));
+        }
         let mut upstream = Vec::with_capacity(entry.upstream_keys.len());
         for key in &entry.upstream_keys {
             upstream.push(lookup(resolver, key)?);
@@ -772,6 +853,7 @@ pub fn resolve_manifest(resolver: &Resolver, manifest: Manifest) -> Result<Resol
             tool.clone(),
             ResolvedTool {
                 binary,
+                dll_dirs,
                 files,
                 path_tools,
                 upstream,
@@ -844,7 +926,10 @@ fn run() -> Result<(), HarnessError> {
                 ),
             }
         })?;
-        let normalized = normalize_scratch(&raw, &display(&paths.scratch_parent));
+        let normalized = normalize_scratch(
+            &forward_slashed(&uncounted_gems(&raw), manifest_ref),
+            &display(&paths.scratch_parent),
+        );
         return compare_golden(&plan, &name, normalized.as_bytes());
     }
     if !runner_out.status.starts_with("exit 0") {
@@ -1256,6 +1341,13 @@ mod tests {
             ),
             "x $SCRATCH/m/a.go:4: bad \\n\n"
         );
+        assert_eq!(
+            normalize_scratch(
+                "open \\\"C:\\\\t\\\\dx-scratch-1\\\\m\\\\a.gql\\\": ü",
+                "C:\\t"
+            ),
+            "open \\\"$SCRATCH/m/a.gql\\\": ü"
+        );
     }
 
     #[test]
@@ -1320,6 +1412,7 @@ mod tests {
                 "rustfmt".to_owned(),
                 ResolvedTool {
                     binary: Some(PathBuf::from("/runfiles/rustfmt")),
+                    dll_dirs: BTreeSet::new(),
                     files: vec![(
                         "rustfmt.toml".to_owned(),
                         PathBuf::from("/runfiles/rustfmt.toml"),
@@ -1332,6 +1425,7 @@ mod tests {
                 "clippy".to_owned(),
                 ResolvedTool {
                     binary: None,
+                    dll_dirs: BTreeSet::new(),
                     files: Vec::new(),
                     path_tools: Vec::new(),
                     upstream: vec![PathBuf::from("/runfiles/clippy.diag")],

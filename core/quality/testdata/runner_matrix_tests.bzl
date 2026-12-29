@@ -170,6 +170,9 @@ def _runner_matrix_test_impl(ctx):
             "files": [],
             "upstream_keys": [],
         }
+    dlls = [rlocation_path(ctx, f) for f in tool_runtime.to_list() if f.extension.lower() == "dll"]
+    if dlls:
+        manifest_tools["rustfmt"]["dll_keys"] = dlls
     for tool, rel, f in tool_files:
         if tool not in manifest_tools:
             manifest_tools[tool] = {"env": [], "files": [], "upstream_keys": []}

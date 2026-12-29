@@ -85,10 +85,12 @@ function hideBinLink(root, text) {
 }
 
 function formatMessage(prefix, root, message) {
-	const loc = message.loc ?? {};
+	const loc = message.loc ?? message.location ?? {};
 	const place = message.place?.start ?? message.place ?? {};
 	const clean = (text) => hideBinLink(root, stripVTControlCharacters(text));
-	const reason = clean(String(message.reason ?? message.message ?? message))
+	const reason = clean(
+		String(message.reason ?? message.message ?? message.text ?? message),
+	)
 		.split("\n")[0]
 		.trim();
 	const quoted = /\((\d+):(\d+)(?:-\d+:\d+)?\)$/.exec(reason) ?? [];
@@ -327,20 +329,28 @@ async function buildAstro({ prefix, tree, out, config }) {
 	return { [out]: outDir };
 }
 
-function packageBin(root, name) {
+function installedPackage(root, name) {
 	for (let dir = root; dir !== path.dirname(dir); dir = path.dirname(dir)) {
 		const folder = path.join(dir, "node_modules", name);
 		const manifest = path.join(folder, "package.json");
 		if (fs.existsSync(manifest)) {
-			const { bin } = JSON.parse(fs.readFileSync(manifest, "utf8"));
-			const [entry] =
-				typeof bin === "string" ? [bin] : Object.values(bin ?? {});
-			return entry
-				? path.join(folder, entry)
-				: usage(`the package ${name} has no command`);
+			return { folder, ...JSON.parse(fs.readFileSync(manifest, "utf8")) };
 		}
 	}
 	return usage(`cannot find '${name}' from ${root}; add it to node_modules`);
+}
+
+function packageBin(root, name) {
+	const { folder, bin } = installedPackage(root, name);
+	const [entry] = typeof bin === "string" ? [bin] : Object.values(bin ?? {});
+	return entry
+		? path.join(folder, entry)
+		: usage(`the package ${name} has no command`);
+}
+
+function importInstalled(root, name) {
+	const { folder, exports } = installedPackage(root, name);
+	return import(pathToFileURL(path.join(folder, exports["."].import)).href);
 }
 
 const SOURCE = /(?<!\.d)\.[cm]?[jt]sx?$/;
@@ -504,10 +514,14 @@ function runPackage({ root, prefix }, name, command, env = process.env) {
 	}
 }
 
-function buildNext({ prefix, tree, out }) {
+function materializeApp(tree) {
 	const up = tree.bindir.split(path.sep).map(() => "..");
 	const execroot = path.resolve(tree.bin, ...up);
-	const { root } = materialize(tree, () => true, execroot);
+	return materialize(tree, () => true, execroot);
+}
+
+function buildNext({ prefix, tree, out }) {
+	const { root } = materializeApp(tree);
 	runPackage({ root, prefix }, "next", ["build", "--webpack"], {
 		...process.env,
 		NEXT_TELEMETRY_DISABLED: "1",
@@ -517,11 +531,38 @@ function buildNext({ prefix, tree, out }) {
 	return { [out]: outDir };
 }
 
+async function buildNuxt({ prefix, tree, out, config }) {
+	const { root, bin } = materializeApp(tree);
+	process.chdir(root);
+	process.env.NODE_ENV = "production";
+	const { build, loadNuxt } = await importInstalled(root, "nuxt");
+	const keep = () => keepBuildTreePaths(toPosix(root), toPosix(bin));
+	await reportErrors(prefix, root, async () => {
+		const nuxt = await loadNuxt({
+			cwd: root,
+			configFile: config,
+			overrides: {
+				logLevel: "silent",
+				vite: { plugins: [keep()] },
+				nitro: { rollupConfig: { plugins: [keep()] } },
+			},
+		});
+		await build(nuxt);
+		await nuxt.close();
+	});
+	return { [out]: path.join(root, out) };
+}
+
 function serveNext(args) {
 	const bin = packageBin(process.cwd(), "next");
 	process.env.NEXT_TELEMETRY_DISABLED = "1";
 	process.argv = [process.execPath, bin, "start", ...args];
 	createRequire(bin)(bin);
+}
+
+async function serveNuxt() {
+	const server = path.resolve(".output", "server", "index.mjs");
+	await import(pathToFileURL(server).href);
 }
 
 function pointIntoCopy(copy, generated) {
@@ -632,6 +673,7 @@ async function reportErrors(prefix, root, build) {
 const BUILDERS = {
 	astro: buildAstro,
 	next: buildNext,
+	nuxt: buildNuxt,
 	types: generateTypes,
 	vite: buildVite,
 };
@@ -639,6 +681,10 @@ const BUILDERS = {
 async function main([builder, ...args]) {
 	if (builder === "serve-next") {
 		serveNext(args);
+		return;
+	}
+	if (builder === "serve-nuxt") {
+		await serveNuxt();
 		return;
 	}
 	const [out, config, ssrEntry] = args;

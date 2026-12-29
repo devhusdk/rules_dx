@@ -1,5 +1,6 @@
 """Test-only rules that build a target under the native OCaml emitter, and where C libraries link."""
 
+load("//cli/launcher:defs.bzl", "DxLaunchInfo", "native_launch_descriptor_path")
 load("//core:wrapper.bzl", "dx_lcov_merger_attr")
 
 visibility([
@@ -32,10 +33,15 @@ def _sys_cell_test_impl(ctx):
     info = target[DefaultInfo]
     executable = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.symlink(output = executable, target_file = info.files_to_run.executable, is_executable = True)
+    files = [executable, info.files_to_run.executable]
+    if DxLaunchInfo in target:
+        descriptor = ctx.actions.declare_file(native_launch_descriptor_path(ctx.label.name))
+        ctx.actions.symlink(output = descriptor, target_file = target[DxLaunchInfo].descriptor)
+        files.append(descriptor)
     return [
         DefaultInfo(
             executable = executable,
-            runfiles = ctx.runfiles([executable, info.files_to_run.executable]).merge(info.default_runfiles),
+            runfiles = ctx.runfiles(files).merge(info.default_runfiles),
         ),
         coverage_common.instrumented_files_info(ctx, dependency_attributes = ["target"]),
         target[RunEnvironmentInfo] if RunEnvironmentInfo in target else RunEnvironmentInfo(),

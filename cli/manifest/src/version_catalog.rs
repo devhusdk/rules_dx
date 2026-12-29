@@ -87,6 +87,7 @@ fn free_alias(libraries: &Table, name: &str) -> Result<String, Error> {
 pub struct CatalogLibrary {
     pub module: String,
     pub fields: Vec<(&'static str, String)>,
+    pub pinned: bool,
 }
 
 #[derive(Debug)]
@@ -123,7 +124,7 @@ fn unused_alias(libraries: &Table, module: &str) -> String {
     name
 }
 
-fn marked_bom(item: &mut Item) -> bool {
+fn with_field(item: &mut Item, key: &str, value: &str) -> bool {
     let coordinates = item
         .as_str()
         .and_then(|text| text.rsplit_once(':'))
@@ -135,14 +136,14 @@ fn marked_bom(item: &mut Item) -> bool {
         *item = toml_edit::value(library);
     }
     if let Some(table) = item.as_inline_table_mut() {
-        if table.contains_key(BOM) {
+        if table.contains_key(key) {
             return false;
         }
         if let Some((_, last)) = table.iter_mut().last() {
             last.decor_mut().set_suffix("");
         }
-        let _marked = table.insert(BOM, "true".into());
-        if let Some(mark) = table.get_mut(BOM) {
+        let _added = table.insert(key, value.into());
+        if let Some(mark) = table.get_mut(key) {
             mark.decor_mut().set_suffix(" ");
         }
         return true;
@@ -150,10 +151,10 @@ fn marked_bom(item: &mut Item) -> bool {
     let Some(table) = item.as_table_like_mut() else {
         return false;
     };
-    if table.contains_key(BOM) {
+    if table.contains_key(key) {
         return false;
     }
-    drop(table.insert(BOM, toml_edit::value("true")));
+    drop(table.insert(key, toml_edit::value(value)));
     true
 }
 
@@ -182,15 +183,19 @@ pub fn amend_catalog(
                 .map(|field| field.1.as_str())
         });
         let found = table.iter().find_map(|(alias, item)| {
-            let (module, _) = module_and_pin(item)?;
+            let (module, pin) = module_and_pin(item)?;
             let fields = item.as_table_like();
             let same = module == library.module
                 && variant(|name| fields?.get(name)?.as_str()) == wanted_variant;
-            same.then(|| alias.to_owned())
+            same.then(|| (alias.to_owned(), matches!(pin, Pin::Missing)))
         });
-        if let Some(alias) = found {
-            if library.fields.iter().any(|field| field.0 == BOM) {
-                changed |= table.get_mut(&alias).is_some_and(marked_bom);
+        if let Some((alias, is_bare)) = found {
+            for (name, value) in &library.fields {
+                if *name == BOM || (*name == VERSION && library.pinned && is_bare) {
+                    changed |= table
+                        .get_mut(&alias)
+                        .is_some_and(|item| with_field(item, name, value));
+                }
             }
             aliases.push(alias);
             continue;

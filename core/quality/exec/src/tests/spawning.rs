@@ -1,6 +1,7 @@
-use super::temp;
-use crate::spawn::{Output, run, unended};
+use super::{fake_tool, temp};
+use crate::spawn::{Output, run, run_until, unended, within};
 use core::iter;
+use core::time::Duration;
 use dx_host::Os;
 #[cfg(windows)]
 use dx_tool_sys::win32::{other_file_users, processes};
@@ -202,4 +203,25 @@ fn processes_that_do_not_end_never_hide_what_the_tool_did() {
         assert_eq!(err.kind(), kind);
         assert_eq!(err.to_string(), want);
     }
+}
+
+#[test]
+fn a_tool_that_times_out_keeps_what_it_printed() {
+    let root = temp("timeout_output");
+    let printed = root.join("printed");
+    let argv = [
+        OsString::from(fake_tool()),
+        OsString::from("report_and_sleep"),
+        printed.clone().into_os_string(),
+    ];
+    let env: Vec<(OsString, OsString)> = system_root().into_iter().collect();
+    let err = run_until(&argv, &root, &env, |finished| {
+        dx_test_wait::path_appears(&printed, dx_test_wait::time_left()).expect("the tool prints");
+        within(finished, Duration::ZERO)
+    })
+    .expect_err("timeout");
+    assert_eq!(
+        err.to_string(),
+        "tool timed out after 0s; last output:\nchecking the first file"
+    );
 }

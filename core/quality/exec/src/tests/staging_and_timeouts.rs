@@ -173,25 +173,6 @@ fn a_hung_tool_times_out() {
 }
 
 #[test]
-fn a_tool_that_times_out_keeps_what_it_printed() {
-    let root = temp("timeout_output");
-    let mut only = stage(&["a.toml"], None);
-    only.checks = vec![step(running(vec![
-        fake_tool(),
-        "report_and_sleep".to_owned(),
-        FILES.to_owned(),
-    ]))];
-    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
-    let err = execute(&planned, &root, &root, Duration::from_secs(2), None).expect_err("timeout");
-    assert!(
-        err.0
-            .ends_with("tool timed out after 2s; last output:\nchecking the first file"),
-        "{}",
-        err.0
-    );
-}
-
-#[test]
 fn an_argv_over_the_windows_limit_is_refused_before_the_tool_starts() {
     for (os, limit, starts) in [
         (Os::Windows, Some(8), false),

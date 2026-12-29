@@ -26,6 +26,18 @@ func isSbtBuild(c *config.Config, dir string) bool {
 		(HasFileWithExt(c, dir, ".sbt") || HasFileWithExt(c, strings.TrimSuffix(parent, "/"), ".sbt"))
 }
 
+func isBuildOutput(c *config.Config, dir string) bool {
+	parent, name := path.Split(dir)
+	at := func(file string) bool { return IsFile(c, path.Join(parent, file)) }
+	switch name {
+	case "build":
+		return slices.ContainsFunc(gradleBuildFiles, at)
+	case "target":
+		return at("pom.xml")
+	}
+	return false
+}
+
 type buildToolCode struct {
 	found bool
 	file  string
@@ -54,7 +66,7 @@ func buildCode(c *config.Config, rel string) buildToolCode {
 	var project buildToolCode
 	inSrc, decided := false, false
 	for dir := range Ancestors(rel) {
-		if path.Base(dir) == "buildSrc" || isSbtBuild(c, dir) {
+		if path.Base(dir) == "buildSrc" || isSbtBuild(c, dir) || isBuildOutput(c, dir) {
 			return buildToolCode{found: true}
 		}
 		if inSrc && !decided {

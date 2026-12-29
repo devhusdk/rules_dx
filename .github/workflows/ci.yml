@@ -121,8 +121,19 @@ jobs:
         uses: ./.github/actions/setup-check
         with:
           windows-symlinks: ${{ inputs.windows_symlinks }}
+      - name: Sample the free disk space
+        run: |
+          (while sleep 60; do df -k /d /v | awk -v t="$(date -u +%H:%M)" 'NR > 1 { printf "%s %s used %.1f GB free %.1f GB\n", t, $NF, $3 * 1024 / 1e9, $4 * 1024 / 1e9 }' >> /d/disk-samples.txt; done) > /dev/null 2>&1 &
       - name: dx check
         env:
           DX_JOB_TIMEOUT_MINUTES: "360"
           SCOPE: --output=json ${{ inputs.targets }}
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: Report what takes the disk space
+        if: ${{ always() }}
+        run: |
+          cat /d/disk-samples.txt || true
+          bazel shutdown || true
+          df -h
+          python --version
+          python .github/disk_sizes.py "${DX_BAZEL_DRIVE:-D:}/"

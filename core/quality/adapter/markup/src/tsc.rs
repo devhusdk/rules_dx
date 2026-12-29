@@ -273,11 +273,15 @@ mod tests {
             found[0].finding.message.clone()
         };
         assert_eq!(
-            shown("Module '\"/tmp/sandbox/7/execroot/_main/bazel-out/k8-fastbuild/bin/sub/b\"' has no default export."),
+            shown(
+                "Module '\"/tmp/sandbox/7/execroot/_main/bazel-out/k8-fastbuild/bin/sub/b\"' has no default export."
+            ),
             "Module '\"sub/b\"' has no default export."
         );
         assert_eq!(
-            shown("Type 'import(\"C:/a b/execroot/_main/bazel-out/x64/bin/sub/a\").A' is not 'import(\"C:/a b/execroot/_main/bazel-out/x64/bin/sub/b\").B'."),
+            shown(
+                "Type 'import(\"C:/a b/execroot/_main/bazel-out/x64/bin/sub/a\").A' is not 'import(\"C:/a b/execroot/_main/bazel-out/x64/bin/sub/b\").B'."
+            ),
             "Type 'import(\"sub/a\").A' is not 'import(\"sub/b\").B'."
         );
         for kept in [

@@ -2,7 +2,8 @@
 
 load("//core:cells.bzl", "unsupported")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load("//erlang/private/toolchain:archives.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE", "decode_otp", "dropped_application", "erl_script", "erts_mismatch_message")
+load("//erlang/private:erl_runtime.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE")
+load("//erlang/private/toolchain:archives.bzl", "decode_otp", "dropped_application", "erl_script", "erts_mismatch_message")
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE", "ELVIS_CORE_VERSION", "ELVIS_VERSION")
 load("//erlang/private/toolchain:repos.bzl", "nif_compatible_cases", "nif_header_cases", "otp_pin")
 

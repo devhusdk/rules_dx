@@ -284,6 +284,25 @@ mod tests {
     }
 
     #[test]
+    fn a_release_asks_for_no_file_of_an_excluded_platform() {
+        let mut harness = release(&["linux_x86_64"]);
+        for line in dx_testing::read(&dx_testing::env_file("DX_RELEASE_ASSETS")).lines() {
+            let words: Vec<&str> = line.split(' ').collect();
+            let (kind, platform, asset) = (words[1], words[2], words[3]);
+            if platform != "linux_x86_64" && platform != "any" {
+                continue;
+            }
+            harness = match kind {
+                "dx" => with_archive(harness, &format!("{asset}.tar.gz")),
+                "shim" => harness.file(&format!("out/{asset}"), RELEASED_DX_SHA256),
+                _ => harness.file(&format!("out/{asset}"), asset),
+            };
+        }
+
+        dx_testing::assert_success(&collect(&harness, "abc"));
+    }
+
+    #[test]
     fn a_released_shim_must_hold_the_hash_of_its_dx() {
         let run = |shim: &str| {
             let mut harness = release(&["linux_x86_64"]).file("out/dx-shim-linux-x86_64", shim);

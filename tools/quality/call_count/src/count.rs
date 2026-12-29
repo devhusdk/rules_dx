@@ -288,7 +288,9 @@ fn read(path: &Path) -> Result<String, String> {
 mod tests {
     use super::{Count, Generator};
     use alloc::collections::BTreeMap;
-    use dx_testing::{shell_script, write};
+    #[cfg(unix)]
+    use dx_testing::shell_script;
+    use dx_testing::write;
     use std::fs;
     use std::path::PathBuf;
 
@@ -332,6 +334,8 @@ mod tests {
         counts.map(|(kind, count)| (kind.to_owned(), count)).into()
     }
 
+    // Why: the fake generator is a POSIX sh script, which Windows cannot start.
+    #[cfg(unix)]
     fn script(body: &str) -> impl FnOnce(&std::path::Path) -> PathBuf {
         move |work| {
             let path = work.join("generator");
@@ -345,6 +349,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_call_is_generated_when_it_comes_back_in_its_file_with_its_function_and_name() {
         let files = [
@@ -379,6 +384,7 @@ echo 'e([2])' >> sub/BUILD
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failed_generator_or_an_unreadable_file_fails_the_count() {
         for (text, generator, message) in [

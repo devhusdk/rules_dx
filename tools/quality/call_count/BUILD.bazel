@@ -29,7 +29,6 @@ rust_test(
     crate = ":call_count",
     data = ["//gazelle/dispatch:partial_gazelle"],
     env = {"PARTIAL_GAZELLE": "$(rootpath //gazelle/dispatch:partial_gazelle)"},
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_git:dx_test_git",
         "//tools/testing:dx_testing",

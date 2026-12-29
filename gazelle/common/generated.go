@@ -624,7 +624,7 @@ func (e *Entries) editedBinary(r *rule.Rule, target string) bool {
 }
 
 func (e *Entries) withoutSources(name string) bool {
-	r := e.rules[name]
+	r := e.index().rules[name]
 	if r == nil {
 		return e.Gone(name)
 	}

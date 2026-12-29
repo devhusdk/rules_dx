@@ -154,17 +154,25 @@ esac
 
     fn compared(windows: &str) -> Output {
         let dir = tempdir("prebuilt-stdlib");
-        for (path, digest) in [
-            ("a/stdlib_bytecode_linux_x86_64.sha256", "1"),
-            ("b/stdlib_bytecode_linux_x86_64.sha256", "1"),
-            ("a/stdlib_bytecode_windows_x86_64.sha256", "2"),
-            ("b/stdlib_bytecode_windows_x86_64.sha256", windows),
-        ] {
-            write_file(dir.path(), path, digest);
+        for build in ["first", "second"] {
+            for host in ["linux_x86_64", "windows_x86_64"] {
+                let of_windows = if (build, host) == ("second", "windows_x86_64") {
+                    windows
+                } else {
+                    "2"
+                };
+                for (target, digest) in [("linux_x86_64", "1"), ("windows_x86_64", of_windows)] {
+                    write_file(
+                        dir.path(),
+                        &format!("stdlib-{build}-{host}/stdlib_bytecode_{target}.sha256"),
+                        digest,
+                    );
+                }
+            }
         }
         Command::new("bash")
             .arg(dx_testing::env_file("DX_PREBUILT_STDLIB"))
-            .args(["compare", ".", "a", "b"])
+            .args(["compare", ".", r#"["linux_x86_64","windows_x86_64"]"#])
             .current_dir(dir.path())
             .run_output()
             .expect("run stdlib.sh")

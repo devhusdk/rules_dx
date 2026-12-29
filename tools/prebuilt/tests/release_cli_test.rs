@@ -918,6 +918,33 @@ if [ -e "published/${9##*/}" ]; then cp "published/${9##*/}" "$8"; else cp "asse
         assert!(!workspace.0.path().join("tampered.txt").exists());
     }
 
+    #[test]
+    fn verify_of_a_release_without_a_platform_needs_no_build_on_that_host() {
+        let workspace = Workspace::new();
+        workspace.pin_here();
+        let macos = "dx-deadnix-macos-arm64";
+        for build in ["assets", "second"] {
+            std::fs::remove_file(workspace.0.path().join(build).join(macos)).expect("remove");
+        }
+        let every = workspace.verify("every.txt");
+        dx_testing::assert_exit_code(&every, 1);
+        workspace.list_held();
+        dx_testing::assert_success(&workspace.run(&[
+            "verify",
+            "--assets",
+            "assets",
+            "--second",
+            "second",
+            "--manifest",
+            "sums.txt",
+            "--platforms",
+            r#"["linux_x86_64"]"#,
+        ]));
+        let sums = workspace.read("sums.txt");
+        assert!(sums.contains("dx-deadnix-linux-x86_64"), "{sums}");
+        assert!(!sums.contains(macos), "{sums}");
+    }
+
     fn name(tool: &str) -> String {
         format!("prebuilt-{tool}-0123456789ab")
     }

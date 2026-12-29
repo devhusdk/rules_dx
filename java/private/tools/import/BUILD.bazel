@@ -140,14 +140,13 @@ rust_test(
         "DX_MAVEN_JAVA": "$(rootpath //java/private/quality/tools:jdk_java)",
         "DX_MAVEN_PROJECTS": "$(rootpath @dx_prebuilt//:maven_projects_deploy.jar)",
         "DX_SBT": "$(rootpath :sbt_stand_in_deploy.jar)",
+        # Why: MavenLock and Gradle look up the host name, which stalls for seconds in the macOS sandbox without network; an empty hosts file fails it at once.
+        "JAVA_TOOL_OPTIONS": "-Djdk.net.hosts.file=/dev/null",
         # Why: the macOS sandbox stops the Gradle daemon on ::ffff:127.0.0.1, the loopback address of a dual-stack JVM.
         "JDK_JAVA_OPTIONS": "-Djava.net.preferIPv4Stack=true",
     },
-    shard_count = 8,
-    tags = [
-        "block-network",
-        "cpu:2",
-    ],
+    shard_count = 4,
+    tags = ["block-network"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = all_crate_deps(
         normal = True,

@@ -36,8 +36,6 @@ const JUNIT_RUNNER: [(&str, &str); 2] = [
 ];
 const JUNIT4: &str = "junit:junit";
 const MAIN: &str = "dx.java.lock.MavenLock";
-
-const SHORT_RUN_JVM_FLAGS: [&str; 2] = ["-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC"];
 const MAVEN_BUILD: &str = "pom.xml";
 const OTHER_BUILDS: [&str; 5] = [
     "build.gradle",
@@ -770,7 +768,6 @@ fn resolve(tools: &Tools, rule: Rule, config: &str) -> Result<(Vec<u8>, Index), 
     let mut command = scratch.command(&tools.java);
     let configured = command
         .env("RJE_VERBOSE", "false")
-        .args(SHORT_RUN_JVM_FLAGS)
         .arg(format!("-Duser.home={}", scratch.home().display()))
         .arg(format!("-Djava.io.tmpdir={}", scratch.tmp().display()))
         .arg("-cp")

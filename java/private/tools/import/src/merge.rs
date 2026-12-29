@@ -286,6 +286,14 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
         ));
     }
+    if !project.processors.is_empty() {
+        let names: Vec<&str> = project.processors.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("annotation processors: {}", list(&names)),
+            "declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
+        ));
+    }
     if !project.opt_ins.is_empty() {
         let names: Vec<&str> = project.opt_ins.iter().map(String::as_str).collect();
         unmoved.push(note(

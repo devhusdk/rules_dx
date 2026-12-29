@@ -479,6 +479,44 @@ tasks.register('compileKotlin', Compile) {
     }
 
     #[test]
+    fn maven_annotation_processor_paths_are_named() {
+        let root = project(
+            "<groupId>org.app</groupId><artifactId>app</artifactId><version>1</version>
+            <build><plugins><plugin><artifactId>maven-compiler-plugin</artifactId><configuration><annotationProcessorPaths><path>
+            <groupId>org.mapstruct</groupId><artifactId>mapstruct-processor</artifactId><version>1.6.3</version>
+            </path></annotationProcessorPaths></configuration></plugin></plugins></build>",
+        );
+        let imported = run(&[("pom.xml", root)]).expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "pom.xml: annotation processors: org.mapstruct:mapstruct-processor; declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
+            ]
+        );
+    }
+
+    #[test]
+    fn annotation_processors_are_named() {
+        let build = "plugins { id 'java' }
+dependencies {
+    annotationProcessor 'org.projectlombok:lombok:1.18.30'
+    testAnnotationProcessor 'com.google.dagger:dagger-compiler:2.51'
+}
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "build.gradle: annotation processors: com.google.dagger:dagger-compiler, org.projectlombok:lombok; declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
+            ]
+        );
+    }
+
+    #[test]
     fn a_broken_gradle_build_fails_with_the_words_of_gradle() {
         let error = run(&[(
             "app/build.gradle",

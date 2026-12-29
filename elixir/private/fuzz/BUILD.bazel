@@ -7,8 +7,8 @@ exports_files(["driver.exs"])
 alias(
     name = "nif",
     actual = select({
-        "//core/platforms:linux_arm64": "@dx_ex_fuzz_nif__linux_arm64//:nif",
-        "//core/platforms:linux_x86_64": "@dx_ex_fuzz_nif__linux_x86_64//:nif",
+        "//core/platforms:linux_arm64": "@dx_ex_fuzz//:engine",
+        "//core/platforms:linux_x86_64": "@dx_ex_fuzz//:engine",
         "//conditions:default": ":driver.exs",
     }),
     visibility = ["//visibility:public"],
@@ -24,7 +24,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "ex_fuzz.BUILD.bazel",
-        "ex_fuzz_nif.BUILD.bazel",
     ],
 )
 

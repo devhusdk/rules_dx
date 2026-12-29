@@ -357,6 +357,7 @@ rust_test(
 CARGO_LOCKS = [
     "//:Cargo.lock",
     "//core/quality/tools/taplo:Cargo.lock",
+    "//elixir/private/fuzz/crates:Cargo.lock",
     "//rust/private/quality/tools:Cargo.lock",
     "//rust/tests/fixtures/adopt_rust:Cargo.lock",
     "//rust/tests/fixtures/hello:Cargo.lock",

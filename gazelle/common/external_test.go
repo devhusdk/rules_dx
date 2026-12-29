@@ -617,6 +617,11 @@ func TestExternalNpmTypesOfParentFolders(t *testing.T) {
 		}
 		return c
 	}
+	dotFile(t, root, "site/package.json", `{}`)
+	dotFile(t, root, "site/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	if got, _ := ExternalLabels(at("site", ""), "npm", "vitest"); got != nil {
+		t.Errorf("vitest past another lock: got %v", got)
+	}
 	ui := at("libs/ui", "")
 	for name, want := range map[string]string{
 		"@types/semver": "//libs/ui:node_modules/@types/semver",

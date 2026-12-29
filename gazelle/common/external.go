@@ -487,7 +487,7 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 		}
 	}
 	if ecosystem == "npm" {
-		if found := inheritedExternal(c).npmAbove(name); len(found) > 0 {
+		if found := inheritedExternal(c).npmAbove(c, name); len(found) > 0 {
 			return found, ""
 		}
 	}
@@ -670,7 +670,7 @@ func sharedHubLabels(c *config.Config, ecosystem, name string) []label.Label {
 }
 
 // Why: Node and TypeScript look in the node_modules of every folder above the file, and a workspace keeps the tools its packages share in the devDependencies above them; a runtime dependency taken from there would be missing once published.
-func (idx *externalIndex) npmAbove(name string) []label.Label {
+func (idx *externalIndex) npmAbove(c *config.Config, name string) []label.Label {
 	types := strings.HasPrefix(name, typesScope)
 	for ; idx != nil && !idx.directed["npm"]; idx = idx.parent {
 		sources := idx.sources["npm"]
@@ -683,8 +683,16 @@ func (idx *externalIndex) npmAbove(name string) []label.Label {
 		if found, _ := lookupAll(sources, name); len(found) > 0 {
 			return found
 		}
+		if !types && slices.ContainsFunc(idx.sources["npm"], func(src externalSource) bool { return rootsLock(c, src) }) {
+			break
+		}
 	}
 	return nil
+}
+
+func rootsLock(c *config.Config, src externalSource) bool {
+	locked, err := HasManifest(c, path.Join(path.Dir(src.Path), npmLockFile))
+	return locked || err != nil
 }
 
 func ExternalHubs(c *config.Config, ecosystem string) []string {

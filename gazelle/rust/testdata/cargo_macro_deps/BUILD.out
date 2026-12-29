@@ -1,0 +1,61 @@
+load("@crates//demo:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_library", "rust_test")
+
+rust_library(
+    name = "demo",
+    srcs = ["src/lib.rs"],
+    edition = "2021",
+    version = "0.1.0",
+    visibility = ["//visibility:public"],
+    deps = all_crate_deps(normal = True) + [":demo_build_script"],
+)
+
+rust_test(
+    name = "demo_test",
+    crate = ":demo",
+    version = "0.1.0",
+    deps = [
+        ":demo_build_script",
+        "@crates//proptest",
+        "@crates//tracing",
+    ],
+)
+
+rust_test(
+    name = "it_test",
+    srcs = ["tests/it.rs"],
+    edition = "2021",
+    version = "0.1.0",
+    deps = [
+        ":demo_build_script",
+        "@crates//pretty_assertions",
+    ],
+)
+
+rust_build_script(
+    name = "demo_build_script",
+    srcs = ["build.rs"],
+    edition = "2021",
+    pkg_name = "demo",
+    use_cc_toolchain = 1,
+    use_default_shell_env = 0,
+    version = "0.1.0",
+    deps = all_crate_deps(build = True),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

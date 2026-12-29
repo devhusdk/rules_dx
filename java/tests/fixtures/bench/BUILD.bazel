@@ -6,7 +6,6 @@ java_bench(
     name = "sum_bench",
     srcs = ["Sum.java"],
     javacopts = ["-parameters"],
-    deps = ["@maven//:org_openjdk_jmh_jmh_core"],
 )
 
 jmh_compile_flag_test(
@@ -21,7 +20,6 @@ java_bench(
     srcs = ["Sum.java"],
     tags = ["bench-inner"],
     target_compatible_with = ["@platforms//:incompatible"],
-    deps = ["@maven//:org_openjdk_jmh_jmh_core"],
 )
 
 jmh_inner_attr_test(

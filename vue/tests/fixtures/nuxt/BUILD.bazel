@@ -36,6 +36,7 @@ javascript_framework_types(
         "tsconfig.json",
         "//vue/tests/fixtures/nuxt/app:types_srcs",
         "//vue/tests/fixtures/nuxt/app/lib:types_srcs",
+        "//vue/tests/fixtures/nuxt/server/api:types_srcs",
     ],
     framework = "nuxt",
     node_modules = "//vue/tests/fixtures/nuxt:node_modules",
@@ -50,6 +51,18 @@ typescript_config(
     testonly = True,
     src = "tsconfig.json",
     generated_types = ":framework_types",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@types/node",
+        "//vue/tests/fixtures/nuxt:node_modules/nuxt",
+    ],
+)
+
+typescript_config(
+    name = "server_tsconfig",
+    testonly = True,
+    src = "framework_types.server.tsconfig.json",
+    generated_types = ":framework_types_server",
     visibility = ["//visibility:public"],
     deps = [
         "//:node_modules/@types/node",
@@ -93,6 +106,21 @@ diff_test(
     testonly = True,
     file1 = "clean.exit.expected",
     file2 = ":nuxt_config_exit_report",
+)
+
+tsc_report(
+    name = "server_exit_report",
+    testonly = True,
+    kind = "exit",
+    target = "//vue/tests/fixtures/nuxt/server/api:hello",
+)
+
+diff_test(
+    name = "server_exit_test",
+    size = "small",
+    testonly = True,
+    file1 = "clean.exit.expected",
+    file2 = ":server_exit_report",
 )
 
 starlark_library(

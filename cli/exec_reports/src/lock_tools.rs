@@ -1,9 +1,11 @@
 #[cfg(test)]
 mod tests {
     use super::{
-        BazelHead, Probe, QueryResult, QueryRunner, Resolver, keep_analysis_state, label_key,
-        parse_probes, probe, ready,
+        BEP_FILE, BazelHead, Probe, QueryResult, QueryRunner, Resolver, build, keep_analysis_state,
+        label_key, parse_probes, probe, ready,
     };
+    use core::cell::RefCell;
+    use dx_bep_testing::encode_stream;
     use std::collections::HashMap;
     use std::io;
     use std::path::{Path, PathBuf};
@@ -59,6 +61,59 @@ mod tests {
         fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
             self.cquery.run_query(argv, cwd)
         }
+    }
+
+    struct Reports {
+        code: i32,
+        built: &'static [&'static str],
+        calls: RefCell<usize>,
+    }
+
+    impl dx_process::Runner for Reports {
+        fn run(
+            &self,
+            argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            *self.calls.borrow_mut() += 1;
+            let mut events = String::new();
+            for label in self.built {
+                events.push_str("{\"id\":{\"targetCompleted\":{\"label\":\"");
+                events.push_str(label);
+                events.push_str("\"}},\"completed\":{\"success\":true}}\n");
+            }
+            let path = argv
+                .iter()
+                .find_map(|arg| arg.strip_prefix(BEP_FILE))
+                .ok_or_else(|| io::Error::other("no event file"))?;
+            std::fs::write(path, encode_stream(&events).map_err(io::Error::other)?)?;
+            Ok(dx_process::ChildStatus::new(Some(self.code), None))
+        }
+    }
+
+    #[test]
+    fn one_build_names_the_resolvers_that_did_not_build() {
+        let runner = Reports {
+            code: 1,
+            built: &["@@//a:lock"],
+            calls: RefCell::new(0),
+        };
+        let failed = build(
+            &runner,
+            Path::new("."),
+            &head(),
+            &[],
+            &["//a:lock", "//b:lock"],
+        );
+        assert_eq!(
+            failed,
+            HashMap::from([(
+                "//b:lock",
+                "//b:lock did not build: bazel exited 1".to_owned()
+            )])
+        );
+        assert_eq!(*runner.calls.borrow(), 1);
     }
 
     struct Builds(i32);
@@ -289,13 +344,18 @@ mod tests {
 }
 
 use core::iter;
+use dx_bep::{built_target, for_each_event};
 use dx_plan::plan::PROBE_EXPR;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{BazelHead, Runner};
 use dx_tool_sys::text::plain_stderr;
 use dx_update::backend;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{self, BufReader};
 use std::path::Path;
+
+const BEP_FILE: &str = "--build_event_binary_file=";
 
 const KEEP_ANALYSIS_STATE: [&str; 3] = [
     "--track_incremental_state",
@@ -520,30 +580,45 @@ fn build<'a>(
     run_env: &[(&str, &str)],
     resolvers: &[&'a str],
 ) -> HashMap<&'a str, String> {
-    let attempt = |batch: &[&str]| {
-        let argv = backend::resolver_build_argv(head, batch);
-        match runner.run(&argv, workspace, run_env) {
-            Ok(status) if status.code == Some(0i32) => None,
-            Ok(status) => Some(format!("bazel exited {}", exit_text(status.code))),
-            Err(error) => Some(error.to_string()),
-        }
-    };
-    let failed = |resolver: &str, detail: String| format!("{resolver} did not build: {detail}");
-    let Some(detail) = (!resolvers.is_empty())
-        .then(|| attempt(resolvers))
-        .flatten()
-    else {
+    if resolvers.is_empty() {
         return HashMap::new();
-    };
-    match resolvers {
-        [resolver] => HashMap::from([(*resolver, failed(resolver, detail))]),
-        _ => resolvers
-            .iter()
-            .filter_map(|resolver| {
-                attempt(&[*resolver]).map(|reason| (*resolver, failed(resolver, reason)))
-            })
-            .collect(),
     }
+    let (detail, built) = match keep_going_build(runner, workspace, head, run_env, resolvers) {
+        Ok((None, _)) => return HashMap::new(),
+        Ok((Some(detail), built)) => (detail, built),
+        Err(error) => (error.to_string(), HashSet::new()),
+    };
+    resolvers
+        .iter()
+        .filter(|resolver| !label_key(resolver).is_some_and(|key| built.contains(&key)))
+        .map(|resolver| (*resolver, format!("{resolver} did not build: {detail}")))
+        .collect()
+}
+
+fn keep_going_build(
+    runner: &dyn Runner,
+    workspace: &Path,
+    head: &BazelHead,
+    run_env: &[(&str, &str)],
+    resolvers: &[&str],
+) -> io::Result<(Option<String>, HashSet<String>)> {
+    let events = tempfile::NamedTempFile::new()?;
+    let mut argv = backend::resolver_build_argv(head, resolvers);
+    argv.push("--keep_going".to_owned());
+    argv.push(format!("{BEP_FILE}{}", events.path().display()));
+    let status = runner.run(&argv, workspace, run_env)?;
+    if status.code == Some(0i32) {
+        return Ok((None, HashSet::new()));
+    }
+    let mut built = HashSet::new();
+    for_each_event(BufReader::new(File::open(events.path())?), |event| {
+        built.extend(built_target(&event).and_then(label_key));
+    })
+    .map_err(io::Error::other)?;
+    Ok((
+        Some(format!("bazel exited {}", exit_text(status.code))),
+        built,
+    ))
 }
 
 fn execution_root(

@@ -142,6 +142,8 @@ If tests pass but report no lines at all, such as a scope with only shell tests,
 
 Zig and Fortran are measured with kcov on Linux, on processors rules_dx has a kcov release for. On macOS and Windows, Zig uses sancov and Fortran is not measured.
 
+A Windows program can't measure both Swift and Rust: the two write different profile formats, and the test ends with `number of counters is zero`. Add `features = ["-swift.coverage"]` to each `swift_library` that a Rust target links. The Rust lines are then measured and the Swift lines are not.
+
 ## Exclude code from coverage
 
 Mark one line with `LCOV_EXCL_LINE`, or a block with `LCOV_EXCL_START` and `LCOV_EXCL_STOP`:

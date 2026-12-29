@@ -367,7 +367,6 @@ filegroup(
 no_build_paths_test(
     name = "bundle_install_paths_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     targets = [":installed_gems"],
 )
 
@@ -418,7 +417,6 @@ ruby_missing_cc_toolchain_tests(
 ruby_gem_compiler_tests(
     name = "gem_compiler_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 alias(

@@ -5,4 +5,9 @@ import { pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
 const eslintRoot = dirname(require.resolve("eslint/package.json"));
-await import(pathToFileURL(join(eslintRoot, "bin", "eslint.js")).href);
+if (process.argv[2] === "--dx-serve") {
+	const { serve } = await import("./eslint_serve.mjs");
+	await serve(eslintRoot);
+} else {
+	await import(pathToFileURL(join(eslintRoot, "bin", "eslint.js")).href);
+}

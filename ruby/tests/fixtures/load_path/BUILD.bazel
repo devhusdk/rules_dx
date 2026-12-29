@@ -1,5 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "except_on")
 load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
@@ -35,7 +34,6 @@ genrule(
     name = "built_area",
     outs = ["area.txt"],
     cmd = "$(execpath :area) > $@",
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     tools = [":area"],
 )
 
@@ -44,7 +42,6 @@ ruby_test(
     srcs = ["test/built_area_test.rb"],
     data = [":built_area"],
     env = {"AREA": "$(rootpath :built_area)"},
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["@gems//minitest"],
 )
 

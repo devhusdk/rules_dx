@@ -31,7 +31,7 @@ load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//d:defs.bzl", "d_binary", "d_test")
 load("//dart:defs.bzl", "dart_binary", "dart_library", "dart_test")
 load("//elixir:defs.bzl", "elixir_app", "elixir_binary", "elixir_test")
-load("//erlang:defs.bzl", "erlang_app", "erlang_binary", "erlang_ct_test", "erlang_test")
+load("//erlang:defs.bzl", "erlang_app", "erlang_binary", "erlang_ct_test", "erlang_nif", "erlang_test")
 load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
@@ -259,6 +259,13 @@ def _java_grpc_subjects():
     java_grpc_library(name = "grpc_data_java_grpc", proto = ":grpc_data_proto", java_proto = ":grpc_data_java_proto", grpc = [":grpc_data_library"], **attrs)
     return [":grpc_data_java_grpc"]
 
+def _erlang_native_subjects():
+    attrs = {"testonly": True, "tags": ["manual"]}
+    erlang_nif(name = "erlang_data_nif", srcs = [_source("erlang_data_nif.c")], data = [":carrier"], **attrs)
+    erlang_app(name = "erlang_priv_app", app_name = "erlang_priv_app", srcs = [_source("erlang_priv_app.erl")], priv = [":carrier"], **attrs)
+    elixir_app(name = "elixir_priv_app", app_name = "elixir_priv_app", srcs = [_source("elixir_priv_app.ex")], priv = [":carrier"], **attrs)
+    return [":erlang_data_nif", ":erlang_priv_app", ":elixir_priv_app"]
+
 def wrapper_tests(data_runfiles_name, providers_name, **kwargs):
     """Declares a library, a binary and a test of each language, and the tests that their wrappers keep data runfiles and providers."""
     _carrier(name = "carrier", testonly = True)
@@ -272,7 +279,7 @@ def wrapper_tests(data_runfiles_name, providers_name, **kwargs):
     })
     _data_runfiles_test(
         name = data_runfiles_name,
-        subjects = subjects.programs + beam.programs + ocaml + _java_grpc_subjects(),
+        subjects = subjects.programs + beam.programs + ocaml + _java_grpc_subjects() + _erlang_native_subjects(),
         target_under_test = ":carrier",
         target_compatible_with = linux_only,
         **kwargs,

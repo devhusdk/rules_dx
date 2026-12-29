@@ -438,92 +438,124 @@ func (p testPackage) subject(t *testing.T, build string, r *rule.Rule) string {
 
 var siblingSpellings = []string{":demo", "demo", "//crates/demo", "//crates/demo:demo", "@//crates/demo", "@//crates/demo:demo", "@@//crates/demo:demo", "@workspace//crates/demo"}
 
+const randomLayouts = 200
+
 func TestRandomLayouts(t *testing.T) {
-	const tested = "#[test]\nfn works() {}\n"
 	random := rand.New(rand.NewPCG(19658, 1))
-	pick := func(from ...string) string { return from[random.IntN(len(from))] }
 	repos := map[string]*config.Config{}
-	for layout := range 1500 {
-		files := map[string]string{"crates/other/src/lib.rs": tested}
-		write := func(name, content string) { files["crates/demo/"+name] = content }
-		switch random.IntN(4) {
+	for layout := range randomLayouts {
+		checkRandomLayout(t, random, repos, layout)
+	}
+}
+
+func FuzzRandomLayouts(f *testing.F) {
+	f.Add(uint64(0))
+	f.Fuzz(func(t *testing.T, seed uint64) {
+		checkRandomLayout(t, rand.New(rand.NewPCG(19658, seed)), map[string]*config.Config{}, 0)
+	})
+}
+
+func checkRandomLayout(t *testing.T, random *rand.Rand, repos map[string]*config.Config, layout int) {
+	const tested = "#[test]\nfn works() {}\n"
+	pick := func(from ...string) string { return from[random.IntN(len(from))] }
+	files := map[string]string{"crates/other/src/lib.rs": tested}
+	write := func(name, content string) { files["crates/demo/"+name] = content }
+	switch random.IntN(4) {
+	case 0:
+		write("src/lib.rs", "pub fn plain() {}\n")
+	case 1:
+		write("src/lib.rs", "#[cfg(test)]\nmod checks;\n")
+		write("src/checks.rs", tested)
+	default:
+		write("src/lib.rs", tested)
+	}
+	if random.IntN(3) == 0 {
+		write("src/main.rs", pick("fn main() {}\n", "fn main() {}\n"+tested))
+	}
+	roots := []string{"src/lib.rs", "src/main.rs", "tests/gone.rs"}
+	for _, stem := range []string{"demo", "demo_unit", "demo_bin", "login"} {
+		root := "tests/" + stem + ".rs"
+		roots = append(roots, root)
+		if random.IntN(3) == 0 {
+			write(root, tested)
+		}
+	}
+	if random.IntN(3) == 0 {
+		write("Cargo.toml", "[package]\nname = \"demo\"\nedition = \"2021\"\n")
+	}
+	var build strings.Builder
+	libraries := []string{"", "core", "demo"}
+	if files["crates/demo/src/main.rs"] != "" {
+		libraries = libraries[:2]
+	}
+	if name := pick(libraries...); name != "" {
+		fmt.Fprintf(&build, "rust_library(\n    name = %q,\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n)\n\n", name)
+	}
+	names := []string{"demo_test", "demo_unit_test", "demo_integration_test", "demo_bin_test", "login_test", "checks", "slow"}
+	random.Shuffle(len(names), func(i, j int) { names[i], names[j] = names[j], names[i] })
+	for _, name := range names[:random.IntN(5)] {
+		if random.IntN(12) == 0 {
+			build.WriteString("# keep\n")
+		}
+		fmt.Fprintf(&build, "rust_test(\n    name = %q,\n", name)
+		switch random.IntN(6) {
 		case 0:
-			write("src/lib.rs", "pub fn plain() {}\n")
+			fmt.Fprintf(&build, "    srcs = [%q],\n", pick(roots...))
 		case 1:
-			write("src/lib.rs", "#[cfg(test)]\nmod checks;\n")
-			write("src/checks.rs", tested)
+			root := pick(roots...)
+			fmt.Fprintf(&build, "    srcs = [%q],\n    crate_root = %q,\n", root, pick(root, ":"+root))
+		case 2:
+			fmt.Fprintf(&build, "    crate = select({\"//conditions:default\": %q}),\n", pick(":demo", "//crates/other"))
 		default:
-			write("src/lib.rs", tested)
+			fmt.Fprintf(&build, "    crate = %q,\n", pick(append(siblingSpellings, "//crates/other", ":core", ":demo_bin")...))
 		}
-		if random.IntN(3) == 0 {
-			write("src/main.rs", pick("fn main() {}\n", "fn main() {}\n"+tested))
+		if random.IntN(2) == 0 {
+			build.WriteString("    size = \"large\",\n")
 		}
-		roots := []string{"src/lib.rs", "src/main.rs", "tests/gone.rs"}
-		for _, stem := range []string{"demo", "demo_unit", "demo_bin", "login"} {
-			root := "tests/" + stem + ".rs"
-			roots = append(roots, root)
-			if random.IntN(3) == 0 {
-				write(root, tested)
-			}
+		if random.IntN(3) > 0 {
+			fmt.Fprintf(&build, "    args = [%q],\n", name)
 		}
-		if random.IntN(3) == 0 {
-			write("Cargo.toml", "[package]\nname = \"demo\"\nedition = \"2021\"\n")
+		build.WriteString(")\n\n")
+	}
+	tree := fmt.Sprint(files)
+	if repos[tree] == nil {
+		repos[tree] = newTestRepo(t, files)
+	}
+	pkg := newTestPackage(t, repos[tree], files, build.String())
+	before := pkg.load(t, build.String()).Format()
+	first := pkg.generate(t, build.String())
+	if second := pkg.generate(t, first); second != first {
+		t.Fatalf("layout %d: files %v: second run changed\n%s\nto\n%s\nwritten:\n%s", layout, slices.Sorted(maps.Keys(files)), first, second, before)
+	}
+	after := pkg.tests(t, first)
+	for _, old := range pkg.tests(t, build.String()) {
+		args := old.AttrStrings("args")
+		subject := pkg.subject(t, first, old)
+		if args == nil || strings.HasSuffix(subject, ".rs") && files["crates/demo/"+subject] == "" {
+			continue
 		}
-		var build strings.Builder
-		libraries := []string{"", "core", "demo"}
-		if files["crates/demo/src/main.rs"] != "" {
-			libraries = libraries[:2]
+		at := slices.IndexFunc(after, func(r *rule.Rule) bool { return slices.Equal(r.AttrStrings("args"), args) })
+		if at < 0 || after[at].Name() != old.Name() || pkg.subject(t, first, after[at]) != subject {
+			t.Fatalf("layout %d: files %v: test %s of %s was taken over:\n%s\nwritten:\n%s", layout, slices.Sorted(maps.Keys(files)), old.Name(), subject, first, before)
 		}
-		if name := pick(libraries...); name != "" {
-			fmt.Fprintf(&build, "rust_library(\n    name = %q,\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n)\n\n", name)
+	}
+}
+
+func TestAHandNamedUnitTestFollowsTheManifestEdition(t *testing.T) {
+	files := map[string]string{
+		"crates/demo/Cargo.toml":    "[package]\nname = \"demo\"\nedition = \"2021\"\n",
+		"crates/demo/src/lib.rs":    "#[cfg(test)]\nmod checks;\n",
+		"crates/demo/src/checks.rs": "#[test]\nfn works() {}\n",
+	}
+	library := "rust_library(\n    name = \"core\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n)\n\n"
+	build := library + "rust_test(\n    name = \"checks\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    edition = \"2018\",\n)\n"
+	pkg := newTestPackage(t, newTestRepo(t, files), files, build)
+	tests := pkg.tests(t, pkg.generate(t, build))
+	at := slices.IndexFunc(tests, func(r *rule.Rule) bool { return r.Name() == "checks" })
+	if at < 0 || tests[at].AttrString("edition") != "2021" {
+		for _, r := range tests {
+			t.Log(r.Name(), r.Kind(), r.AttrString("edition"), r.AttrString("crate_root"), r.AttrString("crate"))
 		}
-		names := []string{"demo_test", "demo_unit_test", "demo_integration_test", "demo_bin_test", "login_test", "checks", "slow"}
-		random.Shuffle(len(names), func(i, j int) { names[i], names[j] = names[j], names[i] })
-		for _, name := range names[:random.IntN(5)] {
-			if random.IntN(12) == 0 {
-				build.WriteString("# keep\n")
-			}
-			fmt.Fprintf(&build, "rust_test(\n    name = %q,\n", name)
-			switch random.IntN(6) {
-			case 0:
-				fmt.Fprintf(&build, "    srcs = [%q],\n", pick(roots...))
-			case 1:
-				root := pick(roots...)
-				fmt.Fprintf(&build, "    srcs = [%q],\n    crate_root = %q,\n", root, pick(root, ":"+root))
-			case 2:
-				fmt.Fprintf(&build, "    crate = select({\"//conditions:default\": %q}),\n", pick(":demo", "//crates/other"))
-			default:
-				fmt.Fprintf(&build, "    crate = %q,\n", pick(append(siblingSpellings, "//crates/other", ":core", ":demo_bin")...))
-			}
-			if random.IntN(2) == 0 {
-				build.WriteString("    size = \"large\",\n")
-			}
-			if random.IntN(3) > 0 {
-				fmt.Fprintf(&build, "    args = [%q],\n", name)
-			}
-			build.WriteString(")\n\n")
-		}
-		tree := fmt.Sprint(files)
-		if repos[tree] == nil {
-			repos[tree] = newTestRepo(t, files)
-		}
-		pkg := newTestPackage(t, repos[tree], files, build.String())
-		before := pkg.load(t, build.String()).Format()
-		first := pkg.generate(t, build.String())
-		if second := pkg.generate(t, first); second != first {
-			t.Fatalf("layout %d: files %v: second run changed\n%s\nto\n%s\nwritten:\n%s", layout, slices.Sorted(maps.Keys(files)), first, second, before)
-		}
-		after := pkg.tests(t, first)
-		for _, old := range pkg.tests(t, build.String()) {
-			args := old.AttrStrings("args")
-			subject := pkg.subject(t, first, old)
-			if args == nil || strings.HasSuffix(subject, ".rs") && files["crates/demo/"+subject] == "" {
-				continue
-			}
-			at := slices.IndexFunc(after, func(r *rule.Rule) bool { return slices.Equal(r.AttrStrings("args"), args) })
-			if at < 0 || after[at].Name() != old.Name() || pkg.subject(t, first, after[at]) != subject {
-				t.Fatalf("layout %d: files %v: test %s of %s was taken over:\n%s\nwritten:\n%s", layout, slices.Sorted(maps.Keys(files)), old.Name(), subject, first, before)
-			}
-		}
+		t.Errorf("checks did not follow the manifest edition")
 	}
 }

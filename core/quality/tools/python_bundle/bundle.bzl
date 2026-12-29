@@ -1,8 +1,12 @@
 """Builds the relocatable archive of one core Python quality tool for one release platform."""
 
+load("//core/modules:versions.bzl", "PYTHON_VERSION")
+
 visibility("private")
 
 _DEP_GROUP = "@rules_py//uv/private/constraints/dep_group:dep_group"
+
+_PYTHON_VERSION_FLAG = "@rules_py//py/private/interpreter:python_version"
 
 _WheelsInfo = provider(doc = "The wheels of a locked package and of everything it depends on.", fields = ["wheels"])
 
@@ -18,12 +22,13 @@ def _wheels_transition_impl(_settings, attr):
     return {
         "//command_line_option:platforms": [str(Label("//tools/platforms:" + attr.platform))],
         _DEP_GROUP: attr.dep_group,
+        _PYTHON_VERSION_FLAG: PYTHON_VERSION,
     }
 
 _wheels_transition = transition(
     implementation = _wheels_transition_impl,
     inputs = [],
-    outputs = ["//command_line_option:platforms", _DEP_GROUP],
+    outputs = ["//command_line_option:platforms", _DEP_GROUP, _PYTHON_VERSION_FLAG],
 )
 
 def _impl(ctx):
@@ -61,8 +66,8 @@ python_tool_bundle = rule(
         "tool_main": attr.label(allow_single_file = True, mandatory = True, doc = "The <launcher>_main.py that dx_bundle_tool runs."),
         "tool_modules": attr.label_list(allow_files = [".py"], mandatory = True, doc = "The modules tool_main imports beside the locked packages, copied next to it."),
         "uv_platform": attr.string(mandatory = True, doc = "The uv --python-platform the wheels are locked for."),
-        "_interpreter": attr.label(default = "//python:interpreter", allow_single_file = True, cfg = "exec"),
-        "_interpreter_files": attr.label(default = "//python:interpreter_files", cfg = "exec"),
+        "_interpreter": attr.label(default = "//python:tool_interpreter", allow_single_file = True, cfg = "exec"),
+        "_interpreter_files": attr.label(default = "//python:tool_interpreter_files", cfg = "exec"),
         "_pack": attr.label(default = ":pack_bundle.py", allow_single_file = True, cfg = "exec"),
         "_script": attr.label(default = ":build_bundle", executable = True, cfg = "exec"),
         "_uv": attr.label(default = "@dx_tools//:uv", executable = True, cfg = "exec"),

@@ -87,6 +87,17 @@ mod tests {
     }
 
     #[test]
+    fn a_test_run_takes_the_same_build_flags_and_may_replace_the_analysis() {
+        let tested = record(&[("DX_VERB", "test"), ("SCOPE", "--output=json //a:b")]);
+        assert_eq!(tested.dx, ["test", "--output=json", "//a:b", "--"]);
+        assert!(tested.check.iter().any(|word| word == "--//config:cross_tests"));
+        assert!(!tested
+            .check
+            .iter()
+            .any(|word| word.starts_with("--allow_analysis_cache_discard")));
+    }
+
+    #[test]
     fn the_check_stops_five_minutes_before_the_job_timeout() {
         let started = record(&[
             ("DX_JOB_STARTED", "1000000"),

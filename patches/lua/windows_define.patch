@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/bazel-central-registry)
+Upstream: bazelbuild/bazel-central-registry#12666
 Why: luaconf.h defines LUA_USE_WINDOWS itself on Windows, so the define of the build file redefines it in every source file
 --- a/BUILD.bazel
 +++ b/BUILD.bazel

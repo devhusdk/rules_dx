@@ -1,4 +1,4 @@
-Upstream: held (lunarmodules/luasystem)
+Upstream: lunarmodules/luasystem#108
 Why: the MSVC code uses SIZE_MAX, isatty and _kbhit without the headers that declare them, so it does not compile for Windows
 --- a/luasystem/src/compat.h
 +++ b/luasystem/src/compat.h

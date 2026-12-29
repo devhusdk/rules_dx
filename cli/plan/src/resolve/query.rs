@@ -111,7 +111,6 @@ fn run_partial(
     Ok(result)
 }
 
-/// Runs a query argv with its expression read from a file, so it has no length limit.
 pub fn run_with_query_file(
     mut argv: Vec<String>,
     expression: &str,

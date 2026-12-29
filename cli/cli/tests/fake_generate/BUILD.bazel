@@ -1,16 +1,22 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_binary")
+load("//tools/testing:uninstrumented_binary.bzl", "uninstrumented_binary")
 
 package(default_testonly = True)
 
-rust_binary(
+uninstrumented_binary(
     name = "fake_generate",
-    srcs = ["main.rs"],
+    binary = ":fake_generate_tool",
     visibility = [
         "//cli/cli/tests/adopt:__pkg__",
         "//cli/cli/tests/agents:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
+)
+
+rust_binary(
+    name = "fake_generate_tool",
+    srcs = ["main.rs"],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/update:dx_update",

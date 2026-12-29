@@ -1,3 +1,4 @@
+use dx_env_vars::REMOTE_CACHE_OFF;
 use std::io::Write;
 
 use clap::ValueEnum as _;
@@ -33,7 +34,7 @@ use dx_plan::plan;
 use dx_plan::reports;
 use dx_plan::resolve::{QueryRunner, ResolveError, RuleGraph};
 use dx_process::rc::BazelRcPolicy;
-use dx_process::remote_cache::{Credential, OFF_ENV, RemoteState, RemoteStatus};
+use dx_process::remote_cache::{Credential, RemoteState, RemoteStatus};
 use dx_settings::Settings;
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
@@ -397,8 +398,8 @@ fn remote_cache_check(
         RemoteStatus::TurnedOff => {
             return check(
                 "warn",
-                format!("{url} is off: {OFF_ENV}=1"),
-                format!("unset {OFF_ENV}"),
+                format!("{url} is off: {REMOTE_CACHE_OFF}=1"),
+                format!("unset {REMOTE_CACHE_OFF}"),
             );
         }
         RemoteStatus::MissingKey(_)

@@ -124,6 +124,11 @@ fn json_files_are_checked_against_the_schema_in_their_root_key() {
                 &[(REMOTE, 1, 2, "npm package")],
             ),
             (
+                "in an installed Composer package",
+                r#"{"$schema": "../vendor/acme/t.schema.json"}"#,
+                &[(REMOTE, 1, 2, "`a/t.schema.json`")],
+            ),
+            (
                 "outside the repository",
                 r#"{"$schema": "../../t.json"}"#,
                 &[(REMOTE, 1, 2, "../../t.json")],

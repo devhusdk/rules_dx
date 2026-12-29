@@ -739,6 +739,7 @@ single_version_override(
         "//patches:rules_kotlin/lazy_lcov_merger.patch",
         "//patches:rules_kotlin/common_srcs.patch",
         "//patches:rules_kotlin/associates_of_several_libraries.patch",
+        "//patches:rules_kotlin/coverage_abi_compile_jar.patch",
     ],
     version = "2.5.0",
 )
@@ -3133,6 +3134,7 @@ single_version_override(
         "//patches:rules_flutter/go_router_pub_extension.patch",
         "//patches:rules_flutter/pub_command_of_rules_dx.patch",
         "//patches:rules_flutter/windows_arm64_host.patch",
+        "//patches:rules_flutter/macro_labels.patch",
     ],
     version = "0.4.1",
 )
@@ -3773,7 +3775,7 @@ oci.pull(
 )
 oci.pull(
     name = "dotnet_runtime",
-    digest = "sha256:2aab48e9619381d996363a9cdfc23d7f3b3c33a4d86f79e8c5c5b9be716ed7ab",
+    digest = "sha256:639f4ab807acb664990296050054c96d1e3375caaf49a416805bc9ce6391ca7e",
     image = "mcr.microsoft.com/dotnet/runtime",
     platforms = [
         "linux/amd64",
@@ -4282,6 +4284,11 @@ crate.annotation_select(
 )
 crate.annotation(
     crate = "lcov",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
+    crate = "zlib-rs",
     repositories = ["dx_crates"],
     rustc_flags = ["-Copt-level=3"],
 )

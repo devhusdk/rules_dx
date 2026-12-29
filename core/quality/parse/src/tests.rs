@@ -2557,3 +2557,53 @@ fn a_formatter_that_could_not_parse_one_file_fails_beside_an_unformatted_one() {
         );
     }
 }
+
+#[test]
+fn ansible_lint_keeps_only_load_failures_from_dependency_files() {
+    let result = |rule: &str, path: &str| {
+        format!(
+            r#"{{"ruleId":"{rule}","level":"error","message":{{"text":"msg"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"file:///s/{path}"}},"region":{{"startLine":1}}}}}}]}}"#
+        )
+    };
+    let report = |results: &[String]| {
+        Output {
+        code: Some(2i32),
+        stderr: Vec::new(),
+        stdout: format!(
+            r#"{{"version":"2.1.0","runs":[{{"tool":{{"driver":{{"name":"ansible-lint"}}}},"results":[{}]}}]}}"#,
+            results.join(",")
+        )
+        .into_bytes(),
+    }
+    };
+    let batch = Batch {
+        around: &[("/s/roles/web/tasks/main.yml", "roles/web/tasks/main.yml")],
+        names: &["/s/site.yml"],
+        rels: &["site.yml"],
+        staged: &["/s/site.yml"],
+        ..unchecked()
+    };
+    let style = result("name[casing]", "roles/web/tasks/main.yml");
+    assert_eq!(
+        parse_output(
+            "ansible_lint",
+            "ansible_lint",
+            &report(slice::from_ref(&style)),
+            &batch
+        ),
+        Ok(Vec::new())
+    );
+    let found = parse_output(
+        "ansible_lint",
+        "ansible_lint",
+        &report(&[
+            style,
+            result("syntax-check[specific]", "roles/web/tasks/main.yml"),
+            result("name[casing]", "site.yml"),
+        ]),
+        &batch,
+    )
+    .unwrap();
+    let files: Vec<&str> = found.iter().map(|each| each.file.as_str()).collect();
+    assert_eq!(files, ["/s/roles/web/tasks/main.yml", "/s/site.yml"]);
+}

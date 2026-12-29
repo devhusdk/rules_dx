@@ -3,6 +3,7 @@ package common
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -131,6 +132,33 @@ def wrapped(name):
 			args := language.GenerateArgs{Config: &config.Config{RepoRoot: root}, File: file}
 			if got := MayBeOutput(args, map[string]rule.KindInfo{"own_library": {}})(tc.entry); got != tc.want {
 				t.Errorf("MayBeOutput(%q) = %v, want %v", tc.entry, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUnreadableMacroFileIsAnError(t *testing.T) {
+	for _, tc := range []struct {
+		name, directory string
+		want            []string
+	}{
+		{name: "missing"},
+		{name: "unreadable", directory: "defs.bzl", want: []string{"starlark: : read defs.bzl: "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(root, tc.directory), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("load(\":defs.bzl\", \"made\")\n\nmade(name = \"s\")\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			Errors.Reset()
+			MayBeOutput(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, File: file}, nil)("s.txt")
+			got := Messages(Errors.Take())
+			if len(got) != len(tc.want) || len(got) > 0 && !strings.HasPrefix(got[0], tc.want[0]) {
+				t.Errorf("errors = %q, want %q", got, tc.want)
 			}
 		})
 	}

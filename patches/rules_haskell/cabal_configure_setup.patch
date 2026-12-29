@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2564, held (tweag/rules_haskell)
 Why: Cabal reads only the Setup script next to the .cabal file, and a configure script calls a shell and other programs of the system
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl

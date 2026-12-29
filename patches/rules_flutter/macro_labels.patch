@@ -1,0 +1,235 @@
+Upstream: held (aran/rules_flutter)
+Why: The Android, iOS and macOS macros name `@rules_flutter` labels as strings, which resolve in the repository of the calling BUILD file. A module that reaches the macros through a wrapper such as rules_dx cannot see `rules_flutter`, so its app fails to load. `Label` resolves them in `rules_flutter`.
+
+diff -ruN a/flutter/android.bzl b/flutter/android.bzl
+--- a/flutter/android.bzl
++++ b/flutter/android.bzl
+@@ -183,9 +183,9 @@
+     than failing on it. Its dependents are skipped with it.
+     """
+     return select({
+-        "@rules_flutter//flutter/private:android_arm": [],
+-        "@rules_flutter//flutter/private:android_arm64": [],
+-        "@rules_flutter//flutter/private:android_x64": [],
++        Label("@rules_flutter//flutter/private:android_arm"): [],
++        Label("@rules_flutter//flutter/private:android_arm64"): [],
++        Label("@rules_flutter//flutter/private:android_x64"): [],
+         "//conditions:default": [Label("@platforms//:incompatible")],
+     })
+ 
+@@ -337,9 +337,9 @@
+ # `bazel query` and the tooling built on it load them all; a build resolves
+ # only the one it takes.
+ _ENGINE_FOR_CPU = {
+-    "@rules_flutter//flutter/private:android_arm": [flutter_label("@flutter_android_engine_arm//:stripped")],
+-    "@rules_flutter//flutter/private:android_arm64": [flutter_label("@flutter_android_engine_arm64//:stripped")],
+-    "@rules_flutter//flutter/private:android_x64": [flutter_label("@flutter_android_engine_x64//:stripped")],
++    Label("@rules_flutter//flutter/private:android_arm"): [flutter_label("@flutter_android_engine_arm//:stripped")],
++    Label("@rules_flutter//flutter/private:android_arm64"): [flutter_label("@flutter_android_engine_arm64//:stripped")],
++    Label("@rules_flutter//flutter/private:android_x64"): [flutter_label("@flutter_android_engine_x64//:stripped")],
+ }
+ 
+ _NO_ENGINE_FOR_PLATFORM = (
+@@ -442,7 +442,7 @@
+         name = name,
+         exports = ["_%s_jar" % name] + _ANDROIDX_EMBEDDING_DEPS + ([] if neverlink else engine) +
+                   ([_LISTENABLEFUTURE_RUNTIME] if listenablefuture else []),
+-        proguard_specs = ["@rules_flutter//flutter/private/runners/android:flutter_engine_proguard.pro"],
++        proguard_specs = [Label("@rules_flutter//flutter/private/runners/android:flutter_engine_proguard.pro")],
+         neverlink = neverlink,
+         tags = tags,
+         target_compatible_with = compatible_with,
+@@ -512,7 +512,7 @@
+ 
+     expand_template(
+         name = "__%s_dbg" % name,
+-        template = "@rules_flutter//flutter/private/runners/android:AndroidManifest.xml",
++        template = Label("@rules_flutter//flutter/private/runners/android:AndroidManifest.xml"),
+         out = "__%s_dbg/AndroidManifest.xml" % name,
+         substitutions = substitutions | {
+             "INTERNET_PERMISSION": "<uses-permission android:name=\"android.permission.INTERNET\"/>",
+@@ -522,7 +522,7 @@
+ 
+     expand_template(
+         name = "__%s_opt" % name,
+-        template = "@rules_flutter//flutter/private/runners/android:AndroidManifest.xml",
++        template = Label("@rules_flutter//flutter/private/runners/android:AndroidManifest.xml"),
+         out = "__%s_opt/AndroidManifest.xml" % name,
+         substitutions = substitutions | {
+             "INTERNET_PERMISSION": "",
+@@ -533,9 +533,9 @@
+     native.alias(
+         name = name,
+         actual = select({
+-            "@rules_flutter//flutter/private:dbg": "__%s_dbg" % name,
++            Label("@rules_flutter//flutter/private:dbg"): "__%s_dbg" % name,
+             # Profile serves the VM service too, so it needs the socket.
+-            "@rules_flutter//flutter/private:profile": "__%s_dbg" % name,
++            Label("@rules_flutter//flutter/private:profile"): "__%s_dbg" % name,
+             "//conditions:default": "__%s_opt" % name,
+         }),
+         tags = tags,
+@@ -573,7 +573,7 @@
+     # Generate the MainActivity.kt with the correct package name.
+     expand_template(
+         name = "__%s_main_activity" % name,
+-        template = "@rules_flutter//flutter/private/runners/android:MainActivity.kt",
++        template = Label("@rules_flutter//flutter/private/runners/android:MainActivity.kt"),
+         out = "__%s_runner/MainActivity.kt" % name,
+         substitutions = {
+             "PACKAGE_NAME": namespace,
+@@ -586,7 +586,7 @@
+     if not actual_manifest:
+         expand_template(
+             name = "__%s_lib_manifest" % name,
+-            template = "@rules_flutter//flutter/private/runners/android:AndroidManifest.xml",
++            template = Label("@rules_flutter//flutter/private/runners/android:AndroidManifest.xml"),
+             out = "__%s_lib_manifest/AndroidManifest.xml" % name,
+             substitutions = {
+                 "PACKAGE_NAME": namespace,
+@@ -1122,7 +1122,7 @@
+                 tags = tags,
+                 testonly = testonly,
+             )
+-            variants["@rules_flutter//flutter/private:" + mode] = "__%s_manifest_merged_%s" % (name, mode)
++            variants[Label("@rules_flutter//flutter/private:" + mode)] = "__%s_manifest_merged_%s" % (name, mode)
+         actual_manifest = select(variants | {"//conditions:default": base_manifest})
+     else:
+         actual_manifest = base_manifest
+diff -ruN a/flutter/ios.bzl b/flutter/ios.bzl
+--- a/flutter/ios.bzl
++++ b/flutter/ios.bzl
+@@ -86,8 +86,8 @@
+ 
+ # Re-export constants for user BUILD files.
+ IOS_MINIMUM_OS_VERSION = _IOS_MINIMUM_OS_VERSION
+-IOS_DEFAULT_LAUNCH_STORYBOARD = "@rules_flutter//flutter/private/runners/ios:Base.lproj/LaunchScreen.storyboard"
+-IOS_DEFAULT_MAIN_STORYBOARD = "@rules_flutter//flutter/private/runners/ios:Base.lproj/Main.storyboard"
++IOS_DEFAULT_LAUNCH_STORYBOARD = Label("@rules_flutter//flutter/private/runners/ios:Base.lproj/LaunchScreen.storyboard")
++IOS_DEFAULT_MAIN_STORYBOARD = Label("@rules_flutter//flutter/private/runners/ios:Base.lproj/Main.storyboard")
+ 
+ # Add-to-app, for a host app built by Xcode (see README, "Add-to-app"): the
+ # application's App.xcframework, a copy of Flutter's own engine xcframework, an
+@@ -114,7 +114,7 @@
+ # The Dart VM service's Info.plist keys, merged into non-release builds so
+ # the engine can advertise the service over mDNS. Matches flutter_tools'
+ # xcode_backend.dart, which only adds them for non-release configurations.
+-_DART_VM_SERVICE_PLIST = "@rules_flutter//flutter/private/runners/ios:DartVmServiceMdns.plist"
++_DART_VM_SERVICE_PLIST = Label("@rules_flutter//flutter/private/runners/ios:DartVmServiceMdns.plist")
+ 
+ # -- Composable rules (Tier 2) ------------------------------------------------
+ #
+@@ -296,7 +296,7 @@
+ 
+     expand_template(
+         name = "__%s_plist" % name,
+-        template = "@rules_flutter//flutter/private/runners/ios:Info.plist",
++        template = Label("@rules_flutter//flutter/private/runners/ios:Info.plist"),
+         out = name + "/Info.plist",
+         substitutions = {
+             "APP_NAME": app_name,
+@@ -309,9 +309,9 @@
+     native.filegroup(
+         name = name,
+         srcs = ["__%s_plist" % name] + select({
+-            "@rules_flutter//flutter:release": [],
++            Label("@rules_flutter//flutter:release"): [],
+             "//conditions:default": [
+-                "@rules_flutter//flutter/private/runners/ios:DartVmServiceMdns.plist",
++                Label("@rules_flutter//flutter/private/runners/ios:DartVmServiceMdns.plist"),
+             ],
+         }),
+         tags = tags,
+@@ -390,11 +390,11 @@
+         name = library,
+         srcs = [
+             registrant,
+-            "@rules_flutter//flutter/private/runners/ios:AppDelegate.swift",
+-            "@rules_flutter//flutter/private/runners/ios:SceneDelegate.swift",
++            Label("@rules_flutter//flutter/private/runners/ios:AppDelegate.swift"),
++            Label("@rules_flutter//flutter/private/runners/ios:SceneDelegate.swift"),
+         ],
+         data = [
+-            "@rules_flutter//flutter/private/runners/ios:Base.lproj/Main.storyboard",
++            Label("@rules_flutter//flutter/private/runners/ios:Base.lproj/Main.storyboard"),
+         ],
+         module_name = module_name,
+         tags = tags,
+@@ -921,7 +921,7 @@
+         families = families,
+         minimum_os_version = minimum_os_version,
+         infoplists = select({
+-            "@rules_flutter//flutter:release": [actual_info_plist],
++            Label("@rules_flutter//flutter:release"): [actual_info_plist],
+             "//conditions:default": ["__%s_info_plist_dev" % name],
+         }),
+         version = version,
+@@ -929,12 +929,12 @@
+         provisioning_profile = provisioning_profile,
+         app_icons = app_icons,
+         resources = resources + ["__%s_privacy_manifests" % name] + select({
+-            "@rules_flutter//flutter/private:dbg": [],
++            Label("@rules_flutter//flutter/private:dbg"): [],
+             "//conditions:default": ["__%s_dropped_frameworks" % name],
+         }),
+         ipa_post_processor = user_post_processor if user_post_processor != None else select({
+-            "@rules_flutter//flutter/private:dbg": None,
+-            "//conditions:default": "@rules_flutter//flutter:ios_code_asset_post_processor",
++            Label("@rules_flutter//flutter/private:dbg"): None,
++            "//conditions:default": Label("@rules_flutter//flutter:ios_code_asset_post_processor"),
+         }),
+         deps = [
+             "__%s_app_runner" % name,
+diff -ruN a/flutter/macos.bzl b/flutter/macos.bzl
+--- a/flutter/macos.bzl
++++ b/flutter/macos.bzl
+@@ -208,7 +208,7 @@
+ 
+     expand_template(
+         name = name,
+-        template = "@rules_flutter//flutter/private/runners/macos:Info.plist",
++        template = Label("@rules_flutter//flutter/private/runners/macos:Info.plist"),
+         out = name + "/Info.plist",
+         substitutions = {"APP_NAME": app_name},
+         tags = tags,
+@@ -227,7 +227,7 @@
+ 
+     expand_template(
+         name = name,
+-        template = "@rules_flutter//flutter/private/runners/macos:MainMenu.xib",
++        template = Label("@rules_flutter//flutter/private/runners/macos:MainMenu.xib"),
+         out = name + "/MainMenu.xib",
+         substitutions = {"APP_NAME": app_name},
+         tags = tags,
+@@ -306,8 +306,8 @@
+         name = library,
+         srcs = [
+             registrant,
+-            "@rules_flutter//flutter/private/runners/macos:AppDelegate.swift",
+-            "@rules_flutter//flutter/private/runners/macos:MainFlutterWindow.swift",
++            Label("@rules_flutter//flutter/private/runners/macos:AppDelegate.swift"),
++            Label("@rules_flutter//flutter/private/runners/macos:MainFlutterWindow.swift"),
+         ],
+         module_name = module_name,
+         tags = tags,
+diff -ruN a/flutter/private/android_build_config.bzl b/flutter/private/android_build_config.bzl
+--- a/flutter/private/android_build_config.bzl
++++ b/flutter/private/android_build_config.bzl
+@@ -102,13 +102,13 @@
+         package = package,
+         fields = fields,
+         debug = select({
+-            "@rules_flutter//flutter/private:dbg": True,
+-            "@rules_flutter//flutter/private:profile": True,
++            Label("@rules_flutter//flutter/private:dbg"): True,
++            Label("@rules_flutter//flutter/private:profile"): True,
+             "//conditions:default": False,
+         }),
+         build_type = select({
+-            "@rules_flutter//flutter/private:dbg": "debug",
+-            "@rules_flutter//flutter/private:profile": "profile",
++            Label("@rules_flutter//flutter/private:dbg"): "debug",
++            Label("@rules_flutter//flutter/private:profile"): "profile",
+             "//conditions:default": "release",
+         }),
+         tags = tags,

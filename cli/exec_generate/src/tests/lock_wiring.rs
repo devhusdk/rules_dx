@@ -113,12 +113,19 @@ pub(super) fn write_settled(harness: &Harness, path: &str, text: &str) {
     dx_test_scratch::write_settled(&harness.workspace, path, text).expect("write");
 }
 
+enum Change {
+    Write(&'static str, &'static str),
+    Remove(&'static str),
+    Link(&'static str),
+}
+
 #[test]
 fn a_clean_check_is_not_rerun_until_an_input_changes() {
     let harness = module_lock_workspace("generate-clean-stamp", "check", "{}\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");
     write_settled(&harness, "pkg/defs.bzl", "");
     write_settled(&harness, "pkg/a.py", "x = 1\n");
+    let linked = dx_test_scratch::tempdir("dx-generate-linked-");
     let launches = || harness.build_argv.borrow().len();
     let run = |label: &str| {
         let (code, out, err) = harness.run(&["generate"]);
@@ -149,6 +156,38 @@ fn a_clean_check_is_not_rerun_until_an_input_changes() {
             "{path}: the next check is skipped again"
         );
     }
+    for (label, change) in [
+        ("new source", Change::Write("pkg/b.py", "y = 1\n")),
+        ("deleted source", Change::Remove("pkg/a.py")),
+        ("linked directory", Change::Link("linked")),
+        (
+            "file below a linked directory",
+            Change::Write("linked/c.py", "z = 1\n"),
+        ),
+    ] {
+        let before = launches();
+        match change {
+            Change::Write(path, text) => write_settled(&harness, path, text),
+            Change::Remove(path) => {
+                fs::remove_file(harness.workspace.join(path)).expect("remove");
+            }
+            Change::Link(path) => {
+                dx_os_sys_core::fs::link_dir(linked.path(), &harness.workspace.join(path))
+                    .expect("link");
+            }
+        }
+        run(label);
+        assert!(launches() > before, "{label} reruns generate");
+        let settled = launches();
+        run(label);
+        assert_eq!(launches(), settled, "{label}: the next check is skipped");
+    }
+    let before = launches();
+    write_settled(&harness, "MODULE.bazel.lock", "{}\n\n");
+    let (code, out, err) = harness.run(&["generate"]);
+    assert_ne!(code, 0i32, "a lock edited by hand is stale: {out}{err}");
+    assert!(launches() > before, "MODULE.bazel.lock reruns generate");
+    write_settled(&harness, "MODULE.bazel.lock", "{}\n");
     let outside = dx_test_scratch::tempdir("dx-generate-outside-rc-");
     let rc = outside.path().join("extra.rc");
     dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=1\n").expect("rc");
@@ -761,7 +800,7 @@ fn generate_apply_writes_the_cargo_members_and_updates_the_lock() {
         );
         let manifest = harness.workspace.join("Cargo.toml").display().to_string();
         let cargo = std::env::temp_dir()
-            .join(backend::CARGO_BIN_VAR)
+            .join(dx_env_vars::CARGO_BIN)
             .display()
             .to_string();
         let expected = vec![vec![
@@ -863,7 +902,7 @@ fn generate_updates_a_lock_that_an_interrupted_run_left_behind() {
 #[test]
 fn the_cargo_members_are_not_written_before_the_tools_are_built() {
     let mut harness = cargo_members("generate-members-tools", "default", "version = 4\n");
-    let _pinned = harness.pinned_tools.remove(backend::RUSTC_BIN_VAR);
+    let _pinned = harness.pinned_tools.remove(dx_env_vars::RUSTC_BIN);
     harness.bazel_code = 1i32;
     let written = std::time::UNIX_EPOCH + core::time::Duration::from_hours(24);
     fs::File::options()

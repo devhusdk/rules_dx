@@ -122,7 +122,7 @@ android_resources(
 
 java_library(
     name = "app",
-    srcs = ["App.java"],
+    srcs = ["src/main/java/com/example/app/App.java"],
     platforms = ["android"],
     deps = [":resources"],
 )
@@ -288,7 +288,7 @@ cc_binary(
 )
 ```
 
-`alwayslink` keeps the `#[no_mangle]` functions of `:core` exported. For an APK
+`alwayslink` keeps the `#[unsafe(no_mangle)]` functions of `:core` exported. For an APK
 you don't need the `cc_binary`: put `:core` in the `deps` of `android_apk`.
 
 ## Work on these rules

@@ -105,8 +105,6 @@ use std::process::Stdio;
 use std::sync::mpsc;
 use std::thread;
 
-pub const AGENT_BYPASS_ENV: &str = "DX_AGENT_BYPASS";
-
 pub const AGENT_ENVS: [&str; 13] = [
     "CLAUDECODE",
     "CODEX_THREAD_ID",
@@ -695,7 +693,7 @@ pub fn is_agent(get: &dyn Fn(&str) -> Option<String>) -> bool {
 #[must_use]
 #[inline]
 pub fn is_agent_bypass(get: &dyn Fn(&str) -> Option<String>) -> bool {
-    get(AGENT_BYPASS_ENV).as_deref() == Some("1")
+    get(dx_env_vars::AGENT_BYPASS).as_deref() == Some("1")
 }
 
 #[must_use]

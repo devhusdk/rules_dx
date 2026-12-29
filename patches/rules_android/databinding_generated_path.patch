@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_android)
+Upstream: bazelbuild/rules_android#630
 Why: Data binding writes a generated resource below a short name for its output root instead of below its whole exec path, so the path holds one `bazel-out/<configuration>/bin` instead of two. With two it can pass the 260 characters that `aapt2` opens on Windows, where compiling the resource then fails with `file not found`, and path mapping cannot map the second one
 --- a/rules/busybox.bzl
 +++ b/rules/busybox.bzl

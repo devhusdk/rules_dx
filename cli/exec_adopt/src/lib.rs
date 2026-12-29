@@ -34,6 +34,7 @@ use dx_plan::resolve::QueryRunner;
 
 pub use attributes::execute_attributes;
 pub use import::{ImportEnv, execute_import};
+pub use init::NextSteps;
 pub use init::questions::ask_init;
 
 pub(crate) use dx_exec_core::common::{operational, pre_exec};
@@ -101,9 +102,17 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     execute_with(invocation, env, MODULES)
 }
 
+#[must_use]
+#[inline]
+pub fn execute_init_holding_steps(invocation: &Invocation, env: AdoptEnv<'_>) -> (i32, NextSteps) {
+    let mut held = NextSteps::default();
+    let code = init::execute_init(invocation, env, MODULES, Some(&mut held));
+    (code, held)
+}
+
 fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) -> i32 {
     match invocation.command {
-        Command::Init => init::execute_init(invocation, env, patches),
+        Command::Init => init::execute_init(invocation, env, patches, None),
         Command::Upgrade => upgrade::execute_upgrade(invocation, env, patches),
         Command::Status => status::execute_status(invocation, env),
         Command::Config => config::execute_config(invocation, env.workspace, env.out, env.err),

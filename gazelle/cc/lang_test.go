@@ -844,3 +844,11 @@ func TestGenerateTagsHeaderOnlyCppLibraries(t *testing.T) {
 		})
 	}
 }
+
+func TestUnreadableTextualHeaderIsAnError(t *testing.T) {
+	args := fixture.Args(t, "pkg", map[string]string{"pkg/lib.cc": "#include \"table.inc\"\n", "pkg/table.inc": ""}, []string{"lib.cc", "table.inc"})
+	fixture.MakeUnreadable(t, filepath.Join(args.Dir, "table.inc"))
+	common.Errors.Reset()
+	NewLanguage().GenerateRules(args)
+	fixture.WantErrors(t, common.Messages(common.Errors.Take()), "cc: pkg: read table.inc: ")
+}

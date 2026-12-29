@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_cuda)
+Upstream: bazel-contrib/rules_cuda#572
 
 diff --git a/cuda/private/template_helper.bzl b/cuda/private/template_helper.bzl
 index 1e3d851..b485724 100644

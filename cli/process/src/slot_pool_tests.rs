@@ -154,8 +154,9 @@ fn slot_memory_parses_sizes_and_scales_counts() {
     for bad in ["", "0", "g", "-1g", "1.5g", "4x"] {
         assert_eq!(parse_slot_memory(bad), None, "{bad}");
     }
-    let env =
-        |value: &'static str| move |name: &str| (name == SLOT_MEMORY_ENV).then(|| value.to_owned());
+    let env = |value: &'static str| {
+        move |name: &str| (name == dx_env_vars::BUILD_SLOT_MEMORY).then(|| value.to_owned())
+    };
     assert_eq!(slot_bytes(&env("6g")), 6 << 30i32);
     assert_eq!(slot_bytes(&env("nope")), BYTES_PER_SLOT);
     assert_eq!(slot_bytes(&|_: &str| None), BYTES_PER_SLOT);

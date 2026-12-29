@@ -54,6 +54,7 @@ rust_library(
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/exec_adopt:dx_exec_adopt",
         "//cli/exec_audit:dx_exec_audit",
@@ -73,7 +74,6 @@ rust_library(
         "//cli/generate:dx_shipped_configs",
         "//cli/http:dx_http",
         "//cli/import:dx_import",
-        "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -133,6 +133,7 @@ rust_binary(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/codegen_shard",
         "//cli/compile_check:dx_compile_check",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/exec_adopt:dx_exec_adopt",
         "//cli/exec_core:dx_exec_core",
@@ -228,9 +229,11 @@ rust_binary(
     name = "dx_man",
     srcs = ["src/bin/man.rs"],
     deps = [
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
+        "//cli/settings:dx_settings",
         "@dx_crates//tracing",
     ],
 )
@@ -277,11 +280,27 @@ genrule(
     ],
 )
 
+genrule(
+    name = "settings_page",
+    srcs = [":dx_man"],
+    outs = ["settings.md"],
+    cmd = "$(execpath :dx_man) $@",
+    target_compatible_with = select({
+        "//core/exec:native": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = [
+        "//docs:__pkg__",
+    ],
+)
+
 rust_test(
     name = "dx_man_test",
     crate = ":dx_man",
     deps = [
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
+        "//cli/settings:dx_settings",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//tracing",
     ],
@@ -333,6 +352,7 @@ rust_test(
         "//cli/codegen:dx_codegen",
         "//cli/diff:dx_diff",
         "//cli/ecosystems:dx_ecosystems",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/exec_adopt:dx_exec_adopt",
         "//cli/exec_audit:dx_exec_audit",
@@ -406,6 +426,7 @@ rust_test(
         "//cli/audit:dx_audit",
         "//cli/cli/testing:dx_cli_testing",
         "//cli/ecosystems:dx_ecosystems",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/exec_audit:dx_exec_audit",
         "//cli/exec_core:dx_exec_core",
@@ -456,6 +477,7 @@ rust_test(
         "//cli/bep/testing:dx_bep_testing",
         "//cli/cli/testing:dx_cli_testing",
         "//cli/digest:dx_digest",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",

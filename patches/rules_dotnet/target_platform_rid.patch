@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#678
 Why: A C# or F# target of another platform took the runtime identifier of the host, so its packages, runtime pack and apphost did not match the platform it was built for; it now takes the one of the target platform, as publish_binary does
 diff -ruN a/dotnet/private/rules/common/attrs.bzl b/dotnet/private/rules/common/attrs.bzl
 --- a/dotnet/private/rules/common/attrs.bzl

@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#232, bazelbuild/rules_rust#4681
 Why: Cargo compiles build.rs with the package's CARGO_PKG_VERSION, so the script's binary gets the version that the script's run gets, not 0.0.0
 diff --git a/cargo/private/cargo_build_script_wrapper.bzl b/cargo/private/cargo_build_script_wrapper.bzl
 --- a/cargo/private/cargo_build_script_wrapper.bzl

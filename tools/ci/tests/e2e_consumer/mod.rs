@@ -598,12 +598,21 @@ rust_binary(
 
     fn files_from(root: &Path, dir: &Path, checkout: &Path, found: &mut Vec<(String, Vec<u8>)>) {
         for entry in fs::read_dir(dir).expect("list the rules_dx runfiles") {
-            let path = entry.expect("a runfiles entry").path();
+            let entry = entry.expect("a runfiles entry");
+            let path = entry.path();
+            if dir == root && entry.file_name().to_string_lossy().starts_with("bazel-") {
+                continue;
+            }
             if path.is_dir() {
                 files_from(root, &path, checkout, found);
                 continue;
             }
-            let real = fs::canonicalize(&path).expect("resolve a runfile");
+            let real = dx_testing::must(
+                fs::canonicalize(&path).map_err(|error| {
+                    format!("{}: {error}: {:?}", path.display(), fs::read_link(&path))
+                }),
+                "resolve a runfile",
+            );
             if !dx_path::without_verbatim(&real).starts_with(checkout) {
                 continue;
             }
@@ -1083,7 +1092,9 @@ rust_binary(
                 dx_testing::rules_dx_version(&checkout),
                 "read the rules_dx version",
             );
-            let release = PathBuf::from(dx_testing::env_text("TEST_TMPDIR")).join("release");
+            let release = PathBuf::from(dx_testing::env_text("TEST_TMPDIR"))
+                .join("release")
+                .join(name);
             let release = publish_release(&release, &checkout, &version);
             for (rel, text) in first_run_files() {
                 case.write(rel, &text);

@@ -22,6 +22,7 @@ const (
 	processorPath              = "annotation_processors"
 	testProcessorPath          = "test_annotation_processors"
 	pluginsAttr                = "plugins"
+	ComposePlugin              = "@rules_dx//kotlin:compose"
 )
 
 func (m *mavenManifest) processorsAt(dir string, test bool) []string {
@@ -121,19 +122,32 @@ func onlyProcessorPlugins(c *config.Config, rel string, value build.Expr) bool {
 	if !literal {
 		return false
 	}
-	known := slices.Concat(processorPlugins(c, rel, false), processorPlugins(c, rel, true))
+	known := slices.Concat([]string{ComposePlugin}, processorPlugins(c, rel, false), processorPlugins(c, rel, true))
 	return !slices.ContainsFunc(list.List, func(item build.Expr) bool {
 		text, plain := item.(*build.StringExpr)
 		return !plain || !slices.Contains(known, text.Value)
 	})
 }
 
-func addProcessorPlugins(args language.GenerateArgs, r *rule.Rule, test bool) {
-	labels := processorPlugins(args.Config, args.Rel, test)
+func ComposePlugins(imports []string) []string {
+	if slices.ContainsFunc(imports, func(name string) bool {
+		return strings.HasPrefix(name, "androidx.compose.") || strings.HasPrefix(name, "androidx.activity.compose.")
+	}) {
+		return []string{ComposePlugin}
+	}
+	return nil
+}
+
+func addPlugins(args language.GenerateArgs, r *rule.Rule, test bool, fromSources []string) {
+	processors := processorPlugins(args.Config, args.Rel, test)
+	old := writtenRule(args, r)
+	if old != nil && old.Attr(pluginsAttr) != nil && !onlyProcessorPlugins(args.Config, args.Rel, old.Attr(pluginsAttr)) {
+		fromSources = nil
+	}
+	labels := slices.Concat(processors, fromSources)
 	if len(labels) == 0 {
 		return
 	}
-	old := writtenRule(args, r)
 	var written []string
 	if old != nil {
 		written = old.AttrStrings(pluginsAttr)
@@ -155,9 +169,16 @@ func addProcessorPlugins(args language.GenerateArgs, r *rule.Rule, test bool) {
 		old.SetAttr(pluginsAttr, list)
 	}
 	buildFile := BuildFilePath(args.Config, args.Rel)
+	var reasons []string
+	if slices.ContainsFunc(added, func(l string) bool { return slices.Contains(processors, l) }) {
+		reasons = append(reasons, fmt.Sprintf("the %s and %s bundles of the version catalog", processorBundle, testProcessorBundle))
+	}
+	if slices.Contains(added, ComposePlugin) {
+		reasons = append(reasons, "its Compose imports")
+	}
 	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
-		"%s %q in %s: added %s to plugins from the %s and %s bundles of the version catalog",
-		r.Kind(), r.Name(), buildFile, strings.Join(added, ", "), processorBundle, testProcessorBundle,
+		"%s %q in %s: added %s to plugins from %s",
+		r.Kind(), r.Name(), buildFile, strings.Join(added, ", "), strings.Join(reasons, " and "),
 	)})
 }
 

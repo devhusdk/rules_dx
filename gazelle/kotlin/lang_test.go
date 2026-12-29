@@ -429,3 +429,36 @@ func TestResolveMultiplatformSourceSets(t *testing.T) {
 		})
 	}
 }
+
+const resolveCompose = `# gazelle:resolve kotlin androidx.compose.runtime.Composable //lib:runtime
+# gazelle:resolve kotlin androidx.compose.runtime //lib:runtime
+# gazelle:resolve kotlin androidx.activity.compose.setContent //lib:activity
+`
+
+func TestComposeImportsAddCompilerPlugin(t *testing.T) {
+	want := `["@rules_dx//kotlin:compose"]`
+	rel := "pkg/src/main/kotlin/demo"
+	fixture.RerunAt(t, NewLanguage, rel, resolveCompose,
+		fixture.Step{Write: map[string]string{"Screen.kt": "package demo\n\nimport androidx.compose.runtime.Composable\n\n@Composable\nfun Screen() {}\n"}, Want: map[string]string{"demo.plugins": want}, Notices: []string{"kotlin_library \"demo\" in pkg/src/main/kotlin/demo/BUILD.bazel: added @rules_dx//kotlin:compose to plugins from its Compose imports"}},
+		fixture.Step{Write: map[string]string{"Screen.kt": "package demo\n\nimport androidx.activity.compose.setContent\n\nclass Screen\n"}, Want: map[string]string{"demo.plugins": want}},
+		fixture.Step{Write: map[string]string{"Screen.kt": "package demo\n\nimport androidx.compose.runtime.*\n\nclass Screen\n"}, Want: map[string]string{"demo.plugins": want}},
+	)
+	fixture.RerunAt(t, NewLanguage, rel, resolveCompose,
+		fixture.Step{Write: map[string]string{"Screen.kt": "package demo\n\nclass Screen\n"}, Want: map[string]string{"demo.plugins": ""}},
+	)
+}
+
+func TestComposePluginLeavesHandwrittenPlugins(t *testing.T) {
+	written := resolveCompose + `
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+kotlin_library(
+    name = "demo",
+    srcs = ["Screen.kt"],
+    plugins = ["//tools:compose"],
+)
+`
+	fixture.RerunAt(t, NewLanguage, "pkg/src/main/kotlin/demo", written,
+		fixture.Step{Write: map[string]string{"Screen.kt": "package demo\n\nimport androidx.compose.runtime.Composable\n\nclass Screen\n"}, Want: map[string]string{"demo.plugins": `["//tools:compose"]`}},
+	)
+}

@@ -539,6 +539,17 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
             applied.wrote.retain(|rel| *rel != written(BAZEL_PIN));
         }
     }
+    if !invocation.no_generate {
+        result = result.and_then(|()| {
+            dx_lock_seed::write(root).map_err(|error| {
+                let error = AdoptError::WriteFile {
+                    detail: error.to_string(),
+                    path: ROOT_LOCK.to_owned(),
+                };
+                from_adopt(&target.prefix, &error)
+            })
+        });
+    }
     let mut steps = Vec::new();
     if result.is_ok() {
         let envrc = applied

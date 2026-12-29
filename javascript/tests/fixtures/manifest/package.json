@@ -1,0 +1,24 @@
+{
+	"name": "@dx/manifest",
+	"main": "./index.ts",
+	"module": "./esm.mts",
+	"types": "./index.d.ts",
+	"bin": {
+		"tool": "./cli.cts"
+	},
+	"exports": {
+		".": {
+			"types": "./index.d.mts",
+			"default": "./src/view.tsx"
+		},
+		"./*": "./src/*.ts",
+		"./data": "./data.json",
+		"./blocked": null
+	},
+	"files": [
+		"src/**/*.ts"
+	],
+	"scripts": {
+		"start": "tsx index.ts"
+	}
+}

@@ -1,0 +1,38 @@
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_manifest")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+npm_link_all_packages(name = "node_modules")
+
+typescript_library(
+    name = "index",
+    srcs = ["index.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+npm_package(
+    name = "pkg",
+    srcs = [
+        ":compiled_manifest",
+        ":index",
+    ],
+    exclude_srcs_patterns = ["package.json"],
+    replace_prefixes = {
+        "compiled_manifest/": "",
+    },
+    visibility = ["//visibility:public"],
+)
+
+javascript_manifest(
+    name = "compiled_manifest",
+    src = "package.json",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

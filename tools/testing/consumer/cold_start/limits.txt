@@ -21,6 +21,7 @@ dx_pins_data *  # generated from the pins.json files of the repo, no download
 dx_platforms *  # generated from the host, no download
 dx_tools_registry *  # generated from the tool rows of the repo, no download
 dx_workspace *  # generated from the policy of the repo, no download
+jq.bzl build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # javascript_manifest rewrites package.json with jq
 llvm *  # every build fetches it
 package_metadata *  # core/wrapper.bzl declares <name>.sbom for every binary, which reads PackageMetadataInfo
 rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle

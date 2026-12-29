@@ -7,7 +7,7 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 rust_test(
     name = "shard_test",
-    srcs = ["shard_test.rs"],
+    srcs = ["tests/shard_test.rs"],
     data = ["//tools/docs/protobuf/fixture:shop.docs"],
     env = {"DX_FIXTURE_SHARD": "$(rootpath //tools/docs/protobuf/fixture:shop.docs)"},
     deps = [

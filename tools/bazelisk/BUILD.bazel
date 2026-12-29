@@ -4,7 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_test(
     name = "pin_test",
-    srcs = ["pin_test.rs"],
+    srcs = ["tests/pin_test.rs"],
     data = [
         "pin.env",
         "//.github:workflows",

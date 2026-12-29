@@ -3,8 +3,9 @@
 visibility("private")
 
 def _dx_root_lock_impl(rctx):
-    rctx.symlink(rctx.path(rctx.attr.lock), "MODULE.bazel.lock")
+    rctx.file("MODULE.bazel.lock", rctx.read(rctx.attr.lock), legacy_utf8 = False)
     rctx.file("BUILD.bazel", "exports_files([\"MODULE.bazel.lock\"])\n")
+    return rctx.repo_metadata(reproducible = True)
 
 dx_root_lock = repository_rule(
     implementation = _dx_root_lock_impl,

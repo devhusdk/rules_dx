@@ -19,5 +19,5 @@ path = "source/main.rs"
 
 [[test]]
 name = "acceptance"
-path = "spec/acceptance.rs"
+path = "spec/tests/acceptance.rs"
 harness = false

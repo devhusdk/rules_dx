@@ -9,7 +9,7 @@ rust_binary(
 rust_test(
     name = "app_test",
     size = "small",
-    srcs = ["app_test.rs"],
+    srcs = ["tests/app_test.rs"],
 )
 
 starlark_library(

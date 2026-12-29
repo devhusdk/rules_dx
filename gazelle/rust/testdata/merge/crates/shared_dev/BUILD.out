@@ -4,18 +4,18 @@ load("@rules_dx//rust:defs.bzl", "rust_test")
 rust_test(
     name = "json_test",
     size = "small",
-    srcs = ["json_test.rs"],
+    srcs = ["tests/json_test.rs"],
     crate_name = "json_test",
-    crate_root = "json_test.rs",
+    crate_root = "tests/json_test.rs",
     deps = ["@crates//serde_json"],
 )
 
 rust_test(
     name = "toml_test",
     size = "small",
-    srcs = ["toml_test.rs"],
+    srcs = ["tests/toml_test.rs"],
     crate_name = "toml_test",
-    crate_root = "toml_test.rs",
+    crate_root = "tests/toml_test.rs",
     deps = [
         "//tools:helper",
         "@crates//toml",

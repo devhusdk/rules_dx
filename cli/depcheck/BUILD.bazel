@@ -266,7 +266,7 @@ exports_files(
 
 rust_test(
     name = "repo_locks_test",
-    srcs = ["repo_locks_test.rs"],
+    srcs = ["tests/repo_locks_test.rs"],
     data = [
         ":depcheck",
         "//:package.json",
@@ -309,7 +309,7 @@ rust_test(
 
 rust_test(
     name = "adopt_locks_test",
-    srcs = ["adopt_locks_test.rs"],
+    srcs = ["tests/adopt_locks_test.rs"],
     data = [
         ":depcheck",
         "//cli/depcheck/testdata:prettier_lock/package.json",

@@ -73,7 +73,7 @@ rust_library(
 
 rust_test(
     name = "consumer_deps_test",
-    srcs = ["consumer_deps_test.rs"],
+    srcs = ["//core/modules/tests:consumer_deps_test.rs"],
     data = [
         "//:MODULE.bazel",
         "//:MODULE.bazel.lock",
@@ -94,7 +94,7 @@ rust_test(
 
 rust_test(
     name = "lang_json_test",
-    srcs = ["lang_json_test.rs"],
+    srcs = ["//core/modules/tests:lang_json_test.rs"],
     data = [
         "lang.schema.json",
         "//:MODULE.bazel",
@@ -293,7 +293,7 @@ filegroup(
 
 rust_test(
     name = "generated_attributes_test",
-    srcs = ["generated_attributes_test.rs"],
+    srcs = ["//core/modules/tests:generated_attributes_test.rs"],
     data = [
         ":attributes",
         ":generated_files",

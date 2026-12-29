@@ -70,7 +70,7 @@ pub fn non_shard_artifact_paths(
                             path: artifact.exec_path.display().to_string(),
                         })?;
                 if seen.insert(path) {
-                    paths.push(path.to_owned());
+                    paths.push(dx_path::posix_str(path));
                 }
             }
         }
@@ -78,7 +78,9 @@ pub fn non_shard_artifact_paths(
     Ok(paths)
 }
 
-fn below_output_root(path: &str) -> &str {
+#[must_use]
+#[inline]
+pub fn below_output_root(path: &str) -> &str {
     path.rsplit_once("bazel-out/")
         .and_then(|(_, rest)| rest.split_once('/'))
         .and_then(|(_, rest)| rest.split_once('/'))

@@ -107,15 +107,16 @@ public final class Diagnostics {
 
   /** Renders the JSON log for one tool. */
   public static String render(final String tool, final int exit, final List<Entry> entries) {
-    return render(tool, exit, entries, List.of());
+    return render(tool, exit, entries, List.of(), List.of());
   }
 
-  /** Renders the JSON log with the classpath jars no source names. */
+  /** Renders the JSON log with the classpath jars no source names or that relocate a named package. */
   public static String render(
       final String tool,
       final int exit,
       final List<Entry> entries,
-      final List<String> unnamedJars) {
+      final List<String> unnamedJars,
+      final List<String> relocatedJars) {
     final StringBuilder out = new StringBuilder(128 + entries.size() * 160);
     out.append("{\"tool\":")
         .append(JsonText.quote(tool))
@@ -143,12 +144,20 @@ public final class Diagnostics {
           .append('}');
     }
     out.append(']');
-    if (!unnamedJars.isEmpty()) {
-      out.append(",\"unnamed_jars\":[")
-          .append(unnamedJars.stream().map(JsonText::quote).collect(Collectors.joining(",")))
+    appendJars(out, "unnamed_jars", unnamedJars);
+    appendJars(out, "relocated_jars", relocatedJars);
+    return out.append("}\n").toString();
+  }
+
+  private static void appendJars(
+      final StringBuilder out, final String key, final List<String> jars) {
+    if (!jars.isEmpty()) {
+      out.append(",\"")
+          .append(key)
+          .append("\":[")
+          .append(jars.stream().map(JsonText::quote).collect(Collectors.joining(",")))
           .append(']');
     }
-    return out.append("}\n").toString();
   }
 
   /** Extracts the entries with one of {@code suffixes} and names each {@code srcjar!/entry}. */

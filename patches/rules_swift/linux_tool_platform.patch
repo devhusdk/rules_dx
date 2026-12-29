@@ -1,0 +1,45 @@
+Upstream: none (rules_dx only: loads the Swift platform from the rules_dx root module; drop when the Linux platforms have glibc 2.35)
+Why: The static libraries of Swift for Linux need glibc 2.35, but a program that rules_swift builds as a tool, such as the test discoverer, a compiler plugin or a protoc plugin, builds for the execution platform, which has an older glibc, and does not link. Built for the default Linux target platform, as `bazel build //...` does, it does not link either. `swift_binary` and `swift_compiler_plugin` now build for the Swift platform; `swift_platforms = []` keeps the current platform. `//swift/tests/fixtures/tool_programs:tool_programs_test` checks it
+
+--- a/swift/swift_binary.bzl
++++ b/swift/swift_binary.bzl
+@@ -14,6 +14,7 @@
+ 
+ """Implementation of the `swift_binary` rule."""
+ 
++load("@@//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_ATTRS", "swift_program_initializer", "swift_program_transition")
+ load("@bazel_skylib//lib:dicts.bzl", "dicts")
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+@@ -352,7 +353,10 @@
+     return providers
+ 
+ swift_binary = rule(
++    cfg = swift_program_transition,
++    initializer = swift_program_initializer,
+     attrs = dicts.add(
++        SWIFT_PLATFORM_ATTRS,
+         binary_rule_attrs(
+             additional_deps_providers = [[SwiftCompilerPluginInfo]],
+             stamp_default = -1,
+--- a/swift/swift_compiler_plugin.bzl
++++ b/swift/swift_compiler_plugin.bzl
+@@ -14,6 +14,7 @@
+ 
+ """Implementation of the `swift_compiler_plugin` rule."""
+ 
++load("@@//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_ATTRS", "swift_program_initializer", "swift_program_transition")
+ load("@apple_support//lib:apple_support.bzl", "apple_support")
+ load("@apple_support//lib:lipo.bzl", "lipo")
+ load(
+@@ -227,7 +228,10 @@
+     ]
+ 
+ swift_compiler_plugin = rule(
++    cfg = swift_program_transition,
++    initializer = swift_program_initializer,
+     attrs = dicts.add(
++        SWIFT_PLATFORM_ATTRS,
+         # Do not stamp macro binaries by default to prevent frequent rebuilds.
+         binary_rule_attrs(
+             exclude_env = True,

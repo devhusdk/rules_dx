@@ -107,7 +107,7 @@ fn mod_tidy(head: &BazelHead, options: &[&str]) -> Vec<String> {
 
 fn exit_code(runner: &dyn Runner, workspace: &Path, argv: &[String]) -> Result<i32, RefreshError> {
     let status = runner
-        .run(argv, workspace, &[])
+        .run_without_stdout(argv, workspace, &[])
         .map_err(|error| RefreshError::Spawn {
             argv: argv.join(" "),
             kind: ErrorKind::of_io(&error),

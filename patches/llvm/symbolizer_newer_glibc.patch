@@ -1,0 +1,69 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: Newer glibc versions take the internal ASan symbolizer of the default glibc, because each version compiled its own copy of the symbolizer and of the LLVM libraries it links
+
+diff --git a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
+--- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
+@@ -16,7 +16,7 @@
+     "weak_symbol_link_flags",
+     "weak_symbols_in_sync_tests",
+ )
+-load("@llvm//constraints/libc:libc_versions.bzl", "LIBCS", "glibc_supported")
++load("@llvm//constraints/libc:libc_versions.bzl", "LIBCS", "default_libc", "glibc_supported")
+ load("@llvm//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
+ load("@llvm//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
+ load("@llvm//toolchain/runtimes:cc_internal_symbolizer_object.bzl", "cc_internal_symbolizer_object")
+@@ -1437,6 +1437,18 @@
+     "@llvm//constraints/cxxstdlib:libcxx",
+ ]
+ 
++# The symbolizer only calls glibc functions that newer versions still provide, so
++# the default glibc's build serves them too. musl and older versions need their own.
++_INTERNAL_SYMBOLIZER_OWN_LIBCS = [
++    (target_os, target_cpu, libc)
++    for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
++    for libc in LIBCS[:LIBCS.index(default_libc(target_os, target_cpu))]
++    if not libc.startswith("gnu.") or glibc_supported(
++        target_cpu,
++        libc[4:],
++    )
++]
++
+ # Bazel 9 cannot map dotted platform names: https://github.com/bazelbuild/bazel/issues/29314
+ [
+     platform(
+@@ -1448,12 +1460,7 @@
+         constraint_values = _INTERNAL_SYMBOLIZER_CONSTRAINTS,
+         parents = ["@llvm//platforms:{}_{}_{}".format(target_os, target_cpu, libc)],
+     )
+-    for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
+-    for libc in LIBCS
+-    if not libc.startswith("gnu.") or glibc_supported(
+-        target_cpu,
+-        libc[4:],
+-    )
++    for target_os, target_cpu, libc in _INTERNAL_SYMBOLIZER_OWN_LIBCS
+ ]
+ 
+ [
+@@ -1474,17 +1481,13 @@
+         target_cpu,
+         libc.replace(".", "_"),
+     )
+-    for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
+-    for libc in LIBCS
+-    if not libc.startswith("gnu.") or glibc_supported(
+-        target_cpu,
+-        libc[4:],
+-    )
++    for target_os, target_cpu, libc in _INTERNAL_SYMBOLIZER_OWN_LIBCS
+ }
+ 
+ _INTERNAL_SYMBOLIZER_PLATFORMS.update({
+-    "@llvm//platforms/config:{}_{}_unconstrained".format(target_os, target_cpu): ":internal_symbolizer_{}_{}".format(target_os, target_cpu)
++    "@llvm//platforms/config:{}_{}_{}".format(target_os, target_cpu, libc): ":internal_symbolizer_{}_{}".format(target_os, target_cpu)
+     for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
++    for libc in ["unconstrained"] + LIBCS[LIBCS.index(default_libc(target_os, target_cpu)):]
+ })
+ 
+ _INTERNAL_SYMBOLIZER_COPTS = [

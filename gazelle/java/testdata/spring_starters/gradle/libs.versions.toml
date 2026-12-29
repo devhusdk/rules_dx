@@ -1,0 +1,3 @@
+[libraries]
+autoconfigure = "org.springframework.boot:spring-boot-autoconfigure:4.0.1"
+web = "org.springframework.boot:spring-boot-starter-web:4.0.1"

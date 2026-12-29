@@ -142,9 +142,15 @@ def _dune_runs_dx_impl(ctx):
     asserts.equals(env, "ocaml_dune", argv[1])
     links = [a for a in actions if a.outputs.to_list()[0].path.rpartition("/")[0].endswith("_cc")]
     asserts.true(env, len(links) > 0, "no symlink action for the C tools dune calls")
+    descriptors = [a for a in links if a.outputs.to_list()[0].extension == "launch"]
+    for action in descriptors:
+        program = action.content.strip().rpartition("/")[2].partition(".")[0]
+        asserts.equals(env, "ocaml_dune", program, action.outputs.to_list()[0].basename)
+    linked = "exec_launcher" if descriptors else "ocaml_dune"
     for action in links:
-        inputs = [f.basename.partition(".")[0] for f in action.inputs.to_list()]
-        asserts.equals(env, ["ocaml_dune"], inputs, action.outputs.to_list()[0].basename)
+        if action not in descriptors:
+            inputs = [f.basename.partition(".")[0] for f in action.inputs.to_list()]
+            asserts.equals(env, [linked], inputs, action.outputs.to_list()[0].basename)
     return analysistest.end(env)
 
 _dune_runs_dx_test = analysistest.make(_dune_runs_dx_impl)

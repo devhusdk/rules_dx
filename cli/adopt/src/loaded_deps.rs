@@ -220,6 +220,7 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
         unread: Vec::new(),
         unwritten_locks: Vec::new(),
         unsummed: Vec::new(),
+        stale_sums: Vec::new(),
     })
 }
 

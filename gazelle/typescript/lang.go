@@ -334,7 +334,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
 	modes, modesErr := common.NearestTSModes(args.Config, args.Rel)
 	if modesErr != nil {
-		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, modesErr)
+		rep.Fail(common.InPackage(args.Rel), "%v", modesErr)
 		return language.GenerateResult{}
 	}
 	imported := importedEntries(args.Rel, plans)

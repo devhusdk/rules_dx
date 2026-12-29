@@ -223,8 +223,8 @@ mod tests {
     fn outside_git_says_so_instead_of_blaming_the_default_branch() {
         dx_test_git::pin_git();
         let dir = dx_test_scratch::tempdir("dx-plan-");
-        let runner = GitRunner;
-        let Err(message) = base_commit(dir.path(), &runner) else {
+        let top = dir.path().ancestors().last().expect("a file system root");
+        let Err(message) = base_commit(top, &GitRunner) else {
             panic!("expected a git error");
         };
         assert!(matches!(message, BaseError::Absent(_)), "{message:?}");

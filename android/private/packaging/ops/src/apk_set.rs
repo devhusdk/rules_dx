@@ -21,7 +21,8 @@ pub fn reason(log: &str) -> &str {
 }
 
 fn rejected(ran: &Captured, spec: &Path, aab: &Path, what: &str) -> Failure {
-    let why = reason(&ran.text);
+    let tagged = reason(&ran.text);
+    let why = if tagged.is_empty() { ran.why() } else { tagged };
     if ran.text.contains("IncompatibleDeviceException") {
         return reject(format!(
             "device spec {} does not match {}: {why}",
@@ -129,8 +130,15 @@ pub(crate) fn run(args: &[String]) -> Outcome {
             .args(["dump", "manifest", "--xpath=/manifest/@package"])
             .arg(format!("--bundle={}", aab.display())),
     )
-    .filter(|name| !name.is_empty())
-    .ok_or_else(|| reject(format!("{} names no application id", aab.display())))?;
+    .map_err(|why| {
+        reject(format!(
+            "bundletool dump manifest rejects {}: {why}",
+            aab.display()
+        ))
+    })?;
+    if package.is_empty() {
+        return Err(reject(format!("{} names no application id", aab.display())));
+    }
     fs::write(&app_id, package)
         .map_err(|error| reject(format!("cannot write {}: {error}", app_id.display())))?;
     Ok(0)

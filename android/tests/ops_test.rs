@@ -15,6 +15,30 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_tool_says_why() {
+        for (code, text, why) in [
+            (
+                Some(1i32),
+                "\n  at Main\nkeystore password was incorrect\n",
+                "keystore password was incorrect",
+            ),
+            (Some(1i32), "", "tool failed with exit 1"),
+            (None, "half a line", "tool was killed by signal 9"),
+        ] {
+            let failure = match code {
+                Some(_) => "tool failed with exit 1",
+                None => "tool was killed by signal 9",
+            };
+            let ran = Captured {
+                code,
+                failure: failure.to_owned(),
+                text: text.to_owned(),
+            };
+            assert_eq!(ran.why(), why);
+        }
+    }
+
+    #[test]
     fn check_flags_collect_packages_and_abis() {
         let wants = check::parse(&strings(&[
             "a.apk",
@@ -237,6 +261,7 @@ mod tests {
     fn sign_accepts_only_a_verified_bundle() {
         let ran = |code: i32, text: &str| Captured {
             code: Some(code),
+            failure: String::new(),
             text: text.to_owned(),
         };
         let plain = Some("signed App Bundle failed verification");

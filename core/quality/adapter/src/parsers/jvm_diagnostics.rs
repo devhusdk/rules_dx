@@ -10,6 +10,19 @@ struct Log {
     diagnostics: Vec<Diagnostic>,
     exit: i32,
     tool: String,
+    #[serde(default)]
+    unnamed_jars: Vec<String>,
+}
+
+fn read_log(tool: &'static str, bytes: &[u8]) -> Result<Log, ParseError> {
+    serde_json::from_slice(bytes).map_err(|err| ParseError::Json {
+        detail: err.to_string(),
+        tool,
+    })
+}
+
+pub(super) fn unnamed_jars(tool: &'static str, bytes: &[u8]) -> Result<Vec<String>, ParseError> {
+    Ok(read_log(tool, bytes)?.unnamed_jars)
 }
 
 #[derive(Debug, Deserialize)]
@@ -68,10 +81,7 @@ pub fn parse_jvm_diagnostics(
             format!("driver exit {}", code_name(code)),
         ));
     }
-    let log: Log = serde_json::from_slice(bytes).map_err(|err| ParseError::Json {
-        detail: err.to_string(),
-        tool,
-    })?;
+    let log = read_log(tool, bytes)?;
     if log.tool != tool {
         return Err(ParseError::shape(tool, format!("log tool {:?}", log.tool)));
     }

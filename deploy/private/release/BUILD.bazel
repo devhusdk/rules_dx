@@ -315,7 +315,10 @@ binary_exit_test(
 rust_binary(
     name = "bcr_ledger",
     srcs = ["src/bin/bcr_ledger.rs"],
-    deps = [":dx_release_tools"],
+    deps = [
+        ":dx_release_tools",
+        "@dx_crates//thiserror",
+    ],
 )
 
 binary_exit_test(
@@ -468,7 +471,10 @@ rust_test(
 rust_test(
     name = "bcr_ledger_bin_test",
     crate = ":bcr_ledger",
-    deps = [":dx_release_tools"],
+    deps = [
+        ":dx_release_tools",
+        "@dx_crates//thiserror",
+    ],
 )
 
 rust_test(

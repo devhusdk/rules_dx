@@ -309,8 +309,9 @@ mod tests {
             let (_calls, closure) = closure_in("", &Answers(answer));
             assert_eq!(closure.uv, None);
             let detail = closure.uv_detail.expect("why");
+            let uv = Path::new("external").join("uv").join("uv");
             assert!(
-                detail.contains("external/uv/uv") && detail.contains(why),
+                detail.contains(&*uv.to_string_lossy()) && detail.contains(why),
                 "{detail}"
             );
         }

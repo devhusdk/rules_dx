@@ -159,6 +159,7 @@ fn a_swift_run_copies_only_a_state_file_that_swift_wrote() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_swift_run_whose_folder_cannot_be_copied_does_not_start_swift() {
     use std::process::Command;

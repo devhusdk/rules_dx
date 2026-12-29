@@ -209,3 +209,14 @@ fn workflow_signalled_is_operational() {
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("bazel_signalled"), "{err}");
 }
+
+#[test]
+fn a_test_run_that_reports_no_result_fails() {
+    let harness = Harness {
+        raw_bep: Some(Vec::new()),
+        ..Harness::new("wf-no-results")
+    };
+    let (code, _, err) = harness.run(&["test"]);
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("incomplete_results"), "{err}");
+}

@@ -1,5 +1,7 @@
 use super::*;
-use crate::wiring::{check_uv_lock, seed_uv_lock};
+use crate::wiring::{check_pnpm_lock, check_uv_lock, seed_uv_lock};
+use dx_output::ColorMode;
+use dx_plan::args::{CommonOptions, OperationMode};
 use dx_update::backend::{UV_VERSION_LINE, UvClosure};
 
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
@@ -806,7 +808,7 @@ fn a_resolver_that_does_not_build_fails_the_apply() {
 }
 #[test]
 fn generate_check_says_which_lock_it_would_create() {
-    let harness = cargo_workspace("generate-seed-check", "check");
+    let mut harness = cargo_workspace("generate-seed-check", "check");
     let (code, out, err) = harness.run(&["generate"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
@@ -835,6 +837,14 @@ fn generate_check_says_which_lock_it_would_create() {
             .borrow()
             .iter()
             .any(|argv| argv.contains(&backend::cargo_label("rules_dx")))
+    );
+    harness.bazel_code = 2i32;
+    let (failed, out_bazel, _) = harness.run(&["generate", "--output=json"]);
+    assert_eq!(failed, 2i32, "{out_bazel}");
+    assert_eq!(
+        Stream::of(&out_bazel).with_code("wiring_pending")["message"],
+        pending["message"],
+        "{out_bazel}"
     );
 }
 
@@ -1320,9 +1330,9 @@ fn a_uv_lock_that_uv_rejects_is_reported_and_apply_locks_it_again() {
         ),
         (vec![1i32, 0i32], true, 2, false, Some("wrote uv.lock")),
         (
-            vec![2i32],
+            vec![2i32, 2i32],
             true,
-            1,
+            2,
             true,
             Some("uv.lock not checked: uv lock --check exited 2"),
         ),
@@ -1358,5 +1368,64 @@ fn a_uv_lock_that_uv_rejects_is_reported_and_apply_locks_it_again() {
             note.into_iter().collect::<Vec<_>>(),
             "{codes:?}"
         );
+    }
+}
+
+#[test]
+fn a_pnpm_lock_that_pnpm_rejects_is_reported_and_apply_locks_it_again() {
+    let note = "pnpm-lock.yaml failed pnpm install --frozen-lockfile; run dx generate --apply";
+    for (codes, applies, failed, expected) in [
+        (vec![0i32], false, false, None),
+        (vec![1i32], false, false, Some(note)),
+        (vec![1i32, 0i32], true, false, Some("wrote pnpm-lock.yaml")),
+        (
+            vec![2i32],
+            true,
+            true,
+            Some("pnpm-lock.yaml not checked: pnpm install --frozen-lockfile exited 2"),
+        ),
+    ] {
+        let mut harness = Harness::new("generate-check-pnpm");
+        harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+        harness.write_source("package.json", "{}");
+        harness.write_source("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+        harness.launch_codes = codes.clone();
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let request = GenerateRequest {
+            bazel_options: Vec::new(),
+            bazel_startup_options: Vec::new(),
+            common: CommonOptions {
+                color: ColorMode::Never,
+                include_edits: false,
+                max_findings: None,
+                output: OutputMode::Text { quiet: false },
+                quiet: false,
+                reports: Vec::new(),
+                verbose: false,
+            },
+            drop_deps: false,
+            list_unresolved: false,
+            mode: if applies {
+                OperationMode::Apply
+            } else {
+                OperationMode::Check
+            },
+            targets: Vec::new(),
+            workspace: None,
+        };
+        let mut wiring = Wiring::default();
+        check_pnpm_lock(
+            &request,
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut wiring,
+            Ecosystem::Npm.lockfile(),
+        );
+        let err = String::from_utf8_lossy(&err).into_owned();
+        assert_eq!(wiring.failed, failed, "{codes:?} {err}");
+        match expected {
+            Some(expected) => assert!(dx_notes(&err).contains(&expected), "{codes:?} {err}"),
+            None => assert!(dx_notes(&err).is_empty(), "{codes:?} {err}"),
+        }
     }
 }

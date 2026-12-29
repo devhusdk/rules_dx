@@ -282,10 +282,18 @@ fn uv_lock_matches(
     dir: &str,
 ) -> Result<bool, String> {
     let from = if dir.is_empty() { "." } else { dir };
-    let mut argv =
+    let argv =
         backend::uv_lock_argv(lock, from, closure, true, false).map_err(|error| error.coded())?;
-    argv.push("--quiet".to_owned());
-    match run_online(env, &argv, &[]) {
+    let asked = |quiet: &str| {
+        let mut full = argv.clone();
+        full.push(quiet.to_owned());
+        run_online(env, &full, &[])
+    };
+    let mut ran = asked("-qq");
+    if matches!(&ran, Ok(status) if !matches!(status.code, Some(0i32 | 1i32))) {
+        ran = asked("--quiet");
+    }
+    match ran {
         Ok(status) if status.code == Some(0i32) => Ok(true),
         Ok(status) if status.code == Some(1i32) => Ok(false),
         Ok(status) => Err(format!(
@@ -307,6 +315,19 @@ fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &
             return;
         }
     };
+    for set in &registry.sets {
+        if set.ecosystem != Ecosystem::Npm {
+            continue;
+        }
+        let Some(lock) = set.locks.first().filter(|lock| {
+            fs::metadata(env.workspace.join(lock)).is_ok_and(|metadata| metadata.len() > 0)
+        }) else {
+            continue;
+        };
+        if stale.iter().all(|found| found.lock != *lock) {
+            check_pnpm_lock(request, env, wiring, lock);
+        }
+    }
     for dx_adopt::StalePnpmLock { dir, lock, missing } in stale {
         if request.applies() {
             seed_pnpm_lock(request, env, wiring, &dir, &lock);
@@ -317,6 +338,61 @@ fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &
                 format!("{lock} has no entry for {names}; run dx generate --apply"),
             );
         }
+    }
+}
+
+pub(super) fn check_pnpm_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    lock: &str,
+) {
+    let dir = Path::new(lock)
+        .parent()
+        .and_then(Path::to_str)
+        .unwrap_or_default();
+    match pnpm_lock_matches(request, env, dir) {
+        Ok(true) => {}
+        Ok(false) if request.applies() => seed_pnpm_lock(request, env, wiring, dir, lock),
+        Ok(false) => wiring.pending(
+            env.err,
+            format!("{lock} failed pnpm install --frozen-lockfile; run dx generate --apply"),
+        ),
+        Err(detail) => wiring.failed(env.err, format!("{lock} not checked: {detail}")),
+    }
+}
+
+fn pnpm_lock_matches(
+    request: &GenerateRequest,
+    env: &Env<'_>,
+    dir: &str,
+) -> Result<bool, String> {
+    let path = env.workspace.join(dir);
+    let from = path.to_str().ok_or("non-UTF-8 path")?;
+    let layout = dependency_sets::pnpm_layout(env.workspace, dir).map_err(|error| error.to_string())?;
+    let command = [
+        "install",
+        "--lockfile-only",
+        "--frozen-lockfile",
+        "--offline",
+        "--loglevel=error",
+    ]
+    .map(str::to_owned);
+    let argv = backend::pnpm_run_argv(
+        &lock_tools::keep_analysis_state(request.bazel_head()),
+        false,
+        from,
+        layout != PnpmLayout::Own,
+        &command,
+    );
+    match env.runner.run(&argv, env.workspace, &[]) {
+        Ok(status) if status.code == Some(0i32) => Ok(true),
+        Ok(status) if status.code == Some(1i32) => Ok(false),
+        Ok(status) => Err(format!(
+            "pnpm install --frozen-lockfile exited {}",
+            lock_tools::exit_text(status.code)
+        )),
+        Err(error) => Err(format!("pnpm install --frozen-lockfile: {error}")),
     }
 }
 
@@ -868,6 +944,25 @@ fn seed_go_sums(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wirin
             wiring.pending(
                 env.err,
                 format!("would create {lock}; run dx generate --apply"),
+            );
+            continue;
+        }
+        download_go_sum(request, env, wiring, &lock);
+    }
+    for stale in plan.stale_sums {
+        let set = UnlockedManifest {
+            dir: stale.dir,
+            manifest: manifest_of(Ecosystem::Go),
+        };
+        let lock = set.beside(Ecosystem::Go.lockfile());
+        if !request.applies() {
+            let manifest = set.beside(set.manifest);
+            wiring.pending(
+                env.err,
+                format!(
+                    "{lock} has no line for {} {}, which {manifest} requires; run dx generate --apply",
+                    stale.module, stale.version
+                ),
             );
             continue;
         }

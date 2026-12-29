@@ -933,6 +933,26 @@ mod tests {
     }
 
     #[test]
+    fn non_shard_artifact_paths_use_forward_slashes_on_every_host() {
+        let output = TargetOutput {
+            label: "//a:t".to_owned(),
+            aspect: None,
+            configuration: None,
+            success: true,
+            declared: true,
+            incomplete: false,
+            artifacts: vec![CollectedArtifact {
+                exec_path: ["out", "client", "api.py"].iter().collect(),
+                bytes: Vec::new(),
+            }],
+        };
+        assert_eq!(
+            non_shard_artifact_paths(&[output], ".shard.pb").unwrap(),
+            ["out/client/api.py"]
+        );
+    }
+
+    #[test]
     fn non_shard_artifact_paths_reject_non_utf8_paths_by_name() {
         let output = TargetOutput {
             label: "//a:t".to_owned(),

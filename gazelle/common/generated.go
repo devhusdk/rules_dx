@@ -159,6 +159,11 @@ func IsGoTestData(value build.Expr) bool {
 	return ok && len(glob.Excludes) == 0 && slices.Equal(glob.Patterns, GoTestData().Patterns)
 }
 
+func IsOptionalGlob(value build.Expr) bool {
+	glob, ok := rule.ParseGlobExpr(value)
+	return ok && glob.AllowEmpty && len(glob.Excludes) == 0
+}
+
 func SetTestData(r, old *rule.Rule, generated build.Expr, owns func(build.Expr) bool) {
 	if old != nil && old.Attr("data") != nil && !old.ShouldKeep() && !KeptAttr(old, "data") && owns(old.Attr("data")) {
 		old.DelAttr("data")
@@ -310,7 +315,9 @@ var writtenAttrs = map[string]attrCheck{
 	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
 	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return IsRustTestData(value)
-	}, "rust_bench", "rust_test"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+	}, "rust_bench", "rust_test"), ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return IsOptionalGlob(value)
+	}, "swift_binary", "swift_library", "swift_test"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	}),
 	"dep_group": ofKinds(textValue(func(args language.GenerateArgs, _ *rule.Rule, group string) bool {

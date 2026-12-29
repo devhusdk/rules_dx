@@ -1529,6 +1529,11 @@ fn failure(stdout: &str, stderr: &str, status: ExitStatus) -> String {
                 .iter()
                 .find(|event| event.name == "diagnostic" && event.severity == "error")
         })
+        .or_else(|| {
+            events
+                .iter()
+                .find(|event| event.code.as_deref() == Some("wiring_failed"))
+        })
         .map(Event::text)
         .or_else(|| {
             let (cause, _hint) = stderr.rsplit_once("\nnext: ").unwrap_or((stderr, ""));

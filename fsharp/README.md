@@ -54,8 +54,9 @@ Bazel repository with one target per locked package,
 `@nuget//<lowercase package id>`) and fills in `deps`. A plain version is a
 minimum, and `[13.0.3]` allows only that one.
 
-`dx generate` finds a package from your `open` lines. If you use one only by its
-full name, add it to `deps` yourself.
+`dx generate` finds a package from your `open` lines and from full names such as
+`Newtonsoft.Json.JsonConvert`. If several locked packages provide that
+namespace, add the one you mean to `deps` yourself.
 
 ```sh
 dx add --apply nuget:Serilog

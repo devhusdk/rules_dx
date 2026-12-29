@@ -431,6 +431,9 @@ func WrittenString(r *rule.Rule, attr string) string {
 }
 
 func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
+	if args.File == nil && len(gen) == 0 {
+		return
+	}
 	entries := NewEntries(args, kinds)
 	labels := func(r *rule.Rule, kind string) dependedValues {
 		from := label.New(args.Config.RepoName, args.Rel, r.Name())

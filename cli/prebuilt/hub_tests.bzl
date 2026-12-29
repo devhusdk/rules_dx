@@ -297,10 +297,10 @@ def _checks():
         expect_equal("other platforms build the go tool from source", _actual(go_targets, "dx_gotype")["//conditions:default"], GO_TOOLS["dx_gotype"]),
         expect_equal("an unpinned dx next to pinned go tools builds from source on every platform", _actual(go_targets, "dx"), SOURCE_LABEL),
         expect_equal("the consumer dx package serves each subcommand and argv0 tool from the one dx asset", sorted([name for name in consumer_dx_targets if _prebuilt_mode(_actual(consumer_dx_targets, name)) == "//:dx"]), sorted(DX_SUBCOMMANDS | DX_ARGV0_TOOLS)),
-        expect_equal("an unpinned consumer serves msvc_lib from its own binary", _actual(build_targets(unpinned_dx), "msvc_lib"), "@rules_dx//rust/private/tools/msvc_paths:msvc_lib"),
+        expect_equal("an unpinned consumer serves ghc_musl from its own binary", _actual(build_targets(unpinned_dx), "ghc_musl"), DX_ARGV0_TOOLS["ghc_musl"]),
         expect_false("an unpinned consumer never aliases the hub dx", "//:dx" in build_strings(unpinned_dx)),
-        expect_equal("a partly pinned consumer serves msvc_lib from dx where pinned", _actual(partial_dx_targets, "msvc_lib")["//:windows_x86_64"], "//:dx"),
-        expect_equal("a partly pinned consumer serves msvc_lib from its own binary elsewhere", _actual(partial_dx_targets, "msvc_lib")["//conditions:default"], "@rules_dx//rust/private/tools/msvc_paths:msvc_lib"),
+        expect_equal("a partly pinned consumer serves ghc_musl from dx where pinned", _actual(partial_dx_targets, "ghc_musl")["//:windows_x86_64"], "//:dx"),
+        expect_equal("a partly pinned consumer serves ghc_musl from its own binary elsewhere", _actual(partial_dx_targets, "ghc_musl")["//conditions:default"], DX_ARGV0_TOOLS["ghc_musl"]),
         expect_equal("the root dx package names every subcommand and argv0 tool binary", [label for name, label in (DX_SUBCOMMANDS | DX_ARGV0_TOOLS).items() if _actual(root_dx_targets, name) != label], []),
         expect_false("the root dx package never aliases the hub dx", "//:dx" in build_strings(root_dx)),
     ]

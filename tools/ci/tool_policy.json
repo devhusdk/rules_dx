@@ -219,8 +219,6 @@
 		],
 		"elixir/pins.json": [
 			"archives/dx_ex_fuzz",
-			"archives/dx_ex_fuzz_nif__linux_arm64",
-			"archives/dx_ex_fuzz_nif__linux_x86_64",
 			"archives/elixir",
 			"hex/bunt",
 			"hex/credo",
@@ -310,6 +308,7 @@
 			"archives/dx_junit_platform_engine",
 			"archives/dx_junit_platform_launcher",
 			"archives/dx_pmd_core_src",
+			"archives/dx_pmd_license",
 			"archives/dx_sbt_launch",
 			"archives/dx_sbt_test_interface",
 			"archives/dx_thrift_commons_lang3",

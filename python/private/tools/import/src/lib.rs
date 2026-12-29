@@ -143,7 +143,7 @@ fn read(tools: &Tools, request: &Request, files: Vec<String>) -> Result<Read, Er
             files: vec![file.clone()],
             root: request.root.clone(),
         };
-        match code::driver(&one, &tools.driver) {
+        match code::driver(&one, &tools.driver, &[]) {
             Ok(read) => projects.extend(read),
             Err(error) => failures.push((file, error.to_string())),
         }

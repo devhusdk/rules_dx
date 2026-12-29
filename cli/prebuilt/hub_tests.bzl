@@ -220,14 +220,15 @@ def _checks():
         expect_equal("a jar is one any asset", [t for t in JAR_TOOLS if len(TOOLS[t].platforms) != 1 or not asset_name(t, TOOLS[t].platforms[0]).endswith("-any.jar")], []),
         expect_equal("a pinned jar downloads its release", javac.urls, ["https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-javac-check-any.jar"]),
         expect_equal("unpinned jars download nothing", [j.tool for j in pinned_jars if j.tool != "javac_check" and j.repo], []),
-        expect_equal("an unpinned jar tool and its deploy jar build from source", [t for t in JAR_TOOLS if (_actual(source_jars_targets, t), _actual(source_jars_targets, t + "_deploy.jar")) != (TOOLS[t].source, "@rules_dx" + deploy_jar(t))], []),
+        expect_equal("an unpinned jar tool and its deploy jar build from source", [t for t in JAR_TOOLS if _actual(source_jars_targets, t + "_deploy.jar") != "@rules_dx" + deploy_jar(t) or (TOOLS[t].main_class and _actual(source_jars_targets, t) != TOOLS[t].source)], []),
         expect_equal("the root package of a hub with every jar pinned loads what the hub loads without jars", _loads(with_jars(pinned_build, all_jars)), _loads(pinned_build)),
         expect_equal("an unpinned jar has no java target", [kind for kind in ["java_binary", "java_import"] if _of_kind(build_targets(jvm_build(plan_jars("1.2.3", {}, URL_TEMPLATE))), kind)], []),
         expect_equal("a pinned jar tool aliases its download as the deploy jar", _prebuilt_mode(_actual(pinned_jars_targets, "javac_check_deploy.jar")), "@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"),
         expect_equal("a pinned jar is imported", (pinned_jvm_targets["javac_check_jar"].kind, pinned_jvm_targets["javac_check_jar"].kwargs["jars"]), ("java_import", ["@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"])),
         expect_equal("a pinned jar runs its main class", (pinned_jvm_targets["javac_check"].kind, pinned_jvm_targets["javac_check"].kwargs["main_class"]), ("java_binary", TOOLS["javac_check"].main_class)),
         expect_equal("a pinned jar writes its jvm flags", pinned_jvm_targets["javac_check"].kwargs["jvm_flags"], TOOLS["javac_check"].jvm_flags),
-        expect_equal("every pinned jar tool aliases its java_binary", [t for t in JAR_TOOLS if _prebuilt_mode(_actual(all_jars_targets, t)) != "//jvm:" + t or all_jvm_targets[t].kind != "java_binary"], []),
+        expect_equal("every pinned jar tool aliases its java_binary", [t for t in JAR_TOOLS if TOOLS[t].main_class and (_prebuilt_mode(_actual(all_jars_targets, t)) != "//jvm:" + t or all_jvm_targets[t].kind != "java_binary")], []),
+        expect_equal("a jar without a main class is only a deploy jar", [t for t in JAR_TOOLS if not TOOLS[t].main_class and (t in all_jars_targets or t in all_jvm_targets or t + "_jar" in all_jvm_targets)], []),
         expect_equal("no pinned jar tool declares a deploy jar for its java_binary", [t for t in JAR_TOOLS if t + "_deploy.jar" in all_jvm_targets], []),
         expect_equal("a pinned jar reaches its source only in source mode", _aliases_reaching(pinned_jars_targets, [TOOLS["javac_check"].source, "@rules_dx" + deploy_jar("javac_check")]), []),
         expect_equal("pins name only registry tools and platforms", [(t, k) for t, by_key in PINS.items() for k in by_key if k not in TOOLS["dx" if t == DX_ARCHIVE else t].platforms], []),
@@ -424,7 +425,7 @@ def _source_mode_checks(hub, kcov):
     targets = build_targets(hub.files["BUILD.bazel"])
     dx_targets = build_targets(hub.files["dx/BUILD.bazel"])
     sources = {"dx": SOURCE_LABEL} | GO_TOOLS | {tool: TOOLS[tool].source for tool in NATIVE_TOOLS if tool not in DEV_SOURCE_FALLBACK}
-    sources = sources | {tool: TOOLS[tool].source for tool in JAR_TOOLS} | {tool + "_deploy.jar": "@rules_dx" + deploy_jar(tool) for tool in JAR_TOOLS}
+    sources = sources | {tool: TOOLS[tool].source for tool in JAR_TOOLS if TOOLS[tool].main_class} | {tool + "_deploy.jar": "@rules_dx" + deploy_jar(tool) for tool in JAR_TOOLS}
     sources = sources | {"python_tool_" + name: tool.source for name, tool in PYTHON_BUNDLE_TOOLS.items()}
     settings = [call for call in targets.values() if call.kind == "config_setting"]
     return [

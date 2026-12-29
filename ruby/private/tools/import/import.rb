@@ -8,9 +8,10 @@ RUBYGEMS = %r{\Ahttps?://(?:www\.)?rubygems\.org/?\z}.freeze
 class GemfileReader < Bundler::Dsl
   attr_reader :lines, :unmoved
 
-  def initialize(file)
+  def initialize(file, root)
     super()
     @file = file
+    @root = File.realpath(root)
     @lines = {}
     @unmoved = []
   end
@@ -77,13 +78,19 @@ class GemfileReader < Bundler::Dsl
   end
 
   def behind(dependency, source)
-    unless @gemspecs.any? { |spec| spec.name == dependency.name }
-      left(dependency, source.path, "depend on the Bazel target of that folder")
-    end
-    local = dependencies.filter_map { |other| other.name if other.source.is_a?(Bundler::Source::Path) }
     specs = source.specs.select { |spec| spec.name == dependency.name }
+    folder = File.expand_path(source.path.to_s, source.root_path.to_s)
+    left(dependency, source.path, "depend on the Bazel target of that folder") unless placed?(folder, specs)
+    local = dependencies.filter_map { |other| other.name if other.source.is_a?(Bundler::Source::Path) }
     needed = specs.flat_map(&:runtime_dependencies).reject { |other| local.include?(other.name) }
     needed.map { |other| record(other, dependency.groups, @lines[dependency.name], []) }
+  end
+
+  def placed?(folder, specs)
+    return false unless File.directory?(File.join(folder, "lib"))
+
+    real = File.realpath(folder)
+    (real == @root || real.start_with?(File.join(@root, ""))) && specs.all? { |spec| spec.require_paths == ["lib"] }
   end
 
   def package(dependency)
@@ -112,8 +119,12 @@ class GemfileReader < Bundler::Dsl
   end
 end
 
-file, out = ARGV
-reader = GemfileReader.new(File.expand_path(file))
-reader.eval_gemfile(Pathname.new(file))
-packages = reader.packages
+file, out, root = ARGV
+reader = GemfileReader.new(File.expand_path(file), root)
+begin
+  reader.eval_gemfile(Pathname.new(file))
+  packages = reader.packages
+rescue StandardError, ScriptError => e
+  abort e.message
+end
 File.write(out, JSON.generate({ packages: packages, unmoved: reader.unmoved }))

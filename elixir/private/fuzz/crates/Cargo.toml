@@ -1,0 +1,23 @@
+[package]
+license = "Apache-2.0"
+name = "dx_ex_fuzz_crates"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+libafl = { version = "0.16.1", default-features = false, features = [
+  "std",
+  "serdeany_autoreg",
+  "multipart_inputs"
+] }
+libafl_bolts = { version = "0.16.1", default-features = false, features = [
+  "std",
+  "serdeany_autoreg"
+] }
+rustler = "0.39.0"
+
+[workspace]

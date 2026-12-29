@@ -66,6 +66,33 @@ dx_licenses.accept(ids = ["visual-studio-build-tools"])
 dx.tools(language = "lua", format = ["+stylua"])
 "#;
 
+    const GEMFILE_WITH_LOGIC: [(&str, &str); 6] = [
+        (
+            "Gemfile",
+            "source \"https://rubygems.org\"\n\ngemspec\ngem \"helper\", path: \"gems/helper\"\ngem \"rack\", \"3.1.8\" unless ENV[\"SHOP_WITHOUT_RACK\"]\n",
+        ),
+        (
+            "shop.gemspec",
+            "Gem::Specification.new do |s|\n  s.name = \"shop\"\n  s.version = \"0.1.0\"\n  s.summary = \"shop\"\n  s.authors = [\"shop\"]\n  s.add_dependency \"rainbow\", \"3.1.1\"\nend\n",
+        ),
+        (
+            "lib/shop.rb",
+            "require \"helper\"\nrequire \"rack\"\nrequire \"rainbow\"\n\nmodule Shop\n  def self.parts = [Helper.name_of(Rack), Rainbow(\"shop\").to_s]\nend\n",
+        ),
+        (
+            "gems/helper/helper.gemspec",
+            "Gem::Specification.new do |s|\n  s.name = \"helper\"\n  s.version = \"0.1.0\"\n  s.summary = \"helper\"\n  s.authors = [\"shop\"]\nend\n",
+        ),
+        (
+            "gems/helper/lib/helper.rb",
+            "module Helper\n  def self.name_of(value) = value.name\nend\n",
+        ),
+        (
+            "test/shop_test.rb",
+            "require \"shop\"\n\nraise Shop.parts.inspect unless Shop.parts.first == \"Rack\"\n",
+        ),
+    ];
+
     const UNRELATED_DX_EDIT: &str = "\n\ndef unrelated_dx_edit():\n    return None\n";
 
     const UPGRADED_FILE: &str = "core/platform_key.bzl";
@@ -923,6 +950,62 @@ rust_binary(
         found
     }
 
+    fn allow_path_mapping(case: &Case) {
+        let (_, strategies) = SPAWN_STRATEGY
+            .split_once('=')
+            .unwrap_or_else(|| panic!("no value in {SPAWN_STRATEGY}"));
+        // Why: the nested rc forces unsandboxed spawns, which cannot run the preset's path mapping.
+        case.write(
+            "user.bazelrc",
+            &format!("build --strategy_regexp=.*={strategies}\n"),
+        );
+    }
+
+    #[test]
+    fn a_gemfile_with_logic_is_imported_locked_and_its_gems_resolve() {
+        let case = case("gemfile_import");
+        let checkout = dx_testing::must(dx_testing::rules_dx_source(), "find the rules_dx source");
+        let version = dx_testing::must(
+            dx_testing::rules_dx_version(&checkout),
+            "read the rules_dx version",
+        );
+        for (rel, text) in GEMFILE_WITH_LOGIC {
+            case.write(rel, text);
+        }
+        case.write(
+            "MODULE.bazel",
+            &format!(
+                "module(name = \"shop\")\n\nbazel_dep(name = \"rules_dx\", version = \"{version}\")\n{}{}",
+                dx_module_bazel::local_rules_dx(&checkout),
+                dx_and_gazelle_assets(),
+            ),
+        );
+        allow_path_mapping(&case);
+        let flags = iter::once(SPAWN_STRATEGY)
+            .chain(upload_flag(&case))
+            .collect::<Vec<_>>();
+        let host = host_path();
+        let steps: [(&[&str], bool); 2] =
+            [(&["init", "--apply"], false), (&["test", "//..."], true)];
+        for (verb, takes_flags) in steps {
+            let mut command = case.command(&dx_testing::dx_binary(), &[("PATH", &host)]);
+            let _configured = command
+                .current_dir(case.root())
+                .args(verb)
+                .stdin(Stdio::null());
+            if takes_flags {
+                let _flags = command.arg("--").args(&flags);
+            }
+            let done = case.capture(command, "dx");
+            assert!(
+                done.status.success(),
+                "dx {}:\n{}",
+                verb.join(" "),
+                done.combined()
+            );
+        }
+    }
+
     #[test]
     fn a_fresh_project_passes_from_init_to_check() {
         let case = case("first_run");
@@ -936,14 +1019,7 @@ rust_binary(
         for (rel, text) in first_run_files() {
             case.write(rel, &text);
         }
-        let (_, strategies) = SPAWN_STRATEGY
-            .split_once('=')
-            .unwrap_or_else(|| panic!("no value in {SPAWN_STRATEGY}"));
-        // Why: the nested rc forces unsandboxed spawns, which cannot run the preset's path mapping.
-        case.write(
-            "user.bazelrc",
-            &format!("build --strategy_regexp=.*={strategies}\n"),
-        );
+        allow_path_mapping(&case);
         let flags = iter::once(SPAWN_STRATEGY)
             .chain(upload_flag(&case))
             .collect::<Vec<_>>();

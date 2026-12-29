@@ -52,7 +52,6 @@ rules_dx++python+dx_python_toolchains* haskell  # generated hubs that download n
 rules_dx++python+python_{cpu}_apple_darwin *  # yamllint checks YAML and runs on Python
 rules_dx++python+python_{cpu}_pc_windows_msvc *  # yamllint checks YAML and runs on Python
 rules_dx++python+python_{cpu}_unknown_linux_gnu *  # yamllint checks YAML and runs on Python
-rules_dx++dx_pins+dx_pmd_core_src kotlin scala  # PMD, the Java linter, is built from its patched source
 rules_dx++quality_maven+dx_pmd kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++quality_maven+dx_scalafix* scala  # Kotlin, Scala and Avro build on Java
 rules_dx++quality_uv+dx_quality_pypi rst  # docstrfmt formats reST and runs on Python

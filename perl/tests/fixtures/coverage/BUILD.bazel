@@ -5,7 +5,7 @@ package(default_visibility = ["//visibility:public"])
 
 perl_test(
     name = "coverage_probe_test",
-    srcs = ["probe.t"],
+    srcs = ["t/probe.t"],
     data = [
         "forks.pl",
         "hello.pl",

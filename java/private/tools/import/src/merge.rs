@@ -71,13 +71,24 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
     }
     let entries: Vec<Entry> = boms.into_iter().chain(libraries).collect();
     let bundles = bundles::bundles(output, &entries);
+    let excluded = reactor_modules(output);
     let manifest = match existing {
-        Some(existing) => catalog::amended(existing, &entries, &bundles)
+        Some(existing) => catalog::amended(existing, &entries, &bundles, &excluded)
             .map_err(|error| Error::new(format!("{CATALOG}: {error}")))?,
-        None => catalog::text(&entries, &bundles),
+        None => catalog::text(&entries, &bundles, &excluded),
     };
+    let declared: BTreeSet<&str> = output
+        .projects
+        .iter()
+        .flat_map(|project| &project.repositories)
+        .map(String::as_str)
+        .collect();
+    let modules =
+        java_lock::modules(&manifest).map_err(|error| Error::new(format!("{CATALOG}: {error}")))?;
+    let repositories = java_lock::own_repositories(declared, modules.iter().map(String::as_str));
     Ok(Imported {
         manifest,
+        repositories,
         unmoved,
         toolchains: scala
             .map(|version| ("scala".to_owned(), version))
@@ -85,6 +96,23 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
             .collect(),
         ..Imported::default()
     })
+}
+
+fn reactor_modules(output: &Output) -> Vec<String> {
+    let maven = output
+        .projects
+        .iter()
+        .filter(|project| project.listed)
+        .all(|project| project.file.ends_with("pom.xml"));
+    if !maven {
+        return Vec::new();
+    }
+    let used: BTreeSet<&String> = output
+        .projects
+        .iter()
+        .flat_map(|project| &project.test_projects)
+        .collect();
+    used.into_iter().cloned().collect()
 }
 
 fn note(file: &str, what: String, next: &str) -> Unmoved {
@@ -275,6 +303,22 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
         ));
     }
+    if !project.processors.is_empty() {
+        let names: Vec<&str> = project.processors.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("annotation processors: {}", list(&names)),
+            "declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
+        ));
+    }
+    if !project.options.is_empty() {
+        let names: Vec<&str> = project.options.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("compiler options: {}", list(&names)),
+            "set them as javacopts or kotlinc_opts of the targets that need them",
+        ));
+    }
     if !project.opt_ins.is_empty() {
         let names: Vec<&str> = project.opt_ins.iter().map(String::as_str).collect();
         unmoved.push(note(
@@ -303,12 +347,17 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "add the ones you want to pin",
         ));
     }
-    if !project.repositories.is_empty() {
-        let urls: Vec<&str> = project.repositories.iter().map(String::as_str).collect();
+    let secret: Vec<&str> = project
+        .repositories
+        .iter()
+        .map(String::as_str)
+        .filter(|url| java_lock::has_credentials(url))
+        .collect();
+    if !secret.is_empty() {
         unmoved.push(note(
             file,
-            format!("other repositories: {}", list(&urls)),
-            "the lock does not read them; list every repository you need, Maven Central too, in repositories of maven.install in MODULE.bazel",
+            format!("repositories with credentials in the URL: {}", list(&secret)),
+            "dx does not write credentials to MODULE.bazel; add these to repositories of maven.install yourself",
         ));
     }
     let unused: Vec<&str> = project

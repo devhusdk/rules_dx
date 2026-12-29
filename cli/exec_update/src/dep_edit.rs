@@ -179,10 +179,12 @@ fn unwired_reasons(workspace: &Path, set: &str) -> Vec<String> {
         return Vec::new();
     };
     match dx_adopt::plan_lock_hubs(&SourceTree::changing(workspace)) {
-        Ok(mut hubs) => {
+        Ok(hubs) => {
             let prefix = format!("{manifest} ");
-            hubs.notes.retain(|note| note.starts_with(&prefix));
-            hubs.notes
+            let mut reasons = hubs.notes;
+            reasons.extend(hubs.unread);
+            reasons.retain(|reason| reason.starts_with(&prefix));
+            reasons
         }
         Err(error) => vec![format!("{manifest} not checked: {error}")],
     }
@@ -792,15 +794,22 @@ fn run_refresh(
         )
         .err()
         .unwrap_or(0i32),
-        Err(failure) => refresh_failed(
-            edit,
-            invocation,
-            out,
-            err,
-            manifest,
-            ErrorCode::UpdateFailed,
-            &with_rollback(failure, &guard.restore(workspace)),
-        ),
+        Err(failure) => {
+            let manifests = [manifest.to_owned()];
+            let failure = match dependency_sets::python_advice(workspace, &manifests) {
+                Some(advice) => failure.reworded(format!("{}; {advice}", failure.message())),
+                None => failure,
+            };
+            refresh_failed(
+                edit,
+                invocation,
+                out,
+                err,
+                manifest,
+                ErrorCode::UpdateFailed,
+                &with_rollback(failure, &guard.restore(workspace)),
+            )
+        }
     };
     match plan {
         RefreshPlan::Backend(BackendPlan::Noop) => finish(Ok(()), refreshed(verb.noop_note)),
@@ -1847,7 +1856,7 @@ mod tests {
         .unwrap();
         let said = unknown_set_error(&env.workspace, "go");
         assert!(
-            said.contains("go.sum is missing. Run `go mod tidy`"),
+            said.contains("go.sum is missing. `dx generate --apply` writes it"),
             "{said}"
         );
         let other = unknown_set_error(&env.workspace, "maven");

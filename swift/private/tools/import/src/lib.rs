@@ -17,12 +17,25 @@ const TEST_FOLDERS: &[&str] = &["Tests", "Sources", "Source", "src", "srcs"];
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Dumped {
+    c_language_standard: Option<String>,
+    cxx_language_standard: Option<String>,
     dependencies: Vec<Dependency>,
     name: String,
     platforms: Vec<serde_json::Value>,
     products: Vec<serde_json::Value>,
+    swift_language_versions: Option<Vec<String>>,
     targets: Vec<Target>,
     tools_version: ToolsVersion,
+    #[serde(default)]
+    traits: Vec<Declared>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Declared {
+    #[serde(default)]
+    enabled_traits: Vec<String>,
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -165,6 +178,27 @@ fn project(dumped: Dumped) -> Project {
         .into(),
         ..Project::default()
     };
+    if let Some(versions) = &dumped.swift_language_versions {
+        let _previous = project
+            .settings
+            .insert("modes".to_owned(), language_modes(versions));
+    }
+    if !dumped.traits.is_empty() {
+        let _previous = project
+            .settings
+            .insert("traits".to_owned(), declared_traits(dumped.traits));
+    }
+    let standards: Vec<String> = [dumped.c_language_standard, dumped.cxx_language_standard]
+        .into_iter()
+        .flatten()
+        .collect();
+    if !standards.is_empty() {
+        project.unmoved.push(Left {
+            line: None,
+            next: "write them as `-std` in the `copts` of your C and C++ targets".to_owned(),
+            what: format!("the language standards {}", standards.join(", ")),
+        });
+    }
     for dependency in dumped.dependencies {
         let (name, requirement, traits) = match dependency {
             Dependency::Registry([found]) => (found.identity, found.requirement, found.traits),
@@ -223,6 +257,39 @@ fn project(dumped: Dumped) -> Project {
         });
     }
     project
+}
+
+fn declared_traits(mut declared: Vec<Declared>) -> String {
+    declared.sort_by_key(|found| (found.name != "default", found.name.clone()));
+    let codes: Vec<String> = declared
+        .into_iter()
+        .map(|mut found| {
+            found.enabled_traits.sort();
+            if found.name == "default" {
+                format!(".default(enabledTraits: {:?})", found.enabled_traits)
+            } else if found.enabled_traits.is_empty() {
+                format!("{:?}", found.name)
+            } else {
+                format!(
+                    ".trait(name: {:?}, enabledTraits: {:?})",
+                    found.name, found.enabled_traits
+                )
+            }
+        })
+        .collect();
+    codes.join(", ")
+}
+
+fn language_modes(versions: &[String]) -> String {
+    let cases: Vec<String> = versions
+        .iter()
+        .map(|version| match version.as_str() {
+            "4" | "5" | "6" => format!(".v{version}"),
+            "4.2" => ".v4_2".to_owned(),
+            _ => format!(".version({version:?})"),
+        })
+        .collect();
+    cases.join(", ")
 }
 
 fn folder(name: &str) -> Left {
@@ -366,6 +433,21 @@ fn manifest(
                 .collect::<Vec<u64>>()
         })
         .unwrap_or_default();
+    let modes = projects
+        .first()
+        .and_then(|(_, project)| setting(project, "modes"));
+    let traits = projects
+        .first()
+        .and_then(|(_, project)| setting(project, "traits"));
+    for (_, project) in projects.iter_mut().skip(1) {
+        if project.settings.contains_key("traits") {
+            project.unmoved.push(Left {
+                line: None,
+                next: "declare the ones you use in the root Package.swift".to_owned(),
+                what: "the traits".to_owned(),
+            });
+        }
+    }
     let mut named: Vec<String> = Vec::new();
     for package in projects
         .iter_mut()
@@ -384,6 +466,9 @@ fn manifest(
     let mut lines = vec![format!(
         "// swift-tools-version: {tools}\nimport PackageDescription\n\nlet package = Package(\n    name: {name:?},\n"
     )];
+    if let Some(traits) = traits {
+        lines.push(format!("    traits: [{traits}],\n"));
+    }
     if packages.is_empty() {
         lines.push("    dependencies: [],\n".to_owned());
     } else {
@@ -394,12 +479,24 @@ fn manifest(
         lines.push("    ],\n".to_owned());
     }
     if targets.is_empty() {
-        lines.push("    targets: []\n)\n".to_owned());
+        lines.push("    targets: []".to_owned());
     } else {
         lines.push("    targets: [\n".to_owned());
         lines.extend(targets.iter().map(|target| format!("        {target},\n")));
-        lines.push("    ]\n)\n".to_owned());
+        lines.push("    ]".to_owned());
     }
+    if let Some(modes) = modes {
+        let label = if tools
+            .split_once('.')
+            .is_some_and(|(major, _)| major == "4" || major == "5")
+        {
+            "swiftLanguageVersions"
+        } else {
+            "swiftLanguageModes"
+        };
+        lines.push(format!(",\n    {label}: [{modes}]"));
+    }
+    lines.push("\n)\n".to_owned());
     Ok((code::checked(&PackageSwift, lines.concat())?, unmoved))
 }
 

@@ -112,6 +112,36 @@ pub struct PythonLeftOut {
     pub requires: String,
 }
 
+impl PythonLeftOut {
+    #[must_use]
+    #[inline]
+    pub fn advice(&self) -> String {
+        let Self {
+            manifest,
+            python,
+            requires,
+        } = self;
+        format!(
+            "{manifest} has requires-python = \"{requires}\", but rules_dx runs Python {python}; change requires-python to allow {python}"
+        )
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn python_advice(workspace: &Path, manifests: &[String]) -> Option<String> {
+    let name = Ecosystem::Uv.manifest_name();
+    manifests
+        .iter()
+        .filter(|manifest| {
+            Path::new(manifest)
+                .file_name()
+                .is_some_and(|file| file == name)
+        })
+        .find_map(|manifest| python_left_out(workspace, manifest).ok().flatten())
+        .map(|left_out| left_out.advice())
+}
+
 #[inline]
 pub fn python_left_out(
     workspace: &Path,

@@ -96,7 +96,7 @@ func identByte(s string, i int) bool {
 }
 
 func codeLines(content []byte) []string {
-	s := strings.ReplaceAll(string(content), "\r", "")
+	s := unliterate(strings.ReplaceAll(string(content), "\r", ""))
 	var out strings.Builder
 	blank := func(from, to int) {
 		for _, c := range []byte(s[from:to]) {
@@ -190,9 +190,12 @@ func Parse(content []byte) common.ParsedSource {
 	main := src.module == "Main"
 	set := make(map[string]struct{})
 	for _, decl := range src.decls {
-		if m := importRe.FindStringSubmatch(decl); m != nil {
-			set[m[1]] = struct{}{}
-		} else if !main && mainSig.MatchString(decl) {
+		for statement := range strings.SplitSeq(decl, ";") {
+			if m := importRe.FindStringSubmatch(strings.TrimSpace(statement)); m != nil {
+				set[m[1]] = struct{}{}
+			}
+		}
+		if !main && mainSig.MatchString(decl) {
 			main = true
 		}
 	}

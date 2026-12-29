@@ -2,14 +2,14 @@
 
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:coverage_tools.bzl", "coverage_tool")
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_plain_list", "dx_require_srcs", "dx_srcs_with")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_list", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//php/private/coverage:coverage.bzl", "PhpPcovInfo", "coverage_descriptor")
 load("//php/private/quality:checks.bzl", "PHP_CHECKS", "PHP_PROGRAM_SPECS", "PHP_SOURCE_SPECS")
@@ -124,9 +124,7 @@ def _php_fuzz_program(name, *, main, deps, visibility = None, **kwargs):
 def php_fuzz_test(name, *, srcs = None, main = None, tags = None, visibility = None, **kwargs):
     """Fuzzes the PHP harness in main with PHP-Fuzzer under dx fuzz. main is name.php, else the single src, and returns the closure to fuzz."""
     main = dx_infer_main("php_fuzz_test", name, main, srcs, dx_main_candidates(name, ".php"))
-    sources = list(srcs or [])
-    if main not in sources:
-        sources.append(main)
+    sources = dx_srcs_with(srcs, main)
     platform = dx_pick_kwargs(kwargs, ("min_os", "platforms"))
     dx_fuzz_test(
         name,
@@ -146,24 +144,24 @@ def _php_checked_test(name, srcs, checked_srcs, visibility = None, **kwargs):
     dx_wrap_test(name, _php_test, _php_forward_test, srcs, checks = PHP_CHECKS, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, checked_srcs), **kwargs)
 
 def php_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Runs PHPUnit test files on the pinned PHP and PHPUnit. srcs are the test files and are linted."""
+    """Runs PHPUnit test files on the pinned PHP, with the phpunit/phpunit of deps or else the pinned PHPUnit. srcs are the test files and are linted."""
     dx_require_srcs("php_test", name, srcs)
     _php_checked_test(name, srcs, checked_srcs = srcs, visibility = visibility, **kwargs)
 
 def php_bench(name, *, srcs, data = None, env = None, tags = None, **kwargs):
     """A php_test run by dx bench: phpbench runs the `srcs` files, one class per file named like the file, and the result is written as dx-bench.json."""
+    dx_require_plain_list("php_bench", name, "srcs", srcs)
     phar = Label("@dx_phpbench//:phpbench.phar")
     _php_checked_test(
         name = name,
         srcs = [Label("//php/private:BenchTest.php")],
         checked_srcs = srcs,
-        data = (data or []) + srcs + [phar],
+        data = dx_list(data) + srcs + [phar],
         framework_phars = [phar],
-        env = dict(
-            env or {},
-            DX_BENCH_FILES = " ".join(["$(rlocationpath %s)" % bench for bench in srcs]),
-            DX_PHPBENCH = "$(rlocationpath %s)" % phar,
-        ),
+        env = dx_dict(env) | {
+            "DX_BENCH_FILES": " ".join(["$(rlocationpath %s)" % bench for bench in srcs]),
+            "DX_PHPBENCH": "$(rlocationpath %s)" % phar,
+        },
         tags = merge_tags(tags, "dx-bench"),
         **with_default_size(kwargs),
     )

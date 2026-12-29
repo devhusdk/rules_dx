@@ -26,6 +26,7 @@ type ppx struct {
 type pass struct {
 	modules []sexp
 	ppx     ppx
+	opens   []string
 }
 
 func (s sexp) ppx() ppx {
@@ -52,16 +53,39 @@ func (s sexp) ppx() ppx {
 	return read
 }
 
-func (d *dunePackage) ppx(module string) ppx {
-	var rest ppx
+func (d *dunePackage) pass(module string) pass {
+	var rest pass
 	for _, pass := range d.passes {
 		if pass.modules == nil {
-			rest = pass.ppx
+			rest = pass
 		} else if holds(pass.modules, module) {
-			return pass.ppx
+			return pass
 		}
 	}
 	return rest
+}
+
+func (s sexp) words() []string {
+	if s.leaf {
+		return []string{s.atom}
+	}
+	var words []string
+	for _, item := range s.list {
+		words = append(words, item.words()...)
+	}
+	return words
+}
+
+func (s sexp) opens() []string {
+	flags, _ := s.field("flags")
+	words := sexp{list: flags}.words()
+	var opens []string
+	for i := 0; i+1 < len(words); i++ {
+		if words[i] == "-open" && !strings.Contains(words[i+1], "%{") {
+			opens = append(opens, words[i+1])
+		}
+	}
+	return opens
 }
 
 func (p ppx) packages() []string {
@@ -100,7 +124,7 @@ func (d *drivers) use(r, old *rule.Rule, src source) ppx {
 	built := d.dune != nil && d.dune.builds(src.stem)
 	var used ppx
 	if built {
-		used = d.dune.ppx(moduleName(r, src.stem))
+		used = d.dune.pass(moduleName(r, src.stem)).ppx
 	}
 	if len(used.libraries) == 0 || slices.ContainsFunc(used.packages(), func(pkg string) bool {
 		return len(common.LockedPackage(d.args.Config, ecosystem, pkg)) == 0

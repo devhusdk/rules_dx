@@ -1,23 +1,11 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//python:defs.bzl", "python_bench", "python_test")
+load("@rules_dx//python:defs.bzl", "python_bench")
 
 python_bench(
     name = "parse_bench",
     srcs = ["parse_bench.py"],
     dep_group = "test",
     deps = ["@pypi_two//pytest_benchmark"],
-)
-
-python_test(
-    name = "version_test",
-    srcs = ["version_test.py"],
-    dep_group = "test",
-    imports = ["."],
-    deps = [
-        "@pypi_two//idna",
-        "@pypi_two//pytest",
-        "@pypi_two//pytest_benchmark",
-    ],
 )
 
 starlark_library(

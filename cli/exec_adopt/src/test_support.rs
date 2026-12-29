@@ -190,6 +190,18 @@ impl Write for Truncated {
     }
 }
 
+fn published(url: &str) -> Result<Option<String>, DxError> {
+    let asset = url.strip_suffix("source.json").unwrap_or(url);
+    Ok(Some(
+        serde_json::json!({
+            "integrity": "sha256-test",
+            "strip_prefix": "rules_dx-test",
+            "url": format!("{asset}rules_dx-{}.tar.gz", dx_adopt::DX_VERSION),
+        })
+        .to_string(),
+    ))
+}
+
 fn no_registry(url: &str) -> Result<String, DxError> {
     Err(DxError::infra(format!("{url} is not served")))
 }
@@ -200,12 +212,15 @@ pub(crate) fn env<'a>(
     err: &'a mut dyn Write,
 ) -> AdoptEnv<'a> {
     dx_atomic_fs::skip_flushes();
+    dx_test_git::pin_git();
     AdoptEnv {
         workspace: root,
         runner: &NoRunner,
         query_runner: &NoRunner,
         refresh_ide: &|_bazel: &str| None,
         registry: &no_registry,
+        release_base: None,
+        release_source: &published,
         out,
         err,
     }

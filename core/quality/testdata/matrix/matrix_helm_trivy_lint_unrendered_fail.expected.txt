@@ -1,0 +1,1 @@
+pipeline failed: invalid tool output for trivy_config: trivy_config output is outside the pinned grammar: input was not scanned: WARN	[helm scanner] Skipping chart	file_path="." err="parse chart: execution error at (app/templates/configmap.yaml:4:11): name is required" (config core/quality/configs/trivy_config/config.txt): 0-0-0T0:0:0	INFO

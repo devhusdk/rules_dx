@@ -62,10 +62,14 @@ func inTestSourceSet(pkg string) bool {
 }
 
 func testsOwnModule(from, dep label.Label) bool {
-	if dep.Repo != "" || !inTestSourceSet(from.Pkg) {
+	joined := path.Base(from.Pkg) == "src" && strings.HasSuffix(from.Name, joinedTestSuffix)
+	if dep.Repo != "" || !joined && !inTestSourceSet(from.Pkg) {
 		return false
 	}
 	module, _, _ := mavenModule(from.Pkg)
+	if joined {
+		module = strings.TrimPrefix(path.Dir(from.Pkg), ".")
+	}
 	in, _, ok := mavenModule(dep.Pkg)
 	if path.Base(dep.Pkg) == "src" {
 		in, ok = strings.TrimPrefix(path.Dir(dep.Pkg), "."), true
@@ -198,4 +202,23 @@ func consumedPlatform(sets map[string]label.Label, depended []label.Label) (stri
 		}
 	}
 	return "", false
+}
+
+func inMavenTestFolder(file string) bool {
+	dirs := strings.Split(path.Dir(file), "/")
+	for i := 0; i+2 < len(dirs); i++ {
+		if dirs[i] == "src" && dirs[i+1] != mainSourceSet && isSourceSet(dirs[i+1]) && isLanguageFolder(dirs[i+2]) {
+			return true
+		}
+	}
+	return false
+}
+
+func mavenTestMove(file, rel, pkg, language string) string {
+	module, _, ok := mavenModule(path.Dir(file))
+	if !ok {
+		module = rel
+	}
+	target := path.Join(module, "src", testSourceSet, language, strings.ReplaceAll(pkg, ".", "/"), path.Base(file))
+	return "mkdir -p " + path.Dir(target) + " && git mv " + file + " " + target
 }

@@ -12,15 +12,20 @@ const TOOL_TIMEOUT: Duration = Duration::from_mins(30);
 #[derive(Debug)]
 pub struct Captured {
     pub code: Option<i32>,
+    pub failure: String,
     pub text: String,
 }
 
 impl Captured {
-    pub(crate) fn first_reason(&self) -> &str {
-        self.text
-            .lines()
-            .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with("at "))
-            .unwrap_or_default()
+    #[must_use]
+    pub fn why(&self) -> &str {
+        self.code
+            .and_then(|_| {
+                self.text
+                    .lines()
+                    .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with("at "))
+            })
+            .unwrap_or(&self.failure)
     }
 
     pub(crate) fn line_starts(&self, prefix: &str) -> bool {
@@ -63,20 +68,28 @@ pub(crate) fn capture(command: &mut Command) -> Captured {
     match run_captured(command, TOOL_TIMEOUT) {
         Ok(output) => Captured {
             code: output.code,
+            failure: if output.success() {
+                String::new()
+            } else {
+                output.failure()
+            },
             text: output.combined_text(),
         },
         Err(error) => Captured {
             code: None,
+            failure: error.to_string(),
             text: error.to_string(),
         },
     }
 }
 
-pub(crate) fn printed(command: &mut Command) -> Option<String> {
-    run_captured(command, TOOL_TIMEOUT)
-        .ok()
-        .filter(dx_process_core::capture::Captured::success)
-        .map(|output| output.stdout_text().trim().to_owned())
+pub(crate) fn printed(command: &mut Command) -> Result<String, String> {
+    let output = run_captured(command, TOOL_TIMEOUT).map_err(|error| error.to_string())?;
+    if output.success() {
+        Ok(output.stdout_text().trim().to_owned())
+    } else {
+        Err(output.failure())
+    }
 }
 
 pub(crate) fn passes(command: &mut Command) -> bool {

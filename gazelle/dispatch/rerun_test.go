@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"maps"
@@ -51,8 +52,8 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 	ownLibrary := files{"words_file": "toml_library", "words_file.srcs": `["words.toml"]`, "words_file.aspect_hints": `[":words"]`, "toml_files.srcs": `["other.toml"]`}
 	sharedLibrary := files{"words_file": "", "toml_files.srcs": `["other.toml","words.toml"]`}
 	for _, tc := range []struct {
-		name, lang, build string
-		steps             []fixture.Step
+		name, lang, build, rel string
+		steps                  []fixture.Step
 	}{
 		{
 			name: "test data follows a crate with a select", lang: "rust", build: library,
@@ -741,9 +742,9 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "an entry point that another file imports is compiled once", lang: "typescript",
 			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = \"main.ts\",\n    tsconfig = \"//:tsconfig\",\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`}},
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "console.log(1);\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`}},
 				{
-					Write: files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
+					Write: files{"use.ts": "import \"./main\";\n"},
 					Want:  files{"main.srcs": `["main.ts"]`, "main_bin.library": `":main"`, "main_bin.srcs": "", "main_bin.tsconfig": ""},
 				},
 				{Remove: []string{"use.ts"}, Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`}},
@@ -803,7 +804,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"main.ts\", \"util.ts\"],\n    main = \"main.ts\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "../../package.json": `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`, "main.ts": "import { a } from \"./util\";\nconsole.log(a);\n", "util.ts": "export const a = 1;\n"}, Want: files{"util": ""}},
-				{Write: files{"util_test.ts": "import { a } from \"./util\";\na;\n"}, Want: files{"util": ""}, Refused: []string{compiledBy("util_test", "util", "typescript_binary", "server")}},
+				{Write: files{"util.test.ts": "import { a } from \"./util\";\na;\n"}, Want: files{"util": ""}, Refused: []string{compiledBy("util_test", "util", "typescript_binary", "server")}},
 				{
 					Replace: "srcs = [\n        \"main.ts\",\n        \"util.ts\",\n    ],", New: "srcs = [\"main.ts\"],\n    deps = [\":util\"],",
 					Want: files{"util": "typescript_library", "server.srcs": `["main.ts"]`, "server.deps": `[":util"]`},
@@ -1511,14 +1512,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
-			name: "a plain test goes with its file, one of another name stays", lang: "python",
-			build: "python_test(\n    name = \"by_hand\",\n    srcs = [\"b_test.py\"],\n    runner = \"plain\",\n)\n",
+			name: "a plain test goes with its file, one of another name stays", lang: "python", rel: "pkg/tests",
+			build: "python_test(\n    name = \"by_hand\",\n    srcs = [\"test_b.py\"],\n    runner = \"plain\",\n)\n",
 			steps: []fixture.Step{
 				{
-					Write: files{"a_test.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"},
-					Want:  files{"a_test.runner": `"plain"`, "by_hand": "python_test"},
+					Write: files{"test_a.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"},
+					Want:  files{"test_a.runner": `"plain"`, "by_hand": "python_test"},
 				},
-				{Remove: []string{"a_test.py"}, Want: files{"a_test": "", "by_hand": "python_test"}},
+				{Remove: []string{"test_a.py"}, Want: files{"test_a": "", "by_hand": "python_test"}},
 			},
 		},
 		{
@@ -1621,7 +1622,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		},
 	} {
 		t.Run(tc.lang+"/"+tc.name, func(t *testing.T) {
-			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
+			fixture.RerunAt(t, composedByName()[tc.lang], cmp.Or(tc.rel, "pkg/demo"), tc.build, tc.steps...)
 		})
 	}
 }

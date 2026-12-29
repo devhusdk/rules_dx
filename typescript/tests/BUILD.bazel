@@ -31,6 +31,7 @@ build_test(
     size = "small",
     targets = [
         "//typescript/tests/fixtures/deprecated_options:answer",
+        "//typescript/tests/fixtures/deprecated_options:unset",
         "//typescript/tests/fixtures/global_declarations:version",
         "//typescript/tests/fixtures/modes:chosen",
         "//typescript/tests/fixtures/modes:coupled",
@@ -53,7 +54,7 @@ test_suite(
 
 javascript_test(
     name = "playwright_pins_test",
-    srcs = ["playwright_pins_test.cjs"],
+    srcs = ["playwright_pins.test.cjs"],
     data = [
         "//:node_modules",
         "//:package_json",
@@ -66,35 +67,35 @@ javascript_test(
         "DX_PLAYWRIGHT_PINS": "$(rlocationpath //typescript/private/playwright:pins)",
         "DX_PLAYWRIGHT_VERSION": PLAYWRIGHT_VERSION,
     },
-    main = "playwright_pins_test.cjs",
+    main = "playwright_pins.test.cjs",
     runner = "node",
 )
 
 javascript_test(
     name = "playwright_runner_test",
-    srcs = ["playwright_runner_test.cjs"],
+    srcs = ["playwright_runner.test.cjs"],
     data = [
         "//typescript/private/playwright:pins",
         "//typescript/private/playwright:runfiles_links",
         "//typescript/private/playwright:runner",
     ],
     env = {"DX_PLAYWRIGHT_RUNNER": "$(rlocationpath //typescript/private/playwright:runner)"},
-    main = "playwright_runner_test.cjs",
+    main = "playwright_runner.test.cjs",
     runner = "node",
 )
 
 javascript_test(
     name = "playwright_chromium_env_test",
-    srcs = ["playwright_chromium_env_test.cjs"],
+    srcs = ["playwright_chromium_env.test.cjs"],
     data = ["//typescript/private/playwright:chromium_env"],
     env = {"DX_PLAYWRIGHT_CHROMIUM_ENV": "$(rlocationpath //typescript/private/playwright:chromium_env)"},
-    main = "playwright_chromium_env_test.cjs",
+    main = "playwright_chromium_env.test.cjs",
     runner = "node",
 )
 
 javascript_test(
     name = "playwright_closure_test",
-    srcs = ["playwright_closure_test.cjs"],
+    srcs = ["playwright_closure.test.cjs"],
     data = [
         "@dx_playwright_chromium//:browsers",
         "@dx_playwright_chromium//:closure",
@@ -104,7 +105,7 @@ javascript_test(
         "DX_PLAYWRIGHT_CLOSURE_DIR": CLOSURE_DIR,
         "DX_PLAYWRIGHT_MARKER": "$(rlocationpath @dx_playwright_chromium//:marker)",
     },
-    main = "playwright_closure_test.cjs",
+    main = "playwright_closure.test.cjs",
     no_copy_to_bin = [
         "@dx_playwright_chromium//:browsers",
         "@dx_playwright_chromium//:closure",
@@ -118,11 +119,11 @@ javascript_test(
     name = "tsc_gate_test",
     size = "small",
     srcs = [
-        "tsc_gate_test.mjs",
+        "tsc_gate.test.mjs",
         "//typescript/private/quality:tsc_gate.mjs",
     ],
     env = {"DX_TSC_GATE": "$(rlocationpath //typescript/private/quality:tsc_gate.mjs)"},
-    main = "tsc_gate_test.mjs",
+    main = "tsc_gate.test.mjs",
     no_copy_to_bin = ["//typescript/private/quality:tsc_gate.mjs"],
     runner = "node",
 )
@@ -130,10 +131,10 @@ javascript_test(
 javascript_test(
     name = "tsc_or_source_test",
     size = "small",
-    srcs = ["tsc_or_source_test.mjs"],
+    srcs = ["tsc_or_source.test.mjs"],
     data = ["//javascript/private/quality/typescript:tsc_or_source_js"],
     env = {"DX_TSC_OR_SOURCE": "$(rlocationpath //javascript/private/quality/typescript:tsc_or_source_js)"},
-    main = "tsc_or_source_test.mjs",
+    main = "tsc_or_source.test.mjs",
     runner = "node",
 )
 

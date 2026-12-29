@@ -92,9 +92,9 @@ If no group fits, dx lists the missing packages and Bazel skips the target in
 
 ### Writing targets
 
-Name each test file `*_test.py` and put it next to the file it tests. `dx generate`
-fails on a `test_*.py` file or a `tests.py` that holds tests, and prints the
-`git mv` that renames it.
+Name each test file `test_*.py` and put it in a `tests/` folder. `dx generate`
+fails on a `*_test.py` file, a `tests.py` or a `test_*.py` file outside `tests/`
+that holds tests, and prints the `git mv` that moves it.
 
 `python_test` runs pytest, so add `pytest` to your dependencies. To run a plain
 `main` script, set `runner = "plain"`; `dx generate` does this for files that
@@ -147,10 +147,7 @@ python_library(
 python_test(
     name = "django_test",
     srcs = ["manage.py"],
-    args = [
-        "test",
-        "--pattern=*_test.py",
-    ],
+    args = ["test"],
     main = "manage.py",
     runner = "plain",
     deps = [":site"],
@@ -163,11 +160,11 @@ Add `":site"` to the `deps` of `manage_bin` too, then:
 dx run //:manage_bin -- runserver
 ```
 
-`dx test` runs `manage.py test` as one test. Django looks for `test*.py` unless
-you pass `--pattern=*_test.py`, so rename the `tests.py` that `startapp` writes,
-for example to `views_test.py`. Without a `django_test`, `dx generate` writes a
-pytest target per `*_test.py` file with tests, which needs your settings; delete
-those when you add `django_test`.
+`dx test` runs `manage.py test` as one test. Keep each app's tests in
+`<app>/tests/test_*.py`, with an `__init__.py` in `tests/`, add that package to
+the `deps` of `django_test`, and delete the `tests.py` that `startapp` writes.
+Without a `django_test`, `dx generate` writes a pytest target per test file,
+which needs your settings; delete those when you add `django_test`.
 
 ### FastAPI
 
@@ -191,6 +188,30 @@ dx run //app:app_bin
 ```
 
 Tests that use `TestClient` need no setup.
+
+### Run a console script
+
+With this in `pyproject.toml`:
+
+```toml
+[project.scripts]
+shop = "shop.prices:main"
+```
+
+```sh
+dx generate --apply
+dx run //:shop
+```
+
+`dx generate` writes the target in the root `BUILD.bazel`:
+
+```python
+python_binary(
+    name = "shop",
+    entry_point = "shop.prices:main",
+    ...
+)
+```
 
 ### Run a package
 
@@ -287,6 +308,8 @@ Every `python_grpc_library` of the build uses that one tool.
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
 See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
 
+- dx does not see file permissions, so the `ruff` rules `EXE001` and `EXE002`
+  stay off.
 - A root `ty.toml` replaces the shipped `ty` config. Start from a copy with `dx config override ty`. See [Configs you copy](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/config.md#configs-you-copy).
 - `ast_grep` reports suppressions without a reason, such as `# noqa: F401`. See [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
 - `pydoclint` checks numpy-style docstrings. Write types as in the signature (`count : int`, not `count : int, optional`).
@@ -350,39 +373,37 @@ x86_64 and arm64, clang-cl or cl.exe on Windows x86_64. On Windows, ship
 
 ### Rust modules
 
-`dx generate` writes a `rust_shared_library` for a PyO3/maturin module but does
-not connect it to your package, so the import fails with `ModuleNotFoundError`.
-For `module-name = "demo._native"` on Linux:
+Run `dx generate --apply` in a project built with PyO3 and maturin. With
+`module-name = "demo._native"`, it writes this in the `demo` package:
 
 ```starlark
-load("@rules_dx//python:defs.bzl", "python_library")
-
-genrule(
-    name = "native_module",
-    srcs = ["//:_native"],
-    outs = ["_native.so"],
-    cmd = "cp $(SRCS) $@",
-)
-
-python_library(
-    name = "demo",
-    srcs = [
-        "__init__.py",
-        "main.py",
-    ],
-    data = [
-        ":native_module",
-        "//:_native",
-    ],
+python_extension(
+    name = "_native",
     imports = [".."],
+    library = "//:_native",
     pyi_srcs = ["_native.pyi"],
-    visibility = ["//visibility:public"],
 )
 ```
 
-The `genrule` gives the library the file name Python looks for, `data` brings
-its C++ runtime, and `pyi_srcs` lets `dx typecheck` see the functions.
-`dx generate --apply` keeps these lines.
+`library` takes the `rust_shared_library` for your crate and imports it as
+`demo._native`. `demo` depends on it, and `dx typecheck` reads `_native.pyi`.
+
+This needs maturin's standard mixed layout: `Cargo.toml` with a `cdylib` next
+to `pyproject.toml`, and no `manifest-path`. For any other layout, write the
+`python_extension` yourself.
+
+On macOS, a PyO3 module also needs these linker flags on its
+`rust_shared_library`:
+
+```starlark
+rustc_flags = select({
+    "@platforms//os:macos": [
+        "-Clink-arg=-undefined",
+        "-Clink-arg=dynamic_lookup",
+    ],
+    "//conditions:default": [],
+}),
+```
 
 ### Runfiles
 

@@ -51,10 +51,26 @@ upstream_sh_library(
     tags = ["manual"],
 )
 
+upstream_sh_library(
+    name = "sourced",
+    srcs = ["sourced.sh"],
+)
+
+upstream_sh_library(
+    name = "sourced_again",
+    deps = [":sourced"],
+)
+
+upstream_sh_binary(
+    name = "sources_dep",
+    srcs = ["sources_dep.sh"],
+    deps = [":sourced_again"],
+)
+
 dx_coverage_test(
     name = "python_report_test",
     covered_source = "hello.py",
-    subject = "//python/tests/fixtures/hello:generic_unittest_test",
+    subject = "//python/tests/fixtures/hello:test_generic_unittest",
 )
 
 check_results_tests(
@@ -88,4 +104,12 @@ shell_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = [
+        "sourced.sh",
+        "sources_dep.sh",
+    ],
 )

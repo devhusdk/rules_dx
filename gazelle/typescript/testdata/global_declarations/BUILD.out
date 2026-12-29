@@ -18,6 +18,7 @@ typescript_config(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":node_modules/@types/node",
         ":node_modules/vite",
         ":node_modules/vue",
     ],

@@ -107,6 +107,36 @@ elixir_test(
 )
 
 elixir_test(
+    name = "filtered_passes_test",
+    srcs = [
+        "filtered_test.exs",
+        "test_helper.exs",
+    ],
+    env = {"TESTBRIDGE_TEST_ONLY": "passing"},
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    deps = [":greet_app"],
+)
+
+elixir_test(
+    name = "filtered_fails_subject_test",
+    srcs = [
+        "filtered_test.exs",
+        "test_helper.exs",
+    ],
+    env = {"TESTBRIDGE_TEST_ONLY": "failing"},
+    tags = ["manual"],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    deps = [":greet_app"],
+)
+
+dx_conformance_fail_test(
+    name = "filtered_fails_test",
+    subject = ":filtered_fails_subject_test",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    text = "failing_case",
+)
+
+elixir_test(
     name = "empty_subject_test",
     srcs = [
         "empty_test.exs",
@@ -397,6 +427,7 @@ elixir_library(
     srcs = [
         "empty_test.exs",
         "fail_test.exs",
+        "filtered_test.exs",
         "halting_test.exs",
         "pass_test.exs",
     ],

@@ -41,9 +41,9 @@ pub struct Repo {
     #[serde(default)]
     pub user_steps: Vec<UserStep>,
     #[serde(default)]
-    pub allow_warnings: Option<String>,
+    pub accept_licenses: Vec<String>,
     #[serde(default)]
-    pub renames_python_tests: bool,
+    pub allow_warnings: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -573,18 +573,15 @@ impl Runner {
         }
         let mut steps = vec![self.clone_repo(repo, workspace)?];
         save(&steps)?;
-        if repo.renames_python_tests && passed(&steps) {
-            rename_python_tests(&workspace.repo())?;
-            self.commit_renames(workspace)?;
-        }
         if passed(&steps) {
-            steps.push(self.dx(
-                repo,
-                workspace,
-                Step::Init,
-                &["init", "--apply", "--no-generate"],
-                &Rule::ExitCode,
-            )?);
+            let accepted: Vec<String> = repo
+                .accept_licenses
+                .iter()
+                .map(|id| format!("--accept-license={id}"))
+                .collect();
+            let mut init = vec!["init", "--apply", "--no-generate"];
+            init.extend(accepted.iter().map(String::as_str));
+            steps.push(self.dx(repo, workspace, Step::Init, &init, &Rule::ExitCode)?);
             save(&steps)?;
         }
         let fetched = if passed(&steps) {
@@ -736,31 +733,6 @@ impl Runner {
             }),
             &Rule::ExitCode,
         )
-    }
-
-    fn commit_renames(&self, workspace: &Workspace) -> Result<(), String> {
-        for args in [
-            ["add", "--all"].as_slice(),
-            [
-                "-c",
-                "user.name=outside_repos",
-                "-c",
-                "user.email=outside_repos@localhost",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "--quiet",
-                "--allow-empty",
-                "--no-verify",
-                "--message=Rename Python tests",
-            ]
-            .as_slice(),
-        ] {
-            let _committed =
-                run_checked(self.command("git", workspace).args(args), DEFAULT_TIMEOUT)
-                    .map_err(|error| format!("cannot commit the renamed tests: {error}"))?;
-        }
-        Ok(())
     }
 
     fn add_user_steps(
@@ -1379,6 +1351,7 @@ fn read(path: &Path) -> Result<String, String> {
 }
 
 fn rule_of(target: &str) -> &str {
+    let target = target.strip_suffix("_deploy.jar").unwrap_or(target);
     target
         .rsplit_once("_upstream")
         .map_or(target, |(rule, _part)| rule)
@@ -1410,31 +1383,6 @@ fn allow_rule(root: &Path, rule: &str) -> Result<Option<String>, String> {
         }
     }
     Ok(Some(format!("no BUILD file declares {rule}")))
-}
-
-fn rename_python_tests(dir: &Path) -> Result<(), String> {
-    let listed = |error: io::Error| format!("list {}: {error}", dir.display());
-    for entry in fs::read_dir(dir).map_err(listed)? {
-        let entry = entry.map_err(listed)?;
-        let path = entry.path();
-        if entry.file_type().map_err(listed)?.is_dir() {
-            if entry.file_name() != ".git" {
-                rename_python_tests(&path)?;
-            }
-        } else if let Some(stem) = entry
-            .file_name()
-            .to_str()
-            .and_then(|name| name.strip_prefix("test_")?.strip_suffix(".py"))
-        {
-            let to = dir.join(format!("{stem}_test.py"));
-            if to.try_exists().map_err(listed)? {
-                return Err(format!("{} already exists", to.display()));
-            }
-            fs::rename(&path, &to)
-                .map_err(|error| format!("rename {}: {error}", path.display()))?;
-        }
-    }
-    Ok(())
 }
 
 fn add_line(path: &Path, line: &str) -> Result<(), String> {

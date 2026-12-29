@@ -41,6 +41,9 @@ _JULIA = ["linux_arm64", "linux_x86_64"]
 def _jar(name, source, main_class, jvm_flags = [], prebuilt = False):
     return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-any.jar", platforms = ["any"], fallbacks = {}, main_class = main_class, jvm_flags = jvm_flags, prebuilt = prebuilt, job = "jars")
 
+def _jar_library(name, source):
+    return _jar(name, source, main_class = "", prebuilt = True)
+
 def _library(name, file, source, ext = ".dll", role = "exec", platforms = ["windows_arm64"]):
     return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-{os}-{cpu}" + ext, role = role, platforms = platforms, fallbacks = {}, library = file, prebuilt = True)
 
@@ -174,6 +177,7 @@ TOOLS = {
     "jmh_generate": _jar("jmh_generate", "@rules_dx//java/private/jmh:jmh_generate", "dx.bench.JmhGenerate"),
     "maven_projects": _jar("maven_projects", "@rules_dx//java/private/tools/import:maven_projects", "dx.java.maven.MavenProjects"),
     "maven_resolver": _jar("maven_resolver", "@rules_dx//java/private/tools/lock:resolver", "com.github.bazelbuild.rules_jvm_external.resolver.maven.MavenMain", prebuilt = True),
+    "pmd_patch": _jar_library("pmd_patch", "@rules_dx//java/private/quality/tools:pmd_patch"),
     "kotlinc_check": _jar("kotlinc_check", "@rules_dx//java/private/quality/tools/kotlinc_check", "dx.quality.kotlinc.KotlincMain", JVM_CHECK_HEAP_FLAGS),
     "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.ScalacMain", JVM_CHECK_HEAP_FLAGS),
     "scaladoc_extract": _jar("scaladoc_extract", "@rules_dx//tools/docs/jvm/scaladoc:scaladoc_extract", "dx.docs.scaladoc.Main", SHORT_RUN_JVM_FLAGS),
@@ -197,9 +201,9 @@ TOOLS = {
 
 DEV_SOURCE_FALLBACK = {"kcov": "@rules_dx//tools/coverage/kcov:none"}
 
-NATIVE_TOOLS = sorted([name for name, entry in TOOLS.items() if not entry.main_class and name not in PYTHON_BUNDLE_TOOLS and name not in ["dx", "gazelle", "go"]])
+NATIVE_TOOLS = sorted([name for name, entry in TOOLS.items() if entry.job != "jars" and name not in PYTHON_BUNDLE_TOOLS and name not in ["dx", "gazelle", "go"]])
 
-JAR_TOOLS = sorted([tool for tool, entry in TOOLS.items() if entry.main_class])
+JAR_TOOLS = sorted([tool for tool, entry in TOOLS.items() if entry.job == "jars"])
 
 NOTICE_TOOLS = sorted([tool for tool, entry in TOOLS.items() if entry.notice])
 
@@ -228,6 +232,10 @@ def asset_name(tool, key):
 def python_hub_lines():
     """Returns one "<name> <launcher>" line per PYTHON_BUNDLE_TOOLS entry, sorted."""
     return sorted([name + " " + tool.launcher for name, tool in PYTHON_BUNDLE_TOOLS.items()])
+
+def library_tools():
+    """Returns the sorted names of the jar tools without a main class, which the hub exposes only as `<tool>_deploy.jar`."""
+    return [tool for tool in JAR_TOOLS if not TOOLS[tool].main_class]
 
 def target_tools():
     """Returns the sorted names of the tools that run on the target platform."""
@@ -268,6 +276,11 @@ ARCHIVES = {
         keyed = True,
         platforms = _runtimes_platforms(),
     ),
+    "portable_ruby": struct(
+        asset = "dx-portable-ruby-{platform}.tar.gz",
+        keyed = True,
+        platforms = ["linux_arm64", "linux_x86_64"],
+    ),
     "source_files": struct(
         asset = "dx-source-files.tar.gz",
         keyed = False,
@@ -275,10 +288,20 @@ ARCHIVES = {
     ),
 }
 
-def archive_lines():
-    """Returns one "<archive> <platform> <asset>" line per archive asset, sorted, for the prebuilt release tool."""
+ANY_HOST = "linux_x86_64"
+
+def archive_host(platform):
+    """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
+    return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
+
+def prebuilt_registry_lines(tools):
+    """Returns one "<tool> <key> <asset> <host>" line per release asset of tools and ARCHIVES, sorted, for the prebuilt release tool."""
     return sorted([
-        "{} {} {}".format(name, platform, entry.asset.format(platform = platform))
+        "{} {} {} {}".format(tool, key, asset_name(tool, key), ANY_HOST if key == "any" else key)
+        for tool in tools
+        for key in TOOLS[tool].platforms
+    ] + [
+        "{} {} {} {}".format(name, platform, entry.asset.format(platform = platform), archive_host(platform))
         for name, entry in ARCHIVES.items()
         for platform in entry.platforms
     ])
@@ -316,7 +339,7 @@ def release_lines():
     for tool, entry in TOOLS.items():
         if entry.prebuilt:
             continue
-        label = deploy_jar(tool) if entry.main_class else entry.source.removeprefix("@rules_dx")
+        label = deploy_jar(tool) if entry.job == "jars" else entry.source.removeprefix("@rules_dx")
         kind = "dx" if tool == "dx" else "binary" if entry.job in ["cell", "gazelle", "go"] else "file"
         for key in entry.platforms:
             asset = asset_name(tool, key)

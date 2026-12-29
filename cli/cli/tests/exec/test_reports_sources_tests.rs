@@ -206,6 +206,22 @@ fn coverage_invalid_source_manifest_is_a_notice_and_fails_min_coverage() {
 }
 
 #[test]
+fn coverage_invalid_source_manifest_fails_the_changed_line_minimum() {
+    let harness = sources_harness("cov-invalid-changed", "v2 cell unknown\n", MINIMAL_LCOV);
+    coverage_minimums(&harness, "coverage_min_changed_lines = 90");
+    let run = coverage_run(&harness, &[]);
+    assert_eq!(
+        (
+            run.code,
+            run.problems_coded("changed_line_coverage_incomplete").len()
+        ),
+        (1, 1),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
 fn coverage_sources_report_lists_owned_and_absent() {
     let harness = sources_harness(
         "cov-sources-report",
@@ -321,8 +337,8 @@ fn coverage_tracked_check_skips_scoped_runs() {
 #[test]
 fn coverage_tracked_check_skips_non_git_workspace() {
     let harness = sources_harness("cov-orphan-nogit", ORPHAN_MANIFEST, MINIMAL_LCOV);
-    harness.query.script_checkout_git(128, "");
-    harness.query.script_checkout_git(128, "");
+    harness.query.script_checkout_git(0, "false\n");
+    harness.query.script_checkout_git(0, "false\n");
     coverage_minimums(&harness, "coverage_min = 100");
     let run = coverage_run(&harness, &[]);
     assert_eq!(

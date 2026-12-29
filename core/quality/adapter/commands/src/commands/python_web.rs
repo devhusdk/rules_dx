@@ -4,6 +4,8 @@ use super::{
 
 const RUFF_CHECK_SUBCOMMAND: &str = "check";
 
+const RUFF_UNSTAGED_MODE_RULES: &[&str] = &["--ignore", "EXE001,EXE002"];
+
 const RUFF_FORMAT_SUBCOMMAND: &str = "format";
 
 const RUFF_HERMETIC_TAIL: &[&str] = &["--no-cache", "--no-respect-gitignore"];
@@ -102,7 +104,12 @@ pub fn ruff_check(
     cwd_rel: &str,
 ) -> Invocation {
     let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND, config, files, dirs);
-    head.extend(RUFF_CHECK_TAIL.iter().map(OsString::from));
+    head.extend(
+        [RUFF_UNSTAGED_MODE_RULES, RUFF_CHECK_TAIL]
+            .concat()
+            .into_iter()
+            .map(OsString::from),
+    );
     assemble(binary, head, files, cwd_rel)
 }
 
@@ -115,7 +122,12 @@ pub fn ruff_fix(
     unsafe_fixes: bool,
 ) -> Invocation {
     let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND, config, files, dirs);
-    head.extend(RUFF_FIX_TAIL.iter().map(OsString::from));
+    head.extend(
+        [RUFF_UNSTAGED_MODE_RULES, RUFF_FIX_TAIL]
+            .concat()
+            .into_iter()
+            .map(OsString::from),
+    );
     if unsafe_fixes {
         head.extend(RUFF_UNSAFE_FIX_TAIL.iter().map(OsString::from));
     }

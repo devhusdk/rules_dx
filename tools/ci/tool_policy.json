@@ -77,11 +77,7 @@
 			"archives/src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto"
 		],
 		"cli/sbom/schema/pins.json": [
-			"archives/bom-1.6.schema.json",
-			"archives/cyclonedx/LICENSE",
-			"archives/jsf-0.82.schema.json",
 			"archives/spdx-schema.json",
-			"archives/spdx.schema.json",
 			"archives/spdx/LICENSE"
 		],
 		"cmake/pins.json": ["cells"],
@@ -97,6 +93,7 @@
 		],
 		"core/jammy/pins.json": ["packages"],
 		"core/msys2/pins.json": ["cells"],
+		"core/native_launcher/pins.json": ["archives/dx_hermetic_launcher"],
 		"core/patchelf/pins.json": ["cells"],
 		"core/portable_git/pins.json": ["cells"],
 		"core/quality/artifacts/pins.json": [
@@ -218,8 +215,6 @@
 		],
 		"elixir/pins.json": [
 			"archives/dx_ex_fuzz",
-			"archives/dx_ex_fuzz_nif__linux_arm64",
-			"archives/dx_ex_fuzz_nif__linux_x86_64",
 			"archives/elixir",
 			"hex/bunt",
 			"hex/credo",
@@ -309,6 +304,7 @@
 			"archives/dx_junit_platform_engine",
 			"archives/dx_junit_platform_launcher",
 			"archives/dx_pmd_core_src",
+			"archives/dx_pmd_license",
 			"archives/dx_sbt_launch",
 			"archives/dx_sbt_test_interface",
 			"archives/dx_thrift_commons_lang3",
@@ -423,7 +419,6 @@
 		],
 		"python/pins.json": [
 			"archives/dx_atheris",
-			"archives/dx_hermetic_launcher",
 			"archives/dx_pybind11",
 			"stripped/3.12"
 		],

@@ -496,3 +496,43 @@ fn coverage_outcomes_mark_only_final_attempt_evidence() {
     assert!(entries[0].get("artifacts").is_none(), "{results}");
     assert!(entries[0].get("final").is_none(), "{results}");
 }
+
+#[test]
+fn coverage_retry_in_one_configuration_keeps_the_other_configuration() {
+    let harness = Harness::new("cov-outcome-configurations");
+    let entries = [(
+        String::from("test.lcov"),
+        write_bep_artifact(&harness, "final.dat", MINIMAL_LCOV.as_bytes()),
+    )];
+    let line = |configuration, attempt| {
+        test_result_full_line(&TestResultArgs {
+            attempt,
+            cached: None,
+            configuration: Some(configuration),
+            duration_millis: None,
+            entries: &entries,
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            status: "PASSED",
+        })
+    };
+    let lines = vec![line("retried", 2), line("first", 1)];
+    let harness = Harness {
+        raw_bep: Some(lines),
+        ..harness
+    };
+    let (code, out, _) = harness.run(&["coverage", "--output=json", "--report=results=res.json"]);
+    assert_eq!(code, 0i32, "{out}");
+    let results: serde_json::Value = serde_json::from_slice(
+        &fs::read(harness.workspace.join("res.json")).expect("results report"),
+    )
+    .expect("results json");
+    let attempts: Vec<u64> = results["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .filter_map(|entry| entry["attempt"].as_u64())
+        .collect();
+    assert_eq!(attempts, [1u64, 2u64], "{results}");
+}

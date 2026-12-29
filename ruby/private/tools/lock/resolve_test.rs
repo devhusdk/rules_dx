@@ -860,7 +860,7 @@ mod tests {
         for (gemfile, want) in [
             (
                 "source \"https://rubygems.org\"\ngem \"x\", git: \"https://example.com/x\"\n",
-                "line 2: gem x uses git, which is not supported; only rubygems.org gems can be locked",
+                "line 2: `gem \"x\"` takes `git:`, and dx takes gems from rubygems.org only; depend on the Bazel target of a gem of this repository. Write each gem on its own line, such as `gem \"rack\", \"3.1.8\"`",
             ),
             (
                 "source \"https://gems.example.com\"\n",
@@ -1054,14 +1054,82 @@ mod tests {
         );
     }
 
+    fn sorbet(info: &[&str]) -> Served {
+        let mut served = BTreeMap::new();
+        for (name, lines) in [
+            ("checker", ["1.0.0 checker-static:= 1.0.0|"].as_slice()),
+            ("checker-static", info),
+        ] {
+            let mut text = vec!["---".to_owned()];
+            for line in lines {
+                let (version, _) = line.split_once(' ').expect("version");
+                let bytes = gem("lib", &[&format!("lib/{name}.rb")]);
+                text.push(format!("{line}checksum:{}", dx_digest::sha256_hex(&bytes)));
+                drop(served.insert(
+                    format!("https://rubygems.org/gems/{name}-{version}.gem"),
+                    bytes,
+                ));
+            }
+            drop(served.insert(
+                format!("https://rubygems.org/info/{name}"),
+                format!("{}\n", text.join("\n")).into_bytes(),
+            ));
+        }
+        Served(served)
+    }
+
     #[test]
-    fn a_gem_with_only_platform_builds_fails() {
-        let dir = set("source \"https://rubygems.org\"\ngem \"native\"\n");
-        let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
+    fn a_gem_with_only_platform_builds_locks_one_build_per_host() {
+        let served = sorbet(&[
+            "1.0.0-aarch64-linux |",
+            "1.0.0-java |",
+            "1.0.0-universal-darwin |",
+            "1.0.0-x86_64-linux |",
+        ]);
+        let dir = set(&gemfile(&["checker"]));
+        assert_eq!(lock(dir.path(), &served, false), Ok(Outcome::Written));
+        let text = fs::read_to_string(dir.path().join("ruby.lock.json")).expect("lock");
+        let written = Lock::from_json(&text).expect("lock parses");
+        let builds: Vec<(&str, &str)> = written
+            .packages
+            .iter()
+            .filter(|package| package.name == "checker-static")
+            .flat_map(|package| &package.archives)
+            .map(|archive| {
+                let url = archive.urls.first().expect("url");
+                let file = url.rsplit('/').next().expect("file");
+                (archive.platform.as_str(), file)
+            })
+            .collect();
+        assert_eq!(
+            builds,
+            [
+                ("linux_arm64", "checker-static-1.0.0-aarch64-linux.gem"),
+                ("linux_x86_64", "checker-static-1.0.0-x86_64-linux.gem"),
+                ("macos_arm64", "checker-static-1.0.0-universal-darwin.gem"),
+                ("macos_x86_64", "checker-static-1.0.0-universal-darwin.gem"),
+            ]
+        );
+        let state = fs::read_to_string(dir.path().join("Gemfile.lock")).expect("state");
+        assert_eq!(
+            locked_packages(dir.path()),
+            ["checker 1.0.0", "checker-static 1.0.0"]
+        );
+        assert_eq!(lock(dir.path(), &served, true), Ok(Outcome::Fresh));
+        assert_eq!(lock(dir.path(), &served, false), Ok(Outcome::Fresh));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("Gemfile.lock")).expect("state"),
+            state
+        );
+    }
+
+    #[test]
+    fn a_gem_with_no_build_for_any_host_fails() {
+        let dir = set(&gemfile(&["checker"]));
+        let error = lock(dir.path(), &sorbet(&["1.0.0-java |"]), false).expect_err("refused");
         assert_eq!(
             error.to_string(),
-            "no version of native satisfies >= 0 on the ruby platform; native 1.0.0 ships only platform builds \
-             (arm64-darwin, x86_64-linux), and the gem hub builds every gem from its ruby platform source"
+            "no version of checker-static satisfies = 1.0.0 on a platform dx supports; checker-static 1.0.0 ships only platform builds (java)"
         );
     }
 

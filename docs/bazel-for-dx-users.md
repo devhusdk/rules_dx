@@ -70,7 +70,7 @@ common --experimental_output_paths=off
 `(cached) PASSED` means nothing the test reads has changed. To rerun anyway:
 
 ```sh
-dx test //hello:hello_test -- --nocache_test_results
+dx test //hello/tests:test_hello -- --nocache_test_results
 ```
 
 ## dx run and bazel run

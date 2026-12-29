@@ -7,6 +7,7 @@ mod includes;
 mod inserts;
 mod overrides;
 mod queries;
+mod release;
 mod values;
 mod version_edits;
 

@@ -1,8 +1,10 @@
+use dx_bep::{FailureEvidence, LoadError};
 use dx_error::code::ErrorCode;
 use dx_error::docs_url;
 use dx_module_bazel::RULES_DX;
 use dx_plan::resolve::no_targets;
 use dx_process::bazel_place::toplevel_call;
+use dx_process_core::bazel_errors;
 use dx_tool_sys::text::strip_ansi;
 use std::path::Path;
 
@@ -16,18 +18,20 @@ pub struct Hint {
 
 #[inline]
 #[must_use]
-pub fn classify(stderr: &str) -> Option<Hint> {
+pub fn classify(stderr: &str, evidence: &FailureEvidence) -> Option<Hint> {
+    let errors = load_errors(stderr, evidence);
+    let built = format!("{}{stderr}", evidence.action_output);
     shm_full(stderr)
         .or_else(|| path_too_long(stderr))
         .or_else(|| untrusted_certificate(stderr))
         .or_else(|| module_not_found(stderr))
         .or_else(|| starlark_fail(stderr))
         .or_else(|| lockfile_drift(stderr))
-        .or_else(|| no_toolchain(stderr))
-        .or_else(|| unknown_label(stderr))
-        .or_else(|| stale_generated(stderr))
-        .or_else(|| swift_strict(stderr))
-        .or_else(|| warnings_as_errors(stderr))
+        .or_else(|| no_toolchain(stderr, evidence))
+        .or_else(|| unknown_label(&errors))
+        .or_else(|| stale_generated(&errors, &built))
+        .or_else(|| swift_strict(&built))
+        .or_else(|| warnings_as_errors(&built))
         .or_else(|| fetch_failed(stderr))
 }
 
@@ -35,12 +39,30 @@ pub fn classify(stderr: &str) -> Option<Hint> {
 #[must_use]
 pub fn recorded() -> Option<Hint> {
     use dx_process::stderr_tail;
-    let stderr = stderr_tail::last_bazel_stderr();
-    explain(&stderr, &stderr_tail::last_bazel_cwd())
+    explain(
+        &stderr_tail::last_bazel_stderr(),
+        &stderr_tail::last_bazel_evidence(),
+        &stderr_tail::last_bazel_cwd(),
+    )
 }
 
-fn explain(stderr: &str, workspace: &Path) -> Option<Hint> {
-    no_package(stderr, workspace).or_else(|| classify(stderr))
+fn explain(stderr: &str, evidence: &FailureEvidence, workspace: &Path) -> Option<Hint> {
+    no_package(stderr, workspace).or_else(|| classify(stderr, evidence))
+}
+
+fn load_errors(stderr: &str, evidence: &FailureEvidence) -> Vec<LoadError> {
+    if !evidence.load_errors.is_empty() {
+        return evidence.load_errors.clone();
+    }
+    strip_ansi(stderr).lines().map(printed_error).collect()
+}
+
+fn printed_error(line: &str) -> LoadError {
+    let asked = bazel_errors::asked_missing_target(line);
+    LoadError {
+        command_line: asked.is_some(),
+        message: asked.unwrap_or(line).to_owned(),
+    }
 }
 
 fn no_package(stderr: &str, workspace: &Path) -> Option<Hint> {
@@ -141,7 +163,7 @@ fn module_not_found(stderr: &str) -> Option<Hint> {
     };
     let checkout = if name == RULES_DX {
         format!(
-            ", or, for an unpublished version, get a rules_dx checkout and add `local_path_override(module_name = \"{RULES_DX}\", path = \"<the checkout>\")` to MODULE.bazel"
+            "; rules_dx is not in the Bazel Central Registry, so run `dx init --apply` to add the release's archive_override, or, for an unpublished version, get a rules_dx checkout and add `local_path_override(module_name = \"{RULES_DX}\", path = \"<the checkout>\")` to MODULE.bazel"
         )
     } else {
         String::new()
@@ -154,19 +176,11 @@ fn module_not_found(stderr: &str) -> Option<Hint> {
     })
 }
 
-fn unknown_label(stderr: &str) -> Option<Hint> {
-    let stderr = strip_ansi(stderr);
-    let label = stderr.lines().find_map(|line| {
-        let error = line
-            .strip_prefix("ERROR: Skipping '")
-            .and_then(|rest| rest.split_once("': ").map(|(_, error)| error))
-            .or_else(|| line.strip_prefix("ERROR: "))?;
-        error
-            .strip_prefix("no such target '")
-            .filter(|_| !error.contains("referenced by"))?
-            .split('\'')
-            .next()
-    })?;
+fn unknown_label(errors: &[LoadError]) -> Option<Hint> {
+    let label = errors
+        .iter()
+        .filter(|error| error.command_line)
+        .find_map(|error| bazel_errors::missing_target(&error.message))?;
     Some(Hint {
         code: ErrorCode::InvalidScope,
         next: format!(
@@ -175,16 +189,19 @@ fn unknown_label(stderr: &str) -> Option<Hint> {
     })
 }
 
-fn stale_generated(stderr: &str) -> Option<Hint> {
-    missing_package(stderr).or_else(|| missing_dependency(stderr))
+fn stale_generated(errors: &[LoadError], built: &str) -> Option<Hint> {
+    missing_package(errors).or_else(|| missing_dependency(errors, built))
 }
 
-fn missing_package(stderr: &str) -> Option<Hint> {
-    let line = stderr.lines().find(|line| {
-        line.contains("no such package")
-            && (line.contains("BUILD file not found") || line.contains(".dx/"))
-    })?;
-    let package = quoted_after(line, "no such package '").unwrap_or("a generated label");
+fn missing_package(errors: &[LoadError]) -> Option<Hint> {
+    let message = errors
+        .iter()
+        .map(|error| error.message.as_str())
+        .find(|message| {
+            message.contains("no such package")
+                && (message.contains("BUILD file not found") || message.contains(".dx/"))
+        })?;
+    let package = bazel_errors::missing_package(message).unwrap_or("a generated label");
     Some(Hint {
         code: ErrorCode::StaleGenerated,
         next: format!(
@@ -193,14 +210,19 @@ fn missing_package(stderr: &str) -> Option<Hint> {
     })
 }
 
-fn missing_dependency(stderr: &str) -> Option<Hint> {
-    let line = stderr.lines().find(|line| {
-        line.contains("no such target")
-            || line.contains("undeclared inclusion(s) in rule")
-            || line.contains("[strict] Using type")
-    })?;
-    let subject = quoted_after(line, "no such target '")
-        .map_or_else(|| "a dependency".to_owned(), str::to_owned);
+fn missing_dependency(errors: &[LoadError], built: &str) -> Option<Hint> {
+    let line = errors
+        .iter()
+        .map(|error| error.message.as_str())
+        .find(|message| message.contains("no such target"))
+        .or_else(|| {
+            built.lines().find(|line| {
+                line.contains("undeclared inclusion(s) in rule")
+                    || line.contains("[strict] Using type")
+            })
+        })?;
+    let subject =
+        bazel_errors::missing_target(line).map_or_else(|| "a dependency".to_owned(), str::to_owned);
     Some(Hint {
         code: ErrorCode::StaleGenerated,
         next: format!(
@@ -209,23 +231,21 @@ fn missing_dependency(stderr: &str) -> Option<Hint> {
     })
 }
 
-fn quoted_after<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
-    line.split(prefix).nth(1)?.split('\'').next()
-}
-
-pub(crate) fn name_toolchain(message: &str, stderr: &str) -> String {
-    unmatched(stderr).map_or_else(
+pub(crate) fn name_toolchain(message: &str, stderr: &str, evidence: &FailureEvidence) -> String {
+    unmatched(stderr, evidence).map_or_else(
         || message.to_owned(),
         |subject| format!("no matching toolchain for {subject}; {message}"),
     )
 }
 
-fn unmatched(stderr: &str) -> Option<String> {
-    missing_toolchain(stderr).or_else(|| incompatible_target(stderr))
+fn unmatched(stderr: &str, evidence: &FailureEvidence) -> Option<String> {
+    missing_toolchain(stderr)
+        .or_else(|| incompatible_target(stderr))
+        .or_else(|| evidence.unmatched_toolchain.clone())
 }
 
-fn no_toolchain(stderr: &str) -> Option<Hint> {
-    let subject = unmatched(stderr)?;
+fn no_toolchain(stderr: &str, evidence: &FailureEvidence) -> Option<Hint> {
+    let subject = unmatched(stderr, evidence)?;
     Some(Hint {
         code: ErrorCode::NoToolchain,
         next: format!(
@@ -413,8 +433,12 @@ mod tests {
     use super::*;
     use dx_module_bazel::ModuleFile;
 
+    fn printed(stderr: &str) -> Option<Hint> {
+        classify(stderr, &FailureEvidence::default())
+    }
+
     fn code(stderr: &str) -> Option<ErrorCode> {
-        classify(stderr).map(|hint| hint.code)
+        printed(stderr).map(|hint| hint.code)
     }
 
     fn hint(code: ErrorCode, next: &str) -> Option<Hint> {
@@ -469,7 +493,7 @@ mod tests {
                 "ERROR: /w/BUILD.bazel:3:10: Compiling a failed: (Exit 1): compiler failed\n{output}\n"
             );
             assert_eq!(
-                classify(&stderr),
+                printed(&stderr),
                 hint(
                     ErrorCode::WarningsAsErrors,
                     "next: fix the compiler warnings above; or allow warnings for one target with `warnings_as_errors = False` in its BUILD file; then run the command again.",
@@ -479,15 +503,15 @@ mod tests {
         }
         let error_prone = "A.java:7: error: [JavaUtilDate] Date has a bad API.\n    (see https://errorprone.info/bugpattern/JavaUtilDate)\n";
         assert_eq!(
-            classify(error_prone),
+            printed(error_prone),
             hint(
                 ErrorCode::WarningsAsErrors,
                 "next: fix the compiler warnings above; or turn off one check of a target with `javacopts = [\"-Xep:JavaUtilDate:OFF\"]`; or allow warnings for one target with `warnings_as_errors = False` in its BUILD file; then run the command again.",
             )
         );
-        assert_eq!(classify(&error_prone.replace("error:", "warning:")), None);
+        assert_eq!(printed(&error_prone.replace("error:", "warning:")), None);
         let strict_command = "ERROR: /w/BUILD.bazel:3:10: Compiling a.c failed: (Exit 1): clang failed: error executing CppCompile command clang -Wall -Werror -c a.c\na.c:1:1: error: unknown type name 'x'\n";
-        assert_eq!(classify(strict_command), None);
+        assert_eq!(printed(strict_command), None);
     }
 
     #[test]
@@ -501,7 +525,7 @@ mod tests {
                 "ERROR: /w/BUILD.bazel:3:10: Compiling Swift module //b:b failed: (Exit 1): worker failed\n{output}\n"
             );
             assert_eq!(
-                classify(&stderr),
+                printed(&stderr),
                 hint(
                     ErrorCode::WarningsAsErrors,
                     "next: fix the Swift errors above; to accept one warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target; then run the command again.",
@@ -510,7 +534,7 @@ mod tests {
             );
         }
         assert_eq!(
-            classify("b/F.swift:1:1: error: cannot find 'x' in scope\n"),
+            printed("b/F.swift:1:1: error: cannot find 'x' in scope\n"),
             None
         );
     }
@@ -554,7 +578,8 @@ mod tests {
                 (marker.clone(), Some(ErrorCode::InvalidScope)),
             ] {
                 assert_eq!(
-                    explain(&stderr, Path::new("/w")).map(|hint| hint.code),
+                    explain(&stderr, &FailureEvidence::default(), Path::new("/w"))
+                        .map(|hint| hint.code),
                     want,
                     "{stderr}"
                 );
@@ -565,7 +590,7 @@ mod tests {
     #[test]
     fn lockfile_drift_points_at_dx_update() {
         assert_eq!(
-            classify(
+            printed(
                 "ERROR: MODULE.bazel.lock is no longer up-to-date because: the root module file changed. Please run `bazel mod deps --lockfile_mode=update`",
             ),
             hint(
@@ -578,7 +603,7 @@ mod tests {
     #[test]
     fn a_missing_package_points_at_dx_generate() {
         assert_eq!(
-            classify(
+            printed(
                 "ERROR: no such package 'gen/app': BUILD file not found in any of the following directories. Add a BUILD file"
             ),
             hint(
@@ -595,7 +620,7 @@ mod tests {
             "ERROR: Skipping '//foo:typo': no such target '//foo:typo': target 'typo' not declared in package 'foo'",
         ] {
             assert_eq!(
-                classify(stderr),
+                printed(stderr),
                 hint(
                     ErrorCode::InvalidScope,
                     "next: //foo:typo names no target; check the label, which `bazel query <package>:all` lists, and run the command again."
@@ -625,20 +650,20 @@ mod tests {
                 "a dependency",
             ),
         ] {
-            assert_eq!(classify(stderr), undeclared(subject), "{stderr}");
+            assert_eq!(printed(stderr), undeclared(subject), "{stderr}");
         }
     }
 
     #[test]
     fn fetch_failures_name_the_url() {
         assert_eq!(
-            classify(
+            printed(
                 "ERROR: Error downloading [https://example.com/a/b.tar.gz] to /x: Unknown host example.com\njava.net.UnknownHostException",
             ),
             unfetched("https://example.com/a/b.tar.gz")
         );
         assert_eq!(
-            classify("GET returned 403 Forbidden"),
+            printed("GET returned 403 Forbidden"),
             unfetched("a download")
         );
     }
@@ -654,7 +679,7 @@ mod tests {
             None
         );
         assert_eq!(
-            classify(&format!(
+            printed(&format!(
                 "{stderr}\nERROR: Error downloading [https://example.com/c.tar.gz] to /x: GET returned 404 Not Found"
             )),
             unfetched("https://example.com/c.tar.gz")
@@ -664,7 +689,7 @@ mod tests {
     #[test]
     fn certificate_failures_point_at_the_ca_guide() {
         assert_eq!(
-            classify(
+            printed(
                 "ERROR: Error downloading [https://bcr.bazel.build/modules/x/MODULE.bazel] to /x: javax.net.ssl.SSLHandshakeException: PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target",
             ),
             untrusted("https://bcr.bazel.build/modules/x/MODULE.bazel")
@@ -673,7 +698,7 @@ mod tests {
             "PKIX path building failed",
             "javax.net.ssl.SSLHandshakeException: Remote host terminated the handshake",
         ] {
-            assert_eq!(classify(stderr), untrusted("a download"), "{stderr}");
+            assert_eq!(printed(stderr), untrusted("a download"), "{stderr}");
         }
     }
 
@@ -701,7 +726,7 @@ mod tests {
                 None,
             ),
         ] {
-            let found = classify(stderr).expect(stderr);
+            let found = printed(stderr).expect(stderr);
             assert_eq!(found.code, ErrorCode::StarlarkFail, "{stderr}");
             match place {
                 Some(place) => assert!(
@@ -731,13 +756,13 @@ mod tests {
     #[test]
     fn a_full_dev_shm_says_how_to_move_the_sandbox() {
         assert_eq!(
-            classify("ERROR: /dev/shm/bazel-sandbox.1/2/execroot: No space left on device"),
+            printed("ERROR: /dev/shm/bazel-sandbox.1/2/execroot: No space left on device"),
             hint(
                 ErrorCode::DiskFull,
                 "next: /dev/shm is full; free it or pass `-- --sandbox_base=` to use the output base instead, then run the command again."
             )
         );
-        assert_eq!(classify("ERROR: /tmp/x: No space left on device"), None);
+        assert_eq!(printed("ERROR: /tmp/x: No space left on device"), None);
     }
 
     #[test]
@@ -749,7 +774,7 @@ mod tests {
             "ERROR: path C:/very/long exceeds MAX_PATH",
         ] {
             assert_eq!(
-                classify(stderr),
+                printed(stderr),
                 hint(
                     ErrorCode::PathTooLong,
                     "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see https://devhusdk.github.io/rules_dx/docs/cli/commands/windows.html), then run the command again."
@@ -762,7 +787,7 @@ mod tests {
     #[test]
     fn a_missing_toolchain_names_the_type_and_points_at_status() {
         assert_eq!(
-            classify(
+            printed(
                 "WARNING: ignoring //platforms:old\nERROR: /w/a/BUILD.bazel:1:5: While resolving toolchains for target //a:b (abc): No matching toolchains found for target platform @@platforms//host:host:\n  @@rules_cc//cc:toolchain_type\nTo debug, rerun with --toolchain_resolution_debug='@@rules_cc//cc:toolchain_type'\nERROR: Analysis of target '//a:b' failed; build aborted",
             ),
             hint(
@@ -778,11 +803,16 @@ mod tests {
             name_toolchain(
                 "Bazel generate failed with exit 1",
                 "ERROR: /w/a/BUILD.bazel:1:5: While resolving toolchains for target //a:b (abc): No matching toolchains found for target platform @@rules_dx+//tools/platforms:linux_x86_64:\n  @@rules_cc+//cc:toolchain_type\nERROR: Analysis of target '//a:b' failed",
+                &FailureEvidence::default(),
             ),
             "no matching toolchain for @@rules_cc+//cc:toolchain_type on platform @@rules_dx+//tools/platforms:linux_x86_64; Bazel generate failed with exit 1"
         );
         assert_eq!(
-            name_toolchain("Bazel generate failed with exit 1", ""),
+            name_toolchain(
+                "Bazel generate failed with exit 1",
+                "",
+                &FailureEvidence::default()
+            ),
             "Bazel generate failed with exit 1"
         );
     }
@@ -790,7 +820,7 @@ mod tests {
     #[test]
     fn an_incompatible_target_names_the_target() {
         assert_eq!(
-            classify(
+            printed(
                 "ERROR: Analysis of target '//a:b' failed; build aborted: Target //a:b is incompatible and cannot be built, but was explicitly requested."
             ),
             hint(
@@ -803,7 +833,7 @@ mod tests {
     #[test]
     fn a_missing_module_names_the_module_and_version() {
         assert_eq!(
-            classify(
+            printed(
                 "ERROR: Error computing the main repository mapping: in module dependency chain <root> -> nonexistent_mod@1.0: module nonexistent_mod@1.0 not found in registries:\n* https://raw.githubusercontent.com/x/MODULE.bazel: not found",
             ),
             hint(
@@ -815,14 +845,16 @@ mod tests {
 
     #[test]
     fn a_missing_rules_dx_names_the_registries_then_an_override_that_module_bazel_accepts() {
-        let hint = classify(
+        let hint = printed(
             "ERROR: Error computing the main repository mapping: in module dependency chain <root> -> rules_dx@1.2.3: module rules_dx@1.2.3 not found in registries:\n* https://bcr.bazel.build/modules/rules_dx/1.2.3/MODULE.bazel: not found",
         )
         .expect("a missing module has a hint");
         assert_eq!(hint.code, ErrorCode::ModuleNotFound);
-        let (advice, rest) = hint.next.split_once('`').expect("a line to paste");
+        let [advice, command, _, snippet, _] = hint.next.split('`').collect::<Vec<_>>()[..] else {
+            panic!("a command and a line to paste expected: {}", hint.next);
+        };
         assert!(advice.contains("--registry"), "{advice}");
-        let (snippet, _) = rest.split_once('`').expect("the line ends");
+        assert_eq!(command, "dx init --apply");
         let module = ModuleFile::parse(snippet).expect("the line parses");
         let [call] = module.calls() else {
             panic!("one call expected: {snippet}");
@@ -836,5 +868,42 @@ mod tests {
     fn an_unrecognised_failure_gets_no_specific_hint() {
         assert_eq!(code("ERROR: //a:b: compilation failed"), None);
         assert_eq!(code(""), None);
+    }
+
+    #[test]
+    fn the_build_events_decide_over_what_bazel_printed() {
+        let missing = "no such target '//a:x': target 'x' not declared in package 'a'";
+        let loading = |command_line| FailureEvidence {
+            load_errors: vec![LoadError {
+                command_line,
+                message: missing.to_owned(),
+            }],
+            ..FailureEvidence::default()
+        };
+        let action = FailureEvidence {
+            action_output: "a.c:1:1: error: unused [-Werror,-Wunused]\n".to_owned(),
+            ..FailureEvidence::default()
+        };
+        let toolchain = FailureEvidence {
+            unmatched_toolchain: Some("//t:type".to_owned()),
+            ..FailureEvidence::default()
+        };
+        let printed_as_requested = format!("ERROR: {missing}");
+        for (stderr, evidence, want) in [
+            ("", &loading(true), ErrorCode::InvalidScope),
+            (
+                printed_as_requested.as_str(),
+                &loading(false),
+                ErrorCode::StaleGenerated,
+            ),
+            ("", &action, ErrorCode::WarningsAsErrors),
+            ("", &toolchain, ErrorCode::NoToolchain),
+        ] {
+            assert_eq!(
+                classify(stderr, evidence).map(|hint| hint.code),
+                Some(want),
+                "{stderr} {evidence:?}"
+            );
+        }
     }
 }

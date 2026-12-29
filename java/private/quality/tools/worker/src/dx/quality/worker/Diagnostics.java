@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -106,6 +107,15 @@ public final class Diagnostics {
 
   /** Renders the JSON log for one tool. */
   public static String render(final String tool, final int exit, final List<Entry> entries) {
+    return render(tool, exit, entries, List.of());
+  }
+
+  /** Renders the JSON log with the classpath jars no source names. */
+  public static String render(
+      final String tool,
+      final int exit,
+      final List<Entry> entries,
+      final List<String> unnamedJars) {
     final StringBuilder out = new StringBuilder(128 + entries.size() * 160);
     out.append("{\"tool\":")
         .append(JsonText.quote(tool))
@@ -132,7 +142,13 @@ public final class Diagnostics {
           .append(JsonText.quote(e.message()))
           .append('}');
     }
-    return out.append("]}\n").toString();
+    out.append(']');
+    if (!unnamedJars.isEmpty()) {
+      out.append(",\"unnamed_jars\":[")
+          .append(unnamedJars.stream().map(JsonText::quote).collect(Collectors.joining(",")))
+          .append(']');
+    }
+    return out.append("}\n").toString();
   }
 
   /** Extracts the entries with one of {@code suffixes} and names each {@code srcjar!/entry}. */

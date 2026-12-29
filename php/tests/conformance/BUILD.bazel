@@ -82,6 +82,13 @@ php_test(
 )
 
 php_test(
+    name = "filtered_test",
+    size = "small",
+    srcs = ["test/FilterTest.php"],
+    env = {"TESTBRIDGE_TEST_ONLY": "testKept"},
+)
+
+php_test(
     name = "empty_subject_test",
     testonly = True,
     srcs = ["test/EmptyTest.php"],
@@ -133,6 +140,76 @@ php_test(
     dx_conformance_fail_test(
         name = "unread_%s_annotation_fails_test" % kind,
         subject = ":unread_annotations_subject_test",
+        text = text,
+    )
+    for kind, text in _UNREAD_ANNOTATIONS.items()
+]
+
+_LOCKED_PHPUNIT = [
+    "9",
+    "12",
+]
+
+[
+    php_test(
+        name = "locked_phpunit%s_test" % major,
+        size = "small",
+        srcs = ["test/HeldVersionTest.php"],
+        env = {"PHP_TEST_PHPUNIT": major},
+        deps = ["@php_fixture_phpunit%s//phpunit/phpunit" % major],
+    )
+    for major in _LOCKED_PHPUNIT
+]
+
+[
+    php_test(
+        name = "locked_phpunit%s_%s_subject_test" % (major, issue),
+        testonly = True,
+        srcs = [
+            "test/HeldVersionTest.php",
+            "test/IssueTest.php",
+        ],
+        env = {
+            "PHP_TEST_ISSUE": issue,
+            "PHP_TEST_PHPUNIT": major,
+        },
+        tags = ["manual"],
+        deps = ["@php_fixture_phpunit%s//phpunit/phpunit" % major],
+    )
+    for major in _LOCKED_PHPUNIT
+    for issue in _PHPUNIT_ISSUES
+]
+
+[
+    dx_conformance_fail_test(
+        name = "locked_phpunit%s_%s_fails_test" % (major, issue),
+        subject = ":locked_phpunit%s_%s_subject_test" % (major, issue),
+        text = "php test " + issue,
+    )
+    for major in _LOCKED_PHPUNIT
+    for issue in _PHPUNIT_ISSUES
+]
+
+php_test(
+    name = "locked_phpunit9_annotation_test",
+    size = "small",
+    srcs = ["test/AnnotationTest.php"],
+    deps = ["@php_fixture_phpunit9//phpunit/phpunit"],
+)
+
+php_test(
+    name = "locked_phpunit12_unread_annotations_subject_test",
+    testonly = True,
+    srcs = ["test/UnreadAnnotationsTest.php"],
+    config = "test/lenient.xml",
+    tags = ["manual"],
+    deps = ["@php_fixture_phpunit12//phpunit/phpunit"],
+)
+
+[
+    dx_conformance_fail_test(
+        name = "locked_phpunit12_unread_%s_annotation_fails_test" % kind,
+        subject = ":locked_phpunit12_unread_annotations_subject_test",
         text = text,
     )
     for kind, text in _UNREAD_ANNOTATIONS.items()

@@ -7,7 +7,7 @@ mod tests {
     };
     use serde_json::{Value, json};
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     const LIST: &str = include_str!("../repos.json");
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -52,7 +52,10 @@ echo "repository_cache: $HOME/cache"
                 r#"[ -z "${{CARGO_MANIFEST_DIR-}}${{TEST_TMPDIR-}}" ] || exit 90
 [ -f greeter.py ] || exit 91
 case "$*" in
-  "init --apply --no-generate") echo 'module(name = "my_project")' > MODULE.bazel ;;
+  "init --apply --no-generate"*)
+    echo 'module(name = "my_project")' > MODULE.bazel
+    [ "$#" = 3 ] || {{ echo "dx: $*" >&2; exit 1; }}
+    ;;
   *)
     if [ "$1" = init ]; then
       [ ! -f "$HOME/imported" ] || exit 93
@@ -80,8 +83,8 @@ esac
                 expect_failed_tests: Vec::new(),
                 expect_findings: None,
                 user_steps: Vec::new(),
+                accept_licenses: Vec::new(),
                 allow_warnings: None,
-                renames_python_tests: false,
             },
             runner: Runner {
                 dx: tools.join("dx"),
@@ -187,28 +190,6 @@ esac
             columns(&summary, "| Repo "),
             "{summary}"
         );
-    }
-
-    #[test]
-    fn python_tests_are_renamed_before_dx_runs() {
-        let finding = FINDING.replace("greeter.py", "pkg/greeter_test.py");
-        let dx = format!(
-            "[ -f pkg/greeter_test.py ] && [ ! -e pkg/test_greeter.py ] || exit 96\n{}",
-            only("check", &[&finding, LINT, RED], 1)
-        );
-        let mut fixture = fixture("outside-rename", &dx);
-        fixture.repo.expect_findings = Some(expect("finds an import"));
-        let source = PathBuf::from(&fixture.repo.url);
-        let work = source.parent().expect("the fixture folder").to_owned();
-        write(
-            &source.join("pkg/test_greeter.py"),
-            "def test_greets():\n    pass\n",
-        );
-        dx_test_git::commit_all(&source, &work, "test");
-        fixture.repo.commit = dx_test_git::git_ok(&source, &work, &["rev-parse", "HEAD"]);
-        fixture.repo.renames_python_tests = true;
-        let report = report_of(&fixture);
-        assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
     }
 
     #[test]
@@ -644,6 +625,7 @@ esac
         let second = failure("//app:other_upstream_beam_files");
         let of_test_app = failure("//app:greeter_test_app_upstream_beam_files");
         let test_app = failure("//app:greeter_test_app");
+        let deploy_jar = failure("//app:greeter_deploy.jar");
         let unknown = failure("//app:absent_upstream");
         let allowed = |count: u32| {
             format!("[ \"$(grep -c 'warnings_as_errors = False' app/BUILD.bazel)\" -lt {count} ]")
@@ -662,7 +644,7 @@ esac
                 format!(
                     "if {}; then\n{}fi\n",
                     allowed(1),
-                    fails(&[&of_test_app, &test_app, asks, RED])
+                    fails(&[&of_test_app, &test_app, &deploy_jar, asks, RED])
                 ),
                 None,
             ),
@@ -772,6 +754,14 @@ esac
                 "languages": {"python": {"passed": 1, "repos": 1}},
             })
         );
+    }
+
+    #[test]
+    fn init_accepts_the_licenses_of_the_repository() {
+        let mut fixture = fixture("outside-licenses", "");
+        fixture.repo.accept_licenses = vec!["cuda-eula".to_owned()];
+        let report = report_of(&fixture);
+        assert_fails(&report, "init", "--accept-license=cuda-eula");
     }
 
     #[test]

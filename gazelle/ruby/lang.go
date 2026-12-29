@@ -19,7 +19,7 @@ const languageName = "ruby"
 var rubyKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	BinaryKind:  common.LibraryKindInfo(),
-	TestKind:    common.LibraryKindInfo(),
+	TestKind:    common.LibraryKindInfo("data"),
 }
 
 type rubyLang struct{ *common.SingleLang }
@@ -71,7 +71,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	required := requiredInPackage(args, rep)
+	var data []string
+	if group, found := common.TestDataLabel(args.Config, testData, args.Rel); found {
+		data = []string{group}
+	}
 	runners := make(map[string]string)
+	preloads := make(map[string][]string)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -92,7 +97,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 		Parse: func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
 		ParseAt: func(name string, c []byte) common.ParsedSource {
-			return parseIn(c, args.Rel, path.Join(args.Rel, path.Dir(name)))
+			dir := path.Join(args.Rel, path.Dir(name))
+			parsed := parseIn(c, args.Rel, dir)
+			globbed, err := referencedImports(args.Config.RepoRoot, args.Rel, dir, c)
+			if err != nil {
+				rep.Fail(common.InPackage(args.Rel), "%s: %v", name, err)
+			}
+			parsed.Imports = append(parsed.Imports, globbed...)
+			slices.Sort(parsed.Imports)
+			parsed.Imports = slices.Compact(parsed.Imports)
+			return parsed
 		},
 		Siblings: func(c []byte) map[string]string { return requiredSiblings(c, args.Rel) },
 		IsStdLib: IsStdLib,
@@ -106,7 +120,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				r.SetAttr("srcs", []string{src})
 				if isSpec(src) {
 					runners[name] = setSpecMain(args.Config, r, src, parsed.Imports, writtenMain(args.File, name))
+					if runners[name] != "" && r.Attr("args") != nil {
+						setup, err := rspecRequired(args.Config.RepoRoot, args.Rel)
+						if err != nil {
+							return nil, err
+						}
+						r.SetAttr("args", append(r.AttrStrings("args"), setup.args...))
+						preloads[name] = setup.imports
+					}
 				}
+				common.NewEntries(args, kinds).Set(r, "data", data, func(entry string, _ common.EntryKind) bool { return common.IsTestDataLabel(entry) })
 				return r, nil
 			},
 		},
@@ -114,8 +137,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	for i, r := range result.Gen {
 		if runner := runners[r.Name()]; runner != "" {
 			set := common.MustAs[common.ImportSet](result.Imports[i])
-			if !slices.Contains(set.Names, runner) {
-				set.Names = append(set.Names, runner)
+			for _, name := range append([]string{runner}, preloads[r.Name()]...) {
+				if !slices.Contains(set.Names, name) {
+					set.Names = append(set.Names, name)
+				}
 			}
 			result.Imports[i] = set
 		}
@@ -186,8 +211,20 @@ func gemRepo(c *config.Config, name string) string {
 	return labels[0].Repo
 }
 
+var testData = common.TestDataSpec{
+	Folders:      []string{"test", "spec"},
+	IsTest:       func(pkg, name string) bool { return isSupported(name) && IsTestSource(pkg, name) },
+	IsSource:     isSupported,
+	TestExcludes: []string{"**/*_test.rb", "**/*_spec.rb"},
+	Owned: func(c *config.Config, rel string) bool {
+		_, owned := railsOwner(c, rel)
+		return owned
+	},
+}
+
 func init() {
 	common.RegisterLanguage(NewLanguage)
+	common.RegisterTestData(testData)
 	common.RegisterProjectFolders(sourceRoots)
 	common.RegisterFolderOwner(railsOwner)
 }

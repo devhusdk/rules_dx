@@ -6,7 +6,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core:platform_key.bzl", "exe_name")
 load(":tools.bzl", "ARCHIVES", "DEV_SOURCE_FALLBACK", "DX_ARCHIVE", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "dx_archive_name", "release_parts")
 
-visibility(["//cli/...", "//d/private/...", "//fortran/private/..."])
+visibility(["//cli/...", "//d/private/...", "//fortran/private/...", "//ruby/private/..."])
 
 KNOWN_OS = ["android", "freebsd", "ios", "linux", "macos", "openbsd", "windows"]
 
@@ -224,13 +224,16 @@ def with_jars(build, jars):
     lines = []
     for jar in jars:
         if not jar.repo:
+            if jar.main_class:
+                lines += [
+                    "",
+                    "alias(",
+                    '    name = "{}",'.format(jar.tool),
+                    "    actual = " + _source_actual(jar.source) + ",",
+                    '    visibility = ["//visibility:public"],',
+                    ")",
+                ]
             lines += [
-                "",
-                "alias(",
-                '    name = "{}",'.format(jar.tool),
-                "    actual = " + _source_actual(jar.source) + ",",
-                '    visibility = ["//visibility:public"],',
-                ")",
                 "",
                 "alias(",
                 '    name = "{}_deploy.jar",'.format(jar.tool),
@@ -241,13 +244,16 @@ def with_jars(build, jars):
             continue
         source = render_select([(FROM_SOURCE, jar.source)], "//jvm:" + jar.tool)
         deploy = render_select([(FROM_SOURCE, "@rules_dx" + deploy_jar(jar.tool))], "@{}//file:{}".format(jar.repo, jar.asset))
+        if jar.main_class:
+            lines += [
+                "",
+                "alias(",
+                '    name = "{}",'.format(jar.tool),
+                "    actual = " + source + ",",
+                '    visibility = ["//visibility:public"],',
+                ")",
+            ]
         lines += [
-            "",
-            "alias(",
-            '    name = "{}",'.format(jar.tool),
-            "    actual = " + source + ",",
-            '    visibility = ["//visibility:public"],',
-            ")",
             "",
             "alias(",
             '    name = "{}_deploy.jar",'.format(jar.tool),
@@ -261,7 +267,7 @@ def jvm_build(jars):
     """Returns the hub jvm/BUILD.bazel text: a java_binary per pinned jar tool, apart from the root package so that only a build that runs one loads @rules_java."""
     lines = []
     for jar in jars:
-        if not jar.repo:
+        if not jar.repo or not jar.main_class:
             continue
         flags = ["    jvm_flags = {},".format(json.encode(jar.jvm_flags))] if jar.jvm_flags else []
         lines += [

@@ -22,6 +22,7 @@ use super::init_files::Mode;
 use super::pinned_lock::{put_back, refresh_with_pinned_bazel};
 use super::wiring;
 use super::{AdoptEnv, from_adopt, summaries_suppressed};
+use crate::release_override::{self, Releases};
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
@@ -276,6 +277,7 @@ fn plan_module(
     files: &[InitFile],
     licenses: &BTreeSet<String>,
     patches: Option<&[Module]>,
+    releases: Releases<'_>,
 ) -> Result<UserPatches, AdoptError> {
     let on_disk = read_to_string_if_exists(&root.join(MODULE_BAZEL))
         .map_err(|error| AdoptError::path_io(root, &error))?;
@@ -289,6 +291,7 @@ fn plan_module(
         let tree = SourceTree::changing(root);
         let hubs = dx_adopt::plan_lock_hubs_for_init(&tree, text.clone())?;
         plan.notes.extend(prefixed(prefix, hubs.notes));
+        plan.notes.extend(prefixed(prefix, hubs.unread));
         if let Some(edit) = hubs.edit {
             text = edit.new;
         }
@@ -313,6 +316,18 @@ fn plan_module(
         }
         plan.notes.extend(vendored.notes);
         plan.removals = vendored.removals;
+    }
+    let release =
+        release_override::plan(root, &text, releases).map_err(|detail| AdoptError::ModulePin {
+            detail: detail.with_location(Some(Location::new(MODULE_BAZEL))),
+            path: MODULE_BAZEL.to_owned(),
+        })?;
+    match release {
+        release_override::Plan::Keep => {}
+        release_override::Plan::Add(added) => text = added,
+        release_override::Plan::Unpublished(url) => plan.notes.push(format!(
+            "{prefix}{MODULE_BAZEL}: no archive_override for rules_dx, because {url} does not exist; the Bazel Central Registry does not have rules_dx, so add a registry or an override that does"
+        )),
     }
     if text != old {
         plan.edits.push(ModuleEdit {
@@ -410,6 +425,7 @@ fn locked_pin(root: &Path) -> Result<Option<Vec<u8>>, AdoptError> {
 }
 
 pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) -> i32 {
+    let releases = Releases::of(&env);
     let AdoptEnv {
         workspace,
         runner,
@@ -485,6 +501,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         &planned,
         &licenses,
         builds_before_generate.then_some(patches),
+        releases,
     ) {
         Ok(module) => module,
         Err(error) => {
@@ -522,6 +539,17 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         if result.is_err() {
             applied.wrote.retain(|rel| *rel != written(BAZEL_PIN));
         }
+    }
+    if !invocation.no_generate {
+        result = result.and_then(|()| {
+            dx_lock_seed::write(root).map_err(|error| {
+                let error = AdoptError::WriteFile {
+                    detail: error.to_string(),
+                    path: ROOT_LOCK.to_owned(),
+                };
+                from_adopt(&target.prefix, &error)
+            })
+        });
     }
     let mut steps = Vec::new();
     if result.is_ok() {
@@ -1831,7 +1859,15 @@ mod tests {
         let module = scratch.path().join("MODULE.bazel");
         fs::create_dir_all(&module).expect("a directory as the module file");
         let ids = BTreeSet::from(["x".to_owned()]);
-        let error = plan_module(scratch.path(), "", &[], &ids, None).expect_err("unreadable");
+        let error = plan_module(
+            scratch.path(),
+            "",
+            &[],
+            &ids,
+            None,
+            crate::release_override::Releases::listing(),
+        )
+        .expect_err("unreadable");
         let message = error.to_string();
         assert!(
             message.starts_with(&format!("cannot read {}: ", module.display())),
@@ -1969,6 +2005,7 @@ mod tests {
     fn init_in_a_non_empty_tree_without_a_module_creates_one() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-existing-");
         let root = scratch.path().to_path_buf();
+        dx_test_git::init_main(&root, &root);
         fs::create_dir_all(root.join("src")).expect("src");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
@@ -2198,6 +2235,7 @@ mod tests {
     fn init_writes_the_module_into_a_repo_with_only_readme_license_and_gitignore() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-repo-files-");
         let root = scratch.path().to_path_buf();
+        dx_test_git::init_main(&root, &root);
         fs::write(root.join("README.md"), "mine\n").expect("readme");
         fs::write(root.join("LICENSE"), "license\n").expect("license");
         fs::write(root.join(".gitignore"), "target/\n").expect("ignore");

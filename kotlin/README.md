@@ -41,6 +41,10 @@ kotlin_library(
 )
 ```
 
+With both `src/commonTest` and `src/jvmTest`, `dx generate` writes one `kotlin_test`
+in `src/`. It holds them and the other JVM `*Test` source sets, as Gradle's
+`jvmTest` task does.
+
 ### Third-party dependencies
 
 List Maven artifacts in `gradle/libs.versions.toml`:
@@ -122,6 +126,10 @@ kotlin_library(
 `dx generate` keeps `plugins` and `kotlinc_opts`.
 
 ## Tests
+
+Put test files under `src/test/kotlin`, or in a multiplatform test source set such
+as `src/commonTest/kotlin` or `src/jvmTest/kotlin`. `dx generate` fails on a file
+that holds tests anywhere else, and prints the `git mv` that moves it.
 
 JUnit 4 tests run as they are. For JUnit 5 and later, set `runner`:
 

@@ -20,6 +20,7 @@ type JSSource struct {
 	Test      bool
 	Imports   []string
 	Entry     bool
+	Exports   bool
 	Refs      []ImportRef
 	Library   string
 	Libraries []string
@@ -122,6 +123,10 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			FailManifest(rep, err)
 			return nil
 		}
+		if test && !namedTestScript(src) {
+			file := path.Join(args.Rel, src)
+			rep.Fail(InPackage(args.Rel), "%s: %s holds tests, and test files are *.test%s: %s", naming.Language, file, path.Ext(file), scriptTestMove(file))
+		}
 		entry, err := naming.isProgram(args, src, content)
 		if err != nil {
 			FailManifest(rep, err)
@@ -139,13 +144,21 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
 			continue
 		}
-		refs = withoutGeneratedModules(args.Config, args.Rel, slices.Concat(refs, runtime, helpers))
+		var manifest []ImportRef
+		if naming.Typed && !HasExt(src, declarationSuffixes) {
+			if manifest, err = moduleManifest(args.Config, dir); err != nil {
+				FailManifest(rep, err)
+				return nil
+			}
+		}
+		refs = withoutGeneratedModules(args.Config, args.Rel, slices.Concat(refs, runtime, helpers, manifest))
 		sources = append(sources, JSSource{
 			Name:    name,
 			Src:     src,
 			Test:    test,
 			Imports: packagesOf(refs),
 			Entry:   entry && !test,
+			Exports: entry && ExportsNames(content),
 			Refs:    naming.resolvable(args.Config, refs),
 		})
 	}
@@ -179,6 +192,26 @@ func jsxRuntime(c *config.Config, dir, src string, content []byte) ([]ImportRef,
 	}
 	spec := cmp.Or(pragma, modes.JSXImportSource) + "/jsx-runtime"
 	return parseRefs(nil, dir, func(_ []byte, add func(ImportRef)) { add(ImportRef{Spec: spec}) }), nil
+}
+
+func moduleManifest(c *config.Config, dir string) ([]ImportRef, error) {
+	manifestDir, module, err := ModuleManifestDir(c, dir)
+	if err != nil || !module {
+		return nil, err
+	}
+	configDir, ok := NearestDir(c, dir, tsConfigName)
+	if !ok {
+		return nil, nil
+	}
+	covered, module, err := ModuleManifestDir(c, configDir)
+	if err != nil || module && covered == manifestDir {
+		return nil, err
+	}
+	up, err := filepath.Rel(filepath.FromSlash(dir), filepath.Join(filepath.FromSlash(manifestDir), npmManifestFile))
+	if err != nil {
+		return nil, err
+	}
+	return parseRefs(nil, dir, func(_ []byte, add func(ImportRef)) { add(ImportRef{Spec: "./" + filepath.ToSlash(up), Optional: true}) }), nil
 }
 
 const (

@@ -25,7 +25,7 @@ import (
 var cargoManifestFile = common.ManifestName("cargo")
 
 const (
-	languageName  = "rust"
+	languageName  = common.RustLanguage
 	libraryKind   = "rust_library"
 	binaryKind    = "rust_binary"
 	testKind      = "rust_test"
@@ -80,7 +80,7 @@ func kindInfo() rule.KindInfo {
 			"crate_root":      true,
 			"srcs":            true,
 		},
-		ResolveAttrs: map[string]bool{"aliases": true, "deps": true},
+		ResolveAttrs: map[string]bool{"aliases": true, cargoBinariesAttr: true, "deps": true},
 	}
 }
 
@@ -94,6 +94,8 @@ type rustLang struct {
 	cargoLocks     map[string]*cargoLock
 	written        *common.SingleLang
 	macroLibraries map[label.Label]macroLibrary
+	programs       map[string]map[string]string
+	programUsers   map[string][]programUser
 }
 
 type rustConfig struct {
@@ -110,6 +112,7 @@ type targetImports struct {
 	mirrorDirs    map[string]string
 	pathRefs      []string
 	pathRefsTest  []string
+	macroRefs     []string
 	shadowedRefs  []string
 	shadowedTest  []string
 	libraryRefs   []string
@@ -277,6 +280,9 @@ func rustLoads(rulesRepo string) []rule.LoadInfo {
 
 func (l *rustLang) Imports(c *config.Config, r *rule.Rule, file *rule.File) []resolve.ImportSpec {
 	common.InsertNewFileLoads(file, r)
+	if r.Kind() == sharedKind && file != nil {
+		return []resolve.ImportSpec{{Lang: languageName, Imp: common.SharedLibrarySpec(file.Pkg)}}
+	}
 	if r.Kind() != libraryKind && r.Kind() != procMacroKind {
 		return nil
 	}
@@ -498,6 +504,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			continue
 		}
 		r := crateRule(testKind, test.Name, strings.TrimSuffix(path.Base(test.Root), ".rs"), test.Root, trees[test.Root], args.Rel, false)
+		r.SetPrivateAttr(usedBinariesAttr, binariesUsedIn(trees[test.Root]))
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))
 	}
@@ -664,7 +671,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 	common.MarkFixtureTestonly(args, result.Gen...)
 	left := withoutStale(args, walked, defaults, names, result.Gen)
 	result = yieldBinaries(args, left, result)
-	setCargoBinaries(args, result.Gen)
+	l.setCargoBinaries(args, result.Gen)
 	err = common.CheckClaims(left.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
 	if err == nil {
 		err = checkDerivedNames(args, result.Gen)
@@ -811,35 +818,114 @@ func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 	}
 }
 
-func setCargoBinaries(args language.GenerateArgs, gen []*rule.Rule) {
+type cargoPrograms map[string]string
+
+func (p cargoPrograms) BzlExpr() bzl.Expr { return rule.ExprFromValue(map[string]string(p)) }
+
+func (p cargoPrograms) Merge(bzl.Expr) bzl.Expr { return p.BzlExpr() }
+
+type testedPrograms struct {
+	pkg   string
+	use   binaryUse
+	local cargoPrograms
+}
+
+type programUser struct {
+	dir string
+	use binaryUse
+}
+
+func (u binaryUse) programs(built map[string]string, pkg string) cargoPrograms {
+	used := make(cargoPrograms)
+	for cargoName, name := range built {
+		if u.computed || slices.Contains(u.names, cargoName) {
+			used[cargoName] = label.New("", pkg, name).String()
+		}
+	}
+	return used
+}
+
+func (l *rustLang) setCargoBinaries(args language.GenerateArgs, gen []*rule.Rule) {
 	if _, mapped := args.Config.KindMap[testKind]; mapped {
 		return
 	}
-	labels := make(map[string]string)
+	built := make(map[string]string)
 	for _, r := range gen {
 		if name := common.As[string](r.PrivateAttr(cargoNameAttr)); name != "" {
-			labels[name] = ":" + r.Name()
+			built[name] = r.Name()
 		}
 	}
+	if l.programs == nil {
+		l.programs, l.programUsers = make(map[string]map[string]string), make(map[string][]programUser)
+	}
+	l.programs[args.Rel] = built
+	l.showPrograms(args, gen, built)
+	pkg, manifest := l.testedPackage(args)
 	for _, r := range gen {
-		used := make(map[string]string)
+		used := make(cargoPrograms)
 		if args.File != nil && !hasCargoManifest(args) {
 			if old := matchingRule(args.File.Rules, r); old != nil {
 				used = stringDict(old.Attr(cargoBinariesAttr))
 			}
 		}
 		use := common.As[binaryUse](r.PrivateAttr(usedBinariesAttr))
-		if use.computed {
-			maps.Copy(used, labels)
-		}
-		for _, name := range use.names {
-			if binary, ok := labels[name]; ok {
-				used[name] = binary
-			}
+		for name := range use.programs(built, args.Rel) {
+			used[name] = ":" + built[name]
 		}
 		if len(used) > 0 {
 			r.SetAttr(cargoBinariesAttr, used)
 		}
+		if manifest != nil && (use.computed || use.packageName || len(use.names) > 0) {
+			if use.packageName {
+				use.names = append(use.names, manifest.packageName)
+				setRustcEnv(r, packageNameEnv, manifest.packageName)
+			}
+			r.SetPrivateAttr(testedPackageAttr, testedPrograms{pkg, use, used})
+			l.programUsers[pkg] = append(l.programUsers[pkg], programUser{args.Rel, use})
+		}
+	}
+}
+
+func (l *rustLang) testedPackage(args language.GenerateArgs) (string, *cargoManifest) {
+	if hasCargoManifest(args) || path.Base(args.Rel) != "tests" {
+		return "", nil
+	}
+	pkg := strings.TrimSuffix(strings.TrimSuffix(args.Rel, "tests"), "/")
+	manifest, err := l.cargoManifestAt(args.Config.RepoRoot, pkg)
+	if err != nil || manifest == nil || manifest.virtual {
+		return "", nil
+	}
+	return pkg, manifest
+}
+
+func (l *rustLang) showPrograms(args language.GenerateArgs, gen []*rule.Rule, built map[string]string) {
+	if !common.ShouldSetVisibility(args) {
+		return
+	}
+	for _, r := range gen {
+		var visibility []string
+		for _, user := range l.programUsers[args.Rel] {
+			if _, used := user.use.programs(built, args.Rel)[common.As[string](r.PrivateAttr(cargoNameAttr))]; used {
+				visibility = append(visibility, "//"+user.dir+":__pkg__")
+			}
+		}
+		if len(visibility) > 0 {
+			slices.Sort(visibility)
+			r.SetAttr("visibility", slices.Compact(visibility))
+		}
+	}
+}
+
+func (l *rustLang) resolvePrograms(r *rule.Rule) {
+	tested, ok := r.PrivateAttr(testedPackageAttr).(testedPrograms)
+	if !ok {
+		return
+	}
+	used := make(cargoPrograms)
+	maps.Copy(used, tested.local)
+	maps.Copy(used, tested.use.programs(l.programs[tested.pkg], tested.pkg))
+	if len(used) > 0 {
+		r.SetAttr(cargoBinariesAttr, used)
 	}
 }
 

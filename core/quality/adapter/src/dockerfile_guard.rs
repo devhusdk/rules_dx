@@ -70,7 +70,7 @@ pub fn dockerfile_guard(file: &str, source: &str) -> Vec<FileFinding> {
                 }
             }
             "RUN" => {
-                if let Some(flag) = tls_off(&rest) {
+                if let Some(flag) = tls_off(&instruction.text) {
                     findings.push(guard_finding(
                         file,
                         instruction.line,
@@ -88,11 +88,12 @@ pub fn dockerfile_guard(file: &str, source: &str) -> Vec<FileFinding> {
 
 fn split(source: &str) -> (Vec<Instruction>, Vec<(u64, u64)>) {
     let escape = escape_char(source);
-    let mut instructions = Vec::new();
+    let mut instructions: Vec<Instruction> = Vec::new();
     let mut ignores = Vec::new();
     let mut current: Option<Instruction> = None;
     let mut heredocs: Vec<String> = Vec::new();
-    for (index, raw) in source.lines().enumerate() {
+    let lines: Vec<&str> = source.lines().collect();
+    for (index, &raw) in lines.iter().enumerate() {
         let line = u64::try_from(index).unwrap_or(u64::MAX - 1) + 1;
         let trimmed = raw.trim_start();
         if let Some(end) = heredocs.first() {
@@ -100,7 +101,8 @@ fn split(source: &str) -> (Vec<Instruction>, Vec<(u64, u64)>) {
                 drop(heredocs.remove(0));
             }
             if let Some(last) = instructions.last_mut() {
-                push_text(last, raw);
+                last.text.push('\n');
+                last.text.push_str(raw);
             }
             continue;
         }
@@ -126,6 +128,9 @@ fn split(source: &str) -> (Vec<Instruction>, Vec<(u64, u64)>) {
         push_text(instruction, body);
         if !continues && let Some(done) = current.take() {
             heredocs = heredoc_ends(&done.text);
+            if !all_end(&heredocs, lines.get(index + 1..).unwrap_or_default()) {
+                heredocs.clear();
+            }
             instructions.push(done);
         }
     }
@@ -156,18 +161,69 @@ fn escape_char(source: &str) -> char {
 }
 
 fn heredoc_ends(text: &str) -> Vec<String> {
-    text.split("<<")
-        .skip(1)
-        .filter_map(|tail| {
-            let tail = tail.strip_prefix('-').unwrap_or(tail);
-            let word: String = tail
+    let mut words = shell_words(text).into_iter();
+    let mut keyword = words.next().unwrap_or_default();
+    if keyword.eq_ignore_ascii_case("ONBUILD") {
+        keyword = words.next().unwrap_or_default();
+    }
+    if !["RUN", "COPY", "ADD"]
+        .iter()
+        .any(|each| keyword.eq_ignore_ascii_case(each))
+    {
+        return Vec::new();
+    }
+    let mut arithmetic = false;
+    words
+        .filter_map(|word| {
+            let inside = arithmetic || word.contains("$((");
+            arithmetic = inside && !word.contains("))");
+            if inside {
+                return None;
+            }
+            let tail = word
+                .trim_start_matches(|ch: char| ch.is_ascii_digit())
+                .strip_prefix("<<")?;
+            let end: String = tail
+                .strip_prefix('-')
+                .unwrap_or(tail)
                 .trim_start_matches(['"', '\''])
                 .chars()
                 .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
                 .collect();
-            (!word.is_empty()).then_some(word)
+            (!end.is_empty()).then_some(end)
         })
         .collect()
+}
+
+fn shell_words(text: &str) -> Vec<&str> {
+    let mut quote = None;
+    let mut escaped = false;
+    text.split(|ch: char| {
+        if escaped {
+            escaped = false;
+            return false;
+        }
+        match quote {
+            Some(open) if ch == open => quote = None,
+            _ if ch == '\\' && quote != Some('\'') => escaped = true,
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None => return ch.is_whitespace(),
+            Some(_) => {}
+        }
+        false
+    })
+    .filter(|word| !word.is_empty())
+    .collect()
+}
+
+fn all_end(ends: &[String], mut lines: &[&str]) -> bool {
+    ends.iter().all(|end| {
+        let Some(at) = lines.iter().position(|line| line.trim() == end) else {
+            return false;
+        };
+        lines = lines.get(at + 1..).unwrap_or_default();
+        true
+    })
 }
 
 fn reasonless_ignore(comment: &str) -> bool {
@@ -229,37 +285,76 @@ fn unquote(value: &str) -> &str {
     value.trim_matches(['"', '\''])
 }
 
-fn tls_off(words: &[&str]) -> Option<String> {
-    let mut command: Option<&str> = None;
-    for raw in words {
-        let word = raw.trim_matches(['"', '\'', '[', ']', ',']);
-        let ends_command = word.ends_with(';');
-        let word = word.trim_end_matches(';');
-        if matches!(word, "&&" | "||" | "|" | "") {
+const CURL_VALUE_FLAGS: &str = "AbcCdDeEFhHKmoPQrtTuUwxXyYz";
+
+fn tls_off(script: &str) -> Option<String> {
+    let mut command: Option<(&str, bool)> = None;
+    let mut continued = false;
+    for line in script.lines() {
+        if !continued {
             command = None;
-            continue;
         }
-        let name = word.rsplit('/').next().unwrap_or(word);
-        if name == "curl" || name == "wget" {
-            command = Some(name);
-        } else {
-            let insecure = match command {
-                Some("curl") => {
-                    word == "--insecure"
-                        || (word.starts_with('-') && !word.starts_with("--") && word.contains('k'))
-                }
-                Some(_) => word == "--no-check-certificate",
-                None => false,
-            };
-            if let (true, Some(tool)) = (insecure, command) {
-                return Some(format!("{tool} {word}"));
+        let line = line.trim_end();
+        continued = line.ends_with('\\');
+        for raw in line.split_whitespace() {
+            let word = raw.trim_matches(['"', '\'', '[', ']', ',']);
+            let ends_command = word.ends_with(';');
+            let word = word.trim_end_matches(';').trim_end_matches(['"', '\'']);
+            if matches!(word, "&&" | "||" | "|" | "") {
+                command = None;
+                continue;
             }
-        }
-        if ends_command {
-            command = None;
+            let (opened, substituted) = opened_command(word);
+            let name = opened.rsplit('/').next().unwrap_or(opened);
+            let name = name.trim_end_matches([')', '`']);
+            let closes = opened.ends_with([')', '`']);
+            if name == "curl" || name == "wget" {
+                command = Some((name, substituted));
+            } else if let Some((tool, _)) = command {
+                let flag = word.trim_end_matches([')', '`', '"', '\'']);
+                let insecure = if tool == "curl" {
+                    flag == "--insecure" || short_flag(flag, 'k')
+                } else {
+                    flag == "--no-check-certificate"
+                };
+                if insecure {
+                    return Some(format!("{tool} {flag}"));
+                }
+            }
+            if ends_command || (closes && command.is_some_and(|(_, inside)| inside)) {
+                command = None;
+            }
         }
     }
     None
+}
+
+fn opened_command(word: &str) -> (&str, bool) {
+    let assigned = word
+        .split_once('=')
+        .filter(|(name, _)| {
+            name.chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        })
+        .map_or(word, |(_, value)| value);
+    let value = assigned.trim_start_matches(['"', '\'']);
+    let opened = value.trim_start_matches(['$', '(', '`']);
+    (opened, opened.len() < value.len())
+}
+
+fn short_flag(word: &str, wanted: char) -> bool {
+    let Some(group) = word.strip_prefix('-').filter(|rest| !rest.starts_with('-')) else {
+        return false;
+    };
+    for flag in group.chars() {
+        if flag == wanted {
+            return true;
+        }
+        if CURL_VALUE_FLAGS.contains(flag) {
+            return false;
+        }
+    }
+    false
 }
 
 fn guard_finding(file: &str, line: u64, column: u64, rule: &str, message: String) -> FileFinding {
@@ -412,6 +507,52 @@ mod tests {
             "FROM {pinned}\r\nCOPY <<A <<-'B' /d/\r\nFROM a\r\nA\r\nFROM b\r\n\tB\r\nFROM busybox\r\n"
         );
         assert_eq!(rules(&two), one(UNPINNED_IMAGE, 7));
+    }
+
+    #[test]
+    fn only_a_shell_word_of_run_copy_or_add_opens_a_heredoc() {
+        let pinned = pinned_image();
+        for line in [
+            "RUN export N=$((1<<20)) && make",
+            "RUN export N=$(( 1 <<20 )) && make",
+            "RUN echo \"use <<EOF here\"",
+            "RUN echo 'x <<EOF'",
+            "RUN cat <<<word",
+            "LABEL usage=see <<EOF",
+            "ENV A=1 <<EOF",
+            "RUN cat <<MISSING",
+        ] {
+            let source = format!("FROM {pinned}\n{line}\nFROM busybox\nRUN curl -k https://x\n");
+            assert_eq!(
+                rules(&source),
+                [one(UNPINNED_IMAGE, 3), one(TLS_OFF, 4)].concat(),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn tls_is_off_only_for_a_real_curl_flag() {
+        let pinned = pinned_image();
+        let run = |cmd: &str| rules(&format!("FROM {pinned}\nRUN {cmd}\n"));
+        for clean in [
+            "curl -sSLo/usr/local/bin/kubectl https://x",
+            "<<EOF\ncurl -o a.txt https://x\nsort -k2 a.txt\nEOF",
+            "echo $(curl https://x) -k",
+            "(curl https://x) && ls -k",
+        ] {
+            assert_eq!(run(clean), [], "{clean}");
+        }
+        for off in [
+            "V=$(curl -k https://x)",
+            "V=\"$(curl -k https://x)\"",
+            "(curl -k https://x)",
+            "echo `curl -k https://x`",
+            "echo $(curl --insecure)",
+            "<<EOF\ncurl \\\n  -k https://x\nEOF",
+        ] {
+            assert_eq!(run(off), one(TLS_OFF, 2), "{off}");
+        }
     }
 
     #[test]

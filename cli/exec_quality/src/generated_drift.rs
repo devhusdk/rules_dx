@@ -257,12 +257,15 @@ mod tests {
 
     #[test]
     fn a_workspace_outside_git_is_not_checked() {
-        let scratch = dx_test_scratch::tempdir("dx-drift-bare-");
-        dx_test_scratch::write(scratch.path(), "MODULE.bazel", "").unwrap();
-        let runner = Git::default();
-        let found = findings(&SourceTree::changing(scratch.path()), &runner, &[]);
-        assert!(found.is_empty(), "{found:?}");
-        assert!(runner.verbs.borrow().is_empty());
+        let test = "generated_drift::tests::a_workspace_outside_git_is_not_checked";
+        dx_testing::outside_git(test, || {
+            let scratch = dx_test_scratch::tempdir("dx-drift-bare-");
+            dx_test_scratch::write(scratch.path(), "MODULE.bazel", "").unwrap();
+            let runner = Git::default();
+            let found = findings(&SourceTree::changing(scratch.path()), &runner, &[]);
+            assert!(found.is_empty(), "{found:?}");
+            assert!(runner.verbs.borrow().is_empty());
+        });
     }
 
     #[test]

@@ -73,7 +73,7 @@ func analyze(content []byte) fileFacts {
 	var imports, refs []string
 	main := false
 	for i := 0; i+3 < len(toks); i++ {
-		if toks[i].is("pub") && toks[i+1].is("fn") && toks[i+2].is("main") && toks[i+3].is("(") {
+		if toks[i].is("pub") && declaresMain(toks[i+1:]) {
 			main = true
 		}
 		if !toks[i+1].is("(") || !toks[i+2].literal || !toks[i+3].is(")") || toks[i+2].text == "" {
@@ -88,6 +88,15 @@ func analyze(content []byte) fileFacts {
 		}
 	}
 	return fileFacts{imports: sortedUnique(imports), fileRefs: sortedUnique(refs), texts: plainTexts(toks), main: main, tests: hasTests(toks)}
+}
+
+var mainQualifiers = []string{"export", "inline", "noinline"}
+
+func declaresMain(toks []token) bool {
+	for len(toks) > 0 && slices.ContainsFunc(mainQualifiers, toks[0].is) {
+		toks = toks[1:]
+	}
+	return len(toks) > 2 && toks[0].is("fn") && toks[1].is("main") && toks[2].is("(")
 }
 
 func plainTexts(toks []token) []string {

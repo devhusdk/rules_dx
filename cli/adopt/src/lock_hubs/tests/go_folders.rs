@@ -172,13 +172,19 @@ fn the_root_go_mod_does_not_join_an_isolated_use() {
 #[test]
 fn a_folder_that_cannot_be_wired_is_named() {
     let unset = (".bazelrc", "");
-    for (extra, drop, want) in [
-        (Some(unset), None, "app/go.mod not wired: no .bazelrc line"),
-        (None, Some("app/go.sum"), "app/go.sum is missing"),
+    for (extra, drop, want, unreadable) in [
+        (
+            Some(unset),
+            None,
+            "app/go.mod not wired: no .bazelrc line",
+            false,
+        ),
+        (None, Some("app/go.sum"), "app/go.sum is missing", false),
         (
             Some(("app/go.mod", "module x\nrequire (\n")),
             None,
             "app/go.mod: ",
+            true,
         ),
     ] {
         let mut files = in_app(MODULE, APP);
@@ -186,7 +192,13 @@ fn a_folder_that_cannot_be_wired_is_named() {
         files.extend(extra);
         let hubs = plan(&files);
         assert_eq!(hubs.edit, None, "{want}");
-        let [note] = hubs.notes.try_into().expect("one note");
+        let (named, other) = if unreadable {
+            (hubs.unread, hubs.notes)
+        } else {
+            (hubs.notes, hubs.unread)
+        };
+        assert_eq!(other, Vec::<String>::new(), "{want}");
+        let [note] = named.try_into().expect("one note");
         let note: String = note;
         assert!(note.contains(want), "{note}");
     }
@@ -198,12 +210,11 @@ fn a_root_go_mod_without_go_sum_is_named_until_the_file_is_there() {
     assert_eq!(without.edit, None);
     assert_eq!(
         without.notes,
-        [
-            "go.mod not wired: go.sum is missing. Run `go mod tidy` (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
-                .to_owned()
-        ]
+        ["go.mod not wired: go.sum is missing. `dx generate --apply` writes it".to_owned()]
     );
+    assert_eq!(without.unsummed, [""]);
     let with = plan(&[("go.mod", APP), ("go.sum", "")]);
+    assert_eq!(with.unsummed, Vec::<String>::new());
     assert_eq!(with.notes, Vec::<String>::new());
     assert_eq!(wired(&with).len(), 1);
 }

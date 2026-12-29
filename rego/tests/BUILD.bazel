@@ -43,6 +43,14 @@ rego_library(
 )
 
 rego_library(
+    name = "v1_over_v0",
+    testonly = True,
+    srcs = ["fixtures/policy/over_v0/over_v0.rego"],
+    tags = ["manual"],
+    deps = ["//rego/tests/conformance/v0"],
+)
+
+rego_library(
     name = "bad_src",
     srcs = ["fixtures/policy/notes.txt"],
     tags = ["manual"],
@@ -52,6 +60,7 @@ failure_tests(
     name = "failure_tests",
     cases = {
         "non_rego_src_fails": (":bad_src", "notes.txt"),
+        "v1_target_refuses_a_v0_dep": (":v1_over_v0", "needs rego_version = 0 too"),
         "no_srcs_names_the_target": (":no_srcs", "//rego/tests:no_srcs: needs srcs."),
     },
 )

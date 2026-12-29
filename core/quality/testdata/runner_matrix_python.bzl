@@ -22,6 +22,16 @@ PYTHON_CASES = [
         src = ":real_dirty.py",
     ),
     matrix_case(
+        name = "matrix_python_escape_lint_pass",
+        capability = "lint",
+        tool = "pydoclint",
+        binary = "//core/quality/tools/python:pydoclint",
+        source_class = "python",
+        generated = {
+            "matrix/escape_clean.py": "\"\"\"Matrix escape fixture.\"\"\"\n\nPATTERN = \"\\w\"\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_python_typecheck_pass",
         capability = "typecheck",
         tool = "ty",
@@ -183,6 +193,15 @@ PYTHON_CASES = [
         toolfile_tools = ["ruff", "ruff"],
         toolfile_srcs = [":ruff_profile/ruff.toml", "//core/quality/configs/ruff:config.toml"],
         toolfile_rels = ["core/quality/testdata/ruff_profile/ruff.toml", "core/quality/testdata/ruff_profile/.dx/config/ruff/config.toml"],
+    ),
+    matrix_case(
+        name = "matrix_python_lint_leaves_script_permission_alone",
+        capability = "lint",
+        tool = "ruff",
+        binary = "@dx_tools//:ruff",
+        source_class = "python",
+        generated = {"matrix/script.py": "#!/usr/bin/env python3\n\"\"\"Run as a script.\"\"\"\n"},
+        config = ":ruff_exe.toml",
     ),
     matrix_case(
         name = "matrix_python_lint_ruff_first_party",

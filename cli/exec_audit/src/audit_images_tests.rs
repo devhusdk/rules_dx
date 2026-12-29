@@ -149,7 +149,7 @@ impl Audit {
 fn every_image_reuses_one_execution_root_and_one_trivy_database() {
     let audit = Audit::new();
     let result = audit.run();
-    assert_eq!(result.incomplete, None);
+    assert_eq!(result.incomplete, []);
     let infos = audit
         .queries
         .calls
@@ -193,7 +193,7 @@ fn trivy_reads_a_layout_whose_blobs_are_links_and_no_copy_is_left() {
     let blobs = audit.execroot.join("bazel-out/a_config.tar/blobs/sha256");
     fs::create_dir_all(&blobs).expect("layout");
     dx_testing::symlink(&blob, &blobs.join("0a"), &blob);
-    assert_eq!(audit.run().incomplete, None);
+    assert_eq!(audit.run().incomplete, []);
     assert_eq!(
         *audit.trivy.read.borrow(),
         [("blobs/sha256/0a".to_owned(), "layer".to_owned())]
@@ -244,7 +244,7 @@ fn an_excluded_image_is_scanned_when_a_scope_names_it_and_named_when_none_does()
         ),
     ] {
         let result = Audit::new().run_in(scopes, excludes);
-        assert_eq!(result.incomplete, None, "{scopes:?}");
+        assert_eq!(result.incomplete, [], "{scopes:?}");
         assert_eq!(result.rows, images(scanned), "{scopes:?}");
         assert_eq!(result.excluded, strings(left_out), "{scopes:?}");
     }
@@ -263,7 +263,7 @@ fn a_deploy_target_is_followed_to_its_image_and_a_folder_is_not() {
         ),
     ] {
         let audit = Audit::new();
-        assert_eq!(audit.run_in(scopes, &[]).incomplete, None, "{scopes:?}");
+        assert_eq!(audit.run_in(scopes, &[]).incomplete, [], "{scopes:?}");
         assert_eq!(*audit.queries.expressions.borrow(), [expected]);
     }
 }
@@ -279,7 +279,7 @@ fn a_failed_scan_says_how_trivy_ended() {
     ] {
         let mut audit = Audit::new();
         audit.trivy.scan = scan;
-        let incomplete = audit.run().incomplete.expect("the scan failed");
+        let incomplete = audit.run().incomplete.remove(0);
         assert_eq!(
             incomplete.message(),
             format!("failed to scan image //app:a: {said}")

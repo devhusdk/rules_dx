@@ -436,7 +436,13 @@ pub(super) fn scrub(tool_id: &str) -> Vec<String> {
         "redocly" => &["validated in #ms"],
         "sqlfluff" => &[r#""timings": {*}"#],
         "terraform" => &[r#""@timestamp":"*""#],
-        "trivy_config" | "trivy_image_config" => &[r#""ReportID": "*""#, r#""CreatedAt": "*""#],
+        "trivy_config" => &[
+            r#""ReportID": "*""#,
+            r#""CreatedAt": "*""#,
+            "#-#-#T#:#:#*\t",
+            "\tINFO\t*\n",
+        ],
+        "trivy_image_config" => &[r#""ReportID": "*""#, r#""CreatedAt": "*""#],
         _ => &[],
     };
     patterns.iter().map(|&pattern| pattern.to_owned()).collect()

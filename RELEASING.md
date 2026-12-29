@@ -89,21 +89,9 @@ If it fails, fix the cause and run it again:
 - The draft holds an unlisted file, or a different file under the same name: delete it from the draft.
 - A rebuilt tool differs from its pin: fix the recipe, or re-pin on a branch with `gh workflow run prebuilt.yml --ref main -f branch=<branch>` and merge it.
 
-Then the `pins` job pushes the new `PINS` for `cli/prebuilt/pins.bzl` to `release/pins-v0.0.1` (unless `main` has moved past `0.0.1`). With the update App secrets it opens the pull request; otherwise run the command from the run summary, and merge it:
-
-```sh
-gh pr create --base main --head release/pins-v0.0.1 --fill
-```
-
-If CI there says `main` builds a different runtimes archive than the tag published, find what changed it before you merge.
+Then the `pins` job checks the pins inside the release archive against the attested checksums. `main` keeps `PINS = {}`, so a `git_override` of `rules_dx` builds `dx` from source.
 
 ## 6. Publish
-
-A `v0.0.x` release is not in the BCR, so users need an `archive_override` next to the `bazel_dep`. Put it in the notes, with `integrity`, `strip_prefix` and `url` from the draft:
-
-```sh
-gh release download v0.0.1 --pattern source.json --output -
-```
 
 Check the notes and files of the draft on GitHub and publish it. That starts `release-consumer.yml`, which checks the published release from a small consumer project on each platform. Wait until every `consumer` job is green. To run it again:
 
@@ -113,7 +101,7 @@ gh workflow run release-consumer.yml -f tag=v0.0.1
 
 ## 7. Submit to the Bazel Central Registry
 
-A `v0.0.x` release ends at step 6. For others, the `bcr` job opens a draft pull request on the BCR once the `consumer` jobs pass. Review it, wait for BCR CI and mark it ready.
+A `v0.0.x` release ends at step 6: `dx init` writes an `archive_override` from its `source.json`. For others, the `bcr` job opens a draft pull request on the BCR once the `consumer` jobs pass. Review it, wait for BCR CI and mark it ready.
 
 Set these up once, before the first release:
 

@@ -1,40 +1,121 @@
-Upstream: none (rules_dx only: lets //python/private/toolchain build the launcher with the release script, which the module does not export; goes with prefer_own_runfiles.patch)
-Why: Exports the release script and its sources. All four patches apply to the `dx_hermetic_launcher` source archive, a commit from just before hermetic_launcher 1.0.0 that `//python/private/toolchain` builds every native launcher for Windows from: the ones of a Python venv, and through the toolchains of the `hermetic_launcher` module those of its other users, such as `js_binary`. On other systems, and with `//config:toolchains` off, the module keeps its own binaries. Drop the archive and all four patches when a hermetic_launcher release lets a launcher prefer its own runfiles, finds the runfiles tree around a launcher and leaves console events to the launched program.
+Upstream: none (rules_dx only: lets //core/native_launcher build the launcher with Bazel actions, where upstream runs a Python release script; goes with prefer_own_runfiles.patch)
+Why: Exports the sources of the launcher and makes them build without the Python release script `tools/release/build.py`: the finalizer compares a template with the ones it embeds instead of with their hashes, and the module definition files that the script writes from `win32.h` are files. All four patches apply to the `dx_hermetic_launcher` source archive, a commit from just before hermetic_launcher 1.0.0 that `//core/native_launcher` builds every native launcher for Windows from: the ones of a Python venv, and through the toolchains of the `hermetic_launcher` module those of its other users, such as `js_binary`. On other systems, and with `//config:toolchains` off, the module keeps its own binaries. Drop the archive and all four patches when a hermetic_launcher release lets a launcher prefer its own runfiles, finds the runfiles tree around a launcher and leaves console events to the launched program.
 diff --git a/BUILD.bazel b/BUILD.bazel
-index 04c80f3..ef16dcc 100644
+index 04c80f3..c211b8b 100644
 --- a/BUILD.bazel
 +++ b/BUILD.bazel
-@@ -9,3 +9,9 @@ platform(
+@@ -9,3 +9,11 @@ platform(
          "OSFamily": "Linux",
      },
  )
 +
 +filegroup(
 +    name = "finalizer_sources",
-+    srcs = glob(["finalize-stub/*"]),
++    srcs = glob(["finalize-stub/*.h"]),
 +    visibility = ["//visibility:public"],
 +)
++
++exports_files(["finalize-stub/main.cc"])
+diff --git a/finalize-stub/image.h b/finalize-stub/image.h
+index 2db5638..0d8a672 100644
+--- a/finalize-stub/image.h
++++ b/finalize-stub/image.h
+@@ -1,6 +1,6 @@
+ #pragma once
+ #include "sha256.h"
+-#include "templates.h" // Generated from the exact 16 input images, before compiling the host tool.
++#include "templates.h" // Generated from the exact input images, before compiling the host tool.
+ 
+ static void require(bool condition) {
+   if (!condition)
+@@ -173,17 +173,12 @@ struct Image {
+     }
+   }
+   void patch(const Buffer &config, bool needsLarge, usize argc, usize envc) {
+-    byte digest[32];
+-    sha256(at(0), file.size, digest);
+     bool matched = false;
+     for (const auto &expected : templates) {
+-      int i = 0;
+-      while (i < 32 && expected[i] == digest[i])
++      usize i = 0;
++      while (i < file.size && i < expected.size && expected.data[i] == *at(i))
+         ++i;
+-      if (i == 32) {
+-        matched = true;
+-        break;
+-      }
++      matched |= i == file.size && i == expected.size;
+     }
+     require(matched);
+     usize pos = 0;
 diff --git a/launcher/private/runtime/BUILD.bazel b/launcher/private/runtime/BUILD.bazel
-index 4d041a7..f63d400 100644
+index 4d041a7..5a4d640 100644
 --- a/launcher/private/runtime/BUILD.bazel
 +++ b/launcher/private/runtime/BUILD.bazel
-@@ -5,3 +5,9 @@ filegroup(
+@@ -4,4 +4,8 @@ filegroup(
+     visibility = ["//visibility:public"],
  )
  
- exports_files(["source.ld"])
-+
-+filegroup(
-+    name = "stub_sources",
-+    srcs = glob(["*"], exclude = ["BUILD.bazel"]),
-+    visibility = ["//visibility:public"],
-+)
+-exports_files(["source.ld"])
++exports_files([
++    "linux.ld",
++    "source.ld",
++    "stub.cc",
++])
 diff --git a/tools/release/BUILD.bazel b/tools/release/BUILD.bazel
 new file mode 100644
-index 0000000..fcc0de2
+index 0000000..1382dc4
 --- /dev/null
 +++ b/tools/release/BUILD.bazel
-@@ -0,0 +1,4 @@
+@@ -0,0 +1,5 @@
 +exports_files([
-+    "build.py",
++    "kernel32.def",
 +    "libSystem.tbd",
++    "shell32.def",
 +])
+diff --git a/tools/release/kernel32.def b/tools/release/kernel32.def
+new file mode 100644
+index 0000000..0525e64
+--- /dev/null
++++ b/tools/release/kernel32.def
+@@ -0,0 +1,30 @@
++LIBRARY kernel32.dll
++EXPORTS
++VirtualAlloc
++ExitProcess
++GetStdHandle
++ReadFile
++WriteFile
++CreateFileW
++GetFileInformationByHandle
++SetEndOfFile
++GetFileSizeEx
++CreateFileMappingW
++MapViewOfFile
++CloseHandle
++MultiByteToWideChar
++WideCharToMultiByte
++GetCommandLineW
++GetEnvironmentStringsW
++GetModuleFileNameW
++GetFullPathNameW
++GetFinalPathNameByHandleW
++CreateProcessW
++SetConsoleCtrlHandler
++CreateJobObjectW
++SetInformationJobObject
++AssignProcessToJobObject
++ResumeThread
++WaitForSingleObject
++GetExitCodeProcess
++TerminateProcess
+diff --git a/tools/release/shell32.def b/tools/release/shell32.def
+new file mode 100644
+index 0000000..ab0da33
+--- /dev/null
++++ b/tools/release/shell32.def
+@@ -0,0 +1,3 @@
++LIBRARY shell32.dll
++EXPORTS
++CommandLineToArgvW

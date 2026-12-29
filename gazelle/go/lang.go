@@ -33,6 +33,25 @@ const (
 	rulesGoModule  = "rules_go"
 )
 
+var bazelModuleImports = map[string]string{
+	"github.com/bazelbuild/rules_go":         rulesGoModule,
+	"github.com/bazelbuild/bazel-gazelle":    "gazelle",
+	"github.com/bazel-contrib/bazel-gazelle": "gazelle",
+}
+
+func fromBazelModule(c *config.Config, imp string, found []label.Label) []label.Label {
+	if len(found) == 0 || c.ModuleToApparentName == nil {
+		return found
+	}
+	for prefix, module := range bazelModuleImports {
+		pkg, under := strings.CutPrefix(imp, prefix+"/")
+		if repo := c.ModuleToApparentName(module); under && repo != "" {
+			return []label.Label{label.New(repo, pkg, path.Base(pkg))}
+		}
+	}
+	return found
+}
+
 var goKinds = map[string]rule.KindInfo{
 	LibraryKind:   common.LibraryKindInfo("importpath", "embedsrcs"),
 	BinaryKind:    common.LibraryKindInfo("embedsrcs"),
@@ -110,6 +129,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	sort.Strings(testSources)
+	native := nativeSources(args.RegularFiles)
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
@@ -271,7 +291,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				r.SetAttr("importpath", importpath)
 			}
 		}
-		add(r, ruleSrcs, imports)
+		add(r, slices.Concat(ruleSrcs, owners.Left(native, kind, name)), imports)
 		if !isMain && r.Attr("importpath") == nil && args.File != nil {
 			if old, matchErr := merger.Match(args.File.Rules, r, goKinds[kind], args.Config.AliasMap); matchErr == nil && old != nil && old.Attr("importpath") != nil {
 				r.SetAttr("importpath", old.Attr("importpath"))
@@ -287,7 +307,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	addTests := func(r *rule.Rule, srcs []string) {
 		testImports := importsOfTests(srcs)
 		if isMain {
-			srcs = slices.Concat(sources, srcs)
+			srcs = slices.Concat(sources, owners.Left(native, BinaryKind, name), srcs)
 		}
 		if data {
 			r.SetAttr("data", common.GoTestData())
@@ -493,12 +513,12 @@ func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remote
 		if err != nil {
 			l.Fail(common.InPackage(from.Pkg), "go: %s: %v", from, err)
 		}
-		return common.NameGoDeps(c, name, labels)
+		return fromBazelModule(c, name, common.NameGoDeps(c, name, labels))
 	}
 	locked := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
 		found, hint := locked(name)
-		return common.WrittenGoPackage(c, r, spec.Attr, from, name, common.NameGoDeps(c, name, found)), hint
+		return common.WrittenGoPackage(c, r, spec.Attr, from, name, fromBazelModule(c, name, common.NameGoDeps(c, name, found))), hint
 	}
 	spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }
 	if repo := rulesGoRepo(c); repo != "" {

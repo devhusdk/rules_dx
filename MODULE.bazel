@@ -1305,6 +1305,9 @@ use_repo(dx_source_files, "dx_source_files", "dx_source_index")
 source_file_set = use_extension("//tools/prebuilt:source_files.bzl", "source_file_set", dev_dependency = True)
 use_repo(source_file_set, "dx_source_file_set")
 
+stripped_archive_inputs = use_extension("//tools/prebuilt:stripped_archive_inputs.bzl", "stripped_archive_inputs", dev_dependency = True)
+use_repo(stripped_archive_inputs, "dx_ruby_prebuilt_inputs")
+
 inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", "inventory_texts", dev_dependency = True)
 use_repo(inventory_texts, "dx_inventory_texts")
 
@@ -1465,17 +1468,10 @@ dx_pins.data(
 dx_pins.archive(
     name = "dx_ex_fuzz",
     build = "//elixir/private/fuzz:ex_fuzz.BUILD.bazel",
-    patches = ["//patches:ex_fuzz/nif_path.patch"],
-    pins = "//elixir:pins.json",
-)
-dx_pins.archive(
-    name = "dx_ex_fuzz_nif__linux_arm64",
-    build = "//elixir/private/fuzz:ex_fuzz_nif.BUILD.bazel",
-    pins = "//elixir:pins.json",
-)
-dx_pins.archive(
-    name = "dx_ex_fuzz_nif__linux_x86_64",
-    build = "//elixir/private/fuzz:ex_fuzz_nif.BUILD.bazel",
+    patches = [
+        "//patches:ex_fuzz/nif_path.patch",
+        "//patches:ex_fuzz/seeded_time.patch",
+    ],
     pins = "//elixir:pins.json",
 )
 dx_pins.data(
@@ -1726,7 +1722,13 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_pmd_core_src",
     build = "//java/private:pmd_core.BUILD.bazel",
+    files = {"LICENSE": "@dx_pmd_license//file:LICENSE"},
+    license = "BSD-4-Clause",
     patches = ["//patches:pmd/lone_surrogates.patch"],
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_pmd_license",
     pins = "//java:pins.json",
 )
 dx_pins.archive(
@@ -1842,6 +1844,8 @@ dx_pins.archive(
         "//patches:rules_perl/toolchain_type_alias.patch",
         "//patches:rules_perl/macos_pod.patch",
         "//patches:rules_perl/empty_test_fails.patch",
+        "//patches:rules_perl/build_scripts.patch",
+        "//patches:rules_perl/test_relative_script.patch",
     ],
     pins = "//perl:pins.json",
     starlark = "BUILD.bazel",
@@ -2199,6 +2203,7 @@ dx_pins.archive(
     patches = [
         "//patches:rules_fortran/toolchain_type_alias.patch",
         "//patches:rules_fortran/deterministic_paths.patch",
+        "//patches:rules_fortran/legacy_extensions.patch",
     ],
     pins = "//fortran:pins.json",
     starlark = "BUILD.bazel",
@@ -2236,6 +2241,7 @@ dx_pins.archive(
         "//patches:rules_julia/premature_exit.patch",
         "//patches:rules_julia/image_shards.patch",
         "//patches:rules_julia/image_host_facts.patch",
+        "//patches:rules_julia/anchored_tree.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2441,6 +2447,7 @@ dx_pins.archive(
         "//patches:rules_ruby/preload.patch",
         "//patches:rules_ruby/java_runtime_of_jruby.patch",
         "//patches:rules_ruby/cxx_headers.patch",
+        "//patches:rules_ruby/portable_ruby_urls.patch",
         "//patches:rules_ruby/tools_by_name.patch",
     ],
     pins = "//ruby:pins.json",
@@ -2751,8 +2758,6 @@ use_repo(
     "dx_error_prone",
     "dx_error_prone_dataflow",
     "dx_ex_fuzz",
-    "dx_ex_fuzz_nif__linux_arm64",
-    "dx_ex_fuzz_nif__linux_x86_64",
     "dx_fantomas",
     "dx_fortran_toolchains",
     "dx_fortran_toolchains__linux_arm64",
@@ -2810,6 +2815,7 @@ use_repo(
     "dx_opam_repository",
     "dx_penlight",
     "dx_pmd_core_src",
+    "dx_pmd_license",
     "dx_powershell_toolchains__linux_arm64",
     "dx_powershell_toolchains__linux_x86_64",
     "dx_powershell_toolchains__macos_arm64",
@@ -3578,6 +3584,24 @@ composer.lock(
 )
 use_repo(composer, php_fixture_vendor = "composer_php.tests.fixtures.composer")
 
+composer.lock(
+    name = "composer_php.tests.fixtures.phpunit9",
+    lock = "//php/tests/fixtures/phpunit9:composer.lock.json",
+)
+use_repo(composer, php_fixture_phpunit9 = "composer_php.tests.fixtures.phpunit9")
+
+composer.lock(
+    name = "composer_php.tests.fixtures.phpunit12",
+    lock = "//php/tests/fixtures/phpunit12:composer.lock.json",
+)
+use_repo(composer, php_fixture_phpunit12 = "composer_php.tests.fixtures.phpunit12")
+
+composer.lock(
+    name = "composer_php.tests.fixtures.pest",
+    lock = "//php/tests/fixtures/pest:composer.lock.json",
+)
+use_repo(composer, php_fixture_pest = "composer_php.tests.fixtures.pest")
+
 haskell = use_extension("//haskell:extensions.bzl", "haskell")
 use_repo(
     haskell,
@@ -3634,6 +3658,7 @@ cabal_dev.lock(
 use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage")
 
 d = use_extension("//d/private/toolchain:extensions.bzl", "d")
+d.imports(patches = ["//patches:ldc/libfuzzer_lazy_runtime.patch"])
 use_repo(
     d,
     "dx_d_ldc_release__linux_arm64",
@@ -3880,6 +3905,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
         "//patches:aspect_rules_jest/coverage_dir.patch",
         "//patches:aspect_rules_jest/imports_in_runfiles.patch",
+        "//patches:aspect_rules_jest/select_data.patch",
     ],
     version = "0.26.0",
 )
@@ -3996,7 +4022,7 @@ dx_pins.archive(
         "//patches:hermetic_launcher/windows_console_events.patch",
         "//patches:hermetic_launcher/enclosing_runfiles.patch",
     ],
-    pins = "//python:pins.json",
+    pins = "//core/native_launcher:pins.json",
     starlark = "BUILD.bazel",
 )
 use_repo(dx_pins, "dx_hermetic_launcher")
@@ -4076,6 +4102,13 @@ dx_quality_uv.override_package(
         "//patches/ansible-lint:module_full_name.patch",
         "//patches/ansible-lint:windows_output.patch",
         "//patches/ansible-lint:command_line_fixes.patch",
+    ],
+)
+dx_quality_uv.override_package(
+    name = "mbake",
+    lock = "//core/quality/tools/python:uv.lock",
+    post_install_patches = [
+        "//patches/mbake:linear_line_scans.patch",
     ],
 )
 use_repo(dx_quality_uv, "dx_quality_pypi")
@@ -4460,6 +4493,35 @@ crate.from_cargo(
 )
 use_repo(crate, "dx_thrift_crates")
 
+crate.from_cargo(
+    name = "dx_ex_fuzz_crates",
+    cargo_lock = "//elixir/private/fuzz/crates:Cargo.lock",
+    cargo_toml = "//elixir/private/fuzz/crates:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
+        "aarch64-pc-windows-msvc",
+        "aarch64-unknown-linux-gnu",
+        "aarch64-unknown-linux-musl",
+        "armv7-linux-androideabi",
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "x86_64-apple-darwin",
+        "x86_64-apple-ios",
+        "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
+    ],
+)
+use_repo(crate, "dx_ex_fuzz_crates")
+
 _fixture_repo = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")
 
 _fixture_repo(
@@ -4518,6 +4580,7 @@ crate_licenses_repo(
     locks = {
         "//:Cargo.lock": "dx_crates",
         "//core/quality/tools/taplo:Cargo.lock": "dx_taplo_crates",
+        "//elixir/private/fuzz/crates:Cargo.lock": "dx_ex_fuzz_crates",
         "//rust/private/quality/tools:Cargo.lock": "dx_quality_crates",
         "//rust/tests/fixtures/hello:Cargo.lock": "dx_rust_fixture_crates",
         "//thrift/private/crates:Cargo.lock": "dx_thrift_crates",

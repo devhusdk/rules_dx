@@ -32,13 +32,12 @@ single_version_override(
 ext = use_extension("//lib:defs.bzl", "ext")
 "#;
 
-    const UNSHIPPED: [&str; 14] = [
+    const UNSHIPPED: [&str; 13] = [
         ".bcr/BUILD.bazel",
         ".dx/bazelrc",
         ".github/workflows/ci.yml",
         "docs/guide.md",
         "examples/demo/BUILD.bazel",
-        "MODULE.bazel.lock",
         "core/quality/testdata/BUILD.bazel",
         "core/quality/testdata/case.txt",
         "lib/load_test/BUILD.bazel",

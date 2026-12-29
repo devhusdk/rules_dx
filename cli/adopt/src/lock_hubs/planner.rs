@@ -17,10 +17,10 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use core::slice;
+use dx_ecosystems::pep503_name;
 use dx_error::DxError;
 use dx_families::Hub;
 use dx_gomod::{GoModFile, GoReplacementTarget};
-use dx_ecosystems::pep503_name;
 use dx_lockfiles::pubspec_lock::{self, Source};
 use dx_lockfiles::uv as uv_lock;
 use dx_module_bazel::{
@@ -137,6 +137,9 @@ struct Planner<'plan> {
     text: String,
     tree: &'plan SourceTree,
     tree_files: OnceCell<Arc<Listing>>,
+    unread: Vec<String>,
+    unwritten_locks: Vec<String>,
+    unsummed: Vec<String>,
 }
 
 impl Planner<'_> {
@@ -333,7 +336,7 @@ impl Planner<'_> {
             match dx_gomod::parse_mod(&text) {
                 Ok(parsed) if parsed.require.is_empty() => {}
                 Ok(parsed) => {
-                    if reader.is_some() || self.has_go_sum(&dir, &manifest)? {
+                    if reader.is_some() || self.has_go_sum(&dir, &manifest, false)? {
                         folders.push(GoFolder {
                             dir,
                             manifest,
@@ -344,7 +347,7 @@ impl Planner<'_> {
                 }
                 Err(error) => {
                     if reader.is_none_or(|entry| entry.binding.is_some()) {
-                        self.notes.push(format!("{manifest}: {error}; not wired"));
+                        self.unread.push(format!("{manifest}: {error}; not wired"));
                     }
                 }
             }
@@ -471,14 +474,19 @@ impl Planner<'_> {
         if modules.is_empty() {
             return Ok(());
         }
+        let mut is_missing_sum = false;
         for (dir, manifest, parsed) in &used {
             let needs_sum = parsed
                 .require
                 .iter()
                 .any(|entry| !own.contains(entry.module.as_str()));
             let sum = in_dir(dir, lock_of("go")?);
-            if needs_sum && !self.has_go_sum(dir, manifest)? {
-                return Ok(());
+            let needs_sibling = parsed
+                .require
+                .iter()
+                .any(|entry| own.contains(entry.module.as_str()));
+            if needs_sum && !self.has_go_sum(dir, manifest, needs_sibling)? {
+                is_missing_sum = true;
             }
             if !needs_sum && !parsed.require.is_empty() && !self.exists(&sum) {
                 self.notes.push(format!(
@@ -486,6 +494,9 @@ impl Planner<'_> {
                 ));
                 return Ok(());
             }
+        }
+        if is_missing_sum {
+            return Ok(());
         }
         let folder = work
             .strip_suffix(GO_WORK)
@@ -677,6 +688,23 @@ impl Planner<'_> {
         }) {
             return Ok(());
         }
+        self.add_maven(maven, tag_name, lock_name, &[])
+    }
+
+    fn add_maven(
+        &mut self,
+        maven: &Hub,
+        tag_name: &str,
+        lock_name: &str,
+        repositories: &[String],
+    ) -> Result<(), AdoptError> {
+        let mut install = vec![
+            ("name", string(&maven.hub)),
+            ("lock_file", string(&root_label(lock_name))),
+        ];
+        if !repositories.is_empty() {
+            install.push(("repositories", Arg::List(repositories.to_vec())));
+        }
         let tags = vec![
             tag(
                 tag_name,
@@ -688,15 +716,47 @@ impl Planner<'_> {
                     ),
                 ],
             ),
-            tag(
-                "install",
-                vec![
-                    ("name", string(&maven.hub)),
-                    ("lock_file", string(&root_label(lock_name))),
-                ],
-            ),
+            tag("install", install),
         ];
         self.add(maven, &tags, &[maven.hub.as_str()])
+    }
+
+    fn maven_repositories(&mut self, repositories: &[String]) -> Result<(), AdoptError> {
+        let maven = hub_of("maven")?;
+        let (Some(lock_name), Some(tag_name)) = (maven.lock.as_deref(), maven.tag.as_deref())
+        else {
+            return Ok(());
+        };
+        let mut bound = false;
+        let mut listed: BTreeSet<&str> = BTreeSet::new();
+        for file in self.files {
+            bound |= !file
+                .hub_bindings(&maven.extension, maven.extension_name())
+                .is_empty();
+            listed.extend(file.maven_repositories(&maven.hub).map_err(refuse)?);
+        }
+        let missing: Vec<&str> = repositories
+            .iter()
+            .map(String::as_str)
+            .filter(|url| !listed.contains(url))
+            .collect();
+        if !bound && self.exists(&maven.manifest) {
+            let before = self.text.len();
+            self.add_maven(maven, tag_name, lock_name, repositories)?;
+            if self.text.len() != before {
+                if !self.exists(lock_name) {
+                    self.unwritten_locks.push(lock_name.to_owned());
+                }
+                return Ok(());
+            }
+        }
+        if !missing.is_empty() {
+            self.notes.push(format!(
+                "{MODULE_FILE}: add to repositories of the maven install, which your build declares: {}",
+                missing.join(", ")
+            ));
+        }
+        Ok(())
     }
 
     fn npm(&mut self) -> Result<(), AdoptError> {
@@ -721,11 +781,11 @@ impl Planner<'_> {
             }
             match npm_folder_declares(self.root, &dir) {
                 Ok(true) => match self.unread_pnpm_lock(&lock)? {
-                    Some(note) => self.notes.push(note),
+                    Some(failure) => self.unread.push(failure),
                     None => dirs.push(dir),
                 },
                 Ok(false) => {}
-                Err(error) => self.notes.push(format!("{error}; {lock} not wired")),
+                Err(error) => self.unread.push(format!("{error}; {lock} not wired")),
             }
         }
         if dirs.is_empty() {
@@ -831,8 +891,7 @@ impl Planner<'_> {
         let has_root = self.exists(&pubs.manifest);
         let mut flutter = pubs.clone();
         FLUTTER_EXTENSION.clone_into(&mut flutter.extension);
-        let (mut dart_tags, mut flutter_tags) = (Vec::new(), Vec::new());
-        let (mut dart_hubs, mut flutter_hubs) = (Vec::new(), Vec::new());
+        let (mut dart, mut flutter_groups) = (Vec::new(), Vec::new());
         for dir in dirs {
             let lock = in_dir(&dir, lock_name);
             if wired.contains(&lock) {
@@ -841,11 +900,13 @@ impl Planner<'_> {
             let resolve = match self.pub_path_packages(&dir, &lock)? {
                 Ok(found) => found,
                 Err(error) => {
-                    self.notes.push(format!("{lock}: {error}; not wired"));
+                    self.unread.push(format!("{lock}: {error}; not wired"));
                     continue;
                 }
             };
-            let takes_plain_name = names.is_empty() && !has_root;
+            let takes_plain_name = names.is_empty()
+                && !has_root
+                && !self.files.iter().any(|file| file.defines_repo(&pubs.hub));
             let named_after = if takes_plain_name { "" } else { dir.as_str() };
             let hub = self.free_hub_name(&pubs.hub, named_after, &names);
             let mut attributes = vec![
@@ -857,25 +918,16 @@ impl Planner<'_> {
             }
             let is_flutter = flutter_pubspec(self.root, &in_dir(&dir, &pubs.manifest))
                 .map_err(|error| sets_refused(&error))?;
-            let (tags, hubs) = if is_flutter {
-                (&mut flutter_tags, &mut flutter_hubs)
+            let groups = if is_flutter {
+                &mut flutter_groups
             } else {
-                (&mut dart_tags, &mut dart_hubs)
+                &mut dart
             };
-            tags.push(tag("from_lock", attributes));
-            hubs.push(hub.clone());
-            names.push(hub);
+            names.push(hub.clone());
+            groups.push((hub, vec![tag("from_lock", attributes)]));
         }
-        for (eco, tags, hubs) in [
-            (pubs, dart_tags, dart_hubs),
-            (&flutter, flutter_tags, flutter_hubs),
-        ] {
-            if !tags.is_empty() {
-                let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
-                self.add(eco, &tags, &hub_names)?;
-            }
-        }
-        Ok(())
+        self.add_free(pubs, dart)?;
+        self.add_free(&flutter, flutter_groups)
     }
 
     fn pub_path_packages(
@@ -1010,20 +1062,32 @@ impl Planner<'_> {
         Ok(allowed)
     }
 
-    fn has_go_sum(&mut self, dir: &str, manifest: &str) -> Result<bool, AdoptError> {
+    fn has_go_sum(
+        &mut self,
+        dir: &str,
+        manifest: &str,
+        needs_sibling: bool,
+    ) -> Result<bool, AdoptError> {
         let sum = in_dir(dir, lock_of("go")?);
-        let found = self.exists(&sum);
-        if !found {
+        if self.exists(&sum) {
+            return Ok(true);
+        }
+        let fix = if needs_sibling {
             let folder = if dir.is_empty() {
                 String::new()
             } else {
                 format!(" in {dir}")
             };
-            self.notes.push(format!(
-                "{manifest} not wired: {sum} is missing. Run `go mod tidy`{folder} (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
-            ));
-        }
-        Ok(found)
+            format!(
+                "Run `go mod tidy`{folder} (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
+            )
+        } else {
+            self.unsummed.push(dir.to_owned());
+            "`dx generate --apply` writes it".to_owned()
+        };
+        self.notes
+            .push(format!("{manifest} not wired: {sum} is missing. {fix}"));
+        Ok(false)
     }
 
     fn go_work_of(&self, dir: &str) -> Option<Result<String, AdoptError>> {
@@ -1303,6 +1367,14 @@ pub fn plan_lock_hubs(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
 }
 
 #[inline]
+pub fn plan_maven_repositories(
+    tree: &SourceTree,
+    repositories: &[String],
+) -> Result<LockHubs, AdoptError> {
+    plan_with(tree, |plan| plan.maven_repositories(repositories))
+}
+
+#[inline]
 pub fn plan_lock_hubs_for_init(tree: &SourceTree, module: String) -> Result<LockHubs, AdoptError> {
     let preset_comes = inspect_preset(tree.root())?.will_import();
     plan_over(tree, module, |plan| {
@@ -1401,6 +1473,9 @@ fn plan_over(
         text: text.clone(),
         tree,
         tree_files: OnceCell::new(),
+        unread: Vec::new(),
+        unwritten_locks: Vec::new(),
+        unsummed: Vec::new(),
     };
     run(&mut plan)?;
     let edit = (plan.text != text).then(|| ModuleEdit {
@@ -1411,5 +1486,8 @@ fn plan_over(
     Ok(LockHubs {
         edit,
         notes: plan.notes,
+        unread: plan.unread,
+        unwritten_locks: plan.unwritten_locks,
+        unsummed: plan.unsummed,
     })
 }

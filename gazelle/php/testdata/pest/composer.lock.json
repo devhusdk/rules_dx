@@ -1,0 +1,4 @@
+{"ecosystem": "composer", "packages": [
+    {"name": "pestphp/pest", "provides": ["Pest"]},
+    {"name": "phpunit/phpunit", "provides": ["PHPUnit"]}
+]}

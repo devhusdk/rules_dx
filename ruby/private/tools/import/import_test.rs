@@ -37,6 +37,42 @@ gem \"forked\", git: \"https://github.com/example/forked\", branch: \"main\"
 gemspec
 ";
 
+    const OWN: &str = "source \"https://rubygems.org\"
+gemspec
+gem \"helper\", path: \"gems/helper\"
+gem \"elsewhere\", path: \"gems/elsewhere\"
+gem \"rack\" if RUBY_VERSION >= \"3\"
+";
+
+    const HELPER_SPEC: &str = "Gem::Specification.new do |spec|
+  spec.name = \"helper\"
+  spec.version = \"1.0\"
+  spec.summary = \"helper\"
+  spec.authors = [\"a\"]
+  spec.add_dependency \"json\", \"~> 2.9\"
+end
+";
+
+    const ELSEWHERE_SPEC: &str = "Gem::Specification.new do |spec|
+  spec.name = \"elsewhere\"
+  spec.version = \"1.0\"
+  spec.summary = \"elsewhere\"
+  spec.authors = [\"a\"]
+  spec.require_paths = [\"src\"]
+end
+";
+
+    const OWN_OUT: &str = "source \"https://rubygems.org\"
+
+gem \"json\", \"~> 2.9\"
+gem \"rack\"
+gem \"rake\", \"~> 13.0\"
+
+group :development do
+  gem \"minitest\"
+end
+";
+
     const SPEC: &str = "Gem::Specification.new do |spec|
   spec.name = \"own\"
   spec.version = \"1.0\"
@@ -88,7 +124,22 @@ end
                 &[
                     "app/Gemfile:3 gem private from https://gems.example.com/",
                     "app/Gemfile:5 gem forked from git https://github.com/example/forked",
+                    "app/Gemfile:6 gem own from .",
                 ],
+            ),
+            (
+                &[
+                    ("Gemfile", OWN),
+                    ("own.gemspec", SPEC),
+                    ("lib/own.rb", ""),
+                    ("gems/helper/helper.gemspec", HELPER_SPEC),
+                    ("gems/helper/lib/helper.rb", ""),
+                    ("gems/elsewhere/elsewhere.gemspec", ELSEWHERE_SPEC),
+                    ("gems/elsewhere/src/elsewhere.rb", ""),
+                ],
+                &["Gemfile"],
+                OWN_OUT,
+                &["Gemfile:4 gem elsewhere from gems/elsewhere"],
             ),
         ] {
             let imported = import(files, asked).unwrap();
@@ -110,10 +161,15 @@ end
         for (text, reason) in [
             ("gem \"rack\"\ngem missing\n", "missing"),
             ("gem \"rack\n", "Gemfile"),
+            (
+                "gem \"rack\"\ngem \"own\", path: \"gone\"\n",
+                "does not exist",
+            ),
         ] {
             let error = import(&[("app/Gemfile", text)], &["app/Gemfile"]).unwrap_err();
             assert!(error.starts_with("app/Gemfile: "), "{error}");
             assert!(error.contains(reason), "{error}");
+            assert!(!error.contains("import.rb"), "{error}");
         }
     }
 }

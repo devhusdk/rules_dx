@@ -14,6 +14,7 @@ rust_library(
         "src/notice.rs",
         "src/stdio.rs",
         "src/tool.rs",
+        "src/verdict.rs",
     ],
     visibility = VIS_CLI_PLATFORM + [
         "//android/private/packaging/ops:__pkg__",

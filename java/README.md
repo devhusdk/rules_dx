@@ -34,8 +34,9 @@ underscores, such as `@maven//:com_google_guava_guava`.
 
 dx locks from Maven Central and
 [a few others](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/init.md#maven-gradle-and-sbt-projects)
-for Android and Gradle libraries. When a library is in another repository, list
-every repository you need, Maven Central too, in `MODULE.bazel`:
+for Android and Gradle libraries. When your Gradle or Maven build declares other
+repositories, `dx generate` writes them to `MODULE.bazel` for you. To add one
+later, list every repository you need, Maven Central too:
 
 ```starlark
 maven = use_extension("@rules_dx//java:extensions.bzl", "maven")
@@ -152,6 +153,9 @@ code generator needs glibc 2.34 or newer on Linux. If your lock has a different
 `maven.override`.
 
 ## Tests
+
+Put test files under `src/test/java`. `dx generate` fails on a file that holds
+tests anywhere else, and prints the `git mv` that moves it.
 
 JUnit 4 tests run as they are. For JUnit 5 and later, set `runner`:
 

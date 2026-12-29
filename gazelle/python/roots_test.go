@@ -18,7 +18,7 @@ func TestFoldersJoinTheirPackageInACircle(t *testing.T) {
 		{"circle", map[string]string{"__init__.py": top, "a.py": "", "sub/__init__.py": "", "sub/b.py": below}, true},
 		{"circle by full name", map[string]string{"__init__.py": top, "a.py": "", "sub/__init__.py": "", "sub/b.py": "import above.pkg.a\n"}, true},
 		{"one way", map[string]string{"__init__.py": "", "a.py": "", "sub/__init__.py": "", "sub/b.py": below}, false},
-		{"only a test closes it", map[string]string{"__init__.py": top, "a.py": "", "sub/__init__.py": "", "sub/b.py": "", "sub/b_test.py": below}, false},
+		{"only a test closes it", map[string]string{"__init__.py": top, "a.py": "", "sub/__init__.py": "", "sub/b.py": "", "sub/tests/test_b.py": below}, false},
 		{"conftest in a subfolder", map[string]string{"__init__.py": top, "a.py": "", "sub/__init__.py": "", "sub/b.py": below, "sub/conftest.py": ""}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

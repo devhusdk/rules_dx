@@ -284,7 +284,7 @@ fn file_family_lint_checks_are_check_only() {
         &[
             ("--format", "json"),
             ("--cache", "false"),
-            ("--except", "Layout"),
+            ("--except", "Layout,Lint/ScriptPermission"),
         ],
     );
     assert_argv(
@@ -387,7 +387,7 @@ fn file_family_lint_checks_are_check_only_part3() {
             Path::new("/scratch/dx-zizmor/zizmor.yml"),
             "regular",
         ),
-        &["--offline", "--"],
+        &["--offline", "--strict-collection", "--"],
         &[
             ("--config", "/scratch/dx-zizmor/zizmor.yml"),
             ("--format", "json"),

@@ -19,8 +19,8 @@ python_library(
 )
 
 python_test(
-    name = "token_test",
-    srcs = ["token_test.py"],
+    name = "test_token",
+    srcs = ["test_token.py"],
     imports = ["."],
     deps = [
         ":conftest",

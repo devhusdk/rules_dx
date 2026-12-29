@@ -2,8 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_test")
 
 typescript_test(
-    name = "total",
-    srcs = ["total.ts"],
+    name = "total_test",
+    srcs = ["total.test.ts"],
 )
 
 starlark_library(

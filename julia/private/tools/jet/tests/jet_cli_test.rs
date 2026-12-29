@@ -5,13 +5,13 @@ mod tests {
     use dx_testing::env_file;
     use std::fs;
     use std::path::{Path, PathBuf};
-    use std::process::{Command, Output};
+    use std::process::Command;
     use std::sync::LazyLock;
 
     static FINDINGS: LazyLock<String> = LazyLock::new(|| {
         let scratch = dx_test_scratch::tempdir("julia-jet");
         fs::write(scratch.path().join("part.jl"), "part() = 1\n").unwrap();
-        let (out, report) = run_roots(
+        run_with_helper(
             scratch.path(),
             &[
                 (
@@ -28,10 +28,19 @@ mod tests {
                     "module Mapped\ninclude(identity, \"part.jl\")\nend\n",
                 ),
                 ("load.jl", "module Load\nusing Absent\nend\n"),
+                (
+                    "calls.jl",
+                    concat!(
+                        "module Calls\n",
+                        "using Helper\n",
+                        "in_base() = sum([\"a\"])\n",
+                        "in_package() = Helper.double(\"a\" => 1)\n",
+                        "in_union(x::Union{Int,Nothing}) = Helper.double(x)\n",
+                        "end\n"
+                    ),
+                ),
             ],
-        );
-        assert_exit_code(&out, 0);
-        fs::read_to_string(report).unwrap()
+        )
     });
 
     fn finding(kind: &str) -> &'static str {
@@ -42,16 +51,24 @@ mod tests {
             .unwrap_or_else(|| panic!("{kind}: {}", *FINDINGS))
     }
 
-    fn run(dir: &Path, source: &str) -> (Output, PathBuf) {
-        run_roots(dir, &[("source.jl", source)])
-    }
-
-    fn run_roots(dir: &Path, sources: &[(&str, &str)]) -> (Output, PathBuf) {
-        let (mut command, report) = jet(dir, &[], sources);
-        let out = command
-            .run_output()
-            .unwrap_or_else(|error| panic!("spawn: {error}"));
-        (out, report)
+    fn run_with_helper(dir: &Path, sources: &[(&str, &str)]) -> String {
+        let library = dir.join("dx-jet/rf/lib");
+        fs::create_dir_all(&library).unwrap();
+        fs::write(
+            library.join("Helper.jl"),
+            concat!(
+                "module Helper\n",
+                "always_broken(path::String) = isempty(path) ? missing_in_helper : path\n",
+                "first_letter(text) = match(r\"[a-z]\", text)[1]\n",
+                "double(x) = x * 2\n",
+                "end\n"
+            ),
+        )
+        .unwrap();
+        let (mut command, report) = jet(dir, &["lib"], sources);
+        let out = command.run_output().unwrap();
+        assert_exit_code(&out, 0);
+        fs::read_to_string(report).unwrap()
     }
 
     fn jet(dir: &Path, includes: &[&str], sources: &[(&str, &str)]) -> (Command, PathBuf) {
@@ -77,11 +94,53 @@ mod tests {
     }
 
     #[test]
-    fn clean_file_gives_an_empty_report() {
+    fn code_without_errors_of_its_own_gives_an_empty_report() {
         let scratch = dx_test_scratch::tempdir("julia-jet");
-        let (out, report) = run(scratch.path(), "module Clean\nadd(a, b) = a + b\nend\n");
-        assert_exit_code(&out, 0);
-        assert_eq!(fs::read_to_string(report).unwrap(), "");
+        let report = run_with_helper(
+            scratch.path(),
+            &[
+                ("clean.jl", "module Clean\nadd(a, b) = a + b\nend\n"),
+                (
+                    "error_a_library_has_for_every_caller.jl",
+                    concat!(
+                        "module Source\n",
+                        "using Helper\n",
+                        "broken(path) = Helper.always_broken(path)\n",
+                        "letter(text::String) = Helper.first_letter(text)\n",
+                        "end\n"
+                    ),
+                ),
+                (
+                    "error_from_a_guess_at_an_untyped_argument.jl",
+                    concat!(
+                        "module Source\n",
+                        "find(cart, name) = findfirst(item -> item.name == name, cart.items)\n",
+                        "is_all(name) = name == :all ? 1 : 2\n",
+                        "end\n",
+                        "got = Source.is_all(:all)\n",
+                        "got == 1 || println(got)\n"
+                    ),
+                ),
+                (
+                    "function_written_to_throw.jl",
+                    "module Source\nreject(x) = throw(ArgumentError(string(x)))\nend\n",
+                ),
+                (
+                    "documented_method_of_a_type_alias_with_a_free_parameter.jl",
+                    concat!(
+                        "module Source\n",
+                        "const Short = Dict{K,Int} where {K}\n",
+                        "Long = Dict{K,V} where {K} where {V<:Real}\n",
+                        "\"Counts.\"\n",
+                        "count_all(x::Short) = length(x)\n",
+                        "\"Sizes.\"\n",
+                        "size_all(x::Long) = length(x)\n",
+                        "end\n"
+                    ),
+                ),
+            ],
+        );
+        assert_eq!(report, "");
     }
 
     #[test]
@@ -190,97 +249,15 @@ mod tests {
         assert_eq!(reused, compiled);
     }
 
-    fn library_findings(source: &str) -> String {
-        let scratch = dx_test_scratch::tempdir("julia-jet");
-        let dir = scratch.path();
-        let library = dir.join("dx-jet/rf/lib");
-        fs::create_dir_all(&library).unwrap();
-        fs::write(
-            library.join("Helper.jl"),
-            concat!(
-                "module Helper\n",
-                "always_broken(path::String) = isempty(path) ? missing_in_helper : path\n",
-                "first_letter(text) = match(r\"[a-z]\", text)[1]\n",
-                "double(x) = x * 2\n",
-                "end\n"
-            ),
-        )
-        .unwrap();
-        let (mut command, report) = jet(dir, &["lib"], &[("source.jl", source)]);
-        let out = command.run_output().unwrap();
-        assert_exit_code(&out, 0);
-        fs::read_to_string(report).unwrap()
-    }
-
-    #[test]
-    fn an_error_a_library_has_for_every_caller_is_not_reported() {
-        let body = library_findings(concat!(
-            "module Source\n",
-            "using Helper\n",
-            "broken(path) = Helper.always_broken(path)\n",
-            "letter(text::String) = Helper.first_letter(text)\n",
-            "end\n"
-        ));
-        assert_eq!(body, "");
-    }
-
     #[test]
     fn a_wrong_call_that_fails_inside_a_library_is_reported() {
-        let body = library_findings(concat!(
-            "module Source\n",
-            "using Helper\n",
-            "in_base() = sum([\"a\"])\n",
-            "in_package() = Helper.double(\"a\" => 1)\n",
-            "in_union(x::Union{Int,Nothing}) = Helper.double(x)\n",
-            "end\n"
-        ));
         for call in [
             "`+(::String, ::String)`",
             "`*(::Pair{String, Int64}, ::Int64)`",
             "`*(::Nothing, ::Int64)`",
         ] {
-            assert!(body.contains(call), "{call}: {body}");
+            assert!(FINDINGS.contains(call), "{call}: {}", *FINDINGS);
         }
-    }
-
-    #[test]
-    fn an_error_that_only_a_guess_at_an_untyped_argument_gives_is_not_reported() {
-        let body = library_findings(concat!(
-            "module Source\n",
-            "find(cart, name) = findfirst(item -> item.name == name, cart.items)\n",
-            "is_all(name) = name == :all ? 1 : 2\n",
-            "end\n",
-            "got = Source.is_all(:all)\n",
-            "got == 1 || println(got)\n"
-        ));
-        assert_eq!(body, "");
-    }
-
-    #[test]
-    fn a_function_that_is_written_to_throw_is_not_reported() {
-        let scratch = dx_test_scratch::tempdir("julia-jet");
-        let source = "module Source\nreject(x) = throw(ArgumentError(string(x)))\nend\n";
-        let (out, report) = run(scratch.path(), source);
-        assert_exit_code(&out, 0);
-        assert_eq!(fs::read_to_string(report).unwrap(), "");
-    }
-
-    #[test]
-    fn a_documented_method_can_take_a_type_alias_with_a_free_parameter() {
-        let scratch = dx_test_scratch::tempdir("julia-jet");
-        let source = concat!(
-            "module Source\n",
-            "const Short = Dict{K,Int} where {K}\n",
-            "Long = Dict{K,V} where {K} where {V<:Real}\n",
-            "\"Counts.\"\n",
-            "count_all(x::Short) = length(x)\n",
-            "\"Sizes.\"\n",
-            "size_all(x::Long) = length(x)\n",
-            "end\n"
-        );
-        let (out, report) = run(scratch.path(), source);
-        assert_exit_code(&out, 0);
-        assert_eq!(fs::read_to_string(report).unwrap(), "");
     }
 
     #[test]

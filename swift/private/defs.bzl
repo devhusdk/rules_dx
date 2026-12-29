@@ -8,7 +8,7 @@ load("@rules_swift//swift:swift_library.bzl", _swift_library = "swift_library")
 load("@rules_swift//swift:swift_library_group.bzl", _swift_library_group = "swift_library_group")
 load("@rules_swift//swift:swift_symbol_graph_aspect.bzl", "swift_symbol_graph_aspect")
 load("@rules_swift//swift:swift_test.bzl", _swift_test = "swift_test")
-load("//core:fuzz.bzl", "dx_fuzz_test")
+load("//core:fuzz.bzl", "dx_fuzz_test", "dx_msvc_libfuzzer_linkopts")
 load("//core:fuzz_bench.bzl", "dx_bench_lib", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
@@ -182,9 +182,10 @@ def swift_kwargs(kwargs):
     return dx_language_kwargs(kwargs, SWIFT_COMPATIBLE_WITH)
 
 def _swift_upstream_kwargs(kwargs):
-    """Returns the swift upstream kwargs with the static, index, language mode and warnings-as-errors settings."""
+    """Returns the swift upstream kwargs with the static, index, language mode and warnings-as-errors settings. A declared language_mode is the mode alone, as SwiftPM builds it."""
     kwargs = dict(kwargs)
-    mode = kwargs.pop("language_mode", None) or "6"
+    declared = kwargs.pop("language_mode", None)
+    mode = declared or "6"
     rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"])
     _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
 
@@ -192,7 +193,7 @@ def _swift_upstream_kwargs(kwargs):
     strict = mode == "6"
     out = dx_append_flags(rest, "copts", _WARNINGS + ["-strict-concurrency=complete"] if strict else _LANGUAGE_MODES[mode].copts)
     out = dx_append_flags(out, "copts", copts)
-    return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + (_LANGUAGE if strict else []))
+    return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + (_LANGUAGE_MODES[mode].features if declared else _LANGUAGE))
 
 def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it with the pinned Swift."""
@@ -247,8 +248,12 @@ def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
 
 _FUZZ_COPTS = ["-sanitize=fuzzer,address"]
 
+_WINDOWS_FUZZ_COPTS = ["-Xfrontend", "-sanitize=fuzzer"]
+
 def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None, outputs = None):
     upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", select({
+        Label("//swift/private:fuzz_windows_libfuzzer"): _WINDOWS_FUZZ_COPTS,
+        Label("//swift/private:fuzz_windows"): [],
         Label("//swift/private:fuzz"): _FUZZ_COPTS,
         "//conditions:default": [],
     }))
@@ -307,16 +312,25 @@ def swift_test(name, *, srcs = None, visibility = None, **kwargs):
     dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
 
 def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
-    """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux and macOS."""
+    """A libFuzzer binary with AddressSanitizer, which Windows leaves out, plus a `<name>_run` runner for `dx fuzz`."""
+    windows = Label("@platforms//os:windows")
+    windows_libfuzzer = Label("//core:windows_msvc_libfuzzer")
     binary_kwargs = {
         "srcs": srcs,
-        "copts": _FUZZ_COPTS + (copts or []),
-        "linkopts": linkopts or [],
-        "deps": (kwargs.pop("deps", None) or []) + [Label("//swift/private/toolchain:libfuzzer"), Label("//swift/private/toolchain:asan_runtime")],
+        "copts": select({windows_libfuzzer: _WINDOWS_FUZZ_COPTS, windows: [], "//conditions:default": _FUZZ_COPTS}) + (copts or []),
+        "linkopts": dx_msvc_libfuzzer_linkopts() + (linkopts or []),
+        "deps": (kwargs.pop("deps", None) or []) + select({
+            windows: [],
+            "//conditions:default": [Label("//swift/private/toolchain:libfuzzer"), Label("//swift/private/toolchain:asan_runtime")],
+        }),
         "features": (kwargs.pop("features", None) or []) + ["swift.no_entry_point_rename"],
-        "target_compatible_with": SWIFT_FUZZ_COMPATIBLE_WITH,
+        "target_compatible_with": SWIFT_FUZZ_COMPATIBLE_WITH + select({
+            windows_libfuzzer: [],
+            windows: [Label("@platforms//:incompatible")],
+            "//conditions:default": [],
+        }),
     }
-    dx_fuzz_test(name, _swift_fuzz_binary, binary_kwargs, tags = tags, visibility = visibility, pinned_libfuzzer = False, **kwargs)
+    dx_fuzz_test(name, _swift_fuzz_binary, binary_kwargs, tags = tags, visibility = visibility, pinned_libfuzzer = False, windows_libfuzzer = True, fuzz_kwargs = {"runtime_dlls": SWIFT_WINDOWS_RUNTIME_DLLS}, **kwargs)
 
 _swift_benchmark_lib = dx_private_dep_rule(
     Label("//swift/private/bench"),

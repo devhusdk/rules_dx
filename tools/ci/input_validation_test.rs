@@ -717,11 +717,10 @@ mod tests {
         let axis = format!("platform: ${{{{ fromJSON({every_host}) }}}}");
         let fanned_out = [
             (".github/workflows/ci.yml", "windows-without-symlinks"),
-            (".github/workflows/prebuilt.yml", "build"),
+            (".github/workflows/prebuilt-rebuild.yml", "prebuilt"),
             (".github/workflows/release-cells.yml", "cell"),
             (".github/workflows/release-consumer.yml", "consumer"),
             (".github/workflows/release-tools.yml", "haskell"),
-            (".github/workflows/release.yml", "prebuilt"),
             (".github/workflows/tested-merge-round.yml", "check"),
         ];
         let jobs = |problem: &str| -> Vec<String> {
@@ -738,10 +737,18 @@ mod tests {
             edited(&axis, r#"platform: ${{ fromJSON('["linux_x86_64"]') }}"#),
             jobs("lists platforms but not every host")
         );
+        assert_eq!(
+            edited(
+                &format!("needs.preflight.outputs.platforms || {every_host}"),
+                r#"needs.preflight.outputs.platforms || '["linux_x86_64"]'"#
+            ),
+            [".github/workflows/prebuilt.yml job build lists platforms but not every host"]
+        );
         let mut mapped = jobs("maps a platform to a wrong runner");
         mapped.extend(
             [
                 ".github/workflows/evidence.yml job evidence",
+                ".github/workflows/prebuilt.yml job build",
                 ".github/workflows/reusable-consumer.yml job checks",
                 ".github/workflows/reusable-release.yml job dry-run",
             ]

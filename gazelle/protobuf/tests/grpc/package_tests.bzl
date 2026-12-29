@@ -59,7 +59,7 @@ def proto_package_tests(name):
     python_test(
         name = name + "_py_test",
         size = "small",
-        srcs = ["other_package_test.py"],
+        srcs = ["test_other_package.py"],
         dep_group = "grpc-tests",
         x86_64_on_windows_arm64 = True,
         deps = stubs + [
@@ -73,8 +73,8 @@ def proto_package_tests(name):
     typescript_test(
         name = name + "_ts_test",
         size = "small",
-        srcs = ["other_package_test.ts"],
-        main = "other_package_test.js",
+        srcs = ["other_package.test.ts"],
+        main = "other_package.test.js",
         package_json = "//:package_json",
         runner = "node",
         tsconfig = "tsconfig.json",

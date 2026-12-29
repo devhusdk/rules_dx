@@ -4,7 +4,7 @@ use dx_error::stdio::counted;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n       bazel run //deploy/private/release:bump_version -- --check\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions and the same reusable workflows and GitLab template as the checkout.\n--check changes nothing and fails when the reusable workflows or the GitLab template at the committed starter pin differ from the checkout.";
+const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n       bazel run //deploy/private/release:bump_version -- --check\n\nSets the rules_dx version, sets the version in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions and the same reusable workflows and GitLab template as the checkout.\n--check changes nothing and fails when the reusable workflows or the GitLab template at the committed starter pin differ from the checkout.";
 const BUMP_FIX: &str = "merge the checkout's version to main or update the checkout, run `git fetch origin main` (or `git fetch origin <commit>`), then run this again";
 const CHECK_FIX: &str =
     "run bump_version on the current main, merge the result and tag it as RELEASING.md describes";
@@ -27,7 +27,6 @@ const HELPER_ACTION_PIN: &str = "devhusdk/rules_dx/.github/actions/remote-cache-
 const FREE_DISK_ACTION: &str = ".github/actions/free-disk-report";
 const FREE_DISK_ACTION_PIN: &str = "devhusdk/rules_dx/.github/actions/free-disk-report@";
 const PINS_FILE: &str = "cli/prebuilt/pins.bzl";
-const PINS_MARKER: &str = "\nPINS = ";
 const CONSUMER_FIXTURE: &str = "tests/consumer/consumer.MODULE.bazel";
 const CONSUMER_DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"";
 
@@ -211,12 +210,6 @@ fn consumer_fixtures(root: &Path) -> Result<Vec<String>, BumpError> {
     Ok(found)
 }
 
-fn empty_pins(text: &str) -> Option<String> {
-    let at = text.find(PINS_MARKER)?;
-    let head = text.get(..=at)?;
-    Some(format!("{head}PINS = {{}}\n"))
-}
-
 fn write_checkouts(files: &[(&Path, &[u8])]) -> Result<(), BumpError> {
     dx_atomic_fs::write_atomic_all(files)
         .map_err(|(path, source)| BumpError::Io(PathIoError::Write { path, source }))
@@ -257,12 +250,6 @@ fn bump(root: &Path, version: &str, commit: &str) -> Result<usize, BumpError> {
             text = rewrite(&text, edit, value).ok_or_else(|| BumpError::NoMarker {
                 file: file.clone(),
                 marker: edit.marker,
-            })?;
-        }
-        if file == PINS_FILE && text != old {
-            text = empty_pins(&text).ok_or_else(|| BumpError::NoMarker {
-                file: file.clone(),
-                marker: PINS_MARKER.trim_start(),
             })?;
         }
         if text != old {
@@ -453,10 +440,7 @@ mod tests {
                 "MODULE.bazel",
                 "module(\n    name = \"rules_dx\",\n    version = \"0.0.0\",\n)\nbazel_dep(name = \"x\", version = \"9.9.9\")\n",
             ),
-            (
-                "cli/prebuilt/pins.bzl",
-                "DX_VERSION = \"0.0.0\"\n\nPINS = {\n    \"dx\": {\n        \"linux_x86_64\": \"00\",\n    },\n}\n",
-            ),
+            ("cli/prebuilt/pins.bzl", "DX_VERSION = \"0.0.0\"\n"),
             (
                 "cli/adopt/src/version.rs",
                 "pub const DX_VERSION: &str = \"0.0.0\";\npub const MODULE_VERSION: &str = \"0.0.0\";\n",
@@ -526,7 +510,7 @@ mod tests {
         );
         assert_eq!(
             read_file(dir.path(), "cli/prebuilt/pins.bzl"),
-            "DX_VERSION = \"1.2.3\"\n\nPINS = {}\n"
+            "DX_VERSION = \"1.2.3\"\n"
         );
         let version = read_file(dir.path(), "cli/adopt/src/version.rs");
         assert!(version.contains("DX_VERSION: &str = \"1.2.3\";"));
@@ -657,8 +641,9 @@ mod tests {
         let error = bump(dir.path(), "1.2.3", "abc").unwrap_err();
         assert!(matches!(error, BumpError::Commit { .. }));
         assert_eq!(error.to_string(), "`abc` is not a 40 character commit");
-        assert!(
-            read_file(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\"")
+        assert_eq!(
+            read_file(dir.path(), "cli/prebuilt/pins.bzl"),
+            "DX_VERSION = \"0.0.0\"\n"
         );
     }
 
@@ -685,33 +670,6 @@ mod tests {
             "cli/prebuilt/pins.bzl: no line with `DX_VERSION = \"`"
         );
         assert!(read_file(dir.path(), "MODULE.bazel").contains("    version = \"0.0.0\","));
-    }
-
-    #[test]
-    fn keeps_the_pins_of_an_unchanged_version() {
-        let dir = dx_test_scratch::tempdir("dx-release-");
-        fixture(dir.path());
-        let _unused = bump(dir.path(), "0.0.0", NEW).unwrap();
-        assert!(
-            read_file(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\"")
-        );
-    }
-
-    #[test]
-    fn names_a_pins_file_without_pins() {
-        let dir = dx_test_scratch::tempdir("dx-release-");
-        fixture(dir.path());
-        fs::write(
-            dir.path().join("cli/prebuilt/pins.bzl"),
-            "DX_VERSION = \"0.0.0\"\n",
-        )
-        .unwrap();
-        let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
-        assert!(matches!(error, BumpError::NoMarker { .. }), "{error}");
-        assert_eq!(
-            error.to_string(),
-            "cli/prebuilt/pins.bzl: no line with `PINS = `"
-        );
     }
 
     #[test]

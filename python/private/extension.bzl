@@ -1,4 +1,4 @@
-"""Python extension modules in C and C++."""
+"""Python extension modules in C, C++ and Rust."""
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_library.bzl", _cc_library = "cc_library")
@@ -8,6 +8,7 @@ load("//cc/private:defs.bzl", "declare_cc_library")
 load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
 load("//core:wrapper.bzl", "dx_declare_library", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load(":defs.bzl", "python_library")
 
 visibility("//python")
 
@@ -20,6 +21,42 @@ _python_extension_forward = dx_library_forward_rule(
         runtime = "besteffort",
     ),
 )
+
+def _native_module_impl(ctx):
+    libraries = [file for file in ctx.attr.library[DefaultInfo].files.to_list() if file.extension in ["dll", "dylib", "so"]]
+    if len(libraries) != 1:
+        fail("python_extension: library {} must build one shared library, such as a rust_shared_library; it builds {}".format(ctx.attr.library.label, libraries))
+    windows = ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo])
+    module = ctx.actions.declare_file(ctx.attr.module_name + (".pyd" if windows else ".so"))
+    ctx.actions.symlink(output = module, target_file = libraries[0])
+    runfiles = ctx.runfiles([module]).merge(ctx.attr.library[DefaultInfo].default_runfiles)
+    return [DefaultInfo(files = depset([module]), runfiles = runfiles)]
+
+_native_module = rule(
+    implementation = _native_module_impl,
+    doc = "Gives a shared library the file name Python imports it by.",
+    attrs = {
+        "library": attr.label(mandatory = True, doc = "Target that builds the shared library."),
+        "module_name": attr.string(mandatory = True, doc = "Last part of the dotted name of the module."),
+        "_windows": attr.label(default = "@platforms//os:windows"),
+    },
+)
+
+def _python_prebuilt_extension(name, library, module_name, visibility, kwargs):
+    _native_module(
+        name = name + "_module",
+        library = library,
+        module_name = module_name,
+        tags = dx_upstream_tags(kwargs.get("tags")),
+        visibility = ["//visibility:private"],
+        **{key: kwargs[key] for key in ["target_compatible_with", "testonly"] if key in kwargs},
+    )
+    python_library(
+        name = name,
+        data = [":" + name + "_module"],
+        visibility = visibility,
+        **kwargs,
+    )
 
 _COMPILE_ATTRS = ["conlyopts", "copts", "cxxopts", "defines", "features", "hdrs", "includes", "linkopts", "local_defines", "treat_warnings_as_errors", "warnings_as_errors"]
 
@@ -65,8 +102,13 @@ def _declare_init_header(name, module, common):
         "//conditions:default": ["-include", path],
     })
 
-def python_extension(name, srcs, deps = None, visibility = None, module_name = None, **kwargs):
-    """Builds a Python extension module from C or C++ sources."""
+def python_extension(name, srcs = None, deps = None, visibility = None, module_name = None, library = None, **kwargs):
+    """Builds a Python extension module from C or C++ sources, or from the shared library of another target, such as a PyO3 rust_shared_library."""
+    if (srcs == None) == (library == None):
+        fail("python_extension " + name + ": set srcs for C or C++ sources, or library for a shared library another target builds, and not both")
+    if library != None:
+        _python_prebuilt_extension(name, library, (module_name or name).split(".")[-1], visibility, kwargs | {"deps": deps})
+        return
     sources = name + "_cc"
     common = {key: kwargs[key] for key in ["target_compatible_with", "testonly"] if key in kwargs}
     compile_kwargs = {key: kwargs.pop(key) for key in _COMPILE_ATTRS if key in kwargs}

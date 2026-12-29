@@ -13,7 +13,7 @@ use core::str;
 use core::time::Duration;
 use dx_adopt::SourceTree;
 use dx_atomic_fs::path_io::if_exists;
-use dx_bep::ArtifactReader;
+use dx_bep::FsArtifacts;
 use dx_digest::blake3 as digest;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -329,15 +329,6 @@ impl ActionTally {
     #[inline]
     pub fn total(&self) -> Option<ActionCounts> {
         self.total.borrow().clone()
-    }
-}
-#[derive(Debug, Clone, Copy)]
-pub struct FsArtifacts;
-
-impl ArtifactReader for FsArtifacts {
-    #[inline]
-    fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
-        fs::read(path)
     }
 }
 
@@ -705,13 +696,8 @@ pub fn collect_targets(
     group: &str,
     workspace: &Path,
 ) -> Result<Vec<dx_bep::TargetOutput>, dx_error::DxError> {
-    let account = collect_output_account(bep, group, workspace)?;
-    if let Some(problem) = account.problem {
-        return Err(dx_error::DxError::failure(format!(
-            "invalid build events: {problem}"
-        )));
-    }
-    Ok(account.targets)
+    let events = read_output_events(bep)?;
+    Ok(own_account(&events, group, workspace, &dx_bep::Foreign::default())?.targets)
 }
 
 #[inline]
@@ -720,17 +706,8 @@ pub fn collect_output_account(
     group: &str,
     workspace: &Path,
 ) -> Result<dx_bep::OutputAccount, dx_error::DxError> {
-    collect_own_account(bep, group, workspace, &dx_bep::Foreign::default())
-}
-
-#[inline]
-pub fn collect_own_account(
-    bep: &Path,
-    group: &str,
-    workspace: &Path,
-    foreign: &dx_bep::Foreign,
-) -> Result<dx_bep::OutputAccount, dx_error::DxError> {
-    own_account(&read_output_events(bep)?, group, workspace, foreign)
+    let events = read_output_events(bep)?;
+    partial_account(&events, group, workspace, &dx_bep::Foreign::default())
 }
 
 #[inline]
@@ -742,6 +719,24 @@ pub fn read_output_events(bep: &Path) -> Result<dx_bep::OutputEvents, dx_error::
 
 #[inline]
 pub fn own_account(
+    events: &dx_bep::OutputEvents,
+    group: &str,
+    workspace: &Path,
+    foreign: &dx_bep::Foreign,
+) -> Result<dx_bep::OutputAccount, dx_error::DxError> {
+    let account = partial_account(events, group, workspace, foreign)?;
+    let truncation = match &account.problem {
+        Some(problem) => problem.clone(),
+        None if !account.ended => "ended before Bazel's last event".to_owned(),
+        None => return Ok(account),
+    };
+    Err(dx_error::DxError::failure(format!(
+        "invalid build events: {truncation}"
+    )))
+}
+
+#[inline]
+pub fn partial_account(
     events: &dx_bep::OutputEvents,
     group: &str,
     workspace: &Path,
@@ -837,6 +832,9 @@ pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> Stri
         count(Severity::Warning),
         count(Severity::Info),
     );
+    if diagnostics.is_empty() && targets == 0 {
+        return "nothing checked: no selected target has this check".to_owned();
+    }
     if diagnostics.is_empty() {
         return format!("no findings in {targets} target(s)");
     }
@@ -990,9 +988,11 @@ pub fn bazel_exit_event(
     };
     let next = code_step(code);
     let message = match code {
-        ErrorCode::NoToolchain => {
-            bazel_hint::name_toolchain(message, &stderr_tail::last_bazel_stderr())
-        }
+        ErrorCode::NoToolchain => bazel_hint::name_toolchain(
+            message,
+            &stderr_tail::last_bazel_stderr(),
+            &stderr_tail::last_bazel_evidence(),
+        ),
         _ => message.to_owned(),
     };
     dx_output::failure_event(

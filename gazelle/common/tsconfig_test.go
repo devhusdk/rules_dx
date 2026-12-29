@@ -105,6 +105,8 @@ func TestLoadTSPaths(t *testing.T) {
 			t.Errorf("%s: found %v, err %v; want an error", rel, found, err)
 		} else if !strings.HasPrefix(err.Error(), "tsconfig: //"+rel+"/tsconfig.json: ") {
 			t.Errorf("%s: error %q", rel, err)
+		} else if strings.Count(err.Error(), "//"+rel+"/tsconfig.json: ") != 1 {
+			t.Errorf("%s: file named twice in %q", rel, err)
 		}
 	}
 	if _, found, err := LoadTSPaths(&config.Config{RepoRoot: root}, "none"); found || err != nil {
@@ -442,6 +444,29 @@ func TestExtendsResolvesWorkspacePackagesAndNamesAbsentOnes(t *testing.T) {
 	for _, want := range []string{"//apps/cli/tsconfig.json", "@tsconfig/absent is not installed", "pnpm install"} {
 		if !strings.Contains(noted, want) {
 			t.Errorf("note %q lacks %q", noted, want)
+		}
+	}
+}
+
+func TestHintForAnAliasThatNamesNoFile(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"tsconfig.json":    `{"compilerOptions": {"paths": {"$lib/*": ["./src/lib/*"], "*": ["./types/*"]}}}`,
+		"src/lib/there.ts": "",
+		"package.json":     "{}",
+	})
+	c := cachedConfig(root)
+	if err := ConfigureTSPaths(c, ""); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"$lib/gone":     `tsconfig.json "paths" maps this import to src/lib/gone, but no file is there`,
+		"$lib/there":    `add "$lib" to package.json dependencies`,
+		"$lib/there.js": `add "$lib" to package.json dependencies`,
+		"left-pad":      `add "left-pad" to package.json dependencies`,
+	} {
+		if got := NpmMissingHint(c, "", name); got != want {
+			t.Errorf("hint of %s = %q, want %q", name, got, want)
 		}
 	}
 }

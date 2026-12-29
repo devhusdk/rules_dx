@@ -3,7 +3,7 @@ use core::error::Error;
 use core::iter::once;
 use core::time::Duration;
 use std::env;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,6 +16,10 @@ use crate::state_loss;
 use dx_path::without_verbatim;
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
+
+pub const TAIL_LINES: usize = 20;
+
+pub const TAIL_BYTES: usize = 4000;
 
 const GIT_ENV: [&str; 5] = [
     "GIT_DIR",
@@ -78,6 +82,18 @@ impl Captured {
     #[must_use]
     pub fn exit(&self) -> Exit {
         Exit::new(self.code, self.signal)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn failure(&self) -> String {
+        let status = format!("{} {}", self.command, self.exit());
+        let tail = output_tail(&format!("{}\n{}", self.stdout_text(), self.stderr_text()));
+        if tail.is_empty() {
+            status
+        } else {
+            format!("{status}\n{tail}")
+        }
     }
 
     #[inline]
@@ -159,6 +175,7 @@ pub enum RunError {
     },
     TimedOut {
         command: String,
+        output: String,
         timeout: Duration,
     },
 }
@@ -190,9 +207,15 @@ impl fmt::Display for RunError {
             } => write!(f, "cannot run {command}: {source}"),
             Self::TimedOut {
                 ref command,
+                ref output,
                 ref timeout,
             } => {
-                write!(f, "{command} timed out after {}", format_duration(timeout))
+                write!(f, "{command} timed out after {}", format_duration(timeout))?;
+                if output.is_empty() {
+                    Ok(())
+                } else {
+                    write!(f, "\n{output}")
+                }
             }
             Self::OutputTooLarge {
                 ref command,
@@ -234,6 +257,7 @@ impl Error for RunError {
             } => "command could not start",
             Self::TimedOut {
                 command: ref _command,
+                output: ref _output,
                 timeout: ref _timeout,
             } => "command timed out",
         }
@@ -251,6 +275,25 @@ impl Error for RunError {
             None
         }
     }
+}
+
+#[must_use]
+#[inline]
+pub fn output_tail(output: &str) -> String {
+    let lines: Vec<&str> = output
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let joined = lines
+        .get(lines.len().saturating_sub(TAIL_LINES)..)
+        .unwrap_or_default()
+        .join("\n");
+    let excess = joined.len().saturating_sub(TAIL_BYTES);
+    if excess == 0 {
+        return joined;
+    }
+    let start = joined.ceil_char_boundary(excess);
+    format!("...{}", joined.get(start..).unwrap_or_default())
 }
 
 #[must_use]
@@ -304,17 +347,49 @@ pub fn git_ignores_in_workspace(workspace: &Path, path: &Path) -> bool {
 #[inline]
 #[must_use]
 pub fn outside_repository(root: &Path) -> bool {
-    matches!(repository_above(root), Ok(None))
+    finds_no_repository(&git_isolated(root))
 }
 
 #[inline]
 #[must_use]
 pub fn no_repository(root: &Path) -> bool {
-    env::var_os("GIT_DIR").is_none() && outside_repository(root)
+    finds_no_repository(&git(root))
 }
 
-fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {
-    for above in root.canonicalize()?.ancestors() {
+#[inline]
+#[must_use]
+pub fn finds_no_repository(git: &Command) -> bool {
+    let Some(root) = git.get_current_dir() else {
+        return false;
+    };
+    variable_of(git, "GIT_DIR").is_none()
+        && matches!(repository_above(root, &ceilings_of(git)), Ok(None))
+}
+
+fn variable_of(command: &Command, name: &str) -> Option<OsString> {
+    command
+        .get_envs()
+        .find(|&(key, _)| key == name)
+        .map_or_else(
+            || env::var_os(name),
+            |(_, value)| value.map(OsStr::to_os_string),
+        )
+}
+
+fn ceilings_of(git: &Command) -> Vec<PathBuf> {
+    let given = variable_of(git, GIT_CEILINGS).unwrap_or_default();
+    env::split_paths(&given)
+        .filter(|ceiling| ceiling.is_absolute())
+        .map(|ceiling| ceiling.canonicalize().unwrap_or(ceiling))
+        .collect()
+}
+
+fn repository_above(root: &Path, ceilings: &[PathBuf]) -> io::Result<Option<PathBuf>> {
+    let start = root.canonicalize()?;
+    let searched = start
+        .ancestors()
+        .take_while(|above| *above == start || !ceilings.iter().any(|ceiling| ceiling == above));
+    for above in searched {
         match above.join(".git").symlink_metadata() {
             Ok(_) => return Ok(Some(above.to_path_buf())),
             Err(error)
@@ -333,7 +408,7 @@ fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {
 pub fn git_ignores_none(root: &Path, paths: &[&Path]) -> bool {
     let mut command = git(root);
     if env::var_os("GIT_DIR").is_none() {
-        match repository_above(root) {
+        match repository_above(root, &ceilings_of(&command)) {
             Ok(None) => return true,
             Ok(Some(repository)) if stop_above(&mut command, &repository).is_ok() => {}
             Ok(Some(_)) | Err(_) => return false,
@@ -479,8 +554,13 @@ pub fn run_captured_with(
                 stderr,
             })
         }
-        ChildOutcome::TimedOut => Err(RunError::TimedOut {
+        ChildOutcome::TimedOut { stderr, stdout } => Err(RunError::TimedOut {
             command: label,
+            output: output_tail(&format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&stdout),
+                String::from_utf8_lossy(&stderr)
+            )),
             timeout,
         }),
         ChildOutcome::OutputTooLarge { limit } => Err(RunError::OutputTooLarge {

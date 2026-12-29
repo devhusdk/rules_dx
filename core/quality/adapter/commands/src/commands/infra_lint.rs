@@ -38,7 +38,14 @@ const REGAL_LINT_PREFIX: &[&str] = &[
 
 const ACTIONLINT_TAIL: &[&str] = &["-no-color", "-format", "{{json .}}", "--"];
 
-const ZIZMOR_PREFIX: &[&str] = &["--format", "json", "--offline", "--no-progress", "--config"];
+const ZIZMOR_PREFIX: &[&str] = &[
+    "--format",
+    "json",
+    "--offline",
+    "--no-progress",
+    "--strict-collection",
+    "--config",
+];
 
 const HADOLINT_TAIL: &[&str] = &["--no-color", "-f", "json", "--"];
 
@@ -48,7 +55,6 @@ const TRIVY_CONFIG_PREFIX: &[&str] = &[
     "json",
     "--exit-code",
     "0",
-    "--quiet",
     "--skip-check-update",
     "--disable-telemetry",
     "--skip-version-check",
@@ -305,13 +311,18 @@ pub fn shellcheck_check(binary: &Path, files: &[&Path], config: Option<&Path>) -
 }
 
 #[must_use]
-pub fn regal_lint(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
+pub fn regal_lint(binary: &Path, args: &[String], files: &[&Path], config: &Path) -> Invocation {
+    let suffix: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .chain(END_OF_FLAGS.iter().copied())
+        .collect();
     required_flag(
         binary,
         REGAL_LINT_PREFIX,
         "--config-file",
         config,
-        END_OF_FLAGS,
+        &suffix,
         files,
         "",
     )

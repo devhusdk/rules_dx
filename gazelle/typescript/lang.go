@@ -42,10 +42,7 @@ var typescriptKinds = map[string]rule.KindInfo{
 	testKind:    common.WithData(common.LibraryKindInfo()),
 	binaryKind:  binaryKindInfo(),
 	configKind:  configKindInfo(),
-	packageKind: {
-		NonEmptyAttrs:  map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{"srcs": true},
-	},
+	packageKind: common.NpmPackageKindInfo(),
 }
 
 func configKindInfo() rule.KindInfo {
@@ -84,11 +81,12 @@ func NewLanguage() language.Language { return newLang() }
 
 func newLang() *typescriptLang {
 	return &typescriptLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
-		LanguageName: languageName,
-		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
-		Kinds:        allKinds,
-		DefsPackage:  "typescript:defs.bzl",
+		LanguageName:   languageName,
+		LibraryKind:    libraryKind,
+		NpmPackageKind: packageKind,
+		ExtraKinds:     []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
+		Kinds:          allKinds,
+		DefsPackage:    "typescript:defs.bzl",
 		KindDefs: map[string]string{
 			packageKind:      "@aspect_rules_js//npm:defs.bzl",
 			typesKind:        "javascript:defs.bzl",
@@ -270,6 +268,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				return language.GenerateResult{}
 			}
 		}
+		if len(globals.deps) > 0 {
+			visible, err := visibleTypesDeps(args.Config, args.Rel)
+			if err != nil {
+				common.FailManifest(rep, err)
+				return language.GenerateResult{}
+			}
+			globals.deps = append(globals.deps, visible...)
+		}
 		for _, dep := range globals.deps {
 			if !slices.Contains(deps, dep) {
 				deps = append(deps, dep)
@@ -336,7 +342,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
 	modes, modesErr := common.NearestTSModes(args.Config, args.Rel)
 	if modesErr != nil {
-		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, modesErr)
+		rep.Fail(common.InPackage(args.Rel), "%v", modesErr)
 		return language.GenerateResult{}
 	}
 	imported := importedEntries(args.Rel, plans)
@@ -380,7 +386,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		runs[p.Src], holders[p.Src] = true, holder
 		if IsEntryFile(p.Src) {
-			keepsLibrary[p.Src] = (p.Held || imported[p.Src]) && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
+			keepsLibrary[p.Src] = (p.Held || p.Exports || imported[p.Src]) && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
 		}
 	}
 	naming.JoinCycles(args, plans, func(p common.JSSource) bool {

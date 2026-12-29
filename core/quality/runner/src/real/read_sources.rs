@@ -12,6 +12,7 @@ const READERS: &[&str] = &[
     "avro_tools",
     "biome",
     "buf",
+    "capnp",
     "cfn_lint",
     "cue",
     "eslint",
@@ -22,11 +23,12 @@ const READERS: &[&str] = &[
     "ruff",
     "shellcheck",
     "shfmt",
+    "sorbet",
     "sqlfluff",
     "ty",
 ];
 
-const RESOLVE_READERS: &[&str] = &["avro_tools", "buf", "qmllint"];
+const RESOLVE_READERS: &[&str] = &["avro_tools", "buf", "capnp", "qmllint"];
 
 pub(super) struct Facts {
     pub documents: Vec<String>,
@@ -149,6 +151,17 @@ pub(super) fn facts(
                 files: readable,
             })
         }
+        "sorbet" => {
+            let mut typed = false;
+            for file in &files {
+                typed |= has_typed_sigil(bytes_of(file)?);
+            }
+            Ok(Facts {
+                documents: Vec::new(),
+                files,
+                spawns: typed,
+            })
+        }
         "sqlfluff" => {
             for file in &files {
                 sqlfluff_preflight::check_inline_config(bytes_of(file)?)
@@ -166,4 +179,12 @@ pub(super) fn facts(
             spawns: true,
         }),
     }
+}
+
+fn has_typed_sigil(source: &[u8]) -> bool {
+    source.split(|byte| *byte == b'\n').any(|line| {
+        line.trim_ascii_start()
+            .strip_prefix(b"#")
+            .is_some_and(|comment| comment.trim_ascii_start().starts_with(b"typed:"))
+    })
 }

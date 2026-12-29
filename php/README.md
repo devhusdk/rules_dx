@@ -31,8 +31,6 @@ A package that needs a PHP extension the pinned PHP lacks fails the build. Remov
 it, or keep it out of `deps` with
 `# gazelle:dx_ignore_import php <import>` and run `dx generate --apply`.
 
-Use the pinned PHPUnit, not `phpunit/phpunit` from the lock.
-
 ### Autoloading
 
 Each `php_binary` and `php_test` gets a class map of its own sources and its
@@ -66,19 +64,53 @@ php_test(
 )
 ```
 
+To choose the PHPUnit version, lock `phpunit/phpunit` and add
+`"@composer//phpunit/phpunit"` to `deps`; `dx generate` does that for you. Without
+it, or when two locks have it and neither is your main `composer` lock, the test
+runs the pinned PHPUnit. You need PHPUnit 9.6 or newer, and within 10, 11 and 12
+at least 10.5, 11.5 and 12.5. Your `phpunit.xml` must have a schema that version
+reads (`phpunit --migrate-configuration` updates it).
+
 `bootstrap` runs before the tests load; the autoloader is ready by then.
 Deprecations, notices, warnings, risky tests, unexpected output and an empty
 suite all fail. `failOn` settings in `config` don't change that, but
 `beStrictAbout` ones do, such as
-`beStrictAboutTestsThatDoNotTestAnything="false"`.
+`beStrictAboutTestsThatDoNotTestAnything="false"`. With PHPUnit 9, 10 or 11, a
+deprecation, notice or warning raised outside a test, such as in a data provider,
+is printed and does not fail. With PHPUnit 9, a `--test_filter` that matches
+nothing passes.
 
-PHPUnit annotations in comments (`@test`, `@dataProvider` and so on) are not
-read. Use the attributes in `PHPUnit\Framework\Attributes`; where only an
+PHPUnit 12 and newer, the pinned one included, do not read annotations in
+comments (`@test`, `@dataProvider` and so on). Use the attributes in `PHPUnit\Framework\Attributes`; where only an
 annotation marks a test or hook, the test fails and names the attribute to add.
 
 A test runs on a read-only copy of its sources, so write under
 `sys_get_temp_dir()`. A test that expects a deprecation with
 `expectUserDeprecationMessage()` needs `#[IgnoreDeprecations]`.
+
+### Pest
+
+Write `test()` or `it()` files and lock `pestphp/pest`; `dx generate --apply`
+gives each a `php_test` that runs it with Pest:
+
+```starlark
+php_test(
+    name = "sum_test",
+    srcs = ["tests/SumTest.php"],
+    deps = [
+        ":app",
+        "@composer//pestphp/pest",
+    ],
+)
+```
+
+A `php_test` runs Pest when `pestphp/pest` is in its `deps`, directly or not.
+`--test_filter`, test reports and coverage work as above. `dx generate` adds
+`tests/Pest.php`, `tests/Helpers`, `tests/Expectations` and datasets to the
+tests that need them. Snapshot updates and other Pest command-line options are
+not supported. Each run prints a `mkdir(): Read-only file system` warning from
+Pest's mutation plugin; it doesn't fail the test, and mutation testing does not
+run.
 
 ## Generate
 
@@ -87,10 +119,12 @@ need directives for Composer packages.
 
 - A package gets its own `.php` files and everything under `src/` without a
   `BUILD` file. Folders that use each other in a circle are merged.
-- Each `*Test.php` outside `src/` that declares a test class gets a `php_test`.
+- Each `*Test.php` outside `src/` that declares a test class, or calls Pest's
+  `test()`, `it()`, `describe()`, `arch()` or `todo()`, gets a `php_test`.
   Other files under `tests/` and `test/` go to `<package>_test_support`.
 - `autoload-dev.files` and the `bootstrap` of `phpunit.xml` are wired into your
-  tests.
+  tests. Each `php_test` gets the nearest `phpunit.xml` as `config`, unless you set
+  another one.
 - Dependencies come from the classes, functions and constants your code uses, and
   from full class names in strings. `require` and `include` are not read; map
   anything it misses with `# gazelle:resolve php`.
@@ -155,7 +189,7 @@ php_binary(
 )
 ```
 
-Give feature tests the same folders and `config = "phpunit.xml"`. Files are
+Give feature tests the same folders. Files are
 read-only, so point `LARAVEL_STORAGE_PATH` and the `APP_*_CACHE` variables at a
 writable folder, set `APP_KEY` (or list a secret-free `.env` in `data`), and give
 SQLite a full `DB_DATABASE` path. Set them in the test `bootstrap` for tests.
@@ -193,8 +227,7 @@ php_library(
 ```
 
 Add each package named in `config/bundles.php` or YAML to `deps`. Then add
-`":project",  # keep` to each kernel test and set its `config` to
-`phpunit.dist.xml`.
+`":project",  # keep` to each kernel test.
 
 - Point `APP_CACHE_DIR`, `APP_BUILD_DIR`, `APP_SHARE_DIR` and `APP_LOG_DIR` at
   writable folders.

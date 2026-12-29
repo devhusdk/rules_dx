@@ -14,6 +14,7 @@ let package = Package(
     name: "own",
     platforms: [.macOS(.v13)],
     products: [.library(name: "own", targets: ["own"])],
+    traits: [.trait(name: "Z", enabledTraits: ["X"]), "X", .default(enabledTraits: ["Z"])],
     dependencies: ["swift-log", "swift-nio"].map { .package(url: base + $0, from: "1.2.0") } + [
         .package(url: base + "exact", exact: "2.0.0-beta.1"),
         .package(url: base + "main", branch: "main"),
@@ -27,7 +28,9 @@ let package = Package(
         .testTarget(name: "ownTests", dependencies: ["own"]),
         .plugin(name: "tool", capability: .buildTool()),
         .target(name: "gone"),
-    ]
+    ],
+    cLanguageStandard: .c11,
+    cxxLanguageStandard: .gnucxx17
 )
 "#;
 
@@ -36,6 +39,7 @@ import PackageDescription
 
 let package = Package(
     name: "own",
+    traits: [.default(enabledTraits: ["Z"]), "X", .trait(name: "Z", enabledTraits: ["X"])],
     dependencies: [
         .package(url: "https://github.com/apple/exact", exact: "2.0.0-beta.1"),
         .package(url: "https://github.com/apple/main", branch: "main"),
@@ -61,7 +65,7 @@ let package = Package(name: "child", dependencies: [.package(url: "https://githu
 
     const PARENT: &str = r#"// swift-tools-version: 5.10
 import PackageDescription
-let package = Package(name: "parent", dependencies: [.package(url: "https://github.com/apple/swift-log", from: "1.4.0")], targets: [.target(name: "Parent")])
+let package = Package(name: "parent", dependencies: [.package(url: "https://github.com/apple/swift-log", from: "1.4.0")], targets: [.target(name: "Parent")], swiftLanguageVersions: [.v4_2, .v5])
 "#;
 
     const PARENT_OUT: &str = r#"// swift-tools-version: 5.10.0
@@ -74,7 +78,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "Parent"),
-    ]
+    ],
+    swiftLanguageVersions: [.v4_2, .v5]
 )
 "#;
 
@@ -116,6 +121,7 @@ let package = Package(
         assert_eq!(
             left(&logic),
             [
+                "app/Package.swift: the language standards c11, gnu++17",
                 "app/Package.swift: the package near",
                 "app/Package.swift: the products, platforms",
                 "app/Package.swift: the targets tool, gone",

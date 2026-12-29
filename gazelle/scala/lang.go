@@ -36,7 +36,7 @@ var sbtFrameworks = []common.SbtFramework{
 	{Import: "org.scalacheck", Package: "org.scalacheck"},
 }
 
-var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Spec", "Suite"}}
+var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase", "Spec", "Suite"}}
 
 var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, nil).WithSourceSets(projectSets)
 

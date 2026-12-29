@@ -52,8 +52,8 @@ typescript_library(
 
 typescript_test(
     name = "client_ts_test",
-    srcs = ["client_ts_test.ts"],
-    main = "client_ts_test.js",
+    srcs = ["client_ts.test.ts"],
+    main = "client_ts.test.js",
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",
@@ -142,8 +142,8 @@ python_client_config_test(
 )
 
 python_test(
-    name = "client_python_test",
-    srcs = ["client_python_test.py"],
+    name = "test_client_python",
+    srcs = ["test_client_python.py"],
     data = [
         "Cargo.toml",
         "fixtures/refs/order.yaml",
@@ -153,7 +153,7 @@ python_test(
     ],
     dep_group = "dx-python-tools",
     imports = ["."],
-    main = "client_python_test.py",
+    main = "test_client_python.py",
     runner = "plain",
     deps = [
         ":petstore_py",

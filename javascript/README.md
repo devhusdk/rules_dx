@@ -7,7 +7,8 @@ The [JavaScript page](https://devhusdk.github.io/rules_dx/docs/languages/javascr
 
 Add the package to the root `package.json` and run `dx generate --apply`. An
 import of it resolves to `//:node_modules/<package>`. dx writes `pnpm-lock.yaml`
-if it is missing, which needs the pnpm version in `package.json`:
+if it is missing. To choose the pnpm version, or when you use workspaces, name it
+in `package.json`:
 
 ```json
 "packageManager": "pnpm@10.18.0"
@@ -36,10 +37,13 @@ packageExtensions:
 `javascript_binary` runs `main` with Node, or else the file named after the target
 or its only source.
 
+Put each test next to the file it tests and name it `*.test.*`. `dx generate`
+fails on a test with another name, such as `*_test.*` or `*.spec.*`, and prints
+the `git mv` that renames it.
+
 `javascript_test` runs `jest` by default, using `//:node_modules` and
 `//:package_json` (set `node_modules` or `package_json` for another package).
-Without `testMatch` or `testRegex`, Jest runs `*.test.*`, `*.spec.*`, `*_test.*`
-and `__tests__` files. `--test_filter` is a path regex.
+Without `testMatch` or `testRegex`, Jest runs `*.test.*` files. `--test_filter` is a path regex.
 
 A Jest test gets the `jest.config.js`, `.mjs` or `.cjs` of its folder, or else of
 the nearest folder above it, up to its `package.json`. `<rootDir>` is the folder
@@ -103,12 +107,79 @@ dx generate --apply
 dx run //:server   # http://localhost:3000
 ```
 
+### Build and run a Next.js app
+
+This runs `next build` as a Bazel target and `next start` with `dx run`, for an
+app with `app/` and `lib/` folders.
+
+1. Run `dx generate --apply`.
+2. Add a `sources` target to the `BUILD.bazel` of `app`, `lib` and every other
+   folder the build reads, such as `public`:
+
+   ```starlark
+   load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+
+   javascript_types_sources(
+       name = "sources",
+       data = glob(
+           ["**"],
+           exclude = ["BUILD.bazel"],
+       ),
+       visibility = ["//visibility:public"],
+   )
+   ```
+
+3. Add the app to the root `BUILD.bazel`:
+
+   ```starlark
+   load("@npm//:next/package_json.bzl", next_bin = "bin")
+
+   next_bin.next(
+       name = "site",
+       srcs = [
+           "next.config.ts",
+           "next-env.d.ts",
+           "package.json",
+           "tsconfig.json",
+           ":node_modules",
+           "//app:sources",
+           "//lib:sources",
+       ],
+       args = ["build"],
+       env = {"NEXT_TELEMETRY_DISABLED": "1"},
+       out_dirs = [".next"],
+   )
+
+   next_bin.next_binary(
+       name = "start",
+       args = ["start"],
+       data = [
+           "next.config.ts",
+           "package.json",
+           "tsconfig.json",
+           ":node_modules",
+           ":site",
+       ],
+   )
+   ```
+
+```sh
+dx run //:start   # http://localhost:3000
+```
+
+`next build` fails with `EROFS` when it wants to rewrite `tsconfig.json` or
+`next-env.d.ts`, because Bazel inputs are read-only. Run `next build` once
+outside Bazel, or copy both files from `create-next-app`, and commit them.
+
+`next-env.d.ts` belongs to Next.js, so add `tags = ["no-lint"]` to its
+`typescript_library`. If `dx check` can't find `./globals.css`, add a
+`styles.d.ts` with `declare module "*.css";` and run `dx generate --apply`.
+
 ### Build and run a Vue app
 
 For a TypeScript project with router from `npm create vue@latest`:
 
-1. Set `"packageManager": "pnpm@10.18.0"` in `package.json` and run
-   `dx generate --apply`. With `@vue/test-utils`, also
+1. Run `dx generate --apply`. With `@vue/test-utils`, also
    [list the missing packages](#packages-that-use-a-package-they-do-not-list).
 2. Replace `tsconfig.json` with `{ "extends": "./tsconfig.app.json" }` and run
    `dx generate --apply` again.

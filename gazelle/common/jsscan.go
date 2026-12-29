@@ -126,6 +126,18 @@ func Scan(src []byte, add func(ref ImportRef)) {
 	visit(tree.Root, false)
 }
 
+func ExportsNames(src []byte) bool {
+	tree, lang := parseJS(src)
+	defer tree.Release()
+	return tree.Root != nil && slices.ContainsFunc(tree.Root.Children(), func(n *treesitter.Node) bool {
+		if n.Type(lang) != "export_statement" {
+			return false
+		}
+		clause := firstNamed(n, lang)
+		return clause == nil || clause.Type(lang) != "export_clause" || firstNamed(clause, lang) != nil
+	})
+}
+
 func importsOnlyTypes(n *treesitter.Node, lang *ts.Language) bool {
 	marked := func(n *treesitter.Node) bool {
 		return slices.ContainsFunc(n.Children(), func(c *treesitter.Node) bool { return !c.IsNamed() && c.Type(lang) == "type" })
@@ -321,7 +333,10 @@ func parseRefs(src []byte, dir string, scan func([]byte, func(ImportRef))) []Imp
 	return out
 }
 
-var componentExts = []string{".vue", ".svelte", ".astro", ".mdx"}
+var (
+	assetComponentExts = []string{".vue", ".svelte", ".astro"}
+	componentExts      = append(slices.Clone(assetComponentExts), ".mdx")
+)
 
 var refSetExts = slices.Concat(JSModuleExts, componentExts)
 

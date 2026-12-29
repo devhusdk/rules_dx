@@ -683,6 +683,34 @@ func TestResolveGoModTargetNames(t *testing.T) {
 	}
 }
 
+func TestResolveGoModulesThatBazelModulesProvide(t *testing.T) {
+	cases := []struct {
+		name, imp, want string
+		modules         map[string]string
+	}{
+		{"rules_go package", "github.com/bazelbuild/rules_go/go/tools/bazel", "@io_bazel//go/tools/bazel", map[string]string{"rules_go": "io_bazel"}},
+		{"gazelle package", "github.com/bazelbuild/bazel-gazelle/language", "@bazel_gazelle//language", map[string]string{"gazelle": "bazel_gazelle"}},
+		{"gazelle major version", "github.com/bazel-contrib/bazel-gazelle/v2/rule", "@gazelle//v2/rule", map[string]string{"gazelle": "gazelle"}},
+		{"no bazel_dep keeps the Go repository", "github.com/bazelbuild/bazel-gazelle/language", "@com_github_bazelbuild_bazel_gazelle//language", nil},
+		{"longer name is another module", "github.com/bazelbuild/rules_go_extra/pkg", "@com_github_bazelbuild_rules_go_extra//pkg", map[string]string{"rules_go": "rules_go"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l := newLang()
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = t.TempDir()
+			cfg.ModuleToApparentName = func(module string) string { return c.modules[module] }
+			fixture.Write(t, cfg.RepoRoot, "go.mod", "module example.test\n\ngo 1.22\n\nrequire (\n\tgithub.com/bazelbuild/rules_go v0.66.0\n\tgithub.com/bazelbuild/rules_go_extra v1.0.0\n\tgithub.com/bazelbuild/bazel-gazelle v0.45.0\n\tgithub.com/bazel-contrib/bazel-gazelle/v2 v2.0.0\n)\n")
+			l.Configure(cfg, "", nil)
+			r := rule.NewRule(LibraryKind, "app")
+			l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{c.imp}), label.New("", "app", "app"))
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != c.want {
+				t.Errorf("deps = %q, want %q, errors %v", got, c.want, l.Errors())
+			}
+		})
+	}
+}
+
 func TestResolveDuplicateLeafPackagesStayDistinct(t *testing.T) {
 	l := newLang()
 	index := resolverIndex(l,
@@ -1177,6 +1205,55 @@ func TestResolveAmbiguousPrefersTheModuleOfTheNearestGoMod(t *testing.T) {
 			}
 			if failed := len(l.Errors()) > 0; failed != (tc.want == "") {
 				t.Errorf("errors = %v", l.Errors())
+			}
+		})
+	}
+}
+
+func TestGenerateAssemblyAndObjectSources(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string][]string
+	}{
+		{
+			name: "library with assembly, its header and a syso",
+			files: map[string]string{
+				"add.go": "package demo\n\nfunc add(a, b int) int\n", "add_amd64.s": "", "add.h": "", "res_windows.syso": "",
+				"_off.s": "", ".hidden.s": "", "shim.S": "",
+			},
+			want: map[string][]string{"demo": {"add.go", "add.h", "add_amd64.s", "res_windows.syso"}},
+		},
+		{
+			name: "binary and its test compile the assembly",
+			files: map[string]string{
+				"main.go": "package main\n\nfunc main() {}\n", "main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
+				"add_arm64.s": "",
+			},
+			want: map[string][]string{"demo": {"add_arm64.s", "main.go"}, "demo_test": {"add_arm64.s", "main.go", "main_test.go"}},
+		},
+		{
+			name:  "a header without assembly stays out",
+			files: map[string]string{"add.go": "package demo\n", "add.h": ""},
+			want:  map[string][]string{"demo": {"add.go"}},
+		},
+		{
+			name:  "assembly without Go sources is not claimed",
+			files: map[string]string{"add.s": "", "res.syso": ""},
+			want:  map[string][]string{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tree := map[string]string{"go.mod": "module example.com/demo\n"}
+			for name, content := range tc.files {
+				tree["pkg/demo/"+name] = content
+			}
+			got := map[string][]string{}
+			for _, r := range fixture.Generate(t, NewLanguage(), tree, slices.Sorted(maps.Keys(tc.files))).Gen {
+				got[r.Name()] = slices.Sorted(slices.Values(r.AttrStrings("srcs")))
+			}
+			if !maps.EqualFunc(got, tc.want, slices.Equal) {
+				t.Errorf("srcs = %v, want %v", got, tc.want)
 			}
 		})
 	}

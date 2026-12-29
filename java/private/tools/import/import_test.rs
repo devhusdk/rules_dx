@@ -224,7 +224,9 @@ mod tests {
         .expect("import");
         assert_eq!(
             imported.manifest,
-            r#"[versions]
+            r#"excluded_artifacts = ["org.app:api"]
+
+[versions]
 client = "5"
 kit = "1.10"
 
@@ -238,9 +240,63 @@ kit-core = { module = "org.kit:kit-core", version.ref = "kit" }
 kit-extra = { module = "org.kit:kit-extra", version.ref = "kit" }
 part = { module = "org.bom:part", version = "2.5" }
 tool = { module = "com.example:tool", version = "3.1" }
+
+[bundles]
+runtime-api = ["kit-core", "kit-extra", "tool"]
+runtime-web = ["client", "client-linux", "kit-core", "kit-extra", "tool"]
+testRuntime-api = ["part"]
+testRuntime-web = ["client-tests"]
 "#
         );
         assert_eq!(unmoved(&imported), Vec::<String>::new());
+    }
+
+    #[test]
+    fn maven_scopes_decide_the_runtime_bundles() {
+        let root = "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
+            <modules><module>api</module><module>spi</module><module>web</module></modules>";
+        let api = module(
+            "api",
+            &format!(
+                "<dependencies>\n{}{}{}</dependencies>",
+                library("a:compiled:1", ""),
+                library("a:driver:1", "<scope>runtime</scope>"),
+                library("a:servlet:1", "<scope>provided</scope>"),
+            ),
+        );
+        let spi = module(
+            "spi",
+            &format!("<dependencies>\n{}</dependencies>", library("a:spi:1", "")),
+        );
+        let web = module(
+            "web",
+            &format!(
+                "<dependencies>\n{}{}{}</dependencies>",
+                library("org.app:api:1", ""),
+                library("org.app:spi:1", "<scope>provided</scope>"),
+                library("a:assert:1", "<scope>test</scope>"),
+            ),
+        );
+        let imported = run(&[
+            ("pom.xml", project(root)),
+            ("api/pom.xml", api),
+            ("spi/pom.xml", spi),
+            ("web/pom.xml", web),
+        ])
+        .expect("import");
+        let (_libraries, bundles) = imported
+            .manifest
+            .split_once("[bundles]\n")
+            .expect("bundles");
+        assert_eq!(
+            bundles,
+            r#"runtime-api = ["compiled", "driver"]
+runtime-spi = ["spi"]
+runtime-web = ["compiled", "driver"]
+testRuntime-api = ["servlet"]
+testRuntime-web = ["assert", "spi"]
+"#
+        );
     }
 
     #[test]
@@ -317,12 +373,19 @@ testRuntime-web = ["lib-tests"]
 "#
         );
         assert_eq!(
+            imported.repositories,
+            [
+                "https://maven-central.storage-download.googleapis.com/maven2/",
+                "https://repo1.maven.org/maven2/",
+                "https://repo.example/m2",
+            ]
+        );
+        assert_eq!(
             unmoved(&imported),
             [
                 "api/build.gradle.kts: a:lib 1.9 becomes 1.10; one catalog holds one version of a library, the newest one",
                 "api/build.gradle.kts: every library excludes log:log; add the exclusions in the catalog to the libraries that bring them in",
                 "api/build.gradle.kts: libraries of build tools: a:generator; add the ones a Bazel rule needs",
-                "api/build.gradle.kts: other repositories: https://repo.example/m2; the lock does not read them; list every repository you need, Maven Central too, in repositories of maven.install in MODULE.bazel",
                 "buildSrc/build.gradle: it builds plugins for Gradle or sbt, so it was not imported; use a Bazel rule for the ones you still need",
                 "samples/build.gradle: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
                 "web/build.gradle: lib/old.jar is a jar on disk; add it with java_import",
@@ -418,6 +481,62 @@ tasks.register('compileKotlin', Compile) {
     }
 
     #[test]
+    fn maven_annotation_processor_paths_are_named() {
+        let root = project(
+            "<groupId>org.app</groupId><artifactId>app</artifactId><version>1</version>
+            <build><plugins><plugin><artifactId>maven-compiler-plugin</artifactId><configuration><annotationProcessorPaths><path>
+            <groupId>org.mapstruct</groupId><artifactId>mapstruct-processor</artifactId><version>1.6.3</version>
+            </path></annotationProcessorPaths></configuration></plugin></plugins></build>",
+        );
+        let imported = run(&[("pom.xml", root)]).expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "pom.xml: annotation processors: org.mapstruct:mapstruct-processor; declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
+            ]
+        );
+    }
+
+    #[test]
+    fn annotation_processors_are_named() {
+        let build = "plugins { id 'java' }
+dependencies {
+    annotationProcessor 'org.projectlombok:lombok:1.18.30'
+    testAnnotationProcessor 'com.google.dagger:dagger-compiler:2.51'
+}
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "build.gradle: annotation processors: com.google.dagger:dagger-compiler, org.projectlombok:lombok; declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
+            ]
+        );
+    }
+
+    #[test]
+    fn gradle_compiler_options_are_named() {
+        let build = "plugins { id 'java' }
+tasks.withType(JavaCompile).configureEach { options.compilerArgs.add('-parameters') }
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "build.gradle: compiler options: -parameters; set them as javacopts or kotlinc_opts of the targets that need them",
+            ]
+        );
+    }
+
+    #[test]
     fn a_broken_gradle_build_fails_with_the_words_of_gradle() {
         let error = run(&[(
             "app/build.gradle",
@@ -454,16 +573,28 @@ tasks.register('compileKotlin', Compile) {
                 "sbt.version = 1.11.7\n".to_owned(),
             ),
             ("other/build.sbt", String::new()),
+            (
+                "gradle/libs.versions.toml",
+                "[libraries]\nbench = \"me.champeau.jmh:jmh-gradle-plugin:0.7.4\"\n".to_owned(),
+            ),
             ("answer-1.json", answer.to_owned()),
         ])
         .expect("import");
         let catalog = &found.manifest;
         assert!(catalog.contains("cats-core"), "{catalog}");
         assert_eq!(
+            found.repositories,
+            [
+                "https://maven-central.storage-download.googleapis.com/maven2/",
+                "https://repo1.maven.org/maven2/",
+                "https://repo.example.com/",
+                "https://plugins.gradle.org/m2/",
+            ]
+        );
+        assert_eq!(
             unmoved(&found),
             [
                 "build.sbt: build plugins: org.scalameta:sbt-scalafmt; use a Bazel rule for the ones you still need",
-                "build.sbt: other repositories: https://repo.example.com/; the lock does not read them; list every repository you need, Maven Central too, in repositories of maven.install in MODULE.bazel",
                 "other/build.sbt: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
             ]
         );
@@ -559,7 +690,15 @@ tasks.register('compileKotlin', Compile) {
         .expect("import");
         assert_eq!(
             imported.manifest,
-            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n"
+            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n\n[bundles]\nruntime = [\"lib\"]\nruntime-old = [\"lib\"]\ntestRuntime-old = []\n"
+        );
+        assert_eq!(
+            imported.repositories,
+            [
+                "https://maven-central.storage-download.googleapis.com/maven2/",
+                "https://repo1.maven.org/maven2/",
+                "https://repo.example/m2",
+            ]
         );
         assert_eq!(
             unmoved(&imported),
@@ -567,7 +706,6 @@ tasks.register('compileKotlin', Compile) {
                 "broken/pom.xml: the file could not be read: Non-resolvable parent POM for gone:broken:1: no repository has the pom of gone:gone:1 and 'parent.relativePath' points at wrong local POM; add its libraries by hand",
                 "old/pom.xml:5: a:lib 1.9 becomes 1.10; one catalog holds one version of a library, the newest one",
                 "pom.xml: build plugins: shade; use a Bazel rule for the ones you still need",
-                "pom.xml: other repositories: https://repo.example/m2; the lock does not read them; list every repository you need, Maven Central too, in repositories of maven.install in MODULE.bazel",
                 "pom.xml: the profile extra is off and adds a:profiled; add the ones you need",
                 "pom.xml:11: a:moving asks for any version in [1,2); add it with a fixed version",
                 "pom.xml:12: a:disk is a jar on disk; add it with java_import",
@@ -597,7 +735,7 @@ tasks.register('compileKotlin', Compile) {
             .expect("import");
         assert_eq!(
             imported.manifest,
-            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n"
+            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n\n[bundles]\nruntime = [\"lib\"]\n"
         );
         let notes = unmoved(&imported).join("\n");
         assert!(

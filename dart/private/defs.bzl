@@ -2,7 +2,7 @@
 
 load("@rules_dart//dart:defs.bzl", _dart_binary = "dart_binary", _dart_codegen = "dart_codegen", _dart_js_binary = "dart_js_binary", _dart_library = "dart_library", _dart_package_metadata = "dart_package_metadata", _dart_test = "dart_test", _dart_wasm_binary = "dart_wasm_binary")
 load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartCompileInfo", "DartInfo")
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_srcs_with")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_key.bzl", "only_on")
@@ -145,9 +145,7 @@ def _dart_fuzz_binary(name, *, harness_file, deps = None, data = None, visibilit
         visibility = ["//visibility:private"],
     )
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    sources = kwargs.pop("srcs", None) or []
-    if harness_file not in sources:
-        sources = sources + [harness_file]
+    sources = dx_srcs_with(kwargs.pop("srcs", None), harness_file)
     upstream = dict(
         kwargs,
         main = ":" + name + "_main.dart",

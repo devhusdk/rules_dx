@@ -435,10 +435,11 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<
         head: &head,
         query_runner,
     };
-    match done.raise_modules(root, &graph) {
+    match done.raise_modules(root, &graph, !imports.is_empty()) {
         Ok(()) if imports.is_empty() => {}
         Ok(()) => done.run(invocation, root, runner, &graph, &imports),
-        Err(error) => done.failures.push(error),
+        Err(error) if imports.is_empty() => done.failures.push(error),
+        Err(error) => done.failures.push(format!("nothing is imported: {error}")),
     }
     attributes.append(&mut done.attributes);
     done.report(invocation, out, err)
@@ -512,6 +513,9 @@ impl Done {
         if !imported.toolchains.is_empty() {
             self.add_toolchains(root, &imported.toolchains)?;
         }
+        if !imported.repositories.is_empty() {
+            self.add_repositories(root, &imported.repositories)?;
+        }
         self.attributes.extend(imported.attributes.clone());
         self.notes.extend(
             imported
@@ -558,7 +562,7 @@ impl Done {
             return Ok(());
         }
         write(module.source())?;
-        if let Err(error) = self.raise_modules(root, graph) {
+        if let Err(error) = self.raise_modules(root, graph, false) {
             write(&before)?;
             return Err(error);
         }
@@ -598,7 +602,12 @@ impl Done {
         Ok(())
     }
 
-    fn raise_modules(&mut self, root: &Path, graph: &Graph<'_>) -> Result<(), String> {
+    fn raise_modules(
+        &mut self,
+        root: &Path,
+        graph: &Graph<'_>,
+        importing: bool,
+    ) -> Result<(), String> {
         let path = root.join(MODULE_BAZEL);
         let failed = |error: String| format!("{MODULE_BAZEL}: {error}");
         let before = match fs::read_to_string(&path) {
@@ -613,7 +622,7 @@ impl Done {
         };
         let mut module = edited(Ok(before.clone()))?;
         let own = module_versions(&module);
-        if !resolves_a_graph(&own) {
+        if !importing && !resolves_a_graph(&own) {
             return Ok(());
         }
         let resolved = graph.versions(root)?;
@@ -635,6 +644,29 @@ impl Done {
             self.wrote_modules();
         }
         self.notes.append(&mut notes);
+        Ok(())
+    }
+
+    fn add_repositories(&mut self, root: &Path, repositories: &[String]) -> Result<(), String> {
+        let failed = |error: AdoptError| error.to_string();
+        let planned = dx_adopt::plan_maven_repositories(&SourceTree::settled(root), repositories)
+            .map_err(failed)?;
+        if let Some(edit) = planned.edit {
+            dx_adopt::write_module_edit(root, &edit).map_err(failed)?;
+            self.wrote_modules();
+        }
+        for lock in planned.unwritten_locks {
+            dx_atomic_fs::write_atomic(&root.join(&lock), b"")
+                .map_err(|error| format!("{lock}: {error}"))?;
+            self.wrote.push((lock, FileWrite::Create));
+        }
+        self.notes.extend(
+            planned
+                .notes
+                .iter()
+                .chain(&planned.unread)
+                .map(|note| redact_url_credentials(note)),
+        );
         Ok(())
     }
 
@@ -944,6 +976,7 @@ mod tests {
                     .iter()
                     .map(|&(language, version)| (language.to_owned(), version.to_owned()))
                     .collect(),
+                repositories: Vec::new(),
                 unmoved: vec![Unmoved {
                     file: files[0].to_owned(),
                     line: Some(4),
@@ -1634,18 +1667,18 @@ mod tests {
             hubs: &[],
             modules: &modules,
         };
-        for graph in ["", "{", "{}"] {
-            let dir = packages_project(OWN);
+        let fresh = format!("{OWN}bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n");
+        for (own, graph) in [(OWN, ""), (OWN, "{"), (OWN, "{}"), (fresh.as_str(), "")] {
+            let dir = packages_project(own);
             let adapter = Adapter { graph, ..FMT };
             let (code, _, err) = import_from(adapter, dir.path(), &["init", "--apply"], &adapters);
             assert_eq!(code, 1i32, "{err}");
             assert!(
-                err.contains(
-                    "lib/vcpkg.json not imported into MODULE.bazel: `bazel mod graph` failed"
-                ),
+                err.contains("nothing is imported: `bazel mod graph` failed"),
                 "{err}"
             );
-            assert_eq!(read(dir.path()), OWN);
+            assert!(!err.contains("lib/vcpkg.json"), "{err}");
+            assert_eq!(read(dir.path()), own);
         }
     }
 

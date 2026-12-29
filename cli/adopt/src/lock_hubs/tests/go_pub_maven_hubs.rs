@@ -1,6 +1,9 @@
 use super::{MODULE, block, expand, hub_block, plan, planned, unlocked};
 use crate::lock_hubs::tags::{string, tag};
-use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, plan_lock_hubs};
+use crate::lock_hubs::{
+    MODULE_FILE, lock_of, manifest_of, plan_lock_hubs, plan_maven_repositories,
+};
+use crate::source_tree::SourceTree;
 use core::fmt::Write as _;
 use dx_error::Location;
 use dx_module_bazel::{Arg, NewTag};
@@ -23,7 +26,7 @@ fn a_go_mod_that_cannot_be_parsed_is_an_error_that_names_it() {
     let manifest = manifest_of("go").expect("hub");
     write(dir.path(), MODULE_FILE, MODULE).unwrap();
     write(dir.path(), manifest, "module example.com/app\nrequire (\n").unwrap();
-    let error = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect_err("broken");
+    let error = plan_lock_hubs(&SourceTree::changing(dir.path())).expect_err("broken");
     assert_eq!(error.location(), Some(Location::new(manifest)));
 }
 
@@ -41,7 +44,7 @@ fn a_pub_extension_from_this_repository_is_left_alone() {
     write(dir.path(), lock_of("pub").expect("hub"), "").unwrap();
     write(dir.path(), manifest_of("pub").expect("hub"), "").unwrap();
     assert_eq!(
-        plan_lock_hubs(&crate::SourceTree::changing(dir.path()))
+        plan_lock_hubs(&SourceTree::changing(dir.path()))
             .expect("plan")
             .edit,
         None
@@ -101,7 +104,7 @@ fn a_flutter_pubspec_lock_is_wired_through_the_flutter_extension() {
     for (path, text) in files {
         write(dir.path(), path, text).unwrap();
     }
-    let again = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    let again = plan_lock_hubs(&SourceTree::changing(dir.path())).expect("plan");
     assert_eq!(again.edit, None);
 }
 
@@ -181,7 +184,7 @@ fn every_pubspec_lock_gets_a_hub_that_maps_the_path_packages() {
     for (path, text) in files {
         write(dir.path(), path, text).unwrap();
     }
-    let again = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    let again = plan_lock_hubs(&SourceTree::changing(dir.path())).expect("plan");
     assert_eq!(again.edit, None);
 }
 
@@ -207,6 +210,28 @@ fn the_first_pubspec_lock_takes_the_plain_name_when_the_root_has_no_pubspec() {
 }
 
 #[test]
+fn a_taken_root_hub_name_still_wires_the_pubspec_locks_of_other_folders() {
+    let module =
+        format!("{MODULE}bazel_dep(name = \"other\", version = \"1\", repo_name = \"pub_deps\")\n");
+    let hubs = plan(&[
+        (MODULE_FILE, module.as_str()),
+        ("pubspec.yaml", "name: root\n"),
+        ("pubspec.lock", ""),
+        ("tool/pubspec.yaml", "name: tool\n"),
+        ("tool/pubspec.lock", ""),
+    ]);
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "pub",
+            vec![from_lock("pub_deps_tool", "//tool:pubspec.lock", &[])],
+            &["pub_deps_tool"]
+        )]
+    );
+    assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
+}
+
+#[test]
 fn a_new_pubspec_lock_joins_the_wired_one() {
     let dir = tempdir("lock_hubs");
     let wired = "pub = use_extension(\"@rules_dx//dart:extensions.bzl\", \"pub\")\npub.from_lock(\n    name = \"pub_deps\",\n    lock = \"//:pubspec.lock\",\n)\nuse_repo(pub, \"pub_deps\")\n";
@@ -215,7 +240,7 @@ fn a_new_pubspec_lock_joins_the_wired_one() {
         write(dir.path(), &format!("{folder}pubspec.yaml"), "name: app\n").unwrap();
         write(dir.path(), &format!("{folder}pubspec.lock"), "").unwrap();
     }
-    let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    let hubs = plan_lock_hubs(&SourceTree::changing(dir.path())).expect("plan");
     assert_eq!(
         planned(&hubs),
         [hub_block(
@@ -245,8 +270,8 @@ fn a_pubspec_lock_that_cannot_be_read_is_named_and_the_others_are_wired() {
             &["pub_deps_example"]
         )]
     );
-    let [note] = hubs.notes.as_slice() else {
-        panic!("{:?}", hubs.notes);
+    let [note] = hubs.unread.as_slice() else {
+        panic!("{:?}", hubs.unread);
     };
     assert!(
         note.starts_with("pubspec.lock: ") && note.ends_with("; not wired"),
@@ -261,7 +286,7 @@ fn a_computed_pub_lock_leaves_every_pubspec_lock_alone() {
     write(dir.path(), MODULE_FILE, &format!("{MODULE}{computed}")).unwrap();
     write(dir.path(), "pubspec.yaml", "name: app\n").unwrap();
     write(dir.path(), "pubspec.lock", "").unwrap();
-    let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    let hubs = plan_lock_hubs(&SourceTree::changing(dir.path())).expect("plan");
     assert_eq!(hubs.edit, None);
     assert_eq!(
         hubs.notes,
@@ -287,7 +312,7 @@ fn a_wired_go_mod_is_left_alone() {
     )
     .unwrap();
     assert_eq!(
-        plan_lock_hubs(&crate::SourceTree::changing(dir.path()))
+        plan_lock_hubs(&SourceTree::changing(dir.path()))
             .expect("plan")
             .edit,
         None
@@ -350,6 +375,50 @@ fn maven_manifest_and_lock_get_a_from_toml_hub_with_no_coordinate() {
             ],
             &["maven"]
         )]
+    );
+}
+
+#[test]
+fn maven_repositories_are_wired_before_the_lock_exists_and_named_after() {
+    let repositories = ["https://repo.example/maven2/".to_owned()];
+    let dir = tempdir("dx-lock-hubs-");
+    write(dir.path(), MODULE_FILE, MODULE).expect("module");
+    write(
+        dir.path(),
+        manifest_of("maven").expect("hub"),
+        "[libraries]\n",
+    )
+    .expect("manifest");
+    let tree = SourceTree::changing(dir.path());
+    let first = plan_maven_repositories(&tree, &repositories).expect("plan");
+    assert_eq!(
+        planned(&first)
+            .into_iter()
+            .flat_map(|block| block.tags)
+            .find(|tag| tag.name == "install"),
+        Some(tag(
+            "install",
+            vec![
+                ("name", string("maven")),
+                ("lock_file", string(expand("//:<maven:lock>"))),
+                ("repositories", Arg::List(repositories.to_vec())),
+            ]
+        ))
+    );
+    assert_eq!(first.notes, Vec::<String>::new());
+    assert_eq!(first.unwritten_locks, [lock_of("maven").expect("hub")]);
+
+    write(dir.path(), MODULE_FILE, &first.edit.expect("edit").new).expect("module");
+    let again = plan_maven_repositories(&tree, &repositories).expect("plan");
+    assert_eq!((again.edit, again.notes), (None, Vec::new()));
+    assert_eq!(again.unwritten_locks, Vec::<String>::new());
+    let more = ["https://other.example/".to_owned()];
+    let wired = plan_maven_repositories(&tree, &more).expect("plan");
+    assert_eq!(wired.edit, None);
+    assert!(
+        wired.notes.join("\n").contains(&more[0]),
+        "{:?}",
+        wired.notes
     );
 }
 

@@ -18,6 +18,7 @@ rust_test(
     crate_name = "consumer_fixture_test",
     env = {"DX_CONFORMANCE_CASE_FILTER": CASE_FILTER},
     deps = [
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
@@ -242,10 +243,17 @@ rust_test(
     ],
 )
 
+filegroup(
+    name = "member_module_srcs",
+    testonly = True,
+    srcs = ["//:module_srcs"] + ["//{}:module_srcs".format(member) for member in CARGO_MEMBERS],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
 analysis_srcs(
     name = "guard_module_srcs",
     testonly = True,
-    srcs = ["//:module_srcs"] + ["//{}:module_srcs".format(member) for member in CARGO_MEMBERS],
+    srcs = [":member_module_srcs"],
     visibility = ANALYSIS_TEST_PACKAGES + [
         "//patches:__pkg__",
         "//patches/llvm/tests:__pkg__",
@@ -278,6 +286,7 @@ PREBUILT_GUARD_DATA = [
     "//core/quality/testdata:module_srcs",
     "//cli/prebuilt:dx_hub_targets",
     "//cli/prebuilt:go_hub_targets",
+    "//cli/prebuilt:library_hub_targets",
     "//cli/prebuilt:python_hub_targets",
     "//cli/prebuilt:registry",
     "//cli/prebuilt:target_tools",
@@ -294,6 +303,7 @@ PREBUILT_GUARD_ENV = {
     "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
     "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
     "DX_PREBUILT_GUARD_ALLOWLIST": "$(rlocationpath prebuilt_guard_allowlist.txt)",
+    "DX_PREBUILT_LIBRARY_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:library_hub_targets)",
     "DX_PREBUILT_PYTHON_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:python_hub_targets)",
     "DX_PREBUILT_REGISTRY": "$(rlocationpath //cli/prebuilt:registry)",
     "DX_PREBUILT_TARGET_TOOLS": "$(rlocationpath //cli/prebuilt:target_tools)",

@@ -599,6 +599,24 @@ func TestParseBrIdentifiersAndLeadingColons(t *testing.T) {
 	}
 }
 
+func TestParseLeadingColonsInTokenTrees(t *testing.T) {
+	facts := mustParse(t, "src/lib.rs", "#[derive(::serde::Serialize)]\nstruct S;\nfn f() { assert!(::serde_json::json!(1) == <u8 as ::std::str::FromStr>::from_str(a)); log!(<T>::inner::x, Vec::<u8>::new, self::local::y); }\n")
+	roots := map[string]bool{}
+	for _, u := range facts.PathRefs {
+		roots[useRoot(u.Path)] = true
+	}
+	for _, want := range []string{"serde", "serde_json"} {
+		if !roots[want] {
+			t.Errorf("path refs = %v, want %s", roots, want)
+		}
+	}
+	for _, segment := range []string{"Serialize", "str", "json", "inner", "new", "y"} {
+		if roots[segment] {
+			t.Errorf("path refs = %v, middle segment %s taken as a root", roots, segment)
+		}
+	}
+}
+
 func TestParserLiteralEdges(t *testing.T) {
 	if _, err := ParseFacts("a.rs", []byte("const A: &str = \"unterminated")); err == nil {
 		t.Error("unterminated string accepted")
@@ -963,6 +981,7 @@ fn dollar() { m!($crate::f(), ::lead::g()); }
 		"a:false",
 		"x:false",
 		"deep:false",
+		"lead:false",
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("path refs = %v, want %v", got, want)
@@ -1121,5 +1140,26 @@ func TestTestsOfCrate(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCratesThatOnlyMacrosOrCompanionsName(t *testing.T) {
+	for source, want := range map[string]string{
+		"macro_rules! m { () => { pastey::paste!{} } }\n":                 "pastey",
+		"macro_rules! m { ($c:ident) => { $c::run(); $crate::own() } }\n": "",
+		"use napi_derive::napi;\nuse napi::bindgen_prelude::*;\n":         "napi,napi_derive",
+		"use napi_derive::napi;\nfn f() { napi::Error::new(); }\n":        "napi,napi_derive",
+		"use other::napi;\nuse napi::bindgen_prelude::*;\n":               "other",
+		"#[wasm_bindgen]\npub async fn f() {}\n":                          "wasm_bindgen_futures",
+		"#[wasm_bindgen]\nimpl T { pub async fn f(&self) {} }\n":          "wasm_bindgen_futures",
+		"#[wasm_bindgen::prelude::wasm_bindgen]\npub async fn f() {}\n":   "wasm_bindgen,wasm_bindgen_futures",
+		"#[wasm_bindgen]\npub fn f() {}\nasync fn g() {}\n":               "",
+	} {
+		got := importsForEdition(map[string]*FileFacts{"src/lib.rs": mustParse(t, "src/lib.rs", source)}, "2021", "src/lib.rs")
+		all := slices.Concat(got.production, got.pathRefs, got.macroRefs)
+		slices.Sort(all)
+		if joined := strings.Join(all, ","); joined != want {
+			t.Errorf("%q: crates = %q, want %q", source, joined, want)
+		}
 	}
 }

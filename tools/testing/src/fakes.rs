@@ -106,6 +106,7 @@ pub fn hermetic_vars(scratch: &Path) -> Vec<(&'static str, PathBuf)> {
         ("LOCALAPPDATA", scratch.join("AppData").join("Local")),
         ("XDG_CACHE_HOME", scratch.join(".cache")),
         ("DX_CACHE_DIR", scratch.to_path_buf()),
+        ("GIT_CEILING_DIRECTORIES", scratch.to_path_buf()),
         ("GIT_CONFIG_NOSYSTEM", PathBuf::from("1")),
         ("GIT_CONFIG_GLOBAL", scratch.join(".gitconfig-none")),
         // Why: without it dx on Windows downloads and unpacks PortableGit into the empty cache.

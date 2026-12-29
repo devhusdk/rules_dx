@@ -70,12 +70,16 @@ pub fn projects(
 }
 
 #[inline]
-pub fn driver(request: &Request, program: &Path) -> Result<Vec<(String, Project)>, Error> {
+pub fn driver(
+    request: &Request,
+    program: &Path,
+    extra: &[&Path],
+) -> Result<Vec<(String, Project)>, Error> {
     projects(
         request,
         |scratch, source, out| {
             let mut run = scratch.command(program);
-            let _args = run.arg(source).arg(out);
+            let _args = run.arg(source).arg(out).args(extra);
             run
         },
         |written| {

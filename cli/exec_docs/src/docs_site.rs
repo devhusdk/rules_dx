@@ -1,4 +1,5 @@
 use core::fmt::Display;
+use dx_atomic_fs::commit::{TreeSwap, publish_tree_swap};
 use dx_atomic_fs::path_io;
 use dx_bep::{Foreign, OutputAccount, OutputEvents};
 use dx_exec_core::common::own_account;
@@ -6,8 +7,6 @@ use dx_plan::plan::{DOCS_SHARD_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP};
 use dx_site_build::book::{Api, Book, build_book};
 use dx_site_check::rendered::broken_links;
 use std::collections::BTreeMap;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 const DOCS_DIR: &str = ".cache/dx/docs";
@@ -28,7 +27,15 @@ pub(crate) fn group_account(
     group: &str,
     workspace: &Path,
 ) -> Result<OutputAccount, dx_error::DxError> {
-    own_account(events, group, workspace, &Foreign::default())
+    let account = own_account(events, group, workspace, &Foreign::default())?;
+    let cut = account
+        .problem
+        .clone()
+        .or_else(|| (!account.ended).then(|| "they stop before Bazel's last event".to_owned()));
+    match cut {
+        Some(problem) => Err(failed(format!("invalid build events: {problem}"))),
+        None => Ok(account),
+    }
 }
 
 pub(crate) fn built_shards(
@@ -123,19 +130,12 @@ fn write_default_book(root: &Path) -> Result<(), dx_error::DxError> {
 }
 
 fn replace_site(rendered: &Path, site: &Path, previous: &Path) -> Result<(), dx_error::DxError> {
-    let cannot_write =
-        |error: io::Error| failed(format!("cannot write {}: {error}", site.display()));
-    let kept = match fs::rename(site, previous) {
-        Ok(()) => true,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-        Err(error) => return Err(cannot_write(error)),
-    };
-    fs::rename(rendered, site).map_err(|error| {
-        if kept {
-            let _restored = fs::rename(previous, site);
-        }
-        cannot_write(error)
+    publish_tree_swap(&TreeSwap {
+        current: site.to_path_buf(),
+        retired: previous.to_path_buf(),
+        stage: rendered.to_path_buf(),
     })
+    .map_err(|error| failed(format!("cannot write {}: {error}", site.display())))
 }
 
 pub(crate) fn build_site(
@@ -184,6 +184,7 @@ pub(crate) fn build_site(
 mod tests {
     use super::*;
     use dx_path::posix_str;
+    use std::fs;
 
     #[test]
     fn aggregate_gets_every_shard_once_in_order() {

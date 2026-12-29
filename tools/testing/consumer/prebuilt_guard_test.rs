@@ -29,8 +29,6 @@ go_library(
 )
 "#;
 
-const CGO_ON_WINDOWS: &str = "cgo needs the MinGW (GNU) ABI on Windows, and the Windows toolchains of rules_dx use the MSVC ABI";
-
 const FIRST_CC_BUILD: &str = r#"load("@rules_dx//cc:defs.bzl", "cc_library")
 
 cc_library(
@@ -183,6 +181,7 @@ no_language = rule(
 struct HubNames {
     dx: String,
     go: String,
+    libraries: String,
 }
 
 fn asset_tag(tool: &str, os: &str, cpu: &str, url: &str, sha256: &str) -> String {
@@ -289,6 +288,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let names = HubNames {
         dx: runfile("DX_PREBUILT_DX_HUB_TARGETS"),
         go: runfile("DX_PREBUILT_GO_HUB_TARGETS"),
+        libraries: runfile("DX_PREBUILT_LIBRARY_HUB_TARGETS"),
     };
     let mut roots = vec!["//...".to_owned()];
     roots.extend(command_roots("@rules_dx", &guard.commands));
@@ -426,10 +426,10 @@ pub fn fetches_no_foreign_repo(var: &str) {
     let exceptions = lazy_repos(&runfile("DX_FETCH_EXCEPTIONS"))
         .unwrap_or_else(|error| panic!("fetch_exceptions.txt: {error}"));
     let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
-    let fetched = repos_outside_exceptions(&all, &exceptions, lang);
+    let fetched = repos_outside_exceptions(&all, &exceptions, lang, OS);
     let owners = repo_owners(&rules);
     let mut problems = if builds_on(&rules, lang, &key) {
-        stale_exceptions(&all, &exceptions, lang)
+        stale_exceptions(&all, &exceptions, lang, OS)
     } else {
         Vec::new()
     };
@@ -528,14 +528,7 @@ pub fn commands_analyse_without_cc(var: &str) {
     }
     let families = format!("--repo_env=DX_FAMILIES=cc,{}", guard.langs.join(","));
     plan(&case, "build", Some(&families), &["//first:first"]);
-    if OS == "windows" {
-        let msvc = case.bazel(&["build", "--nobuild", &families, "//cgo:cgo"]);
-        let text = msvc.combined();
-        assert!(!msvc.status.success(), "//cgo:cgo: {text}");
-        assert!(text.contains(CGO_ON_WINDOWS), "//cgo:cgo: {text}");
-    } else {
-        plan(&case, "build", Some(&families), &["//cgo:cgo"]);
-    }
+    plan(&case, "build", Some(&families), &["//cgo:cgo"]);
 }
 
 #[inline]
@@ -996,6 +989,9 @@ fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<Strin
             .split_whitespace()
             .map(|name| format!("@@rules_dx++{hub}+{hub}//:{name}"))
             .collect(),
+        _ if names.libraries.split_whitespace().any(|name| name == tool) => {
+            vec![format!("@@rules_dx++{hub}+{hub}//:{tool}_deploy.jar")]
+        }
         _ => vec![format!("@@rules_dx++{hub}+{hub}//:{tool}")],
     }
 }
@@ -1153,12 +1149,17 @@ mod tests {
         let names = HubNames {
             dx: "lua_lock\nperl_lock\n".to_owned(),
             go: "dx_golint\ndx_modfmt\n".to_owned(),
+            libraries: "pmd_patch\n".to_owned(),
         };
         let bundle =
             bundle_tools("ansible_lint_tool ansible_lint\nyamllint yamllint\n").expect("parses");
         assert_eq!(
             hub_targets("gazelle", &names, &bundle),
             ["@@rules_dx++dx_gazelle+dx_gazelle//:gazelle"]
+        );
+        assert_eq!(
+            hub_targets("pmd_patch", &names, &bundle),
+            ["@@rules_dx++dx_prebuilt+dx_prebuilt//:pmd_patch_deploy.jar"]
         );
         assert_eq!(
             hub_targets("dx", &names, &bundle),

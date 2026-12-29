@@ -16,6 +16,38 @@ use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+fn silent_timeout() -> ChildOutcome {
+    ChildOutcome::TimedOut {
+        stderr: Vec::new(),
+        stdout: Vec::new(),
+    }
+}
+
+#[test]
+fn a_child_stopped_at_its_deadline_keeps_what_it_printed() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
+    let (lock, _) = lock_and_marker(scratch.path(), "child");
+    let spec = controlled_spec(
+        scratch.path(),
+        probe_argv(&[
+            "--stdout-text=built",
+            "--stderr-text=fetching",
+            "--hold",
+            &format!("--started={}", lock.display()),
+        ]),
+        Duration::from_secs(3600),
+    );
+    assert_eq!(
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
+            .expect("stop is an outcome"),
+        ChildOutcome::TimedOut {
+            stderr: b"fetching".to_vec(),
+            stdout: b"built".to_vec(),
+        }
+    );
+}
+
 #[test]
 fn timeout_ends_a_sleeping_child() {
     let _fork = dx_testing::forking();
@@ -25,10 +57,7 @@ fn timeout_ends_a_sleeping_child() {
         probe_argv(&["--hold"]),
         Duration::from_millis(200),
     );
-    assert_eq!(
-        run(&spec).expect("timeout is an outcome"),
-        ChildOutcome::TimedOut
-    );
+    assert_eq!(run(&spec).expect("timeout is an outcome"), silent_timeout());
 }
 
 fn probe_command(flags: &[String]) -> Command {
@@ -100,7 +129,7 @@ fn a_stop_probe_ends_a_blocked_child_before_its_deadline() {
     assert_eq!(
         run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
             .expect("stop is an outcome"),
-        ChildOutcome::TimedOut
+        silent_timeout()
     );
     assert_cut_short(&lock, &marker);
 }
@@ -121,11 +150,13 @@ fn a_stop_probe_bounds_a_descendant_holding_stdout() {
         ]),
         Duration::from_secs(3600),
     );
-    assert_eq!(
-        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
-            .expect("stop is an outcome"),
-        ChildOutcome::TimedOut
-    );
+    let outcome = run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
+        .expect("stop is an outcome");
+    let ChildOutcome::TimedOut { stderr, stdout } = outcome else {
+        panic!("the run was not stopped: {outcome:?}");
+    };
+    assert_eq!(stderr, b"");
+    assert!(stdout.iter().all(|byte| *byte == 0));
     assert_cut_short(&lock, &marker);
 }
 
@@ -149,7 +180,10 @@ fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
     assert_eq!(
         run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
             .expect("stop is an outcome"),
-        ChildOutcome::TimedOut
+        ChildOutcome::TimedOut {
+            stderr: Vec::new(),
+            stdout: b"//pkg:one".to_vec(),
+        }
     );
     assert_cut_short(&lock, &marker);
 }
@@ -174,7 +208,7 @@ fn timeout_kills_a_group_whose_leader_exits_on_term() {
     assert_eq!(
         run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
             .expect("stop is an outcome"),
-        ChildOutcome::TimedOut
+        silent_timeout()
     );
     assert_cut_short(&lock, &marker);
 }
@@ -207,7 +241,7 @@ fn a_detachable_run_leaves_a_detached_server_running() {
     assert_eq!(
         run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
             .expect("stop is an outcome"),
-        ChildOutcome::TimedOut
+        silent_timeout()
     );
     assert_still_held(&lock);
     fs::write(scratch.path().join("descendant.gate"), b"").expect("open the descendant gate");
@@ -232,7 +266,7 @@ fn a_detachable_run_reaps_an_attached_descendant() {
     assert_eq!(
         run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
             .expect("stop is an outcome"),
-        ChildOutcome::TimedOut
+        silent_timeout()
     );
     assert_released(&lock);
 }
@@ -255,7 +289,7 @@ fn a_detachable_run_reaps_a_client_but_keeps_its_detached_server() {
     assert_eq!(
         run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
             .expect("stop is an outcome"),
-        ChildOutcome::TimedOut
+        silent_timeout()
     );
     assert_still_held(&lock);
 }
@@ -318,7 +352,7 @@ fn a_stop_probe_ends_a_prepared_command_before_its_deadline() {
         &|| Some(15i32),
     )
     .expect("stop is an outcome");
-    assert_eq!(outcome, ChildOutcome::TimedOut);
+    assert_eq!(outcome, silent_timeout());
 }
 
 #[cfg(unix)]
@@ -345,7 +379,7 @@ fn a_child_that_ignores_term_is_killed_after_the_graceful_wait() {
     assert_eq!(
         run_within_until(&spec, budget, &|| lock.exists().then_some(15i32))
             .expect("stop is an outcome"),
-        ChildOutcome::TimedOut
+        silent_timeout()
     );
     assert_cut_short(&lock, &marker);
 }

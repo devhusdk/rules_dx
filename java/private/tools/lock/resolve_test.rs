@@ -7,7 +7,7 @@ mod tests {
     use dx_lock::{Download, Error};
     use java_lock::{
         MARKER, Outcome, Repositories, Request, Tools, config, declared_repositories, lock,
-        run_process, with_junit_runner,
+        own_repositories, run_process, with_junit_runner,
     };
     use serde_json::{Value, from_str, json};
     use toml as _;
@@ -53,6 +53,47 @@ mod tests {
     fn manifest_dir() -> dx_lock_testing::TempDir {
         let hub = dx_families::hub("maven").expect("maven is registered");
         dx_lock_testing::dir_with(&[(&hub.manifest, MANIFEST)])
+    }
+
+    #[test]
+    fn declared_repositories_are_listed_with_the_public_ones_a_lock_needs() {
+        let central = [
+            "https://maven-central.storage-download.googleapis.com/maven2/",
+            "https://repo1.maven.org/maven2/",
+        ];
+        let own = "https://repo.example/maven2/";
+        let google = "https://dl.google.com/dl/android/maven2/";
+        let portal = "https://plugins.gradle.org/m2/";
+        for (declared, module, extra) in [
+            (vec![], "androidx.core:core", None),
+            (
+                vec!["file:///repo", "https://u:p@repo.example/"],
+                "a:b",
+                None,
+            ),
+            (vec![own], "a:b", Some(vec![own])),
+            (
+                vec![own],
+                "androidx.core:core",
+                Some(vec![own, "https://maven.google.com/"]),
+            ),
+            (vec![google], "androidx.core:core", Some(vec![google])),
+            (
+                vec![own],
+                "me.champeau.jmh:jmh-gradle-plugin",
+                Some(vec![own, portal]),
+            ),
+            (vec![portal], "a:some-gradle-plugin", Some(vec![portal])),
+        ] {
+            let want: Vec<&str> = extra
+                .map(|extra| central.into_iter().chain(extra).collect())
+                .unwrap_or_default();
+            assert_eq!(
+                own_repositories(declared.iter().copied(), [module]),
+                want,
+                "{declared:?} {module}"
+            );
+        }
     }
 
     #[test]

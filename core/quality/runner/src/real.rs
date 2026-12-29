@@ -320,6 +320,61 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use quality_exec_schema::schema::Runfiles;
 
+    fn parsers_of(tool_id: &str) -> BTreeSet<String> {
+        let backend = super::RealBackend {
+            scratch_parent: std::path::PathBuf::new(),
+            tools: BTreeMap::from([(tool_id.to_owned(), planned_paths::plain_tool())]),
+            unsafe_fixes: false,
+        };
+        let steps = vec![quality_exec_schema::schema::Step::default(); 3];
+        ["format", "lint", "typecheck"]
+            .into_iter()
+            .filter_map(|capability| {
+                super::step_parsers(&backend, tool_id, capability, &steps).ok()
+            })
+            .flatten()
+            .collect()
+    }
+
+    #[test]
+    fn a_tool_that_fails_without_a_word_never_passes() {
+        let names = ["/s/a.txt"];
+        let rels = ["a.txt"];
+        let texts: [&[u8]; 1] = [b"a\n"];
+        let docs: [(&str, &[u8]); 1] = [("a.txt", b"a\n")];
+        let batch = quality_parse::Batch {
+            argv: &[],
+            around: &[],
+            config: None,
+            cwd: std::path::Path::new("/s"),
+            docs: &docs,
+            names: &names,
+            recheck: false,
+            rels: &rels,
+            staged: &names,
+            subject: None,
+            texts: &texts,
+        };
+        let silent = quality_parse::Output {
+            code: Some(70),
+            stderr: Vec::new(),
+            stdout: Vec::new(),
+        };
+        let mut tried = 0usize;
+        let mut passed = Vec::new();
+        for &tool_id in REAL_TOOLS {
+            for parser in parsers_of(tool_id) {
+                tried += 1;
+                let read = quality_parse::parse_output(tool_id, &parser, &silent, &batch);
+                if read.is_ok_and(|found| found.is_empty()) {
+                    passed.push(format!("{tool_id}: {parser}"));
+                }
+            }
+        }
+        assert!(tried > 0, "no registered tool has a parser");
+        assert!(passed.is_empty(), "{passed:#?}");
+    }
+
     #[test]
     fn sole_yields_only_a_single_item() {
         assert_eq!(super::sole::<u8>(&[]), None);

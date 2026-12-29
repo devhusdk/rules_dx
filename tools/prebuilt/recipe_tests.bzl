@@ -2,10 +2,10 @@
 
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS")
+load("//cli/prebuilt:tools.bzl", "ANY_HOST", "PREBUILT_TOOLS")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":recipe.bzl", "ANY_HOST", "FAMILIES", "RecipeSourcesInfo", "recipe_keys", "recipe_name", "sources_aspect")
+load(":recipe.bzl", "FAMILIES", "RecipeSourcesInfo", "recipe_keys", "recipe_name", "sources_aspect")
 
 visibility("private")
 

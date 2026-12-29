@@ -1,6 +1,7 @@
-use crate::opa::{opa_args, parse, resolver_for, run, stage};
+use crate::opa::{opa_args, outcome, parse, resolver_for, run, stage};
 use core::fmt::Write as _;
 use dx_path_resolve::Resolver;
+use dx_process_core::capture::Captured;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -38,13 +39,13 @@ fn rejects_bad_descriptors() {
 
 #[test]
 fn builds_arguments() {
-    let all = opa_args(None, &[]);
+    let all = opa_args(false, None, &[]);
     assert_eq!(all.first().map(String::as_str), Some("test"));
     assert!(all.iter().any(|arg| arg == "--fail-on-empty"));
     assert_eq!(all.last().map(String::as_str), Some("."));
     assert!(!all.iter().any(|arg| arg == "--run"));
 
-    let filtered = opa_args(Some("test_a"), &["--timeout=9s".to_owned()]);
+    let filtered = opa_args(false, Some("test_a"), &["--timeout=9s".to_owned()]);
     let run = filtered
         .iter()
         .position(|arg| arg == "--run")
@@ -53,7 +54,27 @@ fn builds_arguments() {
     assert!(filtered.iter().any(|arg| arg == "--timeout=9s"));
     assert_eq!(filtered.last().map(String::as_str), Some("."));
 
-    assert!(!opa_args(Some(""), &[]).iter().any(|arg| arg == "--run"));
+    assert!(
+        !opa_args(false, Some(""), &[])
+            .iter()
+            .any(|arg| arg == "--run")
+    );
+    assert!(!all.iter().any(|arg| arg == "--v0-compatible"));
+    assert!(
+        opa_args(true, None, &[])
+            .iter()
+            .any(|arg| arg == "--v0-compatible")
+    );
+}
+
+#[test]
+fn reads_the_v0_line_of_a_descriptor() {
+    assert!(
+        parse("opa=x\nv0_compatible\nfile=a\tb\n")
+            .unwrap()
+            .v0_compatible
+    );
+    assert!(!parse("opa=x\nfile=a\tb\n").unwrap().v0_compatible);
 }
 
 fn fake_runfiles(dir: &Path) -> PathBuf {
@@ -151,4 +172,23 @@ fn no_runfiles_anywhere_names_the_executable() {
     let bare = dir.join("tool.exe");
     let error = resolver_for(&bare, || Resolver::for_variables(None, None, None)).unwrap_err();
     assert!(error.to_string().contains("tool.exe"), "{error}");
+}
+
+#[test]
+fn a_killed_opa_keeps_its_output_and_names_the_signal() {
+    let mut captured = Captured::new(
+        None,
+        "opa test".to_owned(),
+        Vec::new(),
+        b"PASS 1\n".to_vec(),
+    );
+    captured.signal = Some(9);
+    let killed = outcome(&captured);
+    assert_eq!(killed.code, 137);
+    assert_eq!(killed.stdout, "PASS 1\n");
+    assert!(
+        killed.stderr.contains("opa was killed by signal 9"),
+        "{}",
+        killed.stderr
+    );
 }

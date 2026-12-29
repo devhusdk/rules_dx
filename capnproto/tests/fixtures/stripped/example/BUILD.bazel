@@ -1,9 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//capnproto:defs.bzl", "capnproto_library")
 
-# gazelle:resolve capnproto /mp/proxy.capnp //capnproto/tests/fixtures/stripped/include/mp
-# gazelle:resolve capnproto /unit/unit.capnp :unit
-
 package(default_visibility = ["//capnproto:__subpackages__"])
 
 capnproto_library(

@@ -170,6 +170,46 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 	return claimed
 }
 
+func namedByRule(args language.GenerateArgs, target, ownKind string) bool {
+	named := func(dir string, file *rule.File) bool {
+		if file == nil {
+			return false
+		}
+		found := false
+		is := func(src string) {
+			name, local := LocalSource(dir, src)
+			found = found || local && path.Join(dir, name) == target
+		}
+		for _, r := range file.Rules {
+			if r.Kind() == ownKind {
+				continue
+			}
+			for _, key := range r.AttrKeys() {
+				build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
+					switch x := x.(type) {
+					case *build.StringExpr:
+						is(x.Value)
+					case *build.CallExpr:
+						for _, src := range globbedByDir(file, x) {
+							is(src)
+						}
+					}
+				})
+			}
+		}
+		return found
+	}
+	if named(args.Rel, args.File) {
+		return true
+	}
+	for dir := range Parents(args.Rel) {
+		if named(dir, BuildFile(args.Config, dir)) {
+			return true
+		}
+	}
+	return false
+}
+
 // Why: a rule with this attribute globs the whole tree, and a BUILD file below it would take files out of that glob.
 const sourceDirAttr = "source_dir"
 

@@ -25,6 +25,18 @@ run() {
   eval "$*"
 }
 
+runs() {
+  [ -n "$host" ] || "$@"
+}
+
+host=
+for argument in "$@"; do
+  case $argument in
+  --host=*) host=${argument#--host=} ;;
+  *) fail "unknown option $argument" ;;
+  esac
+done
+
 set_tool CC gcc cc
 set_tool CXX g++ c++
 set_tool AR ar ar
@@ -35,17 +47,17 @@ command -v "$LD" >/dev/null || fail 'no acceptable ld found in PATH'
 
 echo '#include <stdio.h>
 int main(void) { return puts("c") < 0; }' >conftest.c
-if ! run "$CC" "${CFLAGS:-}" "${LDFLAGS:-}" -o conftest conftest.c "${LIBS:-}" || ! ./conftest; then
+if ! run "$CC" "${CFLAGS:-}" "${LDFLAGS:-}" -o conftest conftest.c "${LIBS:-}" || ! runs ./conftest; then
   fail "C compiler cannot create executables"
 fi
 
 echo '#include <iostream>
 int main() { std::cout << "c++" << std::endl; }' >conftest.cpp
-if ! run "${CXX:-}" "${CXXFLAGS:-}" "${LDFLAGS:-}" -o conftest conftest.cpp "${LIBS:-}" || ! ./conftest; then
+if ! run "${CXX:-}" "${CXXFLAGS:-}" "${LDFLAGS:-}" -o conftest conftest.cpp "${LIBS:-}" || ! runs ./conftest; then
   fail "C++ compiler cannot create executables"
 fi
 CC_BY_NAME=$(find_tool cc gcc)
-if ! "$CC_BY_NAME" -Werror -c -o conftest.o conftest.c || ! "$CC_BY_NAME" -o conftest conftest.o || ! ./conftest; then
+if ! "$CC_BY_NAME" -Werror -c -o conftest.o conftest.c || ! "$CC_BY_NAME" -o conftest conftest.o || ! runs ./conftest; then
   fail "a C compiler found by name cannot create executables"
 fi
 rm -f conftest*

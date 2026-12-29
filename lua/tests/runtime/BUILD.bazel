@@ -1,4 +1,4 @@
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_c_module", "lua_library", "lua_test")
 load("@rules_dx//lua/tests:defs_tests.bzl", "lua_coverage_entry_tests")

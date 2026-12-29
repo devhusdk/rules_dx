@@ -384,6 +384,7 @@ def prebuilt_recipes(name):
                 exec_compatible_with = PLATFORMS[key]["libc"]["musl"]["constraints"] if static else [],
                 exec_platforms = _exec_platforms(key),
                 tags = ["manual"],
+                # Why: a prebuilt is built only on the platform it is for.
                 target_compatible_with = platform_constraints(key),
             )
             _fingerprint(recipe, asset_name(tool, platform), platform_constraints(key))
@@ -392,6 +393,7 @@ def prebuilt_recipes(name):
                 asset = asset_name(tool, platform),
                 pin_name = tool,
                 platform = platform,
+                # Why: a prebuilt is built only on the platform it is for.
                 target_compatible_with = platform_constraints(key),
             )
             by_key.setdefault(key, {})[":" + recipe] = tool
@@ -415,6 +417,7 @@ def prebuilt_recipes(name):
                 build = ":" + recipe + "_build",
                 exec_platforms = _exec_platforms(host),
                 tags = ["manual"],
+                # Why: a prebuilt is built only on the platform it is for.
                 target_compatible_with = platform_constraints(host),
             )
             _fingerprint(recipe, entry.asset.format(platform = platform), platform_constraints(host))
@@ -424,6 +427,7 @@ def prebuilt_recipes(name):
                 key = ARCHIVE_BUILDS[archive].key,
                 pin_name = archive,
                 platform = platform,
+                # Why: a prebuilt is built only on the platform it is for.
                 target_compatible_with = platform_constraints(host),
             )
             by_key.setdefault(host, {})[":" + recipe] = archive

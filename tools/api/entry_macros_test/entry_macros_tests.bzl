@@ -83,6 +83,7 @@ _DEPRECATION = "use b"
 
 _PUBLIC_SUFFIXES = ["", "_deploy.jar", "_ssr", "_test_app"]
 
+# Why: os:none keeps these analysis-only stubs from being built.
 _NEVER_BUILT = {
     "deprecation": _DEPRECATION,
     "tags": ["manual"],

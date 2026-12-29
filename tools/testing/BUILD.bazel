@@ -195,6 +195,7 @@ alias(
 
 filegroup(
     name = "nested_bazel_unpinned",
+    # Why: stands for a host with no pinned Bazel, so it is compatible with none.
     target_compatible_with = ["@platforms//:incompatible"],
 )
 

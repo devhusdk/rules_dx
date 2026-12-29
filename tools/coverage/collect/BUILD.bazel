@@ -90,6 +90,7 @@ rust_test(
         "GCOV_FIXTURE": "$(rootpath //cc/tests/fixtures/gcc_coverage:gcov_fixture)",
         "GCOV_FIXTURE_ALT": "$(rootpath //cc/tests/fixtures/gcc_coverage:gcov_fixture_alt)",
     },
+    # Why: the fixtures are built with the hermetic GCC toolchain, which targets Linux x86_64 only.
     target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cli/lcov:dx_lcov",

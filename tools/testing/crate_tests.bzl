@@ -60,6 +60,7 @@ def rust_msvc_opt_pdb_tests(name, target, expected):
         name = name,
         size = "small",
         expected = expected,
+        # Why: only the MSVC linker writes PDB files.
         target_compatible_with = ["@platforms//os:windows"],
         target_under_test = target,
     )

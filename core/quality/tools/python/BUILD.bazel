@@ -324,11 +324,25 @@ python_test(
     dep_group = "dx-python-tools-test",
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
     imports = ["."],
+    # Why: ansible-core does not support Windows; the _on_windows twin runs this there.
     target_compatible_with = only_on([
         "//core/env:linux_arm64",
         "//core/env:linux_x86_64",
         "//core/env:macos_arm64",
     ]),
+    deps = [
+        ":ansible_lint_runner",
+        "@dx_quality_pypi//pytest",
+    ],
+)
+
+python_test(
+    name = "ansible_lint_rule_error_on_windows_test",
+    srcs = ["tests/test_ansible_lint_rule_error.py"],
+    data = [":ansible_lint_on_windows"],
+    dep_group = "dx-python-tools-test",
+    env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint_on_windows)"},
+    imports = ["."],
     deps = [
         ":ansible_lint_runner",
         "@dx_quality_pypi//pytest",
@@ -343,6 +357,7 @@ python_test(
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
     imports = ["."],
     shard_count = 6,
+    # Why: ansible-core does not support Windows; the _on_windows twin runs this there.
     target_compatible_with = only_on([
         "//core/env:linux_arm64",
         "//core/env:linux_x86_64",

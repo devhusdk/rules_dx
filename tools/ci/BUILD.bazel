@@ -795,6 +795,7 @@ foreign_repos_test(
     foreign = foreign_repos("macos"),
     tags = ["manual"],
     target = "//cc/private/ide:version",
+    # Why: the flipped list is checked against the failure message of a Linux host.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -802,6 +803,7 @@ failure_test(
     name = "foreign_repos_flipped_test",
     expected_failure_substring = reached_llvm_repo_message(),
     target = ":foreign_repos_flipped",
+    # Why: the flipped list is checked against the failure message of a Linux host.
     target_compatible_with = ["@platforms//os:linux"],
 )
 

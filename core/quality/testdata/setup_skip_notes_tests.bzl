@@ -99,8 +99,11 @@ _CUDA_TIDY_CASES = {
     "clang_tidy_cuda_msvc_flag": dict(target = "//core/quality/testdata/nvcc_syntax:msvc_flag", tool = "clang_tidy", skipped = ["clang_tidy on core/quality/testdata/nvcc_syntax/clean.cu"], fix = "MSVC host compiler"),
 }
 
+# Why: MSVC is a host compiler on Windows only.
 _CUDA_TIDY_MSVC_CASES = {
+    # Why: MSVC is a host compiler on Windows only.
     "msvc_clang_tidy_cuda": dict(target = "//core/quality/testdata/nvcc_syntax:clean", tool = "clang_tidy", skipped = ["clang_tidy on core/quality/testdata/nvcc_syntax/clean.cu core/quality/testdata/nvcc_syntax/clean.cuh"], fix = "MSVC host compiler", target_compatible_with = ["@platforms//os:windows"]),
+    # Why: MSVC is a host compiler on Windows only.
     "msvc_clang_tidy_cuda_with_only_headers": dict(target = "//core/quality/testdata/nvcc_syntax:dep", tool = "clang_tidy", skipped = ["clang_tidy on core/quality/testdata/nvcc_syntax/dep.cuh core/quality/testdata/nvcc_syntax/host_only.cuh"], fix = "MSVC host compiler", target_compatible_with = ["@platforms//os:windows"]),
 }
 
@@ -120,6 +123,7 @@ _NVCC_CASES = {
     "cuda_with_options_file": dict(target = "//core/quality/testdata/nvcc_syntax:options_file", tool = "nvcc_syntax", skipped = ["nvcc_syntax on core/quality/testdata/nvcc_syntax/clean.cu"], fix = "--options-file=nvcc.opts"),
 }
 
+# Why: MSVC is a host compiler on Windows only.
 _NVCC_MSVC_CASES = {
     "msvc_" + case: attrs | {"target_compatible_with": ["@platforms//os:windows"]}
     for case, attrs in _NVCC_CASES.items()

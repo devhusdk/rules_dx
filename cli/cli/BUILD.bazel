@@ -243,6 +243,7 @@ genrule(
     srcs = [":dx_man"],
     outs = ["man/dx.1"],
     cmd = "$(execpath :dx_man) $(OUTS)",
+    # Why: the genrule runs dx_man, which only a native build can execute.
     target_compatible_with = select({
         "//core/exec:native": [],
         "//conditions:default": ["@platforms//:incompatible"],
@@ -255,6 +256,7 @@ genrule(
     srcs = [":dx_man"],
     outs = ["command-flags.md"],
     cmd = "$(execpath :dx_man) $@",
+    # Why: the genrule runs dx_man, which only a native build can execute.
     target_compatible_with = select({
         "//core/exec:native": [],
         "//conditions:default": ["@platforms//:incompatible"],
@@ -270,6 +272,7 @@ genrule(
     srcs = [":dx_man"],
     outs = ["error-codes.md"],
     cmd = "$(execpath :dx_man) $@",
+    # Why: the genrule runs dx_man, which only a native build can execute.
     target_compatible_with = select({
         "//core/exec:native": [],
         "//conditions:default": ["@platforms//:incompatible"],
@@ -285,6 +288,7 @@ genrule(
     srcs = [":dx_man"],
     outs = ["settings.md"],
     cmd = "$(execpath :dx_man) $@",
+    # Why: the genrule runs dx_man, which only a native build can execute.
     target_compatible_with = select({
         "//core/exec:native": [],
         "//conditions:default": ["@platforms//:incompatible"],

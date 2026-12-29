@@ -24,6 +24,7 @@ def _components(cell):
         for name, pin in _PINS["cells"][cell]["components"].items()
     }
 
+# Why: lists platforms as data and restricts no target.
 CUDA_CELLS = {
     "linux_x86_64": struct(
         rules_cuda_platform = CUDA_PLATFORMS["linux_x86_64"],

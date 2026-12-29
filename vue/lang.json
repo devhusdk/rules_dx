@@ -16,6 +16,38 @@
 		"windows_x86_64"
 	],
 	"pins": [],
+	"types_steps": [
+		{
+			"package": "nuxt",
+			"command": ["prepare"],
+			"outs": [".nuxt"],
+			"declarations": [".nuxt/nuxt.d.ts", ".nuxt/nuxt.node.d.ts"],
+			"sources": [
+				"app",
+				"components",
+				"composables",
+				"layers",
+				"layouts",
+				"middleware",
+				"modules",
+				"pages",
+				"plugins",
+				"server",
+				"shared",
+				"utils"
+			],
+			"configs": ["nuxt.config"],
+			"tsconfig": ".nuxt/tsconfig.app.json",
+			"aliases": {
+				"#server": ["server"],
+				"#shared": ["shared"],
+				"@": ["app", "."],
+				"@@": ["."],
+				"~": ["app", "."],
+				"~~": ["."]
+			}
+		}
+	],
 	"shared_rule_files": ["@aspect_rules_js//js/private:js_library.bzl"],
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",

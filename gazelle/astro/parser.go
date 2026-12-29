@@ -3,10 +3,15 @@ package astro
 import (
 	"bytes"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 func ParseImports(content []byte, dir string) []common.ImportRef {
+	if common.UnbalancedBraces(content) {
+		broken.Note(content)
+	}
 	body := content
 	var regions [][]byte
 	if fenced, front, rest, ok := splitFence(content); fenced {

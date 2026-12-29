@@ -828,7 +828,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     if twice:
         identical.get("rule", rebuilt_identical_test)(
             name = prefix + "identical_test",
-            size = size,
+            size = "medium",
             compiles = identical.get("compiles", []),
             compiles_nothing = identical.get("compiles_nothing", ""),
             given_toolchains = identical.get("given_toolchains", []),

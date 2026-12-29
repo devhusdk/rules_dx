@@ -1,0 +1,107 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@npm_nuxt_fixture//:defs.bzl", "npm_link_all_packages")
+load("//core:defs.bzl", "starlark_library", "yaml_library")
+load("//core:dependency_set.bzl", "dx_dependency_set")
+load("//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+load("//typescript/private/quality:tsc_report.bzl", "tsc_report")
+
+package(default_visibility = ["//vue/tests:__pkg__"])
+
+exports_files(["pnpm-lock.yaml"])
+
+filegroup(
+    name = "lock",
+    srcs = ["pnpm-lock.yaml"],
+)
+
+npm_link_all_packages(name = "node_modules")
+
+javascript_library(
+    name = "package_json",
+    testonly = True,
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
+)
+
+dx_dependency_set(name = "dx_nuxt_fixture")
+
+javascript_framework_types(
+    name = "framework_types",
+    testonly = True,
+    data = [
+        "nuxt.config.ts",
+        "package.json",
+        "tsconfig.json",
+        "//vue/tests/fixtures/nuxt/app:types_srcs",
+        "//vue/tests/fixtures/nuxt/app/lib:types_srcs",
+    ],
+    framework = "nuxt",
+    node_modules = "//vue/tests/fixtures/nuxt:node_modules",
+    packages = [
+        "vue",
+        "vue-router",
+    ],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    generated_types = ":framework_types",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@types/node",
+        "//vue/tests/fixtures/nuxt:node_modules/nuxt",
+    ],
+)
+
+typescript_library(
+    name = "nuxt_config",
+    testonly = True,
+    srcs = ["nuxt.config.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+)
+
+tsc_report(
+    name = "app_exit_report",
+    testonly = True,
+    kind = "exit",
+    target = "//vue/tests/fixtures/nuxt/app",
+)
+
+diff_test(
+    name = "app_exit_test",
+    size = "small",
+    testonly = True,
+    file1 = "clean.exit.expected",
+    file2 = ":app_exit_report",
+)
+
+tsc_report(
+    name = "nuxt_config_exit_report",
+    testonly = True,
+    kind = "exit",
+    target = ":nuxt_config",
+)
+
+diff_test(
+    name = "nuxt_config_exit_test",
+    size = "small",
+    testonly = True,
+    file1 = "clean.exit.expected",
+    file2 = ":nuxt_config_exit_report",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = ["pnpm-workspace.yaml"],
+)

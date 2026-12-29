@@ -1,0 +1,27 @@
+load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_types_sources")
+load("//vue:defs.bzl", "vue_library")
+
+vue_library(
+    name = "app",
+    testonly = True,
+    srcs = ["app.vue"],
+    visibility = ["//vue/tests/fixtures/nuxt:__pkg__"],
+    deps = [
+        "//vue/tests/fixtures/nuxt:node_modules/vue",
+        "//vue/tests/fixtures/nuxt:tsconfig",
+        "//vue/tests/fixtures/nuxt/app/lib:format",
+    ],
+)
+
+javascript_types_sources(
+    name = "types_srcs",
+    testonly = True,
+    data = ["app.vue"],
+    visibility = ["//vue/tests/fixtures/nuxt:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

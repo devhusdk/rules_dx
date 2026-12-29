@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
@@ -33,24 +34,36 @@ var typesConfigExts = []string{".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".j
 
 func generateTypes(args language.GenerateArgs, project common.TypesProject, inProject bool, result *language.GenerateResult, rep common.Reporter) error {
 	root := inProject && project.Dir == args.Rel
-	source := inProject && !root && project.Covers(args.Rel)
+	owner, shared := "", false
+	bundle, inBundle := common.BundleDir(args.Config, args.Rel)
+	switch {
+	case inProject && !root && project.Covers(args.Rel):
+		owner, shared = project.Dir, true
+	case inBundle && bundle != args.Rel:
+		owner, shared = bundle, true
+	}
 	if root {
 		if err := generateTypesProject(args, project, result, rep); err != nil {
 			return err
 		}
 	}
-	if source {
-		files, err := common.TypesFiles(args.Config, args.Rel, rep.Fail)
+	if shared {
+		files, err := packageFiles(args.Config, args.Rel, rep)
 		if err != nil {
 			return err
 		}
 		if len(files) > 0 {
 			r := rule.NewRule(typesSourcesKind, typesSourcesName)
 			r.SetAttr("data", files)
-			r.SetAttr("visibility", []string{"//" + project.Dir + ":__pkg__"})
+			r.SetAttr("visibility", []string{"//" + owner + ":__pkg__"})
 			common.MarkFixtureTestonly(args, r)
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+		}
+	}
+	if inBundle && bundle == args.Rel {
+		if err := generateBundleSources(args, result, rep); err != nil {
+			return err
 		}
 	}
 	dropStaleTypes(args, result)
@@ -74,19 +87,11 @@ func generateTypesProject(args language.GenerateArgs, project common.TypesProjec
 	if err != nil {
 		return err
 	}
-	for _, dir := range dirs {
-		if _, owned := common.AncestorOwner(c, dir); !owned || common.HasBuildFile(c, dir) {
-			data = append(data, "//"+dir+":"+typesSourcesName)
-			continue
-		}
-		claimed, claimedErr := common.TypesFiles(c, dir, rep.Fail)
-		if claimedErr != nil {
-			return claimedErr
-		}
-		for _, name := range claimed {
-			data = append(data, strings.TrimPrefix(path.Join(dir, name), args.Rel+"/"))
-		}
+	sources, err := sourceLabels(args, dirs, rep)
+	if err != nil {
+		return err
 	}
+	data = append(data, sources...)
 	declared, err := common.DeclaredNpmPackages(c, args.Rel)
 	if err != nil {
 		return err
@@ -135,13 +140,87 @@ func generateTypesProject(args language.GenerateArgs, project common.TypesProjec
 	return nil
 }
 
+func generateBundleSources(args language.GenerateArgs, result *language.GenerateResult, rep common.Reporter) error {
+	dirs, err := common.SourceDirsBelow(args.Config, args.Rel, rep.Fail)
+	if err != nil {
+		return err
+	}
+	data, err := sourceLabels(args, dirs, rep)
+	if err != nil || len(data) == 0 {
+		return err
+	}
+	r := rule.NewRule(typesSourcesKind, common.BundleSourcesName)
+	r.SetAttr("data", data)
+	common.MarkFixtureTestonly(args, r)
+	result.Gen = append(result.Gen, r)
+	result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+	return nil
+}
+
+func sourceLabels(args language.GenerateArgs, dirs []string, rep common.Reporter) ([]string, error) {
+	var labels []string
+	for _, dir := range dirs {
+		pkg := packageOf(args.Config, dir, args.Rel)
+		if pkg != args.Rel {
+			if label := "//" + pkg + ":" + typesSourcesName; !slices.Contains(labels, label) {
+				labels = append(labels, label)
+			}
+			continue
+		}
+		files, err := common.TypesFiles(args.Config, dir, rep.Fail)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range files {
+			labels = append(labels, strings.TrimPrefix(path.Join(dir, name), args.Rel+"/"))
+		}
+	}
+	return labels, nil
+}
+
+func packageOf(c *config.Config, dir, top string) string {
+	for dir != top {
+		if _, owned := common.AncestorOwner(c, dir); !owned || common.HasBuildFile(c, dir) {
+			return dir
+		}
+		if dir = path.Dir(dir); dir == "." {
+			dir = ""
+		}
+	}
+	return dir
+}
+
+func packageFiles(c *config.Config, rel string, rep common.Reporter) ([]string, error) {
+	files, err := common.TypesFiles(c, rel, rep.Fail)
+	if err != nil {
+		return nil, err
+	}
+	below, err := common.SourceDirsBelow(c, rel, rep.Fail)
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range below {
+		if packageOf(c, dir, rel) != rel {
+			continue
+		}
+		held, heldErr := common.TypesFiles(c, dir, rep.Fail)
+		if heldErr != nil {
+			return nil, heldErr
+		}
+		for _, name := range held {
+			files = append(files, strings.TrimPrefix(path.Join(dir, name), rel+"/"))
+		}
+	}
+	return files, nil
+}
+
 func dropStaleTypes(args language.GenerateArgs, result *language.GenerateResult) {
 	if args.File == nil {
 		return
 	}
 	for _, r := range args.File.Rules {
 		ours := r.Kind() == typesKind && r.Name() == typesName ||
-			r.Kind() == typesSourcesKind && (r.Name() == typesSourcesName || r.Name() == globalsName) ||
+			r.Kind() == typesSourcesKind && (r.Name() == typesSourcesName || r.Name() == globalsName || r.Name() == common.BundleSourcesName) ||
 			r.Kind() == configKind && r.Name() == configName && r.Attr("generated_types") != nil && !common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile))
 		if ours && common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) == nil {
 			result.Empty = append(result.Empty, rule.NewRule(r.Kind(), r.Name()))

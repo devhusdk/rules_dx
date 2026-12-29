@@ -64,7 +64,7 @@ rust_test(
 
 rust_test(
     name = "import_test",
-    size = "medium",
+    size = "small",
     srcs = ["tests/import_test.rs"],
     data = [_SDK + "//:runtime"],
     env = {"DOTNET": "$(rootpath " + _SDK + "//:runtime)"},

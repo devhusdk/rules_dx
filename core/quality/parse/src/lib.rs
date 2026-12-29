@@ -178,6 +178,7 @@ pub struct Output {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Batch<'a> {
+    pub argv: &'a [String],
     pub around: &'a [(&'a str, &'a str)],
     pub config: Option<&'a str>,
     pub cwd: &'a Path,
@@ -408,7 +409,10 @@ fn every_finding(
         "gplint" => return gplint(tool_id, out, batch),
         "gersemi" => parse_gersemi(&out.stdout, &out.stderr, out.code, names),
         "gofumpt" => parse_gofumpt(&out.stdout, out.code, names),
-        "google_java_format" => parse_google_java_format(&out.stdout, out.code, names),
+        "google_java_format" => {
+            every_file_parsed(tool_id, out)?;
+            parse_google_java_format(&out.stdout, out.code, names)
+        }
         "graphql_eslint" => {
             exited_cleanly(tool_id, out)?;
             parse_graphql_eslint(&out.stdout, out.code, names)
@@ -435,7 +439,10 @@ fn every_finding(
             parse_julialint(&report, out.code, names)
         }
         "keep_sorted" => parse_keep_sorted_lint(&out.stdout, out.code, names),
-        "ktfmt" => parse_ktfmt(&out.stdout, out.code, names),
+        "ktfmt" => {
+            every_file_parsed(tool_id, out)?;
+            parse_ktfmt(&out.stdout, out.code, names)
+        }
         "kubeconform" => return kubeconform(tool_id, out, batch),
         "latexindent" => {
             return each_file(tool_id, batch, |name| {
@@ -779,6 +786,16 @@ fn exited_cleanly(tool_id: &str, out: &Output) -> Result<(), Failure> {
     Err(exit_failure(tool_id, "", out))
 }
 
+fn every_file_parsed(tool_id: &str, out: &Output) -> Result<(), Failure> {
+    if String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .any(|line| line.contains(": error: "))
+    {
+        return Err(exit_failure(tool_id, "", out));
+    }
+    Ok(())
+}
+
 fn exit_failure(tool_id: &str, label: &str, out: &Output) -> Failure {
     let code = out
         .code
@@ -802,10 +819,14 @@ fn schema(
     let name = sole_name(tool_id, batch)?;
     let rel = sole_rel(tool_id, batch)?;
     let (mut found, dependencies) = match parser.trim_end_matches("_errors") {
-        "capnp" => (
-            parse_capnp(&out.stderr, out.code, &[rel]).map_err(|err| failure(tool_id, err))?,
-            Vec::new(),
-        ),
+        "capnp" => {
+            let imported = batch.argv.last().map_or(rel, String::as_str);
+            (
+                parse_capnp(&out.stderr, out.code, &[imported])
+                    .map_err(|err| failure(tool_id, err))?,
+                Vec::new(),
+            )
+        }
         "flatc" => {
             let report = parse_flatc(&out.stdout, &out.stderr, out.code, &[name])
                 .map_err(|err| failure(tool_id, err))?;
@@ -2263,6 +2284,7 @@ pub fn diagnose(
         let rels: Vec<&str> = checked.iter().map(|file| file.1).collect();
         let texts: Vec<&[u8]> = checked.iter().map(|file| file.2).collect();
         let batch = Batch {
+            argv: &run.args,
             around: &around,
             config: config.as_deref(),
             cwd: root,
@@ -2302,6 +2324,7 @@ pub fn diagnose(
             (stage.parsers.len() > 2).then(|| of_step(2).collect());
         let rels: Vec<&str> = files.keys().map(String::as_str).collect();
         let batch = Batch {
+            argv: &[],
             around: &around,
             config: config.as_deref(),
             cwd: root,

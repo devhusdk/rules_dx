@@ -28,7 +28,7 @@ use dx_exec_core::lock_files::LockFilesError;
 use dx_exec_core::mixed_sets::mixed_sets;
 use dx_exec_generate::execute_generate_phase;
 use dx_exec_quality::check_build::UmbrellaChecks;
-use dx_exec_quality::{execute_quality_phase, guard_build_output};
+use dx_exec_quality::{execute_quality_phase, guard_build_output, report_committed_unchecked};
 use dx_exec_workflow::FinishedTests;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, PhaseWall, command_finished, command_started,
@@ -1214,15 +1214,16 @@ fn preflight(base: &Base<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Optio
             ));
         }
     }
-    if let Some(exit) = guard_build_output(
+    let committed_unchecked = match guard_build_output(
         base.tree,
         base.fork_point.as_deref(),
         request.common.output,
         out,
         err,
     ) {
-        return Some(exit);
-    }
+        Ok(note) => note,
+        Err(exit) => return Some(exit),
+    };
     if request.common.output == OutputMode::Json
         && let Err(exit) = emit_built(
             out,
@@ -1231,7 +1232,14 @@ fn preflight(base: &Base<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Optio
     {
         return Some(exit);
     }
-    None
+    report_committed_unchecked(
+        committed_unchecked.as_deref(),
+        base.command,
+        request.common.output,
+        out,
+        err,
+    )
+    .err()
 }
 
 fn capture_reports(

@@ -127,6 +127,10 @@ kotlin_library(
 
 ## Tests
 
+Put test files under `src/test/kotlin`, or in a multiplatform test source set such
+as `src/commonTest/kotlin` or `src/jvmTest/kotlin`. `dx generate` fails on a file
+that holds tests anywhere else, and prints the `git mv` that moves it.
+
 JUnit 4 tests run as they are. For JUnit 5 and later, set `runner`:
 
 ```starlark

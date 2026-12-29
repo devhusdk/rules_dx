@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//perl:defs.bzl", "perl_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//perl/tests:__pkg__"],
+)
+
+perl_test(
+    name = "script_path_test",
+    srcs = ["t/script_path.t"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

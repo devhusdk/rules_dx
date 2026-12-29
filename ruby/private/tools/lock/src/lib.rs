@@ -811,15 +811,6 @@ fn gem_deps(found: &Indexed) -> BTreeMap<String, serde_json::Value> {
 }
 
 fn gem_entry(gem: &Gem, failed: &dyn Fn(&str) -> Error) -> Result<Wanted, Error> {
-    let name = &gem.name;
-    for option in &gem.options {
-        if !matches!(option.key.as_str(), "require" | "platforms" | "platform") {
-            return Err(failed(&format!(
-                "gem {name} uses {}, which is not supported; only rubygems.org gems can be locked",
-                option.key
-            )));
-        }
-    }
     let mut requirements = gem
         .requirements
         .iter()

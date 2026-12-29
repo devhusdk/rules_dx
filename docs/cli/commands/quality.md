@@ -64,7 +64,7 @@ path:line:column: severity: message [tool/rule]
 
 A repeated finding prints once with a count, such as `(x3)`. A summary on stderr tells you how many files need changes and the `--apply` command. `--apply` lists each file it wrote.
 
-With `--output json`, you get `command_started`, then `diagnostic` events (`tool`, `rule`, `severity`, `message`, `count`, `origins`) and `change` events, then `command_finished`. A change's `effect` is `proposed`, `applied` or `refused`, and a refused one has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed` (with `error`), `outside_workspace`, `incomplete_collection`, `breaks_build`, `conflicting_digests` or `conflicting_candidates`. Notices include `changes_proposed`, `tool_skipped`, `findings_truncated` and `unreadable_file`.
+With `--output json`, you get `command_started`, then `diagnostic` events (`tool`, `rule`, `severity`, `message`, `count`, `origins`) and `change` events, then `command_finished`. A change's `effect` is `proposed`, `applied` or `refused`, and a refused one has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed` (with `error`), `outside_workspace`, `incomplete_collection`, `breaks_build`, `conflicting_digests` or `conflicting_candidates`. Notices include `changes_proposed`, `tool_skipped`, `findings_truncated` and `unreadable_file`. When `dx lint` or `dx check` finds no default branch or merge base, a `files_unchecked` notice says it checked the working tree only.
 
 Severities are `info`, `warning` and `error`.
 

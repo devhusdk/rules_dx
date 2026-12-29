@@ -59,7 +59,7 @@
 	],
 	"quality": {
 		"bzl": "fortran/private/quality:fortran.bzl",
-		"file_extensions": [".f", ".f03", ".f08", ".f90", ".f95"]
+		"file_extensions": [".f", ".f03", ".f08", ".f90", ".f95", ".for", ".fpp"]
 	},
 	"docs": {
 		"bzl": "tools/docs/fortran:aspect.bzl"

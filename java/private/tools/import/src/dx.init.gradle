@@ -104,6 +104,33 @@ def compilerPluginsOf = { project ->
         .sort()
 }
 
+def processorsOf = { project ->
+    project.configurations
+        .findAll { it.name ==~ /annotationProcessor|.*AnnotationProcessor|kapt((?!Classpath).)*/ }
+        .collectMany { it.dependencies.toList() }
+        .findAll { it instanceof ExternalModuleDependency && it.group != 'org.jetbrains.kotlin' }
+        .collect { "${it.group}:${it.name}".toString() }
+        .toSet()
+        .sort()
+}
+
+def optionsOf = { project ->
+    project.tasks.names
+        .findAll { it.startsWith('compile') && (it.endsWith('Java') || it.contains('Kotlin')) }
+        .collect { project.tasks.getByName(it) }
+        .collectMany { task ->
+            if (task instanceof JavaCompile) {
+                task.options.compilerArgs.collect { it.toString() }
+            } else if (task.hasProperty('compilerOptions') && task.compilerOptions.hasProperty('freeCompilerArgs')) {
+                task.compilerOptions.freeCompilerArgs.get().toList()
+            } else {
+                []
+            }
+        }
+        .toSet()
+        .sort()
+}
+
 def optInsOf = { project ->
     project.tasks.names
         .findAll { it.startsWith('compile') && it.contains('Kotlin') }
@@ -181,7 +208,9 @@ def describe = { project ->
         managed: managed,
         module: "${project.group}:${project.name}".toString(),
         opt_ins: optInsOf(project),
+        options: optionsOf(project),
         plugins: project.buildscript.configurations.classpath.dependencies.findAll { it.name.endsWith('.gradle.plugin') }*.group.toSet(),
+        processors: processorsOf(project),
         repositories: repositories.findAll { it instanceof MavenArtifactRepository && it.url.scheme != 'file' }.collect {
             new URI(it.url.scheme, null, it.url.host, it.url.port, it.url.path, null, null).toString()
         }.toSet(),

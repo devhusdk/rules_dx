@@ -42,10 +42,7 @@ var typescriptKinds = map[string]rule.KindInfo{
 	testKind:    common.WithData(common.LibraryKindInfo()),
 	binaryKind:  binaryKindInfo(),
 	configKind:  configKindInfo(),
-	packageKind: {
-		NonEmptyAttrs:  map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{"srcs": true},
-	},
+	packageKind: common.NpmPackageKindInfo(),
 }
 
 func configKindInfo() rule.KindInfo {
@@ -84,11 +81,12 @@ func NewLanguage() language.Language { return newLang() }
 
 func newLang() *typescriptLang {
 	return &typescriptLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
-		LanguageName: languageName,
-		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
-		Kinds:        allKinds,
-		DefsPackage:  "typescript:defs.bzl",
+		LanguageName:   languageName,
+		LibraryKind:    libraryKind,
+		NpmPackageKind: packageKind,
+		ExtraKinds:     []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
+		Kinds:          allKinds,
+		DefsPackage:    "typescript:defs.bzl",
 		KindDefs: map[string]string{
 			packageKind:      "@aspect_rules_js//npm:defs.bzl",
 			typesKind:        "javascript:defs.bzl",
@@ -380,7 +378,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		runs[p.Src], holders[p.Src] = true, holder
 		if IsEntryFile(p.Src) {
-			keepsLibrary[p.Src] = (p.Held || imported[p.Src]) && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
+			keepsLibrary[p.Src] = (p.Held || p.Exports || imported[p.Src]) && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
 		}
 	}
 	naming.JoinCycles(args, plans, func(p common.JSSource) bool {

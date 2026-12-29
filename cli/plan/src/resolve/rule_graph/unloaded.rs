@@ -1,7 +1,7 @@
-use super::unfetched::quoted_after;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::{Label, Repo};
 use dx_path::posix;
+use dx_process_core::bazel_errors::{self, quoted_after};
 use dx_tool_sys::text::plain_stderr;
 use std::path::Path;
 
@@ -73,7 +73,7 @@ impl LoadErrors {
     fn add(&mut self, entry: &str, roots: &[String]) {
         if entry.starts_with("Evaluation of query ")
             || entry.contains("An error occurred during the fetch of repository")
-            || entry.contains("no targets found beneath")
+            || entry.contains(bazel_errors::NO_TARGETS_BENEATH)
         {
             return;
         }
@@ -86,10 +86,10 @@ impl LoadErrors {
             }
             return;
         }
-        let download = quoted_after(entry, "no such package '@@", "//")
-            .filter(|_| entry.contains("download is disabled"));
-        let user = quoted_after(entry, "referenced by '", "'");
-        let skipped = quoted_after(entry, "Skipping '", "'")
+        let download = bazel_errors::missing_repository(entry)
+            .filter(|_| entry.contains(bazel_errors::DOWNLOAD_DISABLED));
+        let user = bazel_errors::referencer(entry);
+        let skipped = bazel_errors::skipped_pattern(entry)
             .and_then(Label::parse)
             .filter(|label| label.repo == Repo::Local);
         if let (Some(label), Some(_)) = (skipped, download) {
@@ -98,9 +98,9 @@ impl LoadErrors {
             if let ErrorPackage::Main(package) = package {
                 self.add_broken(package, download);
             }
-        } else if let Some(target) = quoted_after(entry, "no such target '", "'") {
+        } else if let Some(target) = bazel_errors::missing_target(entry) {
             let _new = self.absent_targets.insert(target.to_owned());
-        } else if let Some(package) = quoted_after(entry, "no such package '", "'") {
+        } else if let Some(package) = bazel_errors::missing_package(entry) {
             self.add_missing_package(entry, package, download, user);
         } else {
             self.add_located(entry, user, roots);
@@ -176,7 +176,7 @@ fn error_entries(text: &str) -> Vec<String> {
 }
 
 fn failed_package(entry: &str) -> Option<ErrorPackage> {
-    if let Some(package) = quoted_after(entry, "error loading package '", "'") {
+    if let Some(package) = bazel_errors::loading_package(entry) {
         return Some(main_package(package));
     }
     if let Some(rest) = entry.strip_prefix("package contains errors: ") {
@@ -221,7 +221,7 @@ fn build_file_package(line: &str, roots: &[String]) -> Option<ErrorPackage> {
 }
 
 fn named_package(line: &str) -> Option<ErrorPackage> {
-    let quoted = ["error loading package '", "no such package '"]
+    let quoted = [bazel_errors::LOADING_PACKAGE, bazel_errors::MISSING_PACKAGE]
         .into_iter()
         .find_map(|marker| line.split_once(marker))
         .and_then(|(_, tail)| tail.split('\'').next());

@@ -110,6 +110,7 @@ final class Dependencies {
       final Library library =
           new Library(group, artifact, version == null ? versions.get(name) : version);
       project.add("libraries", library.classifier(text(path, "classifier")));
+      project.add("processors", name);
     }
   }
 

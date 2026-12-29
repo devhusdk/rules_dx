@@ -22,6 +22,16 @@ PYTHON_CASES = [
         src = ":real_dirty.py",
     ),
     matrix_case(
+        name = "matrix_python_escape_lint_pass",
+        capability = "lint",
+        tool = "pydoclint",
+        binary = "//core/quality/tools/python:pydoclint",
+        source_class = "python",
+        generated = {
+            "matrix/escape_clean.py": "\"\"\"Matrix escape fixture.\"\"\"\n\nPATTERN = \"\\w\"\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_python_typecheck_pass",
         capability = "typecheck",
         tool = "ty",

@@ -48,7 +48,7 @@ find_output notice_a "${release}:notice_demo_a.txt"
 notice_a="${workspace}/${found}"
 find_output notice_b "${release}:notice_demo_b.txt"
 notice_b="${workspace}/${found}"
-run draft_dry_run bazel run //cli/cli:github_draft >"${stage}/draft-dry-run.log" 2>&1
+run draft_dry_run bazel run //cli/cli:github_draft -- "${stage}/draft" >"${stage}/draft-dry-run.log" 2>&1
 run release_tests bazel test "${release}:all" --noshow_progress >"${stage}/release-tests.log" 2>&1
 run signing_demo env RELEASE_SIGN_DRY_RUN=1 bazel run "${release}:signing_demo" >"${stage}/signing-dry-run.log" 2>&1
 run bcr_demo env BCR_DRY_RUN=1 bazel run "${release}:bcr_demo" >"${stage}/bcr-dry-run.log" 2>&1

@@ -732,6 +732,10 @@ fn summary_counts_findings_files_and_fixable() {
         "1 error(s), 1 warning(s) in 1 file(s), 1 fixable with --apply"
     );
     assert_eq!(findings_summary(&[], 3), "no findings in 3 target(s)");
+    assert_eq!(
+        findings_summary(&[], 0),
+        "nothing checked: no selected target has this check"
+    );
 }
 
 #[test]
@@ -1255,6 +1259,22 @@ fn collect_targets_rejects_a_cut_off_last_event() {
     assert_eq!(
         message,
         "invalid build events: event 2: cut off after 10 of 11 bytes"
+    );
+}
+
+#[test]
+fn collect_targets_rejects_a_stream_without_bazels_last_event() {
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
+    let bep = dir.path().join("open.bin");
+    let bytes = dx_bep_testing::encode_stream(
+        "{\"id\":{\"namedSet\":{\"id\":\"1\"}}}\n{\"id\":{\"targetCompleted\":{\"label\":\"//a:b\"}}}",
+    )
+    .expect("encode");
+    fs::write(&bep, bytes).expect("bep");
+    let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("open");
+    assert_eq!(
+        error.message(),
+        "invalid build events: ended before Bazel's last event"
     );
 }
 

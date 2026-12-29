@@ -1,5 +1,6 @@
 """Rust crates with CXX-Qt bridges for Qt Quick applications."""
 
+load("//core:entry.bzl", "dx_require_plain_list", "dx_srcs_with")
 load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//rust:defs.bzl", "rust_static_library")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
@@ -34,7 +35,10 @@ def qt_rust_library(
         visibility = None,
         **kwargs):
     """Declares a Rust crate with CXX-Qt bridges and the Qt C++ library they generate. `qt` is the Qt SDK repository, such as `"@my_qt"`. `None` uses the Qt SDK rules_dx pins."""
+    dx_require_plain_list("qt_rust_library", name, "bridges", bridges)
     srcs = srcs or []
+    for bridge in bridges:
+        srcs = dx_srcs_with(srcs, bridge)
     crate_features = crate_features or []
     deps = deps or []
     crate = dx_pick_kwargs(kwargs, ("aspect_hints", "deprecation", "tags", "testonly"))
@@ -44,7 +48,7 @@ def qt_rust_library(
         crate["crate_root"] = crate_root
     rust_static_library(
         name = name + "_rust",
-        srcs = srcs + [src for src in bridges if src not in srcs],
+        srcs = srcs,
         crate_name = crate_name or name,
         crate_features = crate_features,
         rustc_flags = rustc_flags,

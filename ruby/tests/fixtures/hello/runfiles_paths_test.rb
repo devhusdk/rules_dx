@@ -52,6 +52,22 @@ def kept_in_named_folder?(name)
   system({ "TEST_SRCDIR" => sources, "TEST_WORKSPACE" => "_main" }, RbConfig.ruby, "-e", code, real, link)
 end
 
+def one_copy_of_another_repository?
+  sources = File.join(ENV.fetch("TEST_TMPDIR"), "repositories")
+  FileUtils.mkdir_p(File.join(sources, "_main"))
+  files = { "whole.rb" => "require_relative \"whole/part\"\n", "whole/part.rb" => "" }
+  files.each do |name, text|
+    real = File.join(ENV.fetch("TEST_TMPDIR"), "external", "gem_repo", "lib", name)
+    link = File.join(sources, "gem_repo", "lib", name)
+    [real, link].each { |path| FileUtils.mkdir_p(File.dirname(path)) }
+    File.write(real, text)
+    File.symlink(real, link)
+  end
+  library = File.join(sources, "gem_repo", "lib")
+  code = 'require "whole"; exit $LOADED_FEATURES.include?(File.join(ARGV[0], "whole/part.rb"))'
+  system({ "TEST_SRCDIR" => sources, "TEST_WORKSPACE" => "_main" }, RbConfig.ruby, "-I", library, "-e", code, library)
+end
+
 def undeclared_source_loads?
   require_relative "main_outside_srcs"
   true
@@ -75,6 +91,12 @@ check("File.realpath left the runfiles in a Ractor", in_ractor == File.realpath(
 root = File.expand_path("../../../..", __dir__)
 check("the interpreter resolves into the workspace", !File.realpath(RbConfig.ruby).start_with?("#{root}/"))
 
+library = File.join(RbConfig::CONFIG.fetch("rubylibdir"), "rubygems.rb")
+check(
+  "a library of the interpreter resolves into the runfiles",
+  !File.realpath(library).start_with?("#{File.dirname(root)}/")
+)
+
 code = "exit File.realpath(ARGV[0]) == ARGV[1]"
 source = File.expand_path(__FILE__)
 kept = system(RbConfig.ruby, "-e", code, source, File.realpath(source), chdir: ENV.fetch("TEST_TMPDIR"))
@@ -85,6 +107,7 @@ check("a script on the command line cannot load a file beside it", loaded)
 
 check("a wrapper around File.realpath does not return", wrapped_realpath(__FILE__) == File.realpath(__FILE__))
 check("File.realpath fails in a folder with a name outside ASCII", kept_in_named_folder?("caf\u00e9"))
+check("require_relative in another repository left the runfiles", one_copy_of_another_repository?)
 check("__dir__ as the block of a thread is not nil", Thread.new(&method(:__dir__)).value.nil?)
 check("the start-up code is an ancestor of every object", Object.ancestors.map(&:to_s).grep(/RulesDx/).empty?)
 

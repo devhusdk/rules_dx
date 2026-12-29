@@ -70,7 +70,7 @@ fn shared_name(group: &str, artifacts: &[String]) -> (String, String) {
     (short, long)
 }
 
-pub(crate) fn text(entries: &[Entry], bundles: &Bundles) -> String {
+pub(crate) fn text(entries: &[Entry], bundles: &Bundles, excluded: &[String]) -> String {
     let mut shared: BTreeMap<(&str, &str), Vec<String>> = BTreeMap::new();
     for entry in entries {
         if let Some((group, artifact)) = entry.key.module.split_once(':') {
@@ -115,6 +115,10 @@ pub(crate) fn text(entries: &[Entry], bundles: &Bundles) -> String {
         .map(|(name, entry)| (name, library(entry, &references)))
         .collect();
     let mut out = String::new();
+    if !excluded.is_empty() {
+        let listed: Vec<String> = excluded.iter().map(|module| quoted(module)).collect();
+        let _written = writeln!(out, "excluded_artifacts = [{}]\n", listed.join(", "));
+    }
     if !versions.is_empty() {
         out.push_str("[versions]\n");
         for (name, version) in versions {
@@ -175,6 +179,7 @@ pub(crate) fn amended(
     existing: &str,
     entries: &[Entry],
     bundles: &Bundles,
+    excluded: &[String],
 ) -> Result<String, dx_manifest::Error> {
     let wanted: Vec<CatalogLibrary> = entries
         .iter()
@@ -190,5 +195,5 @@ pub(crate) fn amended(
             members: members.clone(),
         })
         .collect();
-    amend_catalog(existing, &wanted, &named)
+    amend_catalog(existing, &wanted, &named, excluded)
 }

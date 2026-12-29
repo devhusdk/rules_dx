@@ -3,6 +3,7 @@ use dx_exec_core::failure::Failure;
 use dx_module_bazel::IgnoredDirs;
 use dx_path::bazel_package;
 use dx_plan::resolve::{QueryRunner, ResolveError, RuleGraph};
+use dx_process_core::capture;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -18,18 +19,22 @@ pub(super) enum Unavailable {
     NotGit,
 }
 
-fn inside_work_tree(workspace: &Path, runner: &dyn QueryRunner) -> bool {
-    git_output(
+fn inside_work_tree(workspace: &Path, runner: &dyn QueryRunner) -> Result<bool, Unavailable> {
+    let answer = git_output(
         runner,
         workspace,
         "rev-parse --is-inside-work-tree",
         &["rev-parse", "--is-inside-work-tree"],
-    )
-    .is_ok_and(|out| String::from_utf8_lossy(&out).trim() == "true")
+    );
+    match answer {
+        Ok(out) => Ok(out.trim_ascii() == b"true"),
+        Err(_) if capture::no_repository(workspace) => Ok(false),
+        Err(error) => Err(Unavailable::Failed(error.message().to_owned())),
+    }
 }
 
 pub(super) fn candidate(workspace: &Path, runner: &dyn QueryRunner) -> Option<Candidate> {
-    if !inside_work_tree(workspace, runner) {
+    if !inside_work_tree(workspace, runner).is_ok_and(|inside| inside) {
         return None;
     }
     let sha = git_output(
@@ -91,7 +96,7 @@ pub(super) fn tracked_orphans(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, Unavailable> {
-    if !inside_work_tree(workspace, runner) {
+    if !inside_work_tree(workspace, runner)? {
         return Err(Unavailable::NotGit);
     }
     let listed = git_output(
@@ -234,12 +239,27 @@ mod tests {
 
     #[test]
     fn not_a_work_tree_is_unavailable() {
-        let dir = workspace(&["BUILD.bazel"], "");
+        let test = "coverage_candidate::tests::not_a_work_tree_is_unavailable";
+        dx_testing::outside_git(test, || {
+            let dir = workspace(&["BUILD.bazel"], "");
+            let query = script();
+            query.script_checkout_git(128, "");
+            assert_eq!(
+                tracked_orphans(dir.path(), &query, &[]),
+                Err(Unavailable::NotGit)
+            );
+        });
+    }
+
+    #[test]
+    fn a_repository_git_refuses_to_read_is_an_error_with_git_s_message() {
+        let dir = workspace(&["BUILD.bazel", ".git/HEAD"], "");
         let query = script();
-        query.script_checkout_git(128, "");
-        assert_eq!(
-            tracked_orphans(dir.path(), &query, &[]),
-            Err(Unavailable::NotGit)
+        query.script_failure(128, "fatal: detected dubious ownership in repository\n");
+        let found = tracked_orphans(dir.path(), &query, &[]);
+        assert!(
+            matches!(&found, Err(Unavailable::Failed(message)) if message.contains("dubious ownership")),
+            "{found:?}"
         );
     }
 

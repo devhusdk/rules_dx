@@ -143,13 +143,14 @@ fn check_aab(bundletool: &Path, package: &Path) -> Result<Vec<String>, Failure> 
     if !validated.success() {
         return Err(reject(format!(
             "bundletool validate rejects {shown}: {}",
-            validated.first_reason()
+            validated.why()
         )));
     }
     let manifest = run(&["dump", "manifest", &bundle, "--module=base"]);
     if !manifest.success() {
         return Err(reject(format!(
-            "{shown} has no readable base module manifest"
+            "{shown} has no readable base module manifest: {}",
+            manifest.why()
         )));
     }
     if !unresolved(&manifest.text, "").is_empty() {
@@ -157,7 +158,7 @@ fn check_aab(bundletool: &Path, package: &Path) -> Result<Vec<String>, Failure> 
         if !resources.success() {
             return Err(reject(format!(
                 "{shown} has no readable resources: {}",
-                resources.first_reason()
+                resources.why()
             )));
         }
         let missing = unresolved(&manifest.text, &resources.text);

@@ -1,0 +1,118 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//fortran:defs.bzl", "fortran_library", "fortran_test")
+
+write_file(
+    name = "base_for",
+    out = "base.for",
+    content = [
+        "c     fixed form comment",
+        "      module base",
+        "      integer, parameter :: unit = 1",
+        "      end module",
+        "",
+    ],
+)
+
+write_file(
+    name = "lower_fpp_fpp",
+    out = "lower_fpp.fpp",
+    content = [
+        "#define VALUE 1",
+        "      module lower_fpp_mod",
+        "      use base",
+        "      contains",
+        "      integer function from_lower_fpp()",
+        "      from_lower_fpp = VALUE * unit",
+        "      end function",
+        "      end module",
+        "",
+    ],
+)
+
+write_file(
+    name = "plain_for",
+    out = "plain.for",
+    content = [
+        "      module plain_mod",
+        "      use base",
+        "      contains",
+        "      integer function from_plain()",
+        "      from_plain = unit",
+        "      end function",
+        "      end module",
+        "",
+    ],
+)
+
+write_file(
+    name = "upper_for_FOR",
+    out = "upper_for.FOR",
+    content = [
+        "#define VALUE 1",
+        "      module upper_for_mod",
+        "      use base",
+        "      contains",
+        "      integer function from_upper_for()",
+        "      from_upper_for = VALUE * unit",
+        "      end function",
+        "      end module",
+        "",
+    ],
+)
+
+write_file(
+    name = "upper_fpp_FPP",
+    out = "upper_fpp.FPP",
+    content = [
+        "#define VALUE 1",
+        "      module upper_fpp_mod",
+        "      use base",
+        "      contains",
+        "      integer function from_upper_fpp()",
+        "      from_upper_fpp = VALUE * unit",
+        "      end function",
+        "      end module",
+        "",
+    ],
+)
+
+write_file(
+    name = "legacy_test_f90",
+    out = "legacy_test.f90",
+    content = [
+        "program legacy_test",
+        "  use plain_mod",
+        "  use upper_for_mod",
+        "  use lower_fpp_mod",
+        "  use upper_fpp_mod",
+        "  implicit none",
+        "  integer :: total",
+        "  total = from_plain() + from_upper_for() + from_lower_fpp() + from_upper_fpp()",
+        "  if (total /= 4) error stop \"a legacy source did not link\"",
+        "end program legacy_test",
+        "",
+    ],
+)
+
+fortran_library(
+    name = "legacy",
+    srcs = [
+        "base.for",
+        "lower_fpp.fpp",
+        "plain.for",
+        "upper_for.FOR",
+        "upper_fpp.FPP",
+    ],
+)
+
+fortran_test(
+    name = "legacy_test",
+    srcs = ["legacy_test.f90"],
+    deps = [":legacy"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

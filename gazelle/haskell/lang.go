@@ -126,9 +126,26 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Declares: ParseModule,
 		Wrap:     common.WrapImportSet,
 	}, rep)
+	addBootFiles(args, result.Gen)
 	setCabalOptions(args, result.Gen)
 	addCabalPaths(args, &result, rep)
 	return result
+}
+
+func addBootFiles(args language.GenerateArgs, gen []*rule.Rule) {
+	for _, r := range gen {
+		srcs := r.AttrStrings("srcs")
+		boots := []string{}
+		for _, src := range srcs {
+			boot := src + bootSuffix
+			if slices.Contains(args.RegularFiles, boot) {
+				boots = append(boots, boot)
+			}
+		}
+		if len(boots) > 0 {
+			r.SetAttr("srcs", slices.Sorted(slices.Values(slices.Concat(srcs, boots))))
+		}
+	}
 }
 
 func cabalSetups(args language.GenerateArgs, rep common.Reporter) map[string]bool {

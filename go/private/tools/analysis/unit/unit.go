@@ -231,6 +231,14 @@ func filterOwned(tree map[string]map[string]json.RawMessage, owned []string, roo
 	return tree
 }
 
+func firstError(raw json.RawMessage, root string) string {
+	var list []diagnostic
+	if err := json.Unmarshal(raw, &list); err != nil || len(list) == 0 {
+		return string(raw)
+	}
+	return relative(list[0].Posn, root) + ": " + list[0].Message
+}
+
 func emit(out string, cfg *Config, tree Tree) error {
 	if tree == nil {
 		tree = Tree{}
@@ -520,7 +528,11 @@ func run(name string, tools []Tool, args []string, stderr io.Writer) (int, error
 		}
 		merged = mergeDiagnostics(merged, byAnalyzer)
 	}
+	typecheck := merged[TypecheckRule]
 	owned := filterOwned(Tree{cfg.ImportPath: merged}, cfg.OwnedFiles, root)
+	if _, kept := owned[cfg.ImportPath][TypecheckRule]; typecheck != nil && !kept {
+		return 0, emitError(requests, &cfg, firstError(typecheck, root))
+	}
 	return 0, emitAll(requests, &cfg, func(r request) Tree {
 		tree := Tree{cfg.ImportPath: ownedBy(r, owned[cfg.ImportPath])}
 		if r.tool.Filter != nil {

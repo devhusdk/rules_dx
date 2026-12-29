@@ -21,7 +21,7 @@ const (
 )
 
 func TestNames(t *testing.T) {
-	for name, want := range map[string]bool{"greet.f90": true, "greet.F08": true, "legacy.f": true, "greet.f90.bak": false, "greet.inc": false} {
+	for name, want := range map[string]bool{"greet.f90": true, "greet.F08": true, "legacy.f": true, "old.for": true, "old.FPP": true, "greet.f90.bak": false, "greet.inc": false} {
 		if got := isSupported(name); got != want {
 			t.Errorf("isSupported(%q) = %v, want %v", name, got, want)
 		}

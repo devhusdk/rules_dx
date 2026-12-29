@@ -6,7 +6,7 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-var SupportedExts = []string{".hs"}
+var SupportedExts = []string{".hs", ".hsc", ".lhs"}
 
 var TestSourceSuffixes = []string{"Spec", "Test", "Tests"}
 
@@ -29,6 +29,8 @@ func TestTargetName(src string) (string, error) {
 	}
 	return common.UnitTestName(name), nil
 }
+
+const bootSuffix = "-boot"
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 

@@ -1,6 +1,6 @@
 use core::fmt::Display;
 use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::{Ecosystem, PnpmLayout, PythonLeftOut, ResolvedSet};
+use dx_adopt::dependency_sets::{Ecosystem, PnpmLayout, ResolvedSet};
 use dx_adopt::{SourceTree, UnlockedManifest};
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::Location;
@@ -162,7 +162,11 @@ pub(super) fn wire_module<'tree>(
         }
     }
     seed_go_sums(request, env, &mut wiring);
-    let hubs = dx_adopt::plan_lock_hubs(env.tree).map(|hubs| (hubs.notes, hubs.edit));
+    let planned = dx_adopt::plan_lock_hubs(env.tree);
+    for unread in planned.iter().flat_map(|hubs| &hubs.unread) {
+        wiring.failed(env.err, unread.clone());
+    }
+    let hubs = planned.map(|hubs| (hubs.notes, hubs.edit));
     if matches!(hubs, Ok((_, Some(_)))) && !has_root_build(workspace) {
         wiring.pending(
             env.err,
@@ -203,7 +207,7 @@ fn warn_python_ranges(env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
                         env.err,
                         format!(
                             "{}, then run uv lock; until then, a package whose wheels all need a newer Python is built from source",
-                            allow_python(&left_out)
+                            left_out.advice()
                         ),
                     );
                 }
@@ -211,17 +215,6 @@ fn warn_python_ranges(env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
             Err(error) => wiring.failed(env.err, unread("Python versions", &error)),
         }
     }
-}
-
-fn allow_python(left_out: &PythonLeftOut) -> String {
-    let PythonLeftOut {
-        manifest,
-        python,
-        requires,
-    } = left_out;
-    format!(
-        "{manifest} has requires-python = \"{requires}\", but rules_dx runs Python {python}; change requires-python to allow {python}"
-    )
 }
 
 fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
@@ -691,13 +684,10 @@ pub(super) fn seed_uv_lock(
         } else {
             format!("{dir}/{name}")
         };
-        if let Ok(Some(left_out)) = dependency_sets::python_left_out(env.workspace, &manifest) {
+        if let Some(advice) = dependency_sets::python_advice(env.workspace, &[manifest]) {
             wiring.failed(
                 env.err,
-                format!(
-                    "{lock} not written: {}, then run dx generate --apply again",
-                    allow_python(&left_out)
-                ),
+                format!("{lock} not written: {advice}, then run dx generate --apply again"),
             );
             return;
         }

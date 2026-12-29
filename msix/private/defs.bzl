@@ -4,6 +4,7 @@ load("//core:cells.bzl", "unsupported")
 load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
 load("//core:platform_key.bzl", "arch_name", "on_windows")
+load("//core:wrapper.bzl", "dx_dict", "dx_list")
 load("//powershell:defs.bzl", "powershell_binary")
 load(":pins.bzl", "MAX_VERSION_TESTED", "MIN_VERSION")
 load(":toolchain.bzl", "NEEDS_TOOLS_ON_WINDOWS")
@@ -206,12 +207,13 @@ def msix_sign(name, package, target_compatible_with = None, **kwargs):
     """Declares a run target that signs a copy of one MSIX package."""
     package = str(package)
     signtool = str(Label("//msix/private:signtool"))
-    data = list(kwargs.pop("data", []))
-    env = dict(kwargs.pop("env", {}))
-    deps = list(kwargs.pop("deps", []))
-    srcs = list(kwargs.pop("srcs", []))
-    env["DX_MSIX_PACKAGE"] = "$(rlocationpaths " + package + ")"
-    env["DX_MSIX_SIGNTOOL"] = "$(rlocationpaths " + signtool + ")"
+    data = dx_list(kwargs.pop("data", None))
+    env = dx_dict(kwargs.pop("env", None)) | {
+        "DX_MSIX_PACKAGE": "$(rlocationpaths " + package + ")",
+        "DX_MSIX_SIGNTOOL": "$(rlocationpaths " + signtool + ")",
+    }
+    deps = dx_list(kwargs.pop("deps", None))
+    srcs = dx_list(kwargs.pop("srcs", None))
     powershell_binary(
         name = name,
         srcs = [Label("//msix/private:sign.ps1")] + srcs,

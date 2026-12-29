@@ -1,0 +1,36 @@
+Upstream: held (ldc-developers/ldc)
+Why: On Windows, `DefineTestOneInput` of `ldc.libfuzzer` calls `rt_init` from a CRT constructor of priority 10, which runs before the default-priority CRT constructors that register druntime's garbage collectors, so a module constructor that allocates ends the program with "No GC was initialized". The patch calls `rt_init` from the first `LLVMFuzzerTestOneInput` instead.
+--- a/import/ldc/libfuzzer.di
++++ b/import/ldc/libfuzzer.di
+@@ -34,16 +34,7 @@
+ {
+     static if (initializeDRuntime)
+     {
+-        // Do druntime initialization and de-initialization through module ctor/dtor.
+-        // Choose a low priority = 10, to hopefully init before (de-init after) standard D module ctors (dtors).
+         __gshared static bool runtimeInitialized = false;
+-        pragma(crt_constructor, 10)
+-        void initDRuntime()
+-        {
+-            import core.runtime : rt_init;
+-            rt_init();
+-            runtimeInitialized = true;
+-        }
+ 
+         pragma(crt_destructor, 10)
+         void terminateDRuntime()
+@@ -58,6 +49,14 @@
+     pragma(mangle, "LLVMFuzzerTestOneInput") // Work around https://issues.dlang.org/show_bug.cgi?id=12575
+     extern (C) int LLVMFuzzerTestOneInput(const(ubyte*) data, size_t size)
+     {
++        static if (initializeDRuntime)
++        {
++            if (!runtimeInitialized)
++            {
++                import core.runtime : rt_init;
++                runtimeInitialized = rt_init() != 0;
++            }
++        }
+         try
+         {
+             // Call the user's function

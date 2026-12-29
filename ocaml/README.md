@@ -64,6 +64,11 @@ you ship it.
 `dune-project`, when the root has no `*.opam` yet, and locks new versions.
 `(pin ...)` sources and `dune.lock` are ignored.
 
+### Lexers
+
+For each `lexer.mll`, `dx generate --apply` adds an `ocaml_lex` rule that writes
+`lexer.ml`, and an `ocaml_module` for it.
+
 ### Compiler libraries
 
 Add these to `deps` when you need them: `@rules_dx//ocaml:unix`,
@@ -137,8 +142,8 @@ modules they name. For a program in another file, change it to `ocaml_binary` an
 `src` to `main`.
 
 With a `dune` file, the stanzas decide: `executable` and `test` stanzas become
-binaries and tests, `library` modules stay namespaced (`Shop.Cart`), `ppx` and
-copy rules are followed, and stanzas off in the `dev` profile are skipped. `dune`
+binaries and tests, `library` modules stay namespaced (`Shop.Cart`), `ppx`,
+`-open` flags and copy rules are followed, and stanzas off in the `dev` profile are skipped. `dune`
 files in OCaml syntax are not read. Your own targets stay as they are.
 
 ```starlark

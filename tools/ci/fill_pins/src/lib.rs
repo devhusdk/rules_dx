@@ -238,7 +238,6 @@ pub struct Check<'a> {
     pub dir: &'a Path,
     pub current: &'a str,
     pub repo: &'a str,
-    pub filled: bool,
 }
 
 pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<(), String>>(
@@ -251,13 +250,9 @@ pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<()
         dir,
         current,
         repo,
-        filled,
     } = check;
     if current.lines().any(|line| line == "PINS = {}") {
-        if filled {
-            return Err("pins.bzl has empty pins".to_owned());
-        }
-        return Ok(());
+        return Err("pins.bzl has empty pins".to_owned());
     }
     fetch()?;
     if fill(tag, dir, current, repo, verify)? != current {

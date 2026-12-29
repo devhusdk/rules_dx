@@ -197,6 +197,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					case s.CommonSource != nil && r.Kind() == s.LibraryKind:
 						s.setCommonSources(r)
 					case tests == nil || r.Kind() != tests.Kind:
+					case !placedJVMTests(args, s.LanguageName, r, parseFile, rep):
 					case s.TestClass:
 						setJVMRunner(args, r, testRunner(args.Config, As[junitUse](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
@@ -368,7 +369,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			if ok {
 				delete(parsed, path)
 			} else {
-				content, err := ReadOptional(path)
+				content, err := ReadOptionalText(path)
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
@@ -428,6 +429,23 @@ func projectOrdered(order orderSrcs, listed map[string]int) orderSrcs {
 }
 
 func NewClassLang(s ClassLangSpec) *SingleLang { return NewSingleLang(s.Spec()) }
+
+func placedJVMTests(args language.GenerateArgs, lang string, r *rule.Rule, parse func([]byte) ParsedSource, rep Reporter) bool {
+	placed := true
+	for _, src := range r.AttrStrings("srcs") {
+		file := path.Join(args.Rel, src)
+		if inMavenTestFolder(file) {
+			continue
+		}
+		var pkg string
+		for _, parsed := range readParsed(args, []string{src}, parse) {
+			pkg = parsed.Package
+		}
+		rep.Fail(InPackage(args.Rel), "%s: %s holds tests, and test files are under src/test/%s: %s", lang, file, lang, mavenTestMove(file, args.Rel, pkg, lang))
+		placed = false
+	}
+	return placed
+}
 
 func (s ClassLangSpec) setCommonSources(r *rule.Rule) {
 	if s.CommonSource == nil {

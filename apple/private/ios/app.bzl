@@ -13,6 +13,7 @@ load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_obj
 load("//apple/private/bundle:validate.bzl", "min_os_version", "require_min_os_version")
 load("//apple/private/xcode:version.bzl", "xcode_transition")
 load("//cc/private/quality:checks.bzl", "CC_AND_OBJC_SOURCE_SPECS")
+load("//core:entry.bzl", "dx_require_plain_list")
 load("//core:fuzz_bench.bzl", "dx_public_tags")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS")
@@ -329,6 +330,9 @@ def apple_ios_app(
         visibility = None):
     """Builds one upstream iOS application bundle."""
     ios_version = require_min_os_version("apple_ios_app", name, "ios", min_os)
+    dx_require_plain_list("apple_ios_app", name, "frameworks", frameworks)
+    dx_require_plain_list("apple_ios_app", name, "resources", resources)
+    dx_require_plain_list("apple_ios_app", name, "srcs", srcs)
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
@@ -488,6 +492,8 @@ _xctest_selection = rule(
 
 def ios_xctest_selection(name, device_type, os_version, srcs, deps, min_os = {}):
     """Fails analysis when an iOS app test declaration is invalid."""
+    dx_require_plain_list("apple_ios_app_test", name, "srcs", srcs)
+    dx_require_plain_list("apple_ios_app_test", name, "deps", deps)
     _xctest_selection(
         name = name,
         device_type = device_type,
@@ -857,6 +863,8 @@ def apple_ios_xcframework(
         testonly = None,
         visibility = None):
     """Builds and checks one XCFramework over a Rust static library and public headers."""
+    dx_require_plain_list("apple_ios_xcframework", name, "hdrs", hdrs)
+    dx_require_plain_list("apple_ios_xcframework", name, "resources", resources)
     ios_version = require_min_os_version("apple_ios_xcframework", name, "ios", min_os)
     deps = deps or []
     tags = tags or []

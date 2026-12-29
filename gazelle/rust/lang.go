@@ -112,6 +112,7 @@ type targetImports struct {
 	mirrorDirs    map[string]string
 	pathRefs      []string
 	pathRefsTest  []string
+	macroRefs     []string
 	shadowedRefs  []string
 	shadowedTest  []string
 	libraryRefs   []string

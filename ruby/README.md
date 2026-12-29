@@ -8,8 +8,9 @@ The [Ruby page](https://devhusdk.github.io/rules_dx/docs/languages/ruby.html) sh
 ### Gems
 
 List your gems in `Gemfile`, one per line, such as `gem "rack", "3.1.8"`. dx
-doesn't run the file, so an `if`, a variable or `eval_gemfile` is an error. Then
-run `dx generate --apply`. It writes `ruby.lock.json` and `Gemfile.lock` and adds
+doesn't run the file, so an `if`, a variable, `eval_gemfile`, `gemspec`, `path:`
+or `git:` is an error. `dx init --apply` turns such a `Gemfile` into a plain one
+and keeps yours as `Gemfile.old`. Then run `dx generate --apply`. It writes `ruby.lock.json` and `Gemfile.lock` and adds
 the `@gems` hub (a Bazel repository with a target per locked gem) to
 `MODULE.bazel`. Depend on `@gems` for the whole bundle or `@gems//<name>` for one
 gem; dx adds the gem a `require` names. A gem that ships only platform builds,
@@ -118,6 +119,10 @@ ruby.native_gem(
 `require` finds a file by its path below the last `lib`, `spec` or `test` folder,
 from your `srcs` and `deps`: `require "geometry/rectangle"` loads
 `lib/geometry/rectangle.rb`. Load anything else with `require_relative`.
+
+A test under a `test` or `spec` folder that also holds other files, such as
+fixtures and templates, gets them as `data` through a `test_data` `filegroup`.
+Rails apps get theirs from `rails_test`.
 
 A spec also loads what the `--require` lines of the nearest `.rspec` name. A
 target also depends on the `.rb` files its sources name from `__dir__` or

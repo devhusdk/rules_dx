@@ -2177,6 +2177,15 @@ name = "dx_manifest_testing"
 version = "0.0.0"
 
 [[package]]
+name = "dx_lock_seed"
+version = "0.0.0"
+dependencies = [
+ "flate2",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "dx_merge"
 version = "0.0.0"
 dependencies = [

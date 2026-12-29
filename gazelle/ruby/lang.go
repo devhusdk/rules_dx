@@ -19,7 +19,7 @@ const languageName = "ruby"
 var rubyKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	BinaryKind:  common.LibraryKindInfo(),
-	TestKind:    common.LibraryKindInfo(),
+	TestKind:    common.LibraryKindInfo("data"),
 }
 
 type rubyLang struct{ *common.SingleLang }
@@ -71,6 +71,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	required := requiredInPackage(args, rep)
+	var data []string
+	if group, found := common.TestDataLabel(args.Config, testData, args.Rel); found {
+		data = []string{group}
+	}
 	runners := make(map[string]string)
 	preloads := make(map[string][]string)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
@@ -125,6 +129,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 						preloads[name] = setup.imports
 					}
 				}
+				common.NewEntries(args, kinds).Set(r, "data", data, func(entry string, _ common.EntryKind) bool { return common.IsTestDataLabel(entry) })
 				return r, nil
 			},
 		},
@@ -206,8 +211,20 @@ func gemRepo(c *config.Config, name string) string {
 	return labels[0].Repo
 }
 
+var testData = common.TestDataSpec{
+	Folders:      []string{"test", "spec"},
+	IsTest:       func(pkg, name string) bool { return isSupported(name) && IsTestSource(pkg, name) },
+	IsSource:     isSupported,
+	TestExcludes: []string{"**/*_test.rb", "**/*_spec.rb"},
+	Owned: func(c *config.Config, rel string) bool {
+		_, owned := railsOwner(c, rel)
+		return owned
+	},
+}
+
 func init() {
 	common.RegisterLanguage(NewLanguage)
+	common.RegisterTestData(testData)
 	common.RegisterProjectFolders(sourceRoots)
 	common.RegisterFolderOwner(railsOwner)
 }

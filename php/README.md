@@ -88,6 +88,30 @@ A test runs on a read-only copy of its sources, so write under
 `sys_get_temp_dir()`. A test that expects a deprecation with
 `expectUserDeprecationMessage()` needs `#[IgnoreDeprecations]`.
 
+### Pest
+
+Write `test()` or `it()` files and lock `pestphp/pest`; `dx generate --apply`
+gives each a `php_test` that runs it with Pest:
+
+```starlark
+php_test(
+    name = "sum_test",
+    srcs = ["tests/SumTest.php"],
+    deps = [
+        ":app",
+        "@composer//pestphp/pest",
+    ],
+)
+```
+
+A `php_test` runs Pest when `pestphp/pest` is in its `deps`, directly or not.
+`--test_filter`, test reports and coverage work as above. `dx generate` adds
+`tests/Pest.php`, `tests/Helpers`, `tests/Expectations` and datasets to the
+tests that need them. Snapshot updates and other Pest command-line options are
+not supported. Each run prints a `mkdir(): Read-only file system` warning from
+Pest's mutation plugin; it doesn't fail the test, and mutation testing does not
+run.
+
 ## Generate
 
 `dx generate` writes `php_library`, `php_test` and `php_binary`, and you don't
@@ -95,7 +119,8 @@ need directives for Composer packages.
 
 - A package gets its own `.php` files and everything under `src/` without a
   `BUILD` file. Folders that use each other in a circle are merged.
-- Each `*Test.php` outside `src/` that declares a test class gets a `php_test`.
+- Each `*Test.php` outside `src/` that declares a test class, or calls Pest's
+  `test()`, `it()`, `describe()`, `arch()` or `todo()`, gets a `php_test`.
   Other files under `tests/` and `test/` go to `<package>_test_support`.
 - `autoload-dev.files` and the `bootstrap` of `phpunit.xml` are wired into your
   tests. Each `php_test` gets the nearest `phpunit.xml` as `config`, unless you set

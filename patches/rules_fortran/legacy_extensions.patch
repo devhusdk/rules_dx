@@ -1,0 +1,44 @@
+Upstream: held (miinso/rules_fortran)
+--- a/fortran/private/compile.bzl
++++ b/fortran/private/compile.bzl
+@@ -12,9 +12,9 @@
+ )
+ 
+ # the one place source extensions are listed (without the dot, as File.extension gives them)
+-_FIXED_FORM_EXTENSIONS = ["f", "F"]
++_FIXED_FORM_EXTENSIONS = ["f", "for", "F", "FOR", "fpp", "FPP"]
+ _FREE_FORM_EXTENSIONS = ["f90", "f95", "f03", "f08", "F90", "F95", "F03", "F08"]
+-_PREPROCESSED_EXTENSIONS = ["F", "F90", "F95", "F03", "F08"]
++_PREPROCESSED_EXTENSIONS = ["F", "FOR", "fpp", "FPP", "F90", "F95", "F03", "F08"]
+ 
+ # attrs of every rule that compiles sources (fortran_library, fortran_binary, fortran_test)
+ COMPILE_ATTRS = {
+--- a/fortran/private/tools/module_order.c
++++ b/fortran/private/tools/module_order.c
+@@ -352,15 +352,21 @@
+     return k > 0 && path->s[k - 1] == '.' ? path->s + k : "";
+ }
+ 
++static int is_one_of(const char* e, const char* const* names, size_t n) {
++    for (size_t i = 0; i < n; i++) {
++        if (strcmp(e, names[i]) == 0) return 1;
++    }
++    return 0;
++}
++
+ static int is_fixed_form(const str* path) {
+-    const char* e = extension(path);
+-    return strcmp(e, "f") == 0 || strcmp(e, "F") == 0;
++    static const char* const names[] = {"f", "for", "F", "FOR", "fpp", "FPP"};
++    return is_one_of(extension(path), names, sizeof(names) / sizeof(names[0]));
+ }
+ 
+ static int is_preprocessed(const str* path) {
+-    const char* e = extension(path);
+-    return strcmp(e, "F") == 0 || strcmp(e, "F90") == 0 || strcmp(e, "F95") == 0 || strcmp(e, "F03") == 0 ||
+-           strcmp(e, "F08") == 0;
++    static const char* const names[] = {"F", "FOR", "fpp", "FPP", "F90", "F95", "F03", "F08"};
++    return is_one_of(extension(path), names, sizeof(names) / sizeof(names[0]));
+ }
+ 
+ /* ---- sorted lookup ---- */

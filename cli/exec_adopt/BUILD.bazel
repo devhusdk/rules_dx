@@ -45,6 +45,7 @@ rust_library(
         "//cli/generate:dx_shipped_configs",
         "//cli/http:dx_http",
         "//cli/import:dx_import",
+        "//cli/lock_seed:dx_lock_seed",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",
@@ -95,6 +96,7 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_adopt",
     crate_name = "dx_exec_adopt",
+    shard_count = 4,
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -114,6 +116,7 @@ rust_test(
         "//cli/generate:dx_shipped_configs",
         "//cli/http:dx_http",
         "//cli/import:dx_import",
+        "//cli/lock_seed:dx_lock_seed",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",

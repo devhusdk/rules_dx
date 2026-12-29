@@ -200,7 +200,13 @@ fn git_history(args: &[String]) -> io::Result<ExitCode> {
     let joined = args.join(" ");
     let mut out = io::stdout().lock();
     match args.first().map(String::as_str) {
+        Some("rev-parse") => writeln!(out, "{}", Path::new("shallow-repository").exists())?,
+        Some("rev-list") if joined.contains("no-such-tag") => return Ok(ExitCode::FAILURE),
+        Some("rev-list") if joined.contains("root-commit") => writeln!(out, "aaaaaaa")?,
+        Some("rev-list") => writeln!(out, "bbbbbbb aaaaaaa")?,
+        Some("tag") if joined.contains("no-older-tag") => {}
         Some("tag") => writeln!(out, "v1.1.0")?,
+        Some("describe") if joined.contains("broken-describe") => return Ok(ExitCode::FAILURE),
         Some("describe") if joined.contains("--match") => writeln!(out, "v1.0.0")?,
         Some("describe") => writeln!(out, "mirror-php-8.5.12")?,
         Some("log") if joined.contains("v1.0.0..") => write!(out, "{GIT_LOG}")?,

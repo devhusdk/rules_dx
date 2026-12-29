@@ -42,7 +42,37 @@ func NpmMissingHint(c *config.Config, pkg, name string) string {
 	if manifest, err := readPackageJSON(c, owner); err == nil && manifest.Name != "" && manifest.Name == NpmPackageName(name) {
 		return owner + " has this name, but no \"exports\" entry that leads to a source file for this import"
 	}
+	if hint := aliasWithoutFile(c, name); hint != "" {
+		return hint
+	}
 	return tsPathsFor(c).missingHint() + "add \"" + NpmPackageName(name) + "\" to " + owner + " dependencies"
+}
+
+func aliasWithoutFile(c *config.Config, spec string) string {
+	paths := tsPathsFor(c)
+	if paths == nil {
+		return ""
+	}
+	targets, catchAll := paths.pathsTargets(spec)
+	if len(targets) == 0 || catchAll || slices.ContainsFunc(targets, func(target string) bool { return namesModuleFile(c, target) }) {
+		return ""
+	}
+	return paths.Config + " \"paths\" maps this import to " + strings.Join(targets, " and ") + ", but no file is there"
+}
+
+func namesModuleFile(c *config.Config, target string) bool {
+	root := aliasRef(target, JSModuleExts).root
+	if IsFile(c, target) {
+		return true
+	}
+	for _, name := range ModuleNames(root) {
+		for _, ext := range slices.Concat(JSModuleExts, declarationSuffixes) {
+			if IsFile(c, name+ext) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type packageJSON struct {

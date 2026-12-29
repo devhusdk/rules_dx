@@ -11,6 +11,8 @@ import (
 
 var SupportedSrcExts = []string{".c", ".cc", ".cpp", ".cxx"}
 
+var AssemblyExts = []string{".S"}
+
 var SupportedHdrExts = []string{".h", ".hh", ".hpp", ".hxx"}
 
 var SupportedCudaSrcExts = []string{".cu"}
@@ -53,7 +55,9 @@ func sourceStem(name string) string {
 	return base
 }
 
-func IsSource(name string) bool { return common.HasExt(path.Base(name), SupportedSrcExts) }
+func IsSource(name string) bool {
+	return common.HasExt(path.Base(name), SupportedSrcExts) || common.HasExt(path.Base(name), AssemblyExts)
+}
 
 func IsHeader(name string) bool { return common.HasExt(path.Base(name), SupportedHdrExts) }
 

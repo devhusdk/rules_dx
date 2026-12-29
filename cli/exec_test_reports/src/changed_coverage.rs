@@ -16,6 +16,7 @@ use std::path::Path;
 
 pub(super) struct ChangedGate<'a> {
     pub(super) account: Option<&'a CellAccount>,
+    pub(super) invalid: &'a [String],
     pub(super) lcov: &'a [String],
     pub(super) minimum: Option<u32>,
     pub(super) output: OutputMode,
@@ -163,6 +164,14 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
             lines: Vec::new(),
         };
     };
+    if !gate.invalid.is_empty() {
+        "incomplete".clone_into(&mut event.result);
+        return Verdict {
+            event,
+            error: Some((ErrorCode::ChangedLineIncomplete, gate.invalid.join("; "))),
+            lines: Vec::new(),
+        };
+    }
     let unavailable = |unavailable_event: ChangedLineCoverageEvent, message: String| Verdict {
         event: unavailable_event,
         error: Some((ErrorCode::ChangedLineUnavailable, message)),

@@ -623,6 +623,7 @@ func TestClassLangRequiresSourcesInASourceSet(t *testing.T) {
 		{name: "multiplatform", rel: "lib/src/commonMain/kotlin/demo", file: "Demo.cls", content: main},
 		{name: "scala version folder", rel: "src/main/scala-2.13/demo", file: "Demo.cls", content: main},
 		{name: "java templates", rel: "src/main/java-templates/demo", file: "Demo.cls", content: main},
+		{name: "multi-release java folder", rel: "src/main/java11/demo", file: "Demo.cls", content: main},
 		{name: "play app", rel: "web/app/demo", file: "Demo.cls", content: main, play: true},
 		{name: "play test helper", rel: "web/test/demo", file: "Demo.cls", content: main, play: true},
 		{name: "play test", rel: "web/test/demo", file: "DemoTest.cls", content: test, play: true},

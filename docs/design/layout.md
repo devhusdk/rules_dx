@@ -86,7 +86,7 @@ examples/   tested examples
 
 ## JVM sources
 
-Gazelle wants generated JVM sources under `src/<set>/<folder>`, or `app/` beside `conf/` (Play). Hand-written targets are exempt.
+Gazelle wants generated JVM sources under `src/<set>/<folder>`, or `app/` beside `conf/` (Play). `<folder>` is `java`, `java<N>` (multi-release JARs), `java-templates`, `kotlin`, `scala` or `scala-<version>`. Hand-written targets are exempt.
 
 ## Quality code
 

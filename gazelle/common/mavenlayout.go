@@ -3,6 +3,7 @@ package common
 import (
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -217,7 +218,13 @@ const (
 var jvmSourceFolders = []string{"java", JavaTemplates, "kotlin", "scala"}
 
 func isJVMSourceFolder(dir string) bool {
-	return slices.Contains(jvmSourceFolders, dir) || strings.HasPrefix(dir, versionedRoot)
+	return slices.Contains(jvmSourceFolders, dir) || strings.HasPrefix(dir, versionedRoot) || isJavaReleaseFolder(dir)
+}
+
+func isJavaReleaseFolder(dir string) bool {
+	release, found := strings.CutPrefix(dir, "java")
+	_, err := strconv.ParseUint(release, 10, 16)
+	return found && err == nil
 }
 
 func inMavenSourceFolder(file string) bool {

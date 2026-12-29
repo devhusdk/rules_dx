@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::panic::AssertUnwindSafe;
 use dx_nested_core::Case;
 use dx_nested_core::compose::Composed;
 use header_versions::HeaderVersions;
@@ -15,6 +16,7 @@ use serde_json::Value;
 use std::env::consts::ARCH;
 use std::env::consts::OS;
 use std::fs;
+use std::panic;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -36,6 +38,25 @@ cc_library(
     name = "first",
     srcs = ["first.c"],
 )
+"#;
+
+const FOREIGN_EXTENSION: &str = r#"def _planted_repo_impl(ctx):
+    ctx.file("BUILD.bazel", "")
+    ctx.file("defs.bzl", "PLANTED = True\n")
+
+_planted_repo = repository_rule(implementation = _planted_repo_impl)
+
+def _planted_impl(ctx):
+    ctx.path(Label("@@rules_go+//go:def.bzl"))
+    _planted_repo(name = "planted")
+    return ctx.extension_metadata(reproducible = True)
+
+planted = module_extension(implementation = _planted_impl)
+"#;
+
+const FOREIGN_EXTENSION_USE: &str = r#"
+planted = use_extension("//planted:planted.bzl", "planted")
+use_repo(planted, "planted")
 "#;
 
 const GENERATED_DEPS: &[&str] = &[
@@ -203,9 +224,12 @@ struct Guarded {
 }
 
 fn guarded(var: &str) -> Guarded {
-    let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
-    let composed =
-        Composed::from_value(&guard.consumer).unwrap_or_else(|error| panic!("{var}: {error}"));
+    guarded_consumer(guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}")))
+}
+
+fn guarded_consumer(guard: GuardConsumer) -> Guarded {
+    let composed = Composed::from_value(&guard.consumer)
+        .unwrap_or_else(|error| panic!("{} consumer: {error}", guard.langs.join(" ")));
     let key = host().unwrap_or_else(|error| panic!("{error}"));
     let platform = release_platform(&key).unwrap_or_else(|| panic!("host key {key}"));
     let registry = runfile("DX_PREBUILT_REGISTRY");
@@ -477,34 +501,95 @@ pub fn builds_fetch_no_on_demand_repo(var: &str) {
 }
 
 #[inline]
-pub fn fetches_no_foreign_repo(var: &str) {
+pub fn consumers_fetch_no_foreign_repo(var: &str) {
+    assert_eq!(foreign_fetches(var, |_| {}).reports, Vec::<String>::new());
+}
+
+#[inline]
+pub fn a_fetch_of_an_earlier_consumer_is_still_foreign(var: &str) {
+    let Checked { reports, servers } = foreign_fetches(var, |case| {
+        let module = dx_testing::read(&case.root().join("MODULE.bazel"));
+        case.write("MODULE.bazel", &format!("{module}{FOREIGN_EXTENSION_USE}"));
+        case.write("planted/planted.bzl", FOREIGN_EXTENSION);
+        case.write(
+            "planted/BUILD.bazel",
+            "load(\"@planted//:defs.bzl\", \"PLANTED\")\n",
+        );
+    });
+    assert_eq!(servers.len(), 1, "one server checks every consumer");
+    let [report] = reports.as_slice() else {
+        panic!("only the capnproto consumer fetches a foreign repo, not {reports:#?}");
+    };
+    assert!(report.starts_with("capnproto consumer:\n"), "{report}");
+    assert!(
+        report
+            .lines()
+            .any(|line| line == "fetches @@rules_go+, which go owns"),
+        "{report}"
+    );
+}
+
+#[derive(Default)]
+struct Checked {
+    reports: Vec<String>,
+    servers: BTreeSet<u32>,
+}
+
+fn foreign_fetches(var: &str, prepare: impl Fn(&Case)) -> Checked {
+    let mut done = Checked::default();
+    for (turn, key) in dx_testing::env_text(var).split_whitespace().enumerate() {
+        let guard = guard_consumer(&dx_testing::read_runfiles(key))
+            .unwrap_or_else(|error| panic!("{key}: {error}"));
+        let langs = guard.langs.join(" ");
+        let checked = panic::catch_unwind(AssertUnwindSafe(|| {
+            if turn > 0 {
+                let rules =
+                    dx_testing::rules_dx_runfiles().unwrap_or_else(|error| panic!("{error}"));
+                dx_nested_core::empty_output_base(&rules);
+            }
+            let guarded = guarded_consumer(guard);
+            prepare(&guarded.case);
+            (foreign_repos(&guarded), guarded.case.servers())
+        }));
+        let (problems, servers) =
+            checked.unwrap_or_else(|_| (vec!["panicked, see above".to_owned()], Vec::new()));
+        done.servers.extend(servers);
+        if !problems.is_empty() {
+            done.reports
+                .push(format!("{langs} consumer:\n{}", problems.join("\n")));
+        }
+    }
+    done
+}
+
+fn foreign_repos(guarded: &Guarded) -> Vec<String> {
     let Guarded {
         case,
         guard,
         key,
         rules,
         ..
-    } = guarded(var);
+    } = guarded;
     let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
     let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
         .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
     let off = settings_off(&langs);
-    plan(&case, "build", off.as_deref(), &["//..."]);
-    plan_checks(&case, &langs, "//...");
-    let all = fetched_repos(&external_dir(&case));
+    plan(case, "build", off.as_deref(), &["//..."]);
+    plan_checks(case, &langs, "//...");
+    let all = fetched_repos(&external_dir(case));
     let exceptions = lazy_repos(&runfile("DX_FETCH_EXCEPTIONS"))
         .unwrap_or_else(|error| panic!("fetch_exceptions.txt: {error}"));
     let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
     let fetched = repos_outside_exceptions(&all, &exceptions, lang, OS);
-    let owners = repo_owners(&rules);
-    let mut problems = if builds_on(&rules, lang, &key) {
+    let owners = repo_owners(rules);
+    let mut problems = if builds_on(rules, lang, key) {
         stale_exceptions(&all, &exceptions, lang, OS)
     } else {
         Vec::new()
     };
     problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
     problems.extend(
-        manifest_langs(&rules)
+        manifest_langs(rules)
             .iter()
             .filter(|other| !langs.contains(&other.as_str()))
             .flat_map(|other| {
@@ -514,7 +599,7 @@ pub fn fetches_no_foreign_repo(var: &str) {
                     .map(move |repo| format!("fetches @@{repo}, which {other} owns"))
             }),
     );
-    assert_none(&langs, &problems);
+    problems
 }
 
 #[inline]

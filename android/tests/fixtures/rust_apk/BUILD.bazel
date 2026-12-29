@@ -73,6 +73,19 @@ android_apk(
     deps = [":app_jni"],
 )
 
+android_apk(
+    name = "low_apk",
+    testonly = True,
+    app_id = "com.example.dxrustapk",
+    assets = glob(["assets/**"]),
+    assets_dir = "assets",
+    min_os = {"android": "21"},
+    permissions = ["android.permission.INTERNET"],
+    platforms = ["android_arm64"],
+    resource_files = glob(["res/**"]),
+    deps = [":app_jni"],
+)
+
 rust_binary(
     name = "fake_adb",
     srcs = ["fake_adb.rs"],
@@ -352,6 +365,7 @@ rust_library(
     for name, apk, app_id, lib, abis, min_sdk, permissions, version_code, version_name in [
         ("inspect_apk_test", ":app_apk_file", "com.example.dxrustapk", "app_apk_bin", "arm64-v8a,x86_64", "31", "android.permission.INTERNET", "1", "1.0"),
         ("inspect_custom_apk_test", ":custom_apk_file", "org.example.custom.dxrustapk", "custom_apk_bin", "x86_64", "33", "android.permission.VIBRATE,android.permission.ACCESS_NETWORK_STATE", "7", "2.3"),
+        ("inspect_low_apk_test", ":low_apk_file", "com.example.dxrustapk", "low_apk_bin", "arm64-v8a", "21", "android.permission.INTERNET", "1", "1.0"),
         ("inspect_arm_apk_test", ":arm_apk_file", "com.example.dxrustapk", "arm_apk_bin", "arm64-v8a", "31", "android.permission.INTERNET", "1", "1.0"),
     ]
 ]

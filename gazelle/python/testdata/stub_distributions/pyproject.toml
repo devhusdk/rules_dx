@@ -1,0 +1,16 @@
+[project]
+name = "root"
+dependencies = [
+  "django",
+  "requests",
+  "six",
+]
+
+[dependency-groups]
+dev = [
+  "django-stubs",
+  "types-requests",
+]
+server = [
+  "types-requests",
+]

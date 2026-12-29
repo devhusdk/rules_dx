@@ -94,7 +94,7 @@ fn list(lines: impl IntoIterator<Item = String>) -> Item {
         array.push(line);
     }
     for entry in array.iter_mut() {
-        entry.decor_mut().set_prefix("\n    ");
+        entry.decor_mut().set_prefix("\n  ");
     }
     if !array.is_empty() {
         array.set_trailing("\n");

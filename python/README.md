@@ -142,7 +142,28 @@ For benchmarks use `python_bench` with `pytest-benchmark`
 `dx-bench.json` in seconds; `dx test` runs them once without measuring, and
 `benchmark.stats` is `None` there.
 
+### Type stubs
+
+For a locked `<name>-stubs` or `types-<name>` package, `dx generate` adds it to
+`deps` beside `<name>`, so `dx typecheck` reads its types:
+
+```sh
+uv add requests types-requests
+```
+
+It does so when every dependency group with the package has the stubs too.
+
 ### Django
+
+The type checker needs `django-stubs` for `Model.objects` and other members
+Django adds at run time:
+
+```sh
+uv add django django-stubs
+```
+
+Declare reverse relations yourself, such as
+`choice_set: "models.QuerySet[Choice]"` on the model they point at.
 
 `dx generate` reads the settings module from `manage.py` and adds it, your apps,
 middleware, URLconf, migrations and commands to the `deps` of `manage_bin`. It

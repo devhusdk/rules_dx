@@ -22,6 +22,7 @@ rust_library(
     name = "dx_settings",
     srcs = [
         "src/lib.rs",
+        "src/reference.rs",
         "src/resolve.rs",
         "src/table.rs",
         "src/tags.rs",
@@ -45,6 +46,7 @@ rust_test(
     name = "dx_settings_test",
     srcs = [
         "src/lib.rs",
+        "src/reference.rs",
         "src/resolve.rs",
         "src/settings_tests.rs",
         "src/table.rs",

@@ -29,7 +29,7 @@ fn backend_and_runner_failures_pick_status_and_lead() {
             BackendFailure::BackendUnavailable {
                 set: "go".to_owned(),
                 tool: "uv",
-                var: "DX_UV_BIN",
+                var: dx_env_vars::UV_BIN,
                 what: "the pinned uv",
                 detail: None,
             },

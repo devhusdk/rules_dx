@@ -20,7 +20,8 @@
       "extra": {
         "gem_deps": {
           "rb_sys": "~> 0.9.124"
-        }
+        },
+        "gemfile": {}
       },
       "name": "blake3-rb",
       "provides": [
@@ -39,6 +40,9 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "gemfile": {}
+      },
       "name": "bundler",
       "provides": [
         "bundler"

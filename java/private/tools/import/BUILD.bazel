@@ -68,6 +68,7 @@ rust_library(
     compile_data = [
         "src/dx.import.sbt",
         "src/dx.init.gradle",
+        "//platforms:platforms.json",
     ],
     crate_name = "java_import",
     visibility = ["//cli/lock_tools:__pkg__"],

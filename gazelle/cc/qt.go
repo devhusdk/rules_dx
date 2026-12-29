@@ -192,6 +192,8 @@ func makeTest(args language.GenerateArgs, name, src string, content []byte, pars
 			return nil, err
 		}
 		maps.Copy(contents, headers)
+		r.SetKind(QtTestKind)
+		setListed(args, r, mocHdrs, nil, common.NewEntries(args, ccKinds).Gone)
 	} else if common.ExistingRule(args.File, TestKind, name) == nil {
 		headers, err := companionMocHeaders(args, src, parsed)
 		if err != nil {

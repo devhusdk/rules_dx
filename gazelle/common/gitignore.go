@@ -54,6 +54,10 @@ func (l gitIgnoreLine) matches(name string, dir bool) bool {
 }
 
 func GitIgnored(c *config.Config, rel string, dir bool, languageName string, fail FailFunc) bool {
+	return ignoreMatched(c, rel, dir, languageName, fail) && !trackedByGit(c, languageName, fail).has(rel, dir)
+}
+
+func ignoreMatched(c *config.Config, rel string, dir bool, languageName string, fail FailFunc) bool {
 	if rel == "" {
 		return false
 	}
@@ -62,7 +66,7 @@ func GitIgnored(c *config.Config, rel string, dir bool, languageName string, fai
 		if parent == "." {
 			parent = ""
 		}
-		if GitIgnored(c, parent, true, languageName, fail) {
+		if ignoreMatched(c, parent, true, languageName, fail) {
 			return true
 		}
 		for from := range Ancestors(parent) {

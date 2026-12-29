@@ -36,7 +36,7 @@ impl<'input> UvTools<'input> {
             done
         } else {
             let (path, detail) = match be::uv_label(self.workspace) {
-                Ok(label) => self.resolve(be::UV_BIN_VAR, &label),
+                Ok(label) => self.resolve(dx_env_vars::UV_BIN, &label),
                 Err(error) => (None, Some(error.to_string())),
             };
             match path.map(|path| checked_uv(runner, path)) {
@@ -50,7 +50,7 @@ impl<'input> UvTools<'input> {
             let done = match self.python.take() {
                 Some(done) => done,
                 None => match be::uv_python_label(self.workspace) {
-                    Ok(Some(label)) => self.resolve(be::UV_PYTHON_VAR, &label),
+                    Ok(Some(label)) => self.resolve(dx_env_vars::UV_PYTHON, &label),
                     Err(error) => (None, Some(error.to_string())),
                     Ok(None) => (
                         None,
@@ -121,8 +121,8 @@ impl<'input> UvTools<'input> {
             .map(|path| path.to_string_lossy().into_owned())
         };
         match (
-            tool(&cargo_label, be::CARGO_BIN_VAR),
-            tool(&rustc_label, be::RUSTC_BIN_VAR),
+            tool(&cargo_label, dx_env_vars::CARGO_BIN),
+            tool(&rustc_label, dx_env_vars::RUSTC_BIN),
         ) {
             (Ok(cargo), Ok(rustc)) => UvClosure {
                 cargo: Some(cargo),

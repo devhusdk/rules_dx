@@ -361,6 +361,21 @@ mod tests {
         write("app/BUILD.bazel", "python()\n");
         assert_eq!(ask(1, PYTHON), (None, 1));
         assert_eq!(ask(0, PYTHON), (found("python"), 1));
+        let linked = dx_test_scratch::tempdir("dx-ide-linked-");
+        dx_os_sys_core::fs::link_dir(linked.path(), &scratch.path().join("linked")).expect("link");
+        assert_eq!(ask(0, PYTHON), (found("python"), 1));
+        for (root, rel) in [
+            (scratch.path(), "MODULE.bazel"),
+            (scratch.path(), "MODULE.bazel.lock"),
+            (scratch.path(), ".bazelrc"),
+            (scratch.path(), "app/defs.bzl"),
+            (scratch.path(), "app/added.go"),
+            (linked.path(), "BUILD.bazel"),
+        ] {
+            write_settled(root, rel, "# edit\n").expect("source");
+            assert_eq!(ask(1, GO), (None, 1), "{rel}");
+            assert_eq!(ask(0, PYTHON), (found("python"), 1), "{rel}");
+        }
     }
 
     struct Rules(QueryResult);

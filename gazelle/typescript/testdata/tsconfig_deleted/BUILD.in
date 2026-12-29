@@ -1,0 +1,8 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    globals = ["//types:global_types"],
+    visibility = ["//visibility:public"],
+)

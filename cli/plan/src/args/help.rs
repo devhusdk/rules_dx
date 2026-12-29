@@ -8,14 +8,14 @@ use crate::plan;
 use crate::reports;
 
 pub(crate) const OTHER_ENV: [(&str, &str, &str); 3] = [
-    ("NO_COLOR", "non-empty", "Disable color output."),
+    (dx_env_vars::NO_COLOR, "non-empty", "Disable color output."),
     (
-        "BUILD_WORKSPACE_DIRECTORY",
+        dx_env_vars::BUILD_WORKSPACE_DIRECTORY,
         "dir",
         "Workspace start under `bazel run`.",
     ),
     (
-        "BUILD_WORKING_DIRECTORY",
+        dx_env_vars::BUILD_WORKING_DIRECTORY,
         "dir",
         "Current directory under `bazel run`, for `--here` and a relative `worktree release <path>`.",
     ),

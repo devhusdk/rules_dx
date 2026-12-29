@@ -169,15 +169,21 @@ imported assets and `tslib` (with `importHelpers`).
 `typescript_playwright_test` runs Playwright in a pinned headless Chromium that
 Bazel downloads. Add `@playwright/test` 1.66.1 to the root `package.json`. Only Chromium is there,
 so remove the `firefox` and `webkit` projects that `npm init playwright` writes.
-`dx generate` does not write this target.
+`dx generate` writes a library for `server.ts`, but not these targets:
 
-```python
-load("@rules_dx//typescript:defs.bzl", "typescript_playwright_test")
+```starlark
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_playwright_test")
+
+typescript_binary(
+    name = "serve",
+    library = ":server",
+    main = "server.ts",
+)
 
 typescript_playwright_test(
     name = "app_e2e_test",
     srcs = ["app.test.ts"],
-    app = ":server",
+    app = ":serve",
     config = "playwright.config.ts",
 )
 ```
@@ -198,8 +204,8 @@ export default defineConfig({
 });
 ```
 
-Traces and screenshots of failures go to `playwright/` in the undeclared outputs,
-and `dx test --output=json` lists the zip as `outputs_path`. It runs on Linux,
+Traces and screenshots of failures go to
+`bazel-testlogs/<package>/<name>/test.outputs/playwright/`. It runs on Linux,
 macOS arm64 and Windows (x64 browser on Windows arm64).
 
 ### Cypress

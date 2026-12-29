@@ -208,6 +208,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		addParentPackages(c, ix, r, from)
 	}
 	resolveMaturin(c, ix, r, from)
+	addStubDistributions(c, r, from)
 	setDepGroup(c, r, from)
 }
 

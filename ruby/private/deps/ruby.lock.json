@@ -32,6 +32,9 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "gemfile": {}
+      },
       "name": "json",
       "provides": [
         "json"
@@ -48,6 +51,9 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "gemfile": {}
+      },
       "name": "minitest",
       "provides": [
         "hoe/minitest",
@@ -74,7 +80,8 @@
           "rspec-core": "~> 3.13.0",
           "rspec-expectations": "~> 3.13.0",
           "rspec-mocks": "~> 3.13.0"
-        }
+        },
+        "gemfile": {}
       },
       "name": "rspec",
       "provides": [

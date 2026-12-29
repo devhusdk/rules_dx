@@ -19,7 +19,7 @@ func requireTestFolders(args language.GenerateArgs, rep common.Reporter) {
 		if slices.Contains(dirs, testDir) || slices.Contains(dirs, authorTestDir) {
 			continue
 		}
-		common.FailMisplacedTest(rep, languageName, args.Rel, file, testDir+"/ or "+authorTestDir+"/", testMove(file))
+		common.FailMisplacedTest(rep, languageName, args.Rel, file, testDir+"/ or "+authorTestDir+"/", common.FreeTarget(args.Config, file, testMove(file)))
 	}
 }
 

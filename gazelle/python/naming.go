@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 var SupportedExts = []string{".py", ".pyi"}
@@ -42,7 +44,7 @@ func misnamedTest(file string, module Module) bool {
 	return module.TestCases
 }
 
-func testMove(file, project string) string {
+func testMove(c *config.Config, file, project string) string {
 	stem := strings.TrimSuffix(strings.TrimPrefix(ModuleName(path.Base(file)), "test"), "_test")
 	stem = strings.TrimPrefix(stem, "_")
 	if stem == "" || stem == "s" {
@@ -53,9 +55,9 @@ func testMove(file, project string) string {
 	}
 	name := testPrefix + stem + ".py"
 	if underTests(file) {
-		return "git mv " + file + " " + path.Join(path.Dir(file), name)
+		return "git mv " + file + " " + common.FreeTarget(c, file, path.Join(path.Dir(file), name))
 	}
-	return common.TestFolderMove(file, path.Join(project, testFolder, name))
+	return common.TestFolderMove(file, common.FreeTarget(c, file, path.Join(project, testFolder, name)))
 }
 
 func IsConftest(name string) bool { return path.Base(name) == "conftest.py" }

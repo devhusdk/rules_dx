@@ -141,6 +141,8 @@ const LYCHEE: ToolCase = ToolCase {
         "--no-ignore",
         "--exclude",
         "[$]FLUTTER_BASE_HREF$",
+        "--exclude",
+        "^file://[^/]",
         "--root-dir",
         "${scratch}",
         "${files}",

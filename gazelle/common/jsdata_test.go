@@ -45,3 +45,40 @@ func TestImportedDataLeavesOutIgnoredScripts(t *testing.T) {
 		t.Errorf("imported %v, want %v", got, want)
 	}
 }
+
+func TestImportedFilesLooksInThePublicFolderForRootImports(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"site/package.json":     `{}`,
+		"site/public/logo.svg":  "<svg/>",
+		"site/public/both.svg":  "<svg/>",
+		"site/both.svg":         "<svg/>",
+		"site/local.svg":        "<svg/>",
+		"shared.svg":            "<svg/>",
+		"site/src/App.js":       "import a from '/logo.svg'\nimport b from '/both.svg'\nimport c from '/local.svg'\nimport d from '/shared.svg'\n",
+		"loose/public/logo.svg": "<svg/>",
+		"loose/App.js":          "import a from '/logo.svg'\n",
+	} {
+		file := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &config.Config{RepoRoot: root, Exts: map[string]any{}}
+
+	for script, want := range map[string][]string{
+		"site/src/App.js": {"site/public/both.svg", "site/local.svg", "site/public/logo.svg", "shared.svg"},
+		"loose/App.js":    nil,
+	} {
+		got, err := ImportedFiles(c, nil, script)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s imports %v, want %v", script, got, want)
+		}
+	}
+}

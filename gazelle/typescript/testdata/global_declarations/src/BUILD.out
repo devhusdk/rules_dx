@@ -60,7 +60,10 @@ typescript_library(
     declaration_srcs = ["vite-env.d.ts"],
     isolated_typecheck = False,
     visibility = ["//visibility:public"],
-    deps = ["//:node_modules/vite"],
+    deps = [
+        "//:node_modules/@types/node",
+        "//:node_modules/vite",
+    ],
 )
 
 starlark_library(

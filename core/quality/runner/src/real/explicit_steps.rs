@@ -385,7 +385,7 @@ pub(super) fn plan(
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, root, &mut made)?],
-        "scalafix" => scalafix_steps(input, files, root, &mut made)?,
+        "scalafix" => scalafix_steps(input, root, &mut made)?,
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
         "spotbugs" => vec![super::jvm::spotbugs_invocation(
@@ -1192,16 +1192,10 @@ pub(super) fn scalafix_args(tool: &RealTool) -> Vec<String> {
 
 fn scalafix_steps(
     input: &CheckInput<'_>,
-    files: &[String],
     root: &str,
     made: &mut Made,
 ) -> Result<Vec<Invocation>, RunnerError> {
     const TOOL: &str = "scalafix";
-    let owned: Vec<PathBuf> = files
-        .iter()
-        .map(|name| staged_path(input.scratch_root, name))
-        .collect();
-    let refs: Vec<&Path> = owned.iter().map(PathBuf::as_path).collect();
     let found = super::staging::scalafix_classpath(input.staged, input.scratch_root);
     made.extracts = scalafix_extracts(input.staged, input.scratch_root, root)?;
     let jars: Vec<&Path> = found.classpath.iter().map(PathBuf::as_path).collect();
@@ -1211,7 +1205,7 @@ fn scalafix_steps(
         sourceroot: input.scratch_root,
         classpath: &jars,
     };
-    commands::scalafix_check(&input.tool.binary, &refs, &context)
+    commands::scalafix_check(&input.tool.binary, input.refs, &context)
         .map(|invocation| vec![invocation])
         .map_err(|err| execution(TOOL, err.to_string()))
 }

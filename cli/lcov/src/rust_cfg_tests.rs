@@ -115,3 +115,17 @@ fn other_attributes_skip_nothing() {
         []
     );
 }
+
+#[test]
+fn any_of_the_stacked_attributes_can_compile_an_item_out() {
+    for (source, last) in [
+        ("#[inline]\n#[cfg(windows)]\nfn a() {}\nfn b() {}\n", 3),
+        ("#[inline]\n#[must_use]\n#[cfg(windows)]\nfn a() {}\n", 4),
+    ] {
+        assert_eq!(
+            compiled_out("linux_x86_64", source),
+            [(1, last)],
+            "{source}"
+        );
+    }
+}

@@ -67,6 +67,7 @@ rust_library(
 
 rust_test(
     name = "dx_exec_adopt_test",
+    size = "medium",
     srcs = [
         "src/agents.rs",
         "src/attributes.rs",

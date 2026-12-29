@@ -65,8 +65,8 @@ load("@rules_dx//ruby:defs.bzl", "ruby_test")
 
 ruby_test(
     name = "greeter_spec",
-    srcs = ["greeter_spec.rb"],
-    args = ["$(rootpath greeter_spec.rb)"],
+    srcs = ["spec/greeter_spec.rb"],
+    args = ["$(rootpath spec/greeter_spec.rb)"],
     main = "@gems//bin:rspec",
     deps = [
         ":spec_helper",
@@ -115,6 +115,10 @@ ruby.native_gem(
 `.rb` files. `*_test.rb` and `*_spec.rb` are tests, as are `test_*.rb` and
 `spec_*.rb` in `test` or `spec` (not helpers like `test_helper.rb`). A file with
 `if __FILE__ == $PROGRAM_NAME` gets a `ruby_binary`.
+
+Put `*_spec.rb` and `spec_*.rb` under a `spec` folder, and `*_test.rb` and
+`test_*.rb` under a `test` folder. `dx generate` and `dx check` fail on a test
+elsewhere and print the `git mv` to run.
 
 `require` finds a file by its path below the last `lib`, `spec` or `test` folder,
 from your `srcs` and `deps`: `require "geometry/rectangle"` loads

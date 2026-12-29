@@ -45,7 +45,7 @@ swift_library(
 swift_library(
     name = "ledger_xctests",
     testonly = True,
-    srcs = ["LedgerAppTests.swift"],
+    srcs = ["Tests/LedgerAppTests/LedgerAppTests.swift"],
     module_name = "LedgerAppTests",
     tags = ["manual"],
     target_compatible_with = APPLE_BUILD_HOST,

@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
 
 # A user-owned rule must survive generation unchanged.
 filegroup(
@@ -14,14 +14,7 @@ fsharp_library(
         "Helper.fs",
         "Demo.fs",
     ],
-    internals_visible_to = ["demo_test"],
     visibility = ["//visibility:public"],
-)
-
-fsharp_test(
-    name = "demo_test",
-    srcs = ["DemoTest.fs"],
-    deps = [":demo"],
 )
 
 starlark_library(

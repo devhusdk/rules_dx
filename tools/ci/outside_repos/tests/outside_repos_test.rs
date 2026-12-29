@@ -940,6 +940,30 @@ esac
     }
 
     #[test]
+    fn a_failed_repository_keeps_the_bazel_worker_logs() {
+        for (name, end, kept) in [
+            ("outside-worker-red", r#"[ "$1" = init ] || exit 1"#, true),
+            ("outside-worker-green", "", false),
+        ] {
+            let fixture = fixture(
+                name,
+                &format!(
+                    r#"mkdir -p "$HOME/base/bazel-workers"
+echo "worker died" > "$HOME/base/bazel-workers/multiplex-worker-1-Javac.log"
+{end}
+"#
+                ),
+            );
+            drop(report_of(&fixture));
+            let log = fixture
+                .runner
+                .out
+                .join("logs/greeter/bazel-workers/multiplex-worker-1-Javac.log");
+            assert_eq!(log.exists(), kept, "{name}");
+        }
+    }
+
+    #[test]
     fn a_step_that_hits_the_time_limit_keeps_its_log() {
         let mut fixture = fixture(
             "outside-timeout",

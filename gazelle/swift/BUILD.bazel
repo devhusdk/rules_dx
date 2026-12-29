@@ -15,6 +15,7 @@ go_library(
         "naming.go",
         "parser.go",
         "stdlib.go",
+        "testfolders.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/swift",
     visibility = [
@@ -41,6 +42,7 @@ go_test(
         "apple_test.go",
         "lang_test.go",
         "parser_test.go",
+        "testfolders_test.go",
     ],
     data = ["//swift/tests/fixtures/module_names"],
     embed = [":swift"],

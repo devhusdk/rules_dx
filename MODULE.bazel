@@ -3902,6 +3902,7 @@ single_version_override(
         "//patches/rules_py:pytest_main_named_files.patch",
         "//patches/rules_py:builtin_wheel_patch.patch",
         "//patches/rules_py:package_metadata.patch",
+        "//patches/rules_py:mtree_no_readlink_on_windows.patch",
     ],
     version = "2.0.0-rc1",
 )

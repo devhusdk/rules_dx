@@ -204,6 +204,9 @@ Feature tests need none of this. For a test that extends Laravel's `TestCase`,
 test `APP_KEY` when you have no `.env` and `phpunit.xml` names none. A variable
 you set yourself wins.
 
+The app can sit below the workspace root. For a test under a folder with
+`bootstrap/app.php`, `php_test` sets `APP_BASE_PATH` to that folder.
+
 ```sh
 dx run //:artisan_bin -- migrate
 dx run //:artisan_bin -- serve

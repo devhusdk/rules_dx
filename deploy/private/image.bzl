@@ -1,11 +1,11 @@
 """Builds an OCI image from one binary on a pinned distroless base."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load("@dx_pins_data//:dx_python.bzl", _PYTHON_PINS = "DATA")
 load("@rules_oci//oci:defs.bzl", "oci_image_index", "oci_load")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:providers.bzl", "PackageFilegroupInfo", "PackageFilesInfo", "PackageSymlinkInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
-load("//config:python_version.bzl", "PYTHON_VERSION")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platform_labels")
 load("//core:resources.bzl", "dx_light_resources")
 load("//core/quality:sources.bzl", "single_target")
@@ -21,7 +21,11 @@ IMAGE_RUNTIME_LAYOUT = {
     "java": {"drop": ["lib/src.zip"], "include": ["bin/", "conf/", "lib/", "release"], "strip": ""},
     "node": {"include": ["bin/"], "strip": "bin/nodejs/"},
     "python": {
-        "drop": ["lib/libpython", "lib/libtcl", "lib/libtk", "lib/tcl", "lib/tk", "lib/itcl", "lib/thread", "lib/python" + PYTHON_VERSION + "/config-", "lib/python" + PYTHON_VERSION + "/test/"],
+        "drop": ["lib/libpython", "lib/libtcl", "lib/libtk", "lib/tcl", "lib/tk", "lib/itcl", "lib/thread"] + [
+            "lib/python{}/{}".format(version, part)
+            for version in _PYTHON_PINS["versions"]
+            for part in ["config-", "test/"]
+        ],
         "include": ["bin/python3", "lib/"],
         "strip": "",
     },

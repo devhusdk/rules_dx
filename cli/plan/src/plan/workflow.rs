@@ -2,8 +2,8 @@ use dx_error::DxError;
 use dx_process::{ProtectedFlag, describe_scope};
 
 use super::{
-    BuildPlan, SKIP_INCOMPATIBLE_FLAG, bazel_argv, bep_guards, bep_options, build_mode_options,
-    report_download_guards, report_download_options, workflow_bazel_labels,
+    BuildPlan, KEEP_GOING_FLAG, SKIP_INCOMPATIBLE_FLAG, bazel_argv, bep_guards, bep_options,
+    build_mode_options, report_download_guards, report_download_options, workflow_bazel_labels,
 };
 use crate::resolve::ResolvedScope;
 
@@ -43,7 +43,11 @@ pub fn coverage_sources_aspect_flag() -> String {
 
 const fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
     match verb {
-        WorkflowVerb::Test => &[SKIP_INCOMPATIBLE_FLAG, TEST_TARGETS_ONLY_FLAG],
+        WorkflowVerb::Test => &[
+            SKIP_INCOMPATIBLE_FLAG,
+            TEST_TARGETS_ONLY_FLAG,
+            KEEP_GOING_FLAG,
+        ],
         WorkflowVerb::Build
         | WorkflowVerb::Coverage
         | WorkflowVerb::Bench
@@ -168,46 +172,33 @@ mod tests {
     use dx_testing::cli::strings;
 
     #[test]
-    fn workflow_plan_defaults_to_fail_fast_without_forced_keep_going() {
-        for (verb, build_mode) in [
-            (WorkflowVerb::Build, Some(BuildMode::Dev)),
-            (WorkflowVerb::Test, Some(BuildMode::Dev)),
-            (WorkflowVerb::Coverage, None),
+    fn workflow_plan_keeps_going_only_for_tests() {
+        for (verb, build_mode, expected) in [
+            (WorkflowVerb::Build, Some(BuildMode::Dev), false),
+            (WorkflowVerb::Test, Some(BuildMode::Dev), true),
+            (WorkflowVerb::Coverage, None, false),
         ] {
             let plan =
                 plan_workflow(verb, &resolved(&[]), &[], None, build_mode, &[]).expect("plan");
-            assert!(
-                !plan.argv.iter().any(|arg| arg == "--keep_going"),
-                "{verb:?} must not force keep_going: {plan:?}"
+            assert_eq!(
+                plan.argv.iter().any(|arg| arg == KEEP_GOING_FLAG),
+                expected,
+                "{verb:?}: {plan:?}"
             );
         }
         let plan = plan_workflow(
             WorkflowVerb::Test,
             &resolved(&[]),
-            &[],
+            &strings(&["--nokeep_going"]),
             None,
             Some(BuildMode::Dev),
             &[],
         )
         .expect("plan");
-        let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
-        assert_eq!(
-            argv,
-            [
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "test",
-                "--config=dx_build_dev",
-                SKIP_INCOMPATIBLE_FLAG,
-                TEST_TARGETS_ONLY_FLAG,
-                "--@rules_dx//config:clippy_output_diagnostics=true",
-                "--@rules_dx//config:rustc_output_diagnostics=true",
-                "--remote_download_outputs=minimal",
-                r"--remote_download_regex=.*/testlogs/.*/(coverage\.dat|test\.[^/]*(/.*)?|test_attempts/.*)",
-                "--remote_download_regex=.*\\.dx_coverage_sources\\.txt",
-                "//...",
-            ]
+        let position = |flag: &str| plan.argv.iter().position(|arg| arg == flag);
+        assert!(
+            position("--nokeep_going") > position(KEEP_GOING_FLAG),
+            "{plan:?}"
         );
     }
 
@@ -790,6 +781,7 @@ mod tests {
                 "--config=dx_build_dev",
                 SKIP_INCOMPATIBLE_FLAG,
                 TEST_TARGETS_ONLY_FLAG,
+                KEEP_GOING_FLAG,
                 "--config=remote",
                 "--jobs=4",
                 CLIPPY_DIAGNOSTICS_FLAG,

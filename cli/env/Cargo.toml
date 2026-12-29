@@ -21,4 +21,4 @@ path = "src/main.rs"
 
 [[test]]
 name = "bootstrap_test"
-path = "bootstrap_test.rs"
+path = "tests/bootstrap_test.rs"

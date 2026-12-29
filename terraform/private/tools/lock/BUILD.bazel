@@ -42,7 +42,7 @@ dx_subcommand(
 rust_test(
     name = "resolve_test",
     size = "small",
-    srcs = ["resolve_test.rs"],
+    srcs = ["tests/resolve_test.rs"],
     data = [
         "testdata/download_darwin_arm64.json",
         "testdata/download_linux_amd64.json",

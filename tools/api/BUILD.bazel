@@ -28,6 +28,7 @@ _UPSTREAM_BZL = [
     "@dx_langs//:platform_table.bzl",
     "@dx_pins_data//:bzl_srcs",
     "@dx_platforms//:host.bzl",
+    "@dx_python_tools//:version.bzl",
     "@dx_tools_registry//:tools_registry.bzl",
     "@dx_windows_support//windows:extensions",
     "@gazelle//:extensions",
@@ -188,10 +189,10 @@ filegroup(
 rust_test(
     name = "bzl_visibility_test",
     srcs = [
-        "bzl_sources.rs",
-        "bzl_visibility_test.rs",
+        "tests/bzl_sources/mod.rs",
+        "tests/bzl_visibility_test.rs",
     ],
-    crate_root = "bzl_visibility_test.rs",
+    crate_root = "tests/bzl_visibility_test.rs",
     data = ["@dx_test_tags_sources//:sources.json"],
     env = {
         "DX_API_EXTRACTED": " ".join(PUBLIC_BZL),
@@ -207,10 +208,10 @@ rust_test(
 rust_test(
     name = "consumer_repos_test",
     srcs = [
-        "bzl_sources.rs",
-        "consumer_repos_test.rs",
+        "tests/bzl_sources/mod.rs",
+        "tests/consumer_repos_test.rs",
     ],
-    crate_root = "consumer_repos_test.rs",
+    crate_root = "tests/consumer_repos_test.rs",
     data = [
         "@dx_test_tags_sources//:files.json",
         "@dx_test_tags_sources//:sources.json",

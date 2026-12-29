@@ -169,10 +169,10 @@ func TestLostDepsOfCratesWithTheirOwnModules(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			files := make(map[string]string, len(c.files))
 			for file, content := range c.files {
-				files["app/"+file] = content
+				files["tests/app/"+file] = content
 			}
-			args := fixture.Args(t, "app", files, nil)
-			file, err := rule.LoadData("BUILD.bazel", "app", []byte(c.directives+"\n"+c.build))
+			args := fixture.Args(t, "tests/app", files, nil)
+			file, err := rule.LoadData("BUILD.bazel", "tests/app", []byte(c.directives+"\n"+c.build))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -180,13 +180,13 @@ func TestLostDepsOfCratesWithTheirOwnModules(t *testing.T) {
 			cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
 			args.Config, args.File = cfg, file
 			l := &rustLang{}
-			l.Configure(cfg, "app", file)
+			l.Configure(cfg, "tests/app", file)
 			result := l.GenerateRules(withSubdirs(args))
 			if len(result.Gen) == 0 {
 				t.Fatalf("no rules, errors = %v", l.errors)
 			}
 			for i, r := range result.Gen {
-				l.Resolve(cfg, resolverIndex(l), nil, r, result.Imports[i], label.New("", "app", r.Name()))
+				l.Resolve(cfg, resolverIndex(l), nil, r, result.Imports[i], label.New("", "tests/app", r.Name()))
 				if got := r.AttrStrings("deps"); len(got) != 0 {
 					t.Errorf("deps of %s = %q, want none", r.Name(), got)
 				}

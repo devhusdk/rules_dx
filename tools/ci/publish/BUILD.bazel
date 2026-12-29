@@ -12,7 +12,7 @@ filegroup(
 
 rust_test(
     name = "publish_scripts_test",
-    srcs = ["publish_scripts_test.rs"],
+    srcs = ["tests/publish_scripts_test.rs"],
     data = [
         "attestation_subjects.sh",
         "check_inputs.sh",

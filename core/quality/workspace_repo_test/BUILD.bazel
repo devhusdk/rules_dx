@@ -31,7 +31,7 @@ nested_sources(
 
 nested_bazel_test(
     name = "workspace_repo_test",
-    srcs = ["workspace_repo_test.rs"],
+    srcs = ["tests/workspace_repo_test.rs"],
     data = [
         ":nested_sources",
         "@dx_tools_registry//:tools_registry.bzl",

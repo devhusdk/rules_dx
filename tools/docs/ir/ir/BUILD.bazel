@@ -44,7 +44,7 @@ rust_test(
 
 rust_test(
     name = "site_shard_test",
-    srcs = ["site_shard_test.rs"],
+    srcs = ["tests/site_shard_test.rs"],
     data = [
         "//tools/docs/rust/fixture:docs_fixture.docs",
         "//tools/docs/rust/fixture:docs_fixture_changed.docs",

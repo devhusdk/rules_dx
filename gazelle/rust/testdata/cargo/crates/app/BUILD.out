@@ -26,7 +26,7 @@ rust_binary(
 
 rust_test(
     name = "acceptance",
-    srcs = ["spec/acceptance.rs"],
+    srcs = ["spec/tests/acceptance.rs"],
     use_libtest_harness = False,
     deps = all_crate_deps(
         normal = True,

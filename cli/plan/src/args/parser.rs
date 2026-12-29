@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 
 use dx_output::{OutputMode, Threshold};
+use dx_path::pattern::names_every_package;
 
 use super::command::Command;
 use super::grammar::{self, Flags};
@@ -430,7 +431,7 @@ where
     if plan_only && targets.is_empty() && !here {
         return Err(ArgsError::PlanOnlyNeedsScope);
     }
-    if coverage && (here || !targets.iter().all(|scope| scope == "//...")) {
+    if coverage && (here || !targets.iter().all(|scope| names_every_package(scope))) {
         return Err(ArgsError::CoverageNeedsWholeRepo);
     }
     if coverage && apply {

@@ -355,6 +355,7 @@ def _php_test_impl(ctx):
         tokens.append(lit("--no-configuration"))
     tokens += [lit(flag) for flag in _PHPUNIT_FLAGS]
     tokens.append(env_flag("--log-junit", "XML_OUTPUT_FILE"))
+    tokens.append(env_flag("--filter", "TESTBRIDGE_TEST_ONLY"))
     tokens += [rf(root + "/" + external_path(f.short_path)) for f in srcs]
     launcher, base = _write_launcher(ctx, tokens)
     extra = [phpunit] + ([ctx.file.config] if ctx.file.config else [])

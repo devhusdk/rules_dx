@@ -2,10 +2,12 @@ package csharp
 
 import (
 	"context"
+	"encoding/binary"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
@@ -346,6 +348,20 @@ func TestGenerateBOMKeepsUsing(t *testing.T) {
 	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "Acme.Shared" {
 		t.Errorf("imports = %+v, want [Acme.Shared]", got.Names)
+	}
+}
+
+func TestGenerateReadsUTF16SourcesByTheirByteOrderMark(t *testing.T) {
+	var content []byte
+	for _, unit := range utf16.Encode([]rune("\ufeffusing Acme.Shared;\n\nnamespace Demo;\n\nclass Demo {}\n")) {
+		content = binary.LittleEndian.AppendUint16(content, unit)
+	}
+	result := fixture.Generate(t, NewLanguage(), map[string]string{"pkg/demo/Demo.cs": string(content)}, []string{"Demo.cs"})
+	if len(result.Imports) != 1 {
+		t.Fatalf("generated %d import sets, want 1", len(result.Imports))
+	}
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Acme.Shared" {
+		t.Errorf("imports = %v, want [Acme.Shared]", got)
 	}
 }
 

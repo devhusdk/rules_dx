@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_lex", "ocaml_module")
+
+ocaml_lex(
+    name = "lexer_ml",
+    src = "lexer.mll",
+    out = "lexer.ml",
+)
+
+ocaml_module(
+    name = "scanner",
+    src = ":lexer_ml",
+    module_name = "Lexer",
+    visibility = ["//visibility:public"],
+    deps = [":token"],
+)
+
+ocaml_module(
+    name = "token",
+    src = "token.ml",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

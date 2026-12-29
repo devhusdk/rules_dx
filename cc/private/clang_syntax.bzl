@@ -421,6 +421,7 @@ def _parses_header(action):
 
 _HEADER_EXTENSIONS = ["h", "hh", "hpp", "hxx", "h++", "H"]
 TEXTUAL_EXTENSIONS = ["inc", "inl", "ipp", "tcc"]
+_ASSEMBLY_EXTENSIONS = ["S", "s", "asm"]
 
 _HEADER_LANGUAGES = {
     "c": struct(action = ACTION_NAMES.c_compile, gnu = "-xc-header", msvc = "/TC"),
@@ -745,7 +746,7 @@ def _clang_syntax_impl(target, ctx):
             execution_requirements = requirements,
             resource_set = dx_syntax_resources,
         )
-        if not tidy_error:
+        if not tidy_error and src.rpartition(".")[2] not in _ASSEMBLY_EXTENSIONS:
             tidy_replay = c_headers.get(src, action) if _parses_header(action) else action
             tidy_argv = clang_tidy_argv(tidy.path, list(tidy_replay.argv), src, identity, tidy_config, base_env, tidy_resources.path, tidy_disabled)
             tidy_log = ctx.actions.declare_file("dx_clang_tidy/%s.log" % stem)

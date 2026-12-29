@@ -34,6 +34,8 @@ npm_package(
         "package.json",
         ":setup",
         ":vitest_config",
+        "//apps/web/env:browser",
+        "//apps/web/src:greet",
     ],
     visibility = ["//visibility:public"],
 )

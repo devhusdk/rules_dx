@@ -2,8 +2,8 @@ package dx.quality.kotlinc;
 
 import static dx.quality.checktest.CheckTestSupport.EXIT_OK;
 import static dx.quality.checktest.CheckTestSupport.SOURCE;
-import static dx.quality.checktest.CheckTestSupport.expect;
 import static dx.quality.checktest.CheckTestSupport.compilerRequest;
+import static dx.quality.checktest.CheckTestSupport.expect;
 import static dx.quality.checktest.CheckTestSupport.with;
 import static dx.quality.checktest.CheckTestSupport.write;
 
@@ -54,8 +54,8 @@ public final class KotlincInputsTest {
             compiler));
   }
 
-  private static void jarsOfUnnamedPackagesAreReported(
-      final Path dir, final List<String> compiler) throws IOException {
+  private static void jarsOfUnnamedPackagesAreReported(final Path dir, final List<String> compiler)
+      throws IOException {
     final String jar = CompilerChecks.runfile("ALLOPEN_JAR");
     final Path naming =
         write(

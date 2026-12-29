@@ -77,6 +77,7 @@ fn ruby_prerelease_and_bounds() {
 #[test]
 fn ruby_unsupported_syntax_is_incomplete_not_clean() {
     let bad_scope = vec![Advisory {
+        aliases: Vec::new(),
         severity: "high".to_owned(),
         ..advisory("ruby", "GHSA-ruby-bad", "nokogiri", ">=1.0, <banana")
     }];

@@ -200,6 +200,7 @@ impl Notices {
                 .flat_map(|binaries| binaries.0)
             {
                 out.push(Advisory {
+                    aliases: Vec::new(),
                     fixed: vec![fixed.clone()],
                     id: notice.id.clone(),
                     kind: AdvisoryKind::default(),

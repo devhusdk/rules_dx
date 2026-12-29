@@ -1,7 +1,7 @@
 use super::{
-    Advisory, LockedPackage, PackageSource, Unassessed, UnassessedReason, VersionScope,
-    VulnFinding, canonical_severity, family_assess, go_assess, is_version_family, maven_assess,
-    normalize_level, nuget_assess, precedence_assess, pypi_assess, ruby_assess,
+    Advisory, LockedPackage, PackageSource, UNKNOWN_SEVERITY, Unassessed, UnassessedReason,
+    VersionScope, VulnFinding, canonical_severity, family_assess, go_assess, is_version_family,
+    maven_assess, normalize_level, nuget_assess, precedence_assess, pypi_assess, ruby_assess,
 };
 use crate::exception;
 use crate::exception::{
@@ -241,6 +241,7 @@ pub fn match_packages(
             let severity = canonical_severity(&advisory.severity);
             findings.push(VulnFinding {
                 advisory: advisory.id.clone(),
+                aliases: advisory.aliases.clone(),
                 fixed: advisory.fixed.clone(),
                 kind: advisory.kind,
                 level: normalize_level(&severity),
@@ -251,7 +252,7 @@ pub fn match_packages(
             });
         }
     }
-    merge_repeats(&mut findings);
+    merge_aliases(&mut findings);
     unassessed.sort_by(|left, right| {
         (&left.set, &left.package, &left.reason, &left.revision).cmp(&(
             &right.set,
@@ -264,29 +265,45 @@ pub fn match_packages(
     (findings, unassessed)
 }
 
-fn merge_repeats(findings: &mut Vec<VulnFinding>) {
-    fn identity(finding: &VulnFinding) -> [&str; 6] {
-        [
+fn merge_aliases(findings: &mut Vec<VulnFinding>) {
+    fn preference(finding: &VulnFinding) -> (&str, &str, bool, &str, &str) {
+        (
             &finding.set,
             &finding.package,
+            finding.severity == UNKNOWN_SEVERITY,
             &finding.advisory,
             &finding.version,
-            finding.kind.name(),
-            &finding.severity,
-        ]
+        )
     }
-    findings.sort_by(|left, right| identity(left).cmp(&identity(right)));
-    findings.dedup_by(|later, earlier| {
-        let repeated = identity(later) == identity(earlier);
-        if repeated {
-            for version in later.fixed.drain(..) {
-                if !earlier.fixed.contains(&version) {
-                    earlier.fixed.push(version);
+    findings.sort_by(|left, right| preference(left).cmp(&preference(right)));
+    let mut merged: Vec<VulnFinding> = Vec::new();
+    for mut finding in core::mem::take(findings) {
+        let mut linked = None;
+        let mut index = 0;
+        while let Some(kept) = merged.get(index) {
+            if !kept.same_vulnerability(&finding) {
+                index += 1;
+            } else if let Some(first) = linked {
+                let bridged = merged.remove(index);
+                if let Some(target) = merged.get_mut::<usize>(first) {
+                    target.absorb(bridged);
                 }
+            } else {
+                linked = Some(index);
+                index += 1;
             }
         }
-        repeated
-    });
+        if let Some(target) = linked.and_then(|first| merged.get_mut(first)) {
+            target.absorb(finding);
+        } else {
+            finding.aliases.sort();
+            finding.aliases.dedup();
+            finding.aliases.retain(|alias| *alias != finding.advisory);
+            merged.push(finding);
+        }
+    }
+    merged.sort_by(|left, right| preference(left).cmp(&preference(right)));
+    *findings = merged;
 }
 
 #[must_use]
@@ -306,9 +323,13 @@ pub fn apply_exceptions(
     }
     let finding_refs: Vec<FindingRef> = findings
         .iter()
-        .map(|finding| FindingRef {
-            advisory: finding.advisory.clone(),
-            package: package_identity(&finding.set, &finding.package),
+        .flat_map(|finding| {
+            core::iter::once(&finding.advisory)
+                .chain(&finding.aliases)
+                .map(|advisory| FindingRef {
+                    advisory: advisory.clone(),
+                    package: package_identity(&finding.set, &finding.package),
+                })
         })
         .collect();
     let mut active: Vec<&RiskException> = Vec::new();
@@ -326,7 +347,7 @@ pub fn apply_exceptions(
         .iter()
         .filter(|finding| {
             !active.iter().any(|exception| {
-                exception.advisory == finding.advisory
+                finding.is_named(&exception.advisory)
                     && same_package(&finding.set, &exception.package, &finding.package)
                     && version_affected(&finding.set, &exception.versions, &finding.version)
                     && check_expiry(&exception.expires, today).is_ok()

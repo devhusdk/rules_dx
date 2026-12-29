@@ -890,8 +890,7 @@ impl Planner<'_> {
         let has_root = self.exists(&pubs.manifest);
         let mut flutter = pubs.clone();
         FLUTTER_EXTENSION.clone_into(&mut flutter.extension);
-        let (mut dart_tags, mut flutter_tags) = (Vec::new(), Vec::new());
-        let (mut dart_hubs, mut flutter_hubs) = (Vec::new(), Vec::new());
+        let (mut dart, mut flutter_groups) = (Vec::new(), Vec::new());
         for dir in dirs {
             let lock = in_dir(&dir, lock_name);
             if wired.contains(&lock) {
@@ -904,7 +903,9 @@ impl Planner<'_> {
                     continue;
                 }
             };
-            let takes_plain_name = names.is_empty() && !has_root;
+            let takes_plain_name = names.is_empty()
+                && !has_root
+                && !self.files.iter().any(|file| file.defines_repo(&pubs.hub));
             let named_after = if takes_plain_name { "" } else { dir.as_str() };
             let hub = self.free_hub_name(&pubs.hub, named_after, &names);
             let mut attributes = vec![
@@ -916,25 +917,16 @@ impl Planner<'_> {
             }
             let is_flutter = flutter_pubspec(self.root, &in_dir(&dir, &pubs.manifest))
                 .map_err(|error| sets_refused(&error))?;
-            let (tags, hubs) = if is_flutter {
-                (&mut flutter_tags, &mut flutter_hubs)
+            let groups = if is_flutter {
+                &mut flutter_groups
             } else {
-                (&mut dart_tags, &mut dart_hubs)
+                &mut dart
             };
-            tags.push(tag("from_lock", attributes));
-            hubs.push(hub.clone());
-            names.push(hub);
+            names.push(hub.clone());
+            groups.push((hub, vec![tag("from_lock", attributes)]));
         }
-        for (eco, tags, hubs) in [
-            (pubs, dart_tags, dart_hubs),
-            (&flutter, flutter_tags, flutter_hubs),
-        ] {
-            if !tags.is_empty() {
-                let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
-                self.add(eco, &tags, &hub_names)?;
-            }
-        }
-        Ok(())
+        self.add_free(pubs, dart)?;
+        self.add_free(&flutter, flutter_groups)
     }
 
     fn pub_path_packages(

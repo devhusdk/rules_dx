@@ -118,8 +118,8 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		module := cmp.Or(r.AttrString("out"), r.Name())
 		return []resolve.ImportSpec{{Lang: languageName, Imp: module}, clientSpec(module)}
 	}
-	prebuilt := r.Kind() == extensionKind && r.Attr("srcs") == nil
-	if r.Kind() != libraryKind && !prebuilt {
+	extension := r.Kind() == extensionKind
+	if r.Kind() != libraryKind && !extension {
 		return nil
 	}
 	pkg := ""
@@ -169,12 +169,18 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		module = strings.TrimSuffix(module, ".__init__")
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
 	}
-	if prebuilt {
+	if extension {
 		module := path.Join(pkg, extensionModule(r))
 		if root != "" {
 			module = strings.TrimPrefix(module, root+"/")
 		}
-		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: strings.ReplaceAll(module, "/", ".")})
+		module = strings.ReplaceAll(module, "/", ".")
+		if r.Attr("srcs") == nil {
+			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
+		} else {
+			specs = append(specs, sourceExtensionSpec(module))
+			provided = append(provided, resolve.ImportSpec{Lang: languageName, Imp: module})
+		}
 	}
 	l.Indexed(r, f, slices.Concat(specs, provided))
 	return specs
@@ -212,7 +218,10 @@ func (l *pythonLang) resolveSpec(c *config.Config, r *rule.Rule, raw any, from l
 			found.Matches = nearestConftest(c, ix, r, from)
 		}
 		if !found.HasOverride && len(found.Matches) == 0 && !locked(ref) {
-			found.Matches = findStub(c, ix, ref)
+			found.Matches = findByPrefix(c, ix, ref, stubSpec)
+		}
+		if !found.HasOverride && len(found.Matches) == 0 {
+			found.Matches = findByPrefix(c, ix, ref, sourceExtensionSpec)
 		}
 		if external != nil && len(ix.FindRulesByImportWithConfig(c, clientSpec(found.Matched), languageName)) > 0 {
 			for _, name := range clientImports {
@@ -256,9 +265,13 @@ func stubSpec(module string) resolve.ImportSpec {
 	return resolve.ImportSpec{Lang: languageName, Imp: "stub:" + module}
 }
 
-func findStub(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) []resolve.FindResult {
+func sourceExtensionSpec(module string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: "extension:" + module}
+}
+
+func findByPrefix(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef, spec func(string) resolve.ImportSpec) []resolve.FindResult {
 	for name := cmp.Or(ref.Spec, ref.Root); ; {
-		if matches := ix.FindRulesByImportWithConfig(c, stubSpec(name), languageName); len(matches) > 0 {
+		if matches := ix.FindRulesByImportWithConfig(c, spec(name), languageName); len(matches) > 0 {
 			return matches
 		}
 		i := strings.LastIndexByte(name, '.')

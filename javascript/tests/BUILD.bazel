@@ -164,6 +164,17 @@ javascript_test(
 )
 
 javascript_test(
+    name = "pnpm_untrusted_registry_test",
+    size = "small",
+    data = ["@pnpm//:pkg"],
+    env = {"DX_PNPM": "$(rlocationpath @pnpm//:pkg)"},
+    main = "pnpm_untrusted_registry.test.mjs",
+    no_copy_to_bin = ["@pnpm//:pkg"],
+    patch_node_fs = False,
+    runner = "node",
+)
+
+javascript_test(
     name = "eslint_excluded_test",
     data = [
         ":shipped_eslint_config",

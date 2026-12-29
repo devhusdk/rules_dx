@@ -710,30 +710,17 @@ fn fsharplint_steps(
     if files.is_empty() {
         return Ok(Vec::new());
     }
-    let pairs: Vec<(String, PathBuf)> = around
-        .known
-        .iter()
-        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
-        .collect();
-    let context = RealBackend::fsharplint_context(TOOL, input.tool, input.scratch, &pairs)?;
-    let compile: Vec<&Path> = context.compile.iter().map(PathBuf::as_path).collect();
-    let references: Vec<&Path> = context.refs.iter().map(PathBuf::as_path).collect();
+    let context =
+        RealBackend::fsharplint_context(TOOL, input.tool, input.scratch_root, around.known)?;
     let staged: Vec<PathBuf> = files
         .iter()
         .map(|name| staged_path(input.scratch_root, name))
         .collect();
     let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
-    let flags = commands::FsharplintContext {
-        assembly: &context.assembly,
-        compile: &compile,
-        refs: &references,
-        defines: &context.defines,
-        langversion: &context.langversion,
-    };
     Ok(vec![commands::fsharplint_check(
         &input.tool.binary,
         &refs,
-        &flags,
+        &context,
         input.config,
     )])
 }

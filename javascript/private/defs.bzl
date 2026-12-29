@@ -265,8 +265,8 @@ def javascript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
 
 _COMPILED_MANIFEST_FILTER = r"""
 def compiled: walk(
-    if type == "string" and (test("\\.d\\.[cm]?ts$") | not)
-    then sub("\\.tsx?$"; ".js") | sub("\\.mts$"; ".mjs") | sub("\\.cts$"; ".cjs")
+    if type == "string" and (test("[.]d[.][cm]?ts$") | not)
+    then sub("[.]tsx?$"; ".js") | sub("[.]mts$"; ".mjs") | sub("[.]cts$"; ".cjs")
     else .
     end
 );

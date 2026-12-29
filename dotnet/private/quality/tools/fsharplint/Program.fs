@@ -9,41 +9,27 @@ open FSharp.Compiler.Diagnostics
 open FSharp.Compiler.Text
 open FSharpLint.Application
 
-type private Options =
+type Context =
     {
         Assembly: string
-        Config: string option
-        Compile: string list
-        Refs: string list
         Defines: string list
         LangVersion: string
+        Refs: string list
+        Sources: string list
+    }
+
+type private Options =
+    {
+        Config: string option
+        Context: string option
         Files: string list
     }
 
 let private parse (argv: string[]) =
     let rec go options args =
         match args with
-        | "--assembly" :: name :: rest -> go { options with Assembly = name } rest
         | "--config" :: path :: rest -> go { options with Config = Some path } rest
-        | "--compile" :: path :: rest ->
-            go
-                { options with
-                    Compile = path :: options.Compile
-                }
-                rest
-        | "--ref" :: path :: rest ->
-            go
-                { options with
-                    Refs = path :: options.Refs
-                }
-                rest
-        | "--define" :: symbol :: rest ->
-            go
-                { options with
-                    Defines = symbol :: options.Defines
-                }
-                rest
-        | "--langversion" :: version :: rest -> go { options with LangVersion = version } rest
+        | "--context" :: path :: rest -> go { options with Context = Some path } rest
         | [ flag ] when flag.StartsWith "--" -> Error(sprintf "%s needs a value" flag)
         | file :: rest ->
             go
@@ -54,23 +40,25 @@ let private parse (argv: string[]) =
         | [] ->
             Ok
                 { options with
-                    Compile = List.rev options.Compile
-                    Refs = List.rev options.Refs
-                    Defines = List.rev options.Defines
                     Files = List.rev options.Files
                 }
 
     go
         {
-            Assembly = ""
             Config = None
-            Compile = []
-            Refs = []
-            Defines = []
-            LangVersion = ""
+            Context = None
             Files = []
         }
         (List.ofArray argv)
+
+let private readContext (path: string) =
+    let options = JsonSerializerOptions(PropertyNameCaseInsensitive = true)
+    let context = JsonSerializer.Deserialize<Context>(File.ReadAllText path, options)
+
+    { context with
+        Refs = context.Refs |> List.map Path.GetFullPath
+        Sources = context.Sources |> List.map Path.GetFullPath
+    }
 
 let private write path severity rule message (range: range) =
     let record =
@@ -115,7 +103,7 @@ let private frameworkReferences (explicit: string list) =
 let private isError (diagnostic: FSharpDiagnostic) =
     diagnostic.Severity = FSharpDiagnosticSeverity.Error
 
-let private lintAll (options: Options) =
+let private lintAll (options: Options) (context: Context) =
     let failed = ref false
 
     let reportProgress progress =
@@ -141,18 +129,18 @@ let private lintAll (options: Options) =
             yield "--noframework"
             yield "--nologo"
             yield "--targetprofile:netcore"
-            yield "--out:" + options.Assembly + ".dll"
+            yield "--out:" + context.Assembly + ".dll"
 
-            for symbol in options.Defines do
+            for symbol in context.Defines do
                 yield "--define:" + symbol
 
-            if options.LangVersion <> "" then
-                yield "--langversion:" + options.LangVersion
+            if context.LangVersion <> "" then
+                yield "--langversion:" + context.LangVersion
 
-            for reference in frameworkReferences options.Refs @ options.Refs do
+            for reference in frameworkReferences context.Refs @ context.Refs do
                 yield "-r:" + reference
 
-            yield! options.Compile
+            yield! context.Sources
         |]
 
     let project =
@@ -212,17 +200,15 @@ let main argv =
     | Ok { Files = [] } ->
         eprintfn "fsharplint: no files to lint"
         2
-    | Ok { Assembly = "" } ->
-        eprintfn "fsharplint: no assembly name; pass the target's name with --assembly"
+    | Ok { Context = None } ->
+        eprintfn "fsharplint: no compile context; pass the target's context file with --context"
         2
-    | Ok { Compile = [] } ->
-        eprintfn "fsharplint: no compile context; pass the target sources in compile order with --compile"
-        2
-    | Ok options ->
-        let compiled = options.Compile |> List.map Path.GetFullPath |> Set.ofList
+    | Ok({ Context = Some path } as options) ->
+        let context = readContext path
+        let compiled = Set.ofList context.Sources
 
         match options.Files |> List.tryFind (Path.GetFullPath >> compiled.Contains >> not) with
         | Some file ->
             eprintfn "fsharplint: %s is not in the compile context" file
             2
-        | None -> if lintAll options then 1 else 0
+        | None -> if lintAll options context then 1 else 0

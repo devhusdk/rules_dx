@@ -67,7 +67,8 @@ pub fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
         _ => error.to_string(),
     };
     let mapped = match *error {
-        AdoptFailure::InitInvalidDir { .. }
+        AdoptFailure::InitHomeDir
+        | AdoptFailure::InitInvalidDir { .. }
         | AdoptFailure::InitInvalidModule { .. }
         | AdoptFailure::UnknownShell { .. }
         | AdoptFailure::NotWatchable { .. }

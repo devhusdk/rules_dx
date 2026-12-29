@@ -42,7 +42,9 @@ javascript_test(
 javascript_library(
     name = "plain",
     srcs = ["plain.js"],
+    data = ["logo.png"],
     visibility = ["//visibility:public"],
+    deps = [":run"],
 )
 
 javascript_library(

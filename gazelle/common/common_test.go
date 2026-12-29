@@ -288,6 +288,38 @@ func TestScanEmbeddedTricks(t *testing.T) {
 	}
 }
 
+func TestScanRuntimeLoaders(t *testing.T) {
+	required := func(spec string) ImportRef { return ImportRef{Spec: spec} }
+	optional := func(spec string) ImportRef { return ImportRef{Spec: spec, Optional: true} }
+	cases := []struct {
+		name, src string
+		want      []ImportRef
+	}{
+		{"worker", `new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`, []ImportRef{required("./worker.ts")}},
+		{"shared worker", `new SharedWorker(new URL('worker.js', import.meta.url))`, []ImportRef{required("./worker.js")}},
+		{"asset", `const u = new URL("./logo.png?v=1#a", import.meta.url)`, []ImportRef{optional("./logo.png")}},
+		{"parent folder asset", `new URL("../a.wasm", import.meta.url)`, []ImportRef{optional("../a.wasm")}},
+		{"template url", "new URL(`./logo.png`, import.meta.url)", []ImportRef{optional("./logo.png")}},
+		{"folder url", `new URL("./src", import.meta.url); new URL(".", import.meta.url); new URL("..", import.meta.url); new URL("./a.d/", import.meta.url)`, nil},
+		{"remote url", `new URL("https://x.test/a.js", import.meta.url); new URL("/a.js", import.meta.url); new URL("?q=a.js", import.meta.url)`, nil},
+		{"other base", `new URL("./a.js", base); new URL("./b.js")`, nil},
+		{"computed url", "new URL(`./${name}.png`, import.meta.url); new URL(name, import.meta.url)", nil},
+		{"require.resolve", `require.resolve("x")`, []ImportRef{required("x")}},
+		{"resolve from elsewhere", `require.resolve("x", { paths: [cwd] }); import.meta.resolve("y", parent)`, nil},
+		{"import.meta.resolve", `import.meta.resolve("x")`, []ImportRef{required("x")}},
+		{"other resolve", `path.resolve("x"); a.require.resolve("y")`, nil},
+		{"template import", "import(`x`); require(`y`)", []ImportRef{required("x"), required("y")}},
+		{"computed template import", "import(`./${name}`)", nil},
+	}
+	for _, tc := range cases {
+		var got []ImportRef
+		Scan([]byte(tc.src), func(ref ImportRef) { got = append(got, ref) })
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("Scan %s = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestSkipQuotedAndTemplateEOF(t *testing.T) {
 	if got := skipQuoted([]byte("\"abc"), 0); got != 4 {
 		t.Errorf("skipQuoted EOF = %d, want 4", got)
@@ -480,7 +512,7 @@ func TestParseImportRefs(t *testing.T) {
 		{"requireBare", "require('fs');\n", []string{"fs"}},
 		{"requireComputed", "require(name);\n", nil},
 		{"dynamicComputed", "import(name);\n", nil},
-		{"templateDynamic", "import(`./lazy.js`);\n", nil},
+		{"templateDynamic", "import(`./lazy.js`);\n", []string{"lazy"}},
 		{"importMeta", "const u = import.meta.url;\n", nil},
 		{"methodRequire", "obj.require(\"./fake.js\");\n", nil},
 		{"noImports", "const x = 1;\n", nil},

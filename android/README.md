@@ -87,8 +87,9 @@ android_apk(
   `<name>_bin`.
 - Java `srcs` plus your own `manifest` give you a Java bridge. Call
   `System.loadLibrary("<name>_bin")`.
-- `min_os`: the lowest API level, such as `{"android": "33"}`. The default and
-  minimum is 31. Your own `manifest` must declare the same `minSdkVersion`.
+- `min_os`: the lowest API level, such as `{"android": "24"}`. The default is 31
+  and the minimum is 21. Your own `manifest` must declare the same
+  `minSdkVersion`.
 - `app_id`: the application ID.
 - `activity`, `permissions`, `version_code`, `version_name`: go into the
   generated manifest. With your own `manifest`, write them there instead.
@@ -185,7 +186,7 @@ start from the directory you run from. The package must have no signature yet.
 
 - `schemes`: any of `v1`, `v2`, `v3`, `v4`. The default is the first three. `v4`
   needs `v2` or `v3` and writes `<DX_SIGN_OUT>.idsig` next to the APK.
-- `min_sdk`: the signing minimum SDK, from the manifest by default and at least 31.
+- `min_sdk`: the signing minimum SDK, from the manifest by default and at least 21.
 - `testonly`: set it to sign a testonly package.
 
 Exit codes: `0` signed, `1` wrong password or alias, or a bad package, `2`

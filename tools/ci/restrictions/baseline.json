@@ -26,7 +26,7 @@
 	"cc/private/toolchain": 2,
 	"cc/private/toolchain/clang_cl": 6,
 	"cc/private/toolchain/resource_compiler": 1,
-	"cc/tests": 62,
+	"cc/tests": 19,
 	"cc/tests/fixtures/c_app/diagnostics": 1,
 	"cc/tests/fixtures/checks": 1,
 	"cc/tests/fixtures/clang_tidy": 1,

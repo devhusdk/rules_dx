@@ -515,6 +515,10 @@ tasks.register('compileKotlin', Compile) {
                 "sbt.version = 1.11.7\n".to_owned(),
             ),
             ("other/build.sbt", String::new()),
+            (
+                "gradle/libs.versions.toml",
+                "[libraries]\nbench = \"me.champeau.jmh:jmh-gradle-plugin:0.7.4\"\n".to_owned(),
+            ),
             ("answer-1.json", answer.to_owned()),
         ])
         .expect("import");
@@ -526,6 +530,7 @@ tasks.register('compileKotlin', Compile) {
                 "https://maven-central.storage-download.googleapis.com/maven2/",
                 "https://repo1.maven.org/maven2/",
                 "https://repo.example.com/",
+                "https://plugins.gradle.org/m2/",
             ]
         );
         assert_eq!(

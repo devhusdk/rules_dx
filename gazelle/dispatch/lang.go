@@ -136,6 +136,10 @@ func (l *dispatchLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
 	return nil
 }
 
+func (*dispatchLang) MergedIntoParent(repoRoot, rel string) bool {
+	return common.ServedFolder(repoRoot, rel)
+}
+
 func (*dispatchLang) KnownDirectives() []string { return []string{common.FixtureTestonlyDirective} }
 
 const skippedKey = "dx_git_ignored"

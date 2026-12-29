@@ -485,6 +485,16 @@
 			}
 		},
 		{
+			"includes": ["**/*.{ts,mts,cts,tsx}"],
+			"linter": {
+				"rules": {
+					"correctness": {
+						"noUndeclaredVariables": "off"
+					}
+				}
+			}
+		},
+		{
 			"includes": ["**/*.bicepconfig.json", "**/bicepconfig.json"],
 			"json": {
 				"parser": {

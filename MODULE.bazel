@@ -393,6 +393,7 @@ single_version_override(
         "//patches/gazelle:rules_go_from_source.patch",
         "//patches/gazelle:host_sdk_from_rules_dx.patch",
         "//patches/gazelle:shipped_protos.patch",
+        "//patches/gazelle:merge_folders_into_parent.patch",
     ],
     version = "0.54.0",
 )
@@ -3992,11 +3993,16 @@ npm_dev.npm_translate_lock(
     name = "dx_angular_fixture",
     pnpm_lock = "//typescript/tests/fixtures/angular:pnpm-lock.yaml",
 )
+npm_dev.npm_translate_lock(
+    name = "dx_nuxt_fixture",
+    pnpm_lock = "//vue/tests/fixtures/nuxt:pnpm-lock.yaml",
+)
 use_repo(
     npm_dev,
     "dx_npm",
     npm_angular_fixture = "dx_angular_fixture",
     npm_node_app = "dx_js_node_app",
+    npm_nuxt_fixture = "dx_nuxt_fixture",
 )
 
 dx_dev_hub = use_extension("//javascript/private:dev_hub.bzl", "dx_dev_hub")

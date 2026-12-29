@@ -20,6 +20,11 @@ test_suite(
 )
 
 test_suite(
+    name = "merge_folders_into_parent_test",
+    tests = ["@gazelle//v2/walk:walk_test"],
+)
+
+test_suite(
     name = "old_go_mod_test",
     tests = ["@gazelle//tests/bzlmod/old_go_mod:old_go_mod_test"],
 )

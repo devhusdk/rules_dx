@@ -301,12 +301,14 @@ def _ts_config_impl(ctx):
     options = _typed_options(typed, ctx.label.package, ctx.attr.types, generated, index) if ctx.attr.types or generated or index else {}
     extends = relative_file(src.path, typed.path)
     defaults = []
+    bases = [file for file in generated if not file.is_directory]
     if ignored:
         options["ignoreDeprecations"] = ignored
         unset = ctx.actions.declare_file("dx_tsconfig/%s_defaults.json" % ctx.label.name)
         ctx.actions.write(unset, json.encode({"compilerOptions": _TS5_DEFAULTS}))
         defaults = [unset]
-        extends = ["./" + relative_file(unset.path, typed.path), extends]
+    if defaults or bases:
+        extends = ["./" + relative_file(file.path, typed.path) for file in defaults + bases] + [extends]
     ctx.actions.write(typed, json.encode({
         "compilerOptions": options,
         "extends": extends,

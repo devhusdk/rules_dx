@@ -48,6 +48,7 @@ rust_test(
 
 crate_allowlist_test(
     name = "crate_allowlist_test",
+    size = "small",
     allowed = [
         "capture",
         "dx_host",

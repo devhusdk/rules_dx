@@ -32,7 +32,6 @@ def _ansible_root(name, config, files = {}):
         binary = "//core/quality/tools/python:ansible_lint",
         source_class = "ansible",
         generated = {"playbooks/ansible_root.yml": _ANSIBLE_ROOT},
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config_tools = ["ansible_lint"],
         config_files = [config],
         config_rels = [".ansible-lint"],
@@ -49,7 +48,6 @@ def _actionlint_root(name, config, runner_failure = False):
         binary = "@dx_tools//:actionlint",
         source_class = "github_workflow",
         generated = {".github/workflows/runners.yml": "name: ci\non: [push]\npermissions: {}\njobs:\n  gpu:\n    runs-on: [self-hosted, gpu-box]\n    steps:\n      - run: echo hello\n  arm:\n    runs-on: ubuntu-26.04-arm\n    steps:\n      - run: echo hello\n"},
-        platforms = ["linux_x86_64"],
         config_tools = ["actionlint"],
         config_files = [config],
         config_rels = [".github/actionlint.yaml"],
@@ -71,7 +69,6 @@ def _redocly_root(name, config, files = {}, runner_failure = False):
         binary = "//javascript/private/quality/bin:redocly",
         source_class = "api_spec",
         generated = {"matrix/api_spec_root_config.yaml": "openapi: 3.1.0\ninfo:\n  title: Pets\n  version: 1.0.0\npaths:\n  /pets:\n    get:\n      operationId: listPets\n      responses:\n        \"200\":\n          description: Pets.\n"},
-        platforms = ["linux_x86_64"],
         config_tools = ["redocly"],
         config_files = [config],
         config_rels = ["redocly.yaml"],
@@ -90,7 +87,6 @@ def _phpstan_root(name, config, files = {}, source = _PHPSTAN_ROOT):
         binary = "//php/private/tools:phpstan",
         source_class = "php",
         generated = {"matrix/phpstan_root.php": source},
-        platforms = ["linux_x86_64", "macos_arm64", "windows_x86_64"],
         config_tools = ["phpstan"],
         config_files = [config],
         config_rels = ["phpstan.neon"],
@@ -465,7 +461,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/csharpier_dirty.cs": "namespace Demo;\npublic static class Adder {public static int Add(int a,int b)=>a+b;}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_csharp_root_print_width",
@@ -476,7 +471,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/csharpier_root.cs": "namespace Demo;\n\npublic static class Greeter\n{\n    public static string Greet(string name, string greeting, string suffix) => greeting + name + suffix;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["csharpier"],
         config_files = [":csharpier_cfg/wide.json"],
         config_rels = [".csharpierrc"],
@@ -503,7 +497,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/latex_dirty.tex": "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\item one\n\\end{itemize}\n\\end{document}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_latex_format_multi",
@@ -515,7 +508,6 @@ FILE_FAMILY_CASES = [
             "matrix/latex_multi/clean.tex": "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\t\\item one\n\\end{itemize}\n\\end{document}\n",
             "matrix/latex_multi/dirty.tex": "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\item one\n\\end{itemize}\n\\end{document}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_latex_format_config",
@@ -527,7 +519,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/latex_config.tex": "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\t\\item one\n\\end{itemize}\n\\end{document}\n",
         },
-        platforms = ["linux_x86_64"],
         config = ":latexindent_cfg/localSettings.yaml",
     ),
     matrix_case(
@@ -539,7 +530,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/latex_config_pass.tex": "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n  \\item one\n\\end{itemize}\n\\end{document}\n",
         },
-        platforms = ["linux_x86_64"],
         config = ":latexindent_cfg/localSettings.yaml",
     ),
     matrix_case(
@@ -551,7 +541,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/latex_root.tex": "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\t\\item one\n\\end{itemize}\n\\end{document}\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["latexindent"],
         config_files = [":latexindent_cfg/localSettings.yaml"],
         config_rels = ["localSettings.yaml"],
@@ -578,7 +567,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/latex_lint_dirty.tex": "\\documentclass{article}\n\\begin{document}\n\tSee \\ref{a}.\n\\end{document}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_lua_format_syntax_error",
@@ -637,7 +625,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cmake_dirty/CMakeLists.txt": "cmake_minimum_required( VERSION 3.20 )\nproject(  dirty )\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_cmake_format_syntax_error",
@@ -648,7 +635,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cmake_broken/CMakeLists.txt": "project(broken\nadd_library(a a.c)\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_cmake_lint_pass",
@@ -659,7 +645,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cmake_lint_clean/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nproject(clean)\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_cmake_lint_fail",
@@ -670,7 +655,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cmake_lint_dirty/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_cmake_lint_multi",
@@ -682,7 +666,6 @@ FILE_FAMILY_CASES = [
             "matrix/cmake_lint_multi/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nproject(clean)\n",
             "matrix/cmake_lint_multi/cmake/dirty.cmake": "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_cmake_lint_config",
@@ -693,7 +676,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cmake_lint_config/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = ":cmakelint_cfg/.cmakelintrc",
     ),
     matrix_case(
@@ -1475,7 +1457,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/shfmt_clean.sh": "#!/usr/bin/env bash\nif [[ -n $1 ]]; then\n  echo \"hello\"\nfi\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_shell_format_fail",
@@ -1488,7 +1469,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/shfmt_dirty.sh": "#!/usr/bin/env bash\nif [[ ! -z $1 ]]; then\n\techo \"hello\"\nfi\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_shell_format_simplify",
@@ -1500,7 +1480,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/shfmt_dirty.sh": "#!/usr/bin/env bash\nif [[ ! -z $1 ]]; then\n\techo \"hello\"\nfi\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_ruby_format_pass",
@@ -1543,7 +1522,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/djlint_format_dirty.html": "<div><p>hello</p></div>\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_css_format_pass",
@@ -1715,7 +1693,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/api_spec_prettier_clean.yaml": "openapi: 3.0.0\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_api_spec_prettier_fail",
@@ -1726,7 +1703,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/api_spec_prettier_dirty.yaml": "openapi:   3.0.0\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_markdown_prettier_pass",
@@ -1887,7 +1863,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/djlint_dirty.html": "<div>\n<img src=\"x\">\n</div>\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_css_lint_pass",
@@ -2016,7 +1991,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/gplint_dirty.feature": "Feature:\n\n  Scenario: hello\n    Given a greeting\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_gherkin_lint_syntax_error",
@@ -2027,7 +2001,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/gplint_broken.feature": "Given a greeting\nFeature: sample\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_gherkin_lint_multi",
@@ -2039,7 +2012,6 @@ FILE_FAMILY_CASES = [
             "matrix/gplint_multi_a.feature": "Feature: first\n\n  Scenario: hello\n    Given a greeting\n",
             "matrix/gplint_multi_b.feature": "Feature: second\n\n  Scenario: hello\n    Given a greeting\n\n  Scenario: hello\n    Given another\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_gherkin_lint_strict",
@@ -2052,7 +2024,6 @@ FILE_FAMILY_CASES = [
             "matrix/gplint_strict_b.feature": "Feature: twin\n\n  Scenario: only\n    Given a greeting\n",
             "matrix/gplint_strict_c.feature": "Feature: many\n\n" + "".join(["  Scenario: scenario %d\n    Given a greeting\n\n" % i for i in range(11)]).rstrip("\n") + "\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_gherkin_root_one_rule",
@@ -2063,7 +2034,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/gplint_root.feature": "Feature: twin\n\n  Scenario: LOUD\n    Given a greeting\n\n  Scenario: LOUD\n    Given a greeting\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["gplint"],
         config_files = [":gplint_cfg/name_length.json"],
         config_rels = [".gplintrc"],
@@ -2100,7 +2070,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rubocop_profile_strict.rb": "puts 1 + 2\n",
         },
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
         toolfile_tools = ["rubocop", "rubocop"],
@@ -2116,7 +2085,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rubocop_clean_strict.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n    'hello'\n  end\nend\n",
         },
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
         toolfile_tools = ["rubocop", "rubocop"],
@@ -2132,7 +2100,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rubocop_layout.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n      'hello'\n  end\nend\n",
         },
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
         toolfile_tools = ["rubocop", "rubocop"],
@@ -2148,7 +2115,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rubocop_metrics.rb": "# frozen_string_literal: true\n# typed: strict\n\ndef busy?(day)\n  day.a? && day.b? && day.c? && day.d? && day.e? && day.f? && day.g? && day.h? && day.i? && day.j? && day.k?\nend\n\n[[1, 2, 3, 4, 5, 6]].each { |a, b, c, d, e, f| puts(a, b, c, d, e, f) }\n\nday = 1\nif day.a?\n  if day.b?\n    if day.c?\n      if day.d?\n        puts(day)\n      end\n    end\n  end\nend\n",
         },
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
         toolfile_tools = ["rubocop", "rubocop"],
@@ -2169,7 +2135,6 @@ FILE_FAMILY_CASES = [
             "matrix/rubocop_guard_unsafe.rb": "# frozen_string_literal: true\n# typed: strict\n\nT.unsafe(1)\n",
             "matrix/spec/rubocop_guard_focus_spec.rb": "# frozen_string_literal: true\n# typed: strict\n\n::RSpec.describe(::Integer) do\n  it('adds', :focus) { expect(1 + 1).to(eq(2)) }\nend\n",
         },
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
         toolfile_tools = ["rubocop", "rubocop"],
@@ -2183,7 +2148,6 @@ FILE_FAMILY_CASES = [
         binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {"matrix/rubocop_root.rb": _RUBOCOP_ROOT},
-        platforms = ["linux_x86_64", "macos_arm64"],
     ),
     matrix_case(
         name = "matrix_ruby_lint_leaves_script_permission_alone",
@@ -2192,7 +2156,6 @@ FILE_FAMILY_CASES = [
         binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {"matrix/rubocop_script.rb": "#!/usr/bin/env ruby\n# frozen_string_literal: true\n\nputs 'hello'\n"},
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_cfg/script_permission.yml"],
         config_rels = [".rubocop.yml"],
@@ -2207,7 +2170,6 @@ FILE_FAMILY_CASES = [
         binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {"matrix/rubocop_root.rb": _RUBOCOP_ROOT},
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_cfg/cop_off.yml"],
         config_rels = [".rubocop.yml"],
@@ -2222,7 +2184,6 @@ FILE_FAMILY_CASES = [
         binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {"matrix/rubocop_root.rb": _RUBOCOP_ROOT},
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_cfg/extends_todo.yml"],
         config_rels = [".rubocop.yml"],
@@ -2237,7 +2198,6 @@ FILE_FAMILY_CASES = [
         binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {"matrix/rubocop_root.rb": _RUBOCOP_ROOT + "T.unsafe(1)\n"},
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_cfg/base.yml"],
         config_rels = [".rubocop.yml"],
@@ -2252,7 +2212,6 @@ FILE_FAMILY_CASES = [
         binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {"matrix/rubocop_root.rb": _RUBOCOP_ROOT},
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_cfg/excluded.yml"],
         config_rels = [".rubocop.yml"],
@@ -2270,7 +2229,6 @@ FILE_FAMILY_CASES = [
             "matrix/rubocop_other.rb": _RUBOCOP_ROOT,
             "matrix/rubocop_root.rb": _RUBOCOP_ROOT,
         },
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_cfg/excluded.yml"],
         config_rels = [".rubocop.yml"],
@@ -2288,7 +2246,6 @@ FILE_FAMILY_CASES = [
             "matrix/rubocop_other.rb": "x  = 1\n",
             "matrix/rubocop_root.rb": "x  = 1\n",
         },
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_cfg/excluded.yml"],
         config_rels = [".rubocop.yml"],
@@ -2303,7 +2260,6 @@ FILE_FAMILY_CASES = [
         binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {"matrix/rubocop_root.rb": _RUBOCOP_ROOT},
-        platforms = ["linux_x86_64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_cfg/missing_inherited_gem.yml"],
         config_rels = [".rubocop.yml"],
@@ -2319,7 +2275,6 @@ FILE_FAMILY_CASES = [
         binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {"matrix/rubocop_root.rb": _RUBOCOP_ROOT},
-        platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_cfg/missing_required_gem.yml"],
         config_rels = [".rubocop.yml"],
@@ -2357,7 +2312,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perlcritic_profile.pl": "package main;\nuse strict;\nuse warnings FATAL => 'all';\nour $VERSION = '1.0';\n\nsub run {\n    my $unused;\n    unlink q{x};\n    return 42;\n}\n\n1;\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/perlcritic:config.perlcriticrc",
     ),
     matrix_case(
@@ -2369,7 +2323,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perlcritic_guards.pl": "package main;\nuse strict;\nuse warnings;\nour $VERSION = '1.0';\n\nsub run {\n    my $n = 42;   ## no critic (ProhibitMagicNumbers)\n    return $n;\n}\n\n1;\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/perlcritic:config.perlcriticrc",
     ),
     matrix_case(
@@ -2381,7 +2334,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perlcritic_root.pl": "package main;\nuse strict;\nuse warnings;\n\nsub run {\n    my $unused;\n    my $n = 7;    ## no critic (ProhibitMagicNumbers)\n    return 42;\n}\n\n1;\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["perlcritic"],
         config_files = [":perlcritic_cfg/one_policy.perlcriticrc"],
         config_rels = [".perlcriticrc"],
@@ -2398,7 +2350,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/selene_profile.lua": "local unused = 1\n\nlocal function classify(value)\n    if (value < 0) then\n        return \"negative\"\n    elseif value == 0 then\n        return \"zero\"\n    elseif value < 10 then\n        return \"small\"\n    end\n    return \"large\"\nend\n\nprint(classify(2))\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/selene:config.toml",
     ),
     matrix_case(
@@ -2410,7 +2361,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/selene_root.lua": "local unused = 1\n\nlocal function classify(value)\n    if value then\n    end\n" + "".join(["    if value == %d then\n        return %d\n    end\n" % (i, i) for i in range(45)]) + "    return -1\nend\n\nprint(classify(2))\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["selene"],
         config_files = [":selene_cfg/one_lint.toml"],
         config_rels = ["selene.toml"],
@@ -2425,7 +2375,6 @@ FILE_FAMILY_CASES = [
         binary = "//rust/private/quality/tools:selene_tool",
         source_class = "lua",
         generated = {"matrix/selene_std.lua": "acme.run()\nextra()\nmissing()\n"},
-        platforms = ["linux_x86_64"],
         config_tools = ["selene"],
         config_files = [":selene_cfg/std_files.toml"],
         config_rels = ["selene.toml"],
@@ -2442,7 +2391,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/luals_profile.lua": "local function run(items)\n    local unused = 1\n    local first = items[1]\n    return first\nend\n\nleaked = 1\nlocal file = io.open(\"x\")\nfile:close()\nlocal joined = loadstring(\"return 1\")\nlocal total = 0\ntotal += 1\n\nprint(run({}), joined, total)\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/luals:config.json",
     ),
     matrix_case(
@@ -2454,7 +2402,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/luals_root.lua": "local uv = require(\"luv\")\nlocal spare = vim.api\nlocal joined = loadstring(\"return 1\")\nprint(uv, joined)\nabsent()\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["luals"],
         config_files = [":luals_cfg/neovim.jsonc"],
         config_rels = [".luarc.jsonc"],
@@ -2471,7 +2418,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/luals_none.lua": "local uv = require(\"luv\")\nlocal spare = vim.api\nlocal joined = loadstring(\"return 1\")\nprint(uv, joined)\nabsent()\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["luals"],
         config_files = [":luals_cfg/no_files.json"],
         config_rels = [".luarc.json"],
@@ -2488,7 +2434,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/luals_clean.lua": "local function run(items)\n    local first = items[1]\n    return first\nend\n\nprint(run({}))\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/luals:config.json",
     ),
     matrix_case(
@@ -2500,7 +2445,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/swift_profile_swift_lint_strict.swift": "import Foundation\nimport Dispatch\nlet value: Int? = 1\nlet forced = value!\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
         config = "//core/quality/configs/swift_lint:config.json",
     ),
     matrix_case(
@@ -2512,7 +2456,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/swift_root_lint.swift": "import Foundation\nimport Dispatch\nlet value: Int? = 1\nfunc one() -> Int {\n    return value!\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
         config_tools = ["swift_lint"],
         config_files = [":swift_format_cfg/one_rule.json"],
         config_rels = [".swift-format"],
@@ -2573,7 +2516,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/swift_profile_swift_format_strict.swift": "func one() -> Int {\n  return 1\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
         config = "//core/quality/configs/swift_format:config.json",
     ),
     matrix_case(
@@ -2585,7 +2527,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/swift_root_format.swift": "func one() -> Int {\n  return 1\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
         config_tools = ["swift_format"],
         config_files = [":swift_format_cfg/one_rule.json"],
         config_rels = [".swift-format"],
@@ -2623,7 +2564,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpcs_clean.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a + $b;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_php_lint_fail",
@@ -2634,7 +2574,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpcs_dirty.php": "<?php\nnamespace Dx\\Math;\nfinal class Calc {\n    public function add($a,$b,$c){ return $a+$b; }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_php_typecheck_pass",
@@ -2645,7 +2584,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpstan_clean.php": "<?php\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a + $b;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],
         staged_siblings = {"//core/quality/configs/phpstan:files": "core/quality/configs/:.dx/config/"},
@@ -2665,7 +2603,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpstan_dirty.php": "<?php\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): string\n    {\n        return $a + $b;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],
         staged_siblings = {"//core/quality/configs/phpstan:files": "core/quality/configs/:.dx/config/"},
@@ -2713,7 +2650,6 @@ FILE_FAMILY_CASES = [
             "matrix/phpcs_implemented.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Total implements Addition\n{\n    public function add(int $a, int $b): int\n    {\n        return $a + 1;\n    }\n}\n",
             "matrix/phpcs_profile_strict.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = "//core/quality/configs/phpcs:config.xml",
     ),
     matrix_case(
@@ -2725,7 +2661,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpcs_strict_guards.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Guards\n{\n    public function run(string $code, string $data): void\n    {\n        var_dump($code);\n        print_r($data);\n        $value = @unserialize($data);\n        extract([\"a\" => $value]);\n        shell_exec($code);\n        exit(1);\n    }\n}\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/phpcs:config.xml",
     ),
     matrix_case(
@@ -2735,7 +2670,6 @@ FILE_FAMILY_CASES = [
         binary = "//php/private/tools:phpcs",
         source_class = "php",
         generated = {"matrix/phpcs_root_one_rule.php": "<?php\n\ndeclare(strict_types=1);\n\n$temp = TRUE;\nvar_dump($temp);\n"},
-        platforms = ["linux_x86_64"],
         config_tools = ["phpcs"],
         config_files = [":phpcs_cfg/one_rule.xml"],
         config_rels = ["phpcs.xml"],
@@ -2750,7 +2684,6 @@ FILE_FAMILY_CASES = [
         binary = "//php/private/tools:phpcs",
         source_class = "php",
         generated = {"matrix/phpcs_root_named_files.php": "<?php\n\ndeclare(strict_types=1);\n\n$temp = TRUE;\nvar_dump($temp);\n"},
-        platforms = ["linux_x86_64"],
         config_tools = ["phpcs"],
         config_files = [":phpcs_cfg/named_files.xml"],
         config_rels = ["phpcs.xml"],
@@ -2767,7 +2700,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpstan_strict_guards.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nclass Base\n{\n    public function name(): string\n    {\n        return \"base\";\n    }\n}\n\nfinal class Child extends Base\n{\n    private int $count;\n\n    public function name(): string\n    {\n        return \"child\";\n    }\n\n    public function apply(callable $fn): mixed\n    {\n        return $fn($this->count);\n    }\n\n    public function wide(): ?int\n    {\n        return 1;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],
         staged_siblings = {"//core/quality/configs/phpstan:files": "core/quality/configs/:.dx/config/"},
@@ -2787,7 +2719,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpstan_ignores.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Ignores\n{\n    public function all(): int\n    {\n        // @phpstan-ignore-next-line\n        return \"1\";\n    }\n\n    public function silent(): int\n    {\n        return \"2\"; // @phpstan-ignore return.type\n    }\n\n    public function explained(): int\n    {\n        return \"3\"; // @phpstan-ignore return.type (shows that a reason keeps the ignore)\n    }\n}\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],
         staged_siblings = {"//core/quality/configs/phpstan:files": "core/quality/configs/:.dx/config/"},
@@ -2807,7 +2738,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpstan_profile_strict.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function label(int $a): string\n    {\n        if ($a) {\n            return \"set\";\n        }\n\n        return \"unset\";\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],
         staged_siblings = {"//core/quality/configs/phpstan:files": "core/quality/configs/:.dx/config/"},
@@ -2884,7 +2814,6 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_clean/playbooks/site.yml": "---\n- name: Clean play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - name: Report readiness\n      ansible.builtin.debug:\n        msg: ready\n",
             "matrix/ansible_clean/roles/web/tasks/main.yml": "---\n- name: Report readiness\n  ansible.builtin.debug:\n    msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fail",
@@ -2896,7 +2825,6 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_dirty/playbooks/site.yml": "---\n- name: Dirty play\n  hosts: all\n  tasks:\n    - shell: echo hi\n",
             "matrix/ansible_dirty/roles/web/tasks/main.yml": "---\n- debug:\n    msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_syntax_error",
@@ -2907,7 +2835,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_broken/playbooks/site.yml": "---\n- name: Broken play\n  hosts: all\n  bogus_key: true\n  tasks:\n    - name: Report\n      ansible.builtin.debug:\n        msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fix",
@@ -2918,7 +2845,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_fix/playbooks/site.yml": "---\n- name: Fixable play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: ready\n      name: Report readiness\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_config",
@@ -2929,7 +2855,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_config/playbooks/site.yml": "---\n- name: Dirty play\n  hosts: all\n  tasks:\n    - shell: echo hi\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = ":ansible_lint_cfg/ansible_lint.yml",
     ),
     matrix_case(
@@ -2941,7 +2866,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_profile_strict/playbooks/site.yml": "---\n- name: Profile play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: ready\n      name: Report readiness\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = "//core/quality/configs/ansible_lint:config.yaml",
     ),
     _ansible_root(
@@ -2983,7 +2907,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/fantomas_dirty.fs": "module Adder\nlet add   a b=a+b\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_julia_format_fail",
@@ -2995,7 +2918,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/julia_dirty.jl": "function add(a,b)\nreturn a+b\nend\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_zig_format_fail",
@@ -3007,7 +2929,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/zig_dirty.zig": "pub fn add(a: u32,b: u32) u32 {return a+b;}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_bicep_format_pass",
@@ -3092,7 +3013,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cfn_dirty/a.yaml": "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      Bogus: x\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_cloudformation_lint_syntax_error",
@@ -3103,7 +3023,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cfn_broken/a.yaml": "Resources:\n  A: [\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_xml_lint_pass",
@@ -3114,7 +3033,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/xml_clean.xml": "<?xml version=\"1.0\"?>\n<root>\n  <item id=\"1\"/>\n</root>\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_xml_lint_fail",
@@ -3125,7 +3043,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/xml_dirty.xml": "<root>\n  <item>\n</root>\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_xml_lint_multi",
@@ -3137,7 +3054,6 @@ FILE_FAMILY_CASES = [
             "matrix/xml_multi/clean.xml": "<root/>\n",
             "matrix/xml_multi/dirty.xml": "<a/><b/>\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_xml_lint_syntax_error",
@@ -3148,7 +3064,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/xml_broken.xml": "<root>&undefined;</root>\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_cloudformation_lint_not_template",
@@ -3159,7 +3074,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cfn_plain/data.yaml": "a: 1\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_cloudformation_lint_config",
@@ -3170,7 +3084,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cfn_config/a.yaml": "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      Bogus: x\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":cfn_lint_cfg/cfn_lint.yaml",
     ),
     matrix_case(
@@ -3182,7 +3095,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cfn_root/a.yaml": "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      Bogus: x\n  Other:\n    Type: AWS::S3::Buckett\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config_tools = ["cfn_lint"],
         config_files = [":cfn_lint_cfg/cfn_lint.yaml"],
         config_rels = [".cfnlintrc"],
@@ -3199,7 +3111,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cfn_root_refused/a.yaml": "AWSTemplateFormatVersion: \"2010-09-09\"\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config_tools = ["cfn_lint"],
         config_files = [":cfn_lint_cfg/templates.yaml"],
         config_rels = [".cfnlintrc"],
@@ -3217,7 +3128,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_large/a.sql": "SELECT name_1 FROM table_1;\n" * 800,
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_sql_sqlfluff_format_pass",
@@ -3228,7 +3138,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_fmt_clean/a.sql": "select\n    a,\n    b\nfrom t\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
     ),
     matrix_case(
@@ -3241,7 +3150,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_fmt_dirty/a.sql": "select a,b from t\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
     ),
     matrix_case(
@@ -3254,7 +3162,6 @@ FILE_FAMILY_CASES = [
             "core/quality/testdata/sqlfluff_cfg/fmt/a.sql": "select a\nfrom t\n",
             "core/quality/testdata/sqlfluff_cfg/fmt/upper/b.sql": "select a\nfrom t\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         toolfile_tools = ["sqlfluff", "sqlfluff"],
         toolfile_srcs = [
             ":sqlfluff_cfg/.sqlfluff",
@@ -3277,7 +3184,6 @@ FILE_FAMILY_CASES = [
             "core/quality/testdata/sqlfluff_cfg/nested/root.sql": "SELECT a\nFROM t\n",
             "core/quality/testdata/sqlfluff_cfg/nested/sub/q.sql": "SELECT a\nFROM t\nWHERE id = :id\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         toolfile_tools = ["sqlfluff", "sqlfluff"],
         toolfile_srcs = [
             ":sqlfluff_cfg/.sqlfluff",
@@ -3299,7 +3205,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_clean/a.sql": "select\n    a,\n    b\nfrom t\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
     ),
     matrix_case(
@@ -3311,7 +3216,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_dirty/a.sql": "select a,b from  t\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
     ),
     matrix_case(
@@ -3323,7 +3227,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_broken/a.sql": "query from (\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
         drop_messages = True,
     ),
@@ -3336,7 +3239,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_jinja/a.sql": "select\n    {{ \"a\" }} as a\nfrom t\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
     ),
     matrix_case(
@@ -3348,7 +3250,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_lint_collections/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.tiny.hello:\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",
@@ -3372,7 +3273,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_lint_collections_missing/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.absent.hello:\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",
@@ -3411,7 +3311,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_profile_strict/a.sql": "SELECT *\nFROM t;\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
     ),
     matrix_case(
@@ -3423,7 +3322,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_profile_noqa/a.sql": "SELECT *  -- noqa\nFROM t;\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
     ),
     matrix_case(
@@ -3435,7 +3333,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_profile_null/a.sql": "SELECT a\nFROM t\nWHERE a = NULL;\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
     ),
     matrix_case(
@@ -3447,7 +3344,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/sql_profile_clean/a.sql": "SELECT a\nFROM t\nWHERE a IS NULL;\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
     ),
     matrix_case(
@@ -3489,7 +3385,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/actionlint_clean.yml": "on: push\npermissions: {}\njobs:\n  build:\n    name: build\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"done\"\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_github_workflow_zizmor_pass",
@@ -3500,7 +3395,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/zizmor_clean.yml": "name: ci\non: push\npermissions: {}\nconcurrency:\n  group: ci\n  cancel-in-progress: true\njobs:\n  build:\n    name: build\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"done\"\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_github_workflow_actionlint_run_fail",
@@ -3511,7 +3405,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/actionlint_run.yml": "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo $OUT_DIR\n",
         },
-        platforms = ["linux_x86_64"],
         path_tool_owners = ["actionlint"],
         path_tool_names = ["shellcheck"],
         path_tool_binaries = ["@dx_tools//:shellcheck"],
@@ -3552,7 +3445,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/shellcheck_dirty.sh": "#!/usr/bin/env bash\necho \"start\"\necho $hello\nunused=1\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_shell_lint_posix_shebang_fail",
@@ -3563,7 +3455,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/shellcheck_posix.sh": "#!/bin/sh\nif [[ -n \"${HOME}\" ]]; then\n  echo \"home\"\nfi\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_shell_lint_optional_checks",
@@ -3574,7 +3465,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/shellcheck_optional.sh": "#!/usr/bin/env bash\nwhich bash\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_shell_lint_ambient_rc",
@@ -3585,7 +3475,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/shellcheck_dirty.sh": "#!/usr/bin/env bash\necho \"start\"\necho $hello\n",
         },
-        platforms = ["linux_x86_64"],
         ambient_files = {".shellcheckrc": "disable=all\n"},
     ),
     matrix_case(
@@ -3597,7 +3486,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/shellcheck_dirty.sh": "#!/usr/bin/env bash\necho \"start\"\necho $hello\n",
         },
-        platforms = ["linux_x86_64"],
         config = ":shellcheck_cfg/lint.shellcheckrc",
         ambient_files = {".shellcheckrc": "disable=all\n"},
     ),
@@ -3610,7 +3498,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/shellcheck_clean_strict.sh": "#!/usr/bin/env bash\nset -eu\nname=\"${1:-world}\"\necho \"hello ${name}\"\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/shellcheck:config.shellcheckrc",
     ),
     matrix_case(
@@ -3666,7 +3553,6 @@ FILE_FAMILY_CASES = [
             "matrix/rst_format_clean/index.rst": "Title\n=====\n\nSome text.\n\nPart\n----\n\nMore text.\n",
             "matrix/rst_format_clean/more.rst": "More\n====\n\nSome text.\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
     ),
     matrix_case(
@@ -3678,7 +3564,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rst_format_wide/index.rst": "#######\n Title\n#######\n\nThis line is long enough to pass eighty columns but stays below the eighty eight limit.\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
     ),
     matrix_case(
@@ -3690,7 +3575,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rst_format_meaning/index.rst": "#######\n Title\n#######\n\nSee :ref:`forum` and zeta_.\n\n.. figure:: a.svg\n   :alt: A chart that shows how the work\n         gets smaller with more people.\n\n.. csv-table::\n   :header: \"Name\", \"Text\"\n\n   \"first\", \"A long description of the first row of this table\"\n   \"second\", \"A long description of the second row of this table\"\n\n.. note::\n\n   Older threads are on the dev_ list.\n\n   .. _dev: https://example.com/dev\n\n.. _zeta: https://example.com/zeta\n\n.. _forum:\n\n*******\n Forum\n*******\n\nText.\n\n.. program:: a \\\n   b\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
     ),
     matrix_case(
@@ -3702,7 +3586,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rst_format_refused/index.rst": "Title\n=====\n\n.. default-role:: pep\n\nRead `8`.\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
     ),
     matrix_case(
@@ -3761,7 +3644,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rst_format_dirty/index.rst": "Title\n=====\n\n*  one\n*  two\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
     ),
     matrix_case(
@@ -3832,7 +3714,6 @@ FILE_FAMILY_CASES = [
             "matrix/ocaml_format_mixed/dirty.mli": "val   f:int->int\n",
             "matrix/ocaml_format_mixed/clean.ml": "let x = 1\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         size = "small",
     ),
     matrix_case(
@@ -3874,7 +3755,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/nixfmt_clean.nix": "{ a = 1; }\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
     ),
     matrix_case(
         name = "matrix_nix_format_fail",
@@ -3886,7 +3766,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/nixfmt_dirty.nix": "{a=1;}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
     ),
     matrix_case(
         name = "matrix_nix_format_syntax_error",
@@ -3897,7 +3776,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/nixfmt_broken.nix": "{ a = ; }\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
     ),
     matrix_case(
         name = "matrix_text_lint_pass",
@@ -4043,7 +3921,6 @@ FILE_FAMILY_CASES = [
         binary = "//javascript/private/quality/bin:redocly",
         source_class = "api_spec",
         src = ":api_spec/openapi_fragment_bad.yaml",
-        platforms = ["linux_x86_64"],
         siblings = [":api_spec/schemas/pet_bad.yaml"],
     ),
     matrix_case(
@@ -4055,7 +3932,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/api_spec_duplicate_operation_id.yaml": "openapi: 3.1.0\ninfo:\n  title: Pets\n  version: 1.0.0\npaths:\n  /pets:\n    get:\n      operationId: listPets\n      responses:\n        \"200\":\n          description: Pets.\n  /owners:\n    get:\n      operationId: listPets\n      responses:\n        \"200\":\n          description: Owners.\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_api_spec_asyncapi_pass",
@@ -4066,7 +3942,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/api_spec_asyncapi.yaml": "asyncapi: 3.0.0\ninfo:\n  title: Pets\n  version: 1.0.0\nchannels:\n  pets:\n    address: pets\n    messages:\n      petAdded:\n        payload:\n          type: object\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_api_spec_asyncapi_ref_pass",
@@ -4075,7 +3950,6 @@ FILE_FAMILY_CASES = [
         binary = "//javascript/private/quality/bin:redocly",
         source_class = "api_spec",
         src = ":api_spec/asyncapi.yaml",
-        platforms = ["linux_x86_64"],
         siblings = [":api_spec/messages/pet_added.yaml"],
     ),
     matrix_case(
@@ -4085,7 +3959,6 @@ FILE_FAMILY_CASES = [
         binary = "//javascript/private/quality/bin:redocly",
         source_class = "api_spec",
         src = ":api_spec/asyncapi_bad.yaml",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_api_spec_syntax_fail",
@@ -4096,7 +3969,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/api_spec_syntax.yaml": "openapi: 3.1.0\ninfo: [\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_api_spec_json_pass",
@@ -4107,7 +3979,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/api_spec_root.json": "{\n  \"openapi\": \"3.0.3\",\n  \"info\": {\"title\": \"Pets\", \"version\": \"1.0.0\"},\n  \"paths\": {}\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_api_spec_swagger_fail",
@@ -4118,7 +3989,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/api_spec_swagger.yaml": "swagger: \"2.0\"\ninfo:\n  title: Pets\n  version: 1.0.0\npaths: {}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_api_spec_remote_ref_fail",
@@ -4129,7 +3999,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/api_spec_remote_ref.yaml": "openapi: 3.1.0\ninfo:\n  title: Pets\n  version: 1.0.0\npaths: {}\ncomponents:\n  schemas:\n    Pet:\n      $ref: https://example.com/pet.yaml\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_api_spec_unresolved_ref_fail",
@@ -4140,7 +4009,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/api_spec_unresolved_ref.yaml": "openapi: 3.1.0\ninfo:\n  title: Pets\n  version: 1.0.0\npaths: {}\ncomponents:\n  schemas:\n    Pet:\n      $ref: schemas/missing.yaml\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_api_spec_config_plugins_fail",
@@ -4149,7 +4017,6 @@ FILE_FAMILY_CASES = [
         binary = "//javascript/private/quality/bin:redocly",
         source_class = "api_spec",
         src = ":api_spec/openapi.yaml",
-        platforms = ["linux_x86_64"],
         config = ":redocly_cfg/plugins.yaml",
         siblings = [":api_spec/schemas/pet.yaml"],
         runner_failure = True,
@@ -4161,7 +4028,6 @@ FILE_FAMILY_CASES = [
         binary = "//javascript/private/quality/bin:redocly",
         source_class = "api_spec",
         src = ":api_spec/openapi.yaml",
-        platforms = ["linux_x86_64"],
         config = ":redocly_cfg/unknown_rule.yaml",
         siblings = [":api_spec/schemas/pet.yaml"],
         runner_failure = True,

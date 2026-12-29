@@ -22,7 +22,6 @@ def _schema_case(source_class, kind, schema, value = '"x"', resolves = [], file 
         generated = {
             "matrix/%s.%s" % (file or "%s_schema_%s" % (source_class, kind), source_class): _SCHEMA_FORMATS[source_class].format(schema = rel, value = value),
         },
-        platforms = ["linux_x86_64", "windows_x86_64"],
         resolves = [":schema_check/" + name for name in resolves],
     )
 
@@ -49,7 +48,6 @@ DATA_CASES = SCHEMA_CASES + [
         binary = "@dx_tools//:buildifier",
         source_class = "starlark",
         src = ":real_clean.bzl",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_starlark_lint_undocumented_arg_pass",
@@ -60,7 +58,6 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/starlark_undocumented_arg.bzl": "\"\"\"Doubles numbers.\"\"\"\n\ndef double(number):\n    \"\"\"Doubles a number.\n\n    The caller passes an integer.\n    \"\"\"\n    first = number\n    second = first\n    third = second\n    fourth = third\n    fifth = fourth\n    return fifth * 2\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_starlark_lint_fail",
@@ -71,7 +68,6 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/starlark_dirty.bzl": "x=1\n\ndef f():\n    unused = 1\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_starlark_format_pass",
@@ -80,7 +76,6 @@ DATA_CASES = SCHEMA_CASES + [
         binary = "@dx_tools//:buildifier",
         source_class = "starlark",
         src = ":real_clean.bzl",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_starlark_format_fail",
@@ -92,7 +87,6 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/starlark_dirty.bzl": "x=1\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_starlark_lint_syntax_error",
@@ -103,7 +97,6 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/syntax/BUILD.bazel": "load(\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_starlark_format_syntax_error",
@@ -114,7 +107,6 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/syntax/BUILD.bazel": "load(\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_toml_lint_pass",
@@ -123,7 +115,6 @@ DATA_CASES = SCHEMA_CASES + [
         binary = "//core/quality/tools/taplo:taplo",
         source_class = "toml",
         src = ":real_clean.toml",
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["taplo"],
         toolfile_srcs = ["//core/quality/schema:taplo_lint.schema.json"],
         toolfile_rels = ["dx-taplo-lint/schema.json"],
@@ -137,7 +128,6 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/toml_lint_remote_schema.toml": "#:schema https://schemas.invalid/never-fetched.json\na = 1\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["taplo"],
         toolfile_srcs = ["//core/quality/schema:taplo_lint.schema.json"],
         toolfile_rels = ["dx-taplo-lint/schema.json"],
@@ -151,7 +141,6 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/toml_dirty.toml": "a=1\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["taplo"],
         toolfile_srcs = ["//core/quality/schema:taplo_lint.schema.json"],
         toolfile_rels = ["dx-taplo-lint/schema.json"],
@@ -163,7 +152,6 @@ DATA_CASES = SCHEMA_CASES + [
         binary = "//core/quality/tools/taplo:taplo",
         source_class = "toml",
         src = ":real_clean.toml",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_toml_format_fail",
@@ -175,7 +163,6 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/toml_dirty.toml": "a=1\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_toml_tombi_lint_pass",
@@ -184,7 +171,6 @@ DATA_CASES = SCHEMA_CASES + [
         binary = "@dx_tools//:tombi",
         source_class = "toml",
         src = ":real_clean.toml",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_toml_tombi_lint_fail",
@@ -195,7 +181,6 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/toml_tombi_lint.toml": "[a]\nx = 1\n\n[b]\n\n[a.c]\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_toml_tombi_format_pass",
@@ -204,7 +189,6 @@ DATA_CASES = SCHEMA_CASES + [
         binary = "@dx_tools//:tombi",
         source_class = "toml",
         src = ":real_clean.toml",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_toml_tombi_format_fail",
@@ -216,6 +200,5 @@ DATA_CASES = SCHEMA_CASES + [
         generated = {
             "matrix/toml_dirty.toml": "a=1\n",
         },
-        platforms = ["linux_x86_64"],
     ),
 ]

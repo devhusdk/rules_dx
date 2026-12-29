@@ -79,6 +79,8 @@ javascript_test(
 html_library(
     name = "html_files",
     srcs = ["index.html"],
+    links = ["src/main.ts"],
+    site_root = "vue/tests/fixtures/app",
 )
 
 typescript_library(

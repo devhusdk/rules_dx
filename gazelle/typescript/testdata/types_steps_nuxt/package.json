@@ -1,0 +1,9 @@
+{
+	"dependencies": {
+		"nuxt": "4.7.1",
+		"vue": "3.5.0"
+	},
+	"devDependencies": {
+		"typescript": "6.0.0"
+	}
+}

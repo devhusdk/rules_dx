@@ -53,6 +53,8 @@ fn run() -> Result<bool, String> {
         scratch: scratch.as_deref().map(absolute).transpose()?,
         step_timeout: STEP_TIMEOUT,
         repo_timeout: REPO_TIMEOUT,
+        wait: outside_repos::wait_within,
+        settle: outside_repos::dump_grace,
     };
     Ok(runner.run(&repos)?.passed())
 }

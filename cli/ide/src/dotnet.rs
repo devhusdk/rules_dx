@@ -5,6 +5,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
     name: "dotnet",
     needs: Needs::Languages(&["csharp", "fsharp"]),
     commands: &[("csharp", "dotnet_tool"), ("fsharp", "dotnet_tool")],
+    targets: &[],
     outputs: &["root"],
     write,
 };

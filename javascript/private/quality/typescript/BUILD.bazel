@@ -25,6 +25,14 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
+js_binary(
+    name = "tsc_declaring",
+    data = ["//javascript/private/quality:node_modules/typescript"],
+    entry_point = "tsc_or_source.mjs",
+    env = {"DX_TSC_DECLARATIONS_ASKED": "1"},
+    visibility = ["//visibility:public"],
+)
+
 copy_file(
     name = "validator_js",
     src = "@aspect_rules_ts//ts/private:ts_project_options_validator.cjs",

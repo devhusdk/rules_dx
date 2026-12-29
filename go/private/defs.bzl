@@ -1,5 +1,6 @@
 """Minimal Go wrappers."""
 
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_go//go:def.bzl", _GoArchive = "GoArchive", _GoInfo = "GoInfo", _go_binary = "go_binary", _go_library = "go_library", _go_test = "go_test")
 load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_info")
 load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE", "OPTIONAL_CC_TOOLCHAINS")
@@ -88,6 +89,19 @@ _go_binary_forward = dx_executable_forward_rule(
     ),
 )
 
+_go_linked_library_forward = dx_library_forward_rule(
+    _GO,
+    dx_forward_spec(
+        upstream_providers = [[_GoArchive]],
+        quiet_providers = [_GoArchive, CcInfo],
+        runtime = "besteffort",
+        extra_attrs = _CGO_ATTRS,
+        cfg = _LIBRARY_TRANSITION,
+    ),
+)
+
+_LINKED_LIBRARY_MODES = ["c-archive", "c-shared", "plugin"]
+
 def _go_test_forward_rule(kind, extra_attrs, launcher = None):
     return dx_executable_forward_rule(
         _GO,
@@ -150,10 +164,16 @@ def go_library(name, srcs, importpath, visibility = None, **kwargs):
     dx_wrap(name, _go_library, _go_library_forward, srcs, checks = go_checks(srcs), outputs = {"docs": go_library_docs}, visibility = visibility, importpath = importpath, extra_forward_kwargs = forward_kwargs, **kwargs)
 
 def go_binary(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over go_binary. cgo is off unless set."""
+    """Minimal wrapper over go_binary. cgo is off unless set. The c-archive, c-shared and plugin link modes build a library target."""
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
-    dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs | WASM_COVERAGE_KWARGS, **kwargs)
+    if kwargs.get("linkmode") in _LINKED_LIBRARY_MODES:
+        forward = _go_linked_library_forward
+        kwargs = {"basename": name} | kwargs
+    else:
+        forward = _go_binary_forward
+        forward_kwargs = forward_kwargs | WASM_COVERAGE_KWARGS
+    dx_wrap_binary(name, _go_binary, forward, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
 
 def go_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_test. cgo is off unless set; passing cases are reported."""

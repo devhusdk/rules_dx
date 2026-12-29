@@ -3,6 +3,8 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo", _PyWheelsInfo = "PyWheelsInfo", _py_binary = "py_binary", _py_library = "py_library", _py_pytest_test = "py_pytest_test", _py_test = "py_test")
+load("@rules_py//py/private:import_dirs_info.bzl", "ImportDirsInfo")
+load("@rules_py//py/private:pyc.bzl", "PycInfo")
 load("//core:cells.bzl", "compat_cases")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs", "dx_srcs_with")
 load("//core:fuzz.bzl", "dx_fuzz_test")
@@ -72,6 +74,7 @@ _python_library_forward = dx_library_forward_rule(
         provides = _DX_PY_LIBRARY_PROVIDES,
         required_providers = [(_PyInfo, "PyInfo"), (_PyWheelsInfo, "PyWheelsInfo")],
         upstream_providers = [[_PyInfo]],
+        quiet_providers = [ImportDirsInfo, PycInfo],
         extra_attrs = PYTHON_DOCS_ATTRS | _STUB_ATTRS,
         extra_quality_attrs = ["pyi_srcs"],
         cfg = _library_transition,
@@ -85,6 +88,7 @@ _python_forward_binary = dx_executable_forward_rule(
         provides = _DX_PY_BINARY_PROVIDES,
         required_providers = [(_PyInfo, "PyInfo")],
         upstream_providers = [[_PyInfo]],
+        quiet_providers = [ImportDirsInfo, PycInfo],
         extra_attrs = _EMULATION_ATTRS | _STUB_ATTRS,
         extra_quality_attrs = ["pyi_srcs"],
         upstream_cfg = platform_transition,
@@ -99,6 +103,7 @@ _python_forward_test = dx_executable_forward_rule(
         provides = _DX_PY_BINARY_PROVIDES,
         required_providers = [(_PyInfo, "PyInfo")],
         upstream_providers = [[_PyInfo]],
+        quiet_providers = [ImportDirsInfo, PycInfo],
         extra_attrs = dx_lcov_merger_attr() | _EMULATION_ATTRS | _STUB_ATTRS,
         extra_quality_attrs = ["pyi_srcs"],
         upstream_cfg = platform_transition,

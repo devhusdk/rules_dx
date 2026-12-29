@@ -947,4 +947,24 @@ mod tests {
             assert_eq!(validate(report), Err(want), "{report:?}");
         }
     }
+
+    #[test]
+    fn a_malformed_record_outside_a_section_is_named_by_its_kind() {
+        for (report, want) in [
+            (
+                "DA:x\n",
+                LcovError::DaOutsideSf {
+                    line: "DA:x".to_owned(),
+                },
+            ),
+            (
+                "BRDA:x\n",
+                LcovError::BranchOutsideSf {
+                    line: "BRDA:x".to_owned(),
+                },
+            ),
+        ] {
+            assert_eq!(validate(report), Err(want), "{report:?}");
+        }
+    }
 }

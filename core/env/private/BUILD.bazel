@@ -14,8 +14,6 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
-        "defs.bzl",
         "plan.bzl",
-        "validate.bzl",
     ],
 )

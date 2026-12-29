@@ -4,7 +4,6 @@ load("@dx_pins_data//:pins_data.bzl", "ARCHIVES")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_java//java:defs.bzl", "java_import")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//core:platform_key.bzl", "except_on")
 load("//java:defs.bzl", "java_binary", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -21,6 +20,7 @@ java_library(
     name = "maven_projects_lib",
     srcs = [
         "src/dx/java/maven/BuildTree.java",
+        "src/dx/java/maven/CompilerSettings.java",
         "src/dx/java/maven/Dependencies.java",
         "src/dx/java/maven/Downloads.java",
         "src/dx/java/maven/Leftovers.java",
@@ -35,6 +35,8 @@ java_library(
         "src/dx/java/maven/Project.java",
         "src/dx/java/maven/Report.java",
         "src/dx/java/maven/Repositories.java",
+        "src/dx/java/maven/TestSettings.java",
+        "src/dx/java/maven/Unapplied.java",
         "src/dx/java/maven/Unfetched.java",
     ],
     deps = [":resolver"],
@@ -63,6 +65,7 @@ rust_library(
         "src/projects.rs",
         "src/sbt.rs",
         "src/scala.rs",
+        "src/settings.rs",
     ],
     clippy_config = "//cli:clippy.toml",
     compile_data = [
@@ -148,7 +151,6 @@ rust_test(
         "JDK_JAVA_OPTIONS": "-Djava.net.preferIPv4Stack=true",
     },
     tags = ["block-network"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

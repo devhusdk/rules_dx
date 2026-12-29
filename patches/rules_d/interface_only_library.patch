@@ -1,14 +1,34 @@
 Upstream: bazel-contrib/rules_d#306
-Why: a library of only .di interface files fails, because dmd gets no source that makes an object file
+Why: a library of only .di interface files fails, because the compiler gets no source that makes an object file, and with dmd a library whose first source is an interface file fails too
+diff --git a/d/private/rules/compile.bzl b/d/private/rules/compile.bzl
+index f635819..4275723 100644
+--- a/d/private/rules/compile.bzl
++++ b/d/private/rules/compile.bzl
+@@ -118,7 +118,11 @@ def d_compile(
+     versions = depset(versions, transitive = [d.versions for d in d_deps])
+     args = actions.args()
+     args.add_all(COMPILATION_MODE_FLAGS[compilation_mode])
+-    args.add_all(srcs)
++
++    # dmd names the object file of a library after the first source, and makes no
++    # library if that is an interface file.
++    args.add_all([src for src in srcs if src.extension != "di"])
++    args.add_all([src for src in srcs if src.extension == "di"])
+     args.add_all([i for i in imports.to_list() if i], format_each = "-I=%s")
+     args.add_all([si for si in string_imports.to_list() if si], format_each = "-J=%s")
+     args.add_all(toolchain.compiler_flags)
 diff --git a/d/private/rules/library.bzl b/d/private/rules/library.bzl
+index 0086fc6..0795332 100644
 --- a/d/private/rules/library.bzl
 +++ b/d/private/rules/library.bzl
-@@ -7,13 +7,21 @@ load("//d/private/rules:utils.bzl", "static_library_name")
+@@ -7,13 +7,23 @@ load("//d/private/rules:utils.bzl", "static_library_name")
  
  def _d_library_impl(ctx):
      """Implementation of d_library rule."""
 +    srcs = ctx.files.srcs
 +    if not [src for src in srcs if src.extension == "d"]:
++        # The compiler makes no object file for interface files and then has
++        # nothing to put in the library, so compile an empty module with them.
 +        stub = ctx.actions.declare_file(ctx.label.name + "_interface.d")
 +        ctx.actions.write(
 +            stub,

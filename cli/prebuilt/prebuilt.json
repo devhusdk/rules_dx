@@ -18,10 +18,13 @@
 			}
 		},
 		"dart_analyzer": {
-			"inputs_sha256": "eb16c29569bc8ebe9e88add7387cbc2d7dcfb0e0edec855b8b758575c0a7c4cc:analyzer,linter,_fe_analyzer_shared:AUTHORS,LICENSE,lib/**,pubspec.yaml",
-			"release": "prebuilt-dart_analyzer-2631e8628ccf",
+			"fingerprint": {
+				"any": "f6372f54d2c6aa918edd8388a2436214f78c10c8249ed29b4185233d793c5832"
+			},
+			"inputs_sha256": "eb16c29569bc8ebe9e88add7387cbc2d7dcfb0e0edec855b8b758575c0a7c4cc:analyzer,linter,_fe_analyzer_shared,analyzer_plugin,analysis_server_plugin:AUTHORS,LICENSE,lib/**,pubspec.yaml",
+			"release": "prebuilt-dart_analyzer-2e3225060098",
 			"sha256": {
-				"any": "96edb215249da20d86b5df93c73f583f55a68e232284930743b22c5a07af5cbc"
+				"any": "b36d0b32419b1d7e01a17d835cedeaf99c431014d7122b690cf7add1848df947"
 			}
 		},
 		"deadnix": {

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"maps"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -143,7 +144,7 @@ func NewSingleLang(spec SingleLangSpec) *SingleLang { return &SingleLang{spec: s
 func (l *SingleLang) Before(context.Context) {
 	l.errors = nil
 	l.ignores = nil
-	l.generated = GeneratedRels{}
+	l.generated.Reset()
 	l.exposed = nil
 	l.uses = nil
 	l.provided = nil
@@ -154,7 +155,8 @@ func (l *SingleLang) DoneGeneratingRules() {}
 
 func (l *SingleLang) RegisterFlags(*flag.FlagSet, string, *config.Config) {}
 
-func (l *SingleLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
+func (l *SingleLang) CheckFlags(fs *flag.FlagSet, c *config.Config) error {
+	l.generated.ReadFlags(fs)
 	CacheDirs(c)
 	return nil
 }
@@ -296,6 +298,13 @@ func (l *SingleLang) sourceImports(c *config.Config, r *rule.Rule, f *rule.File)
 	}
 	defaults := defaultFiles(f, r.Kind(), func(attr string) bool { return r.Attr(attr) != nil })
 	for _, src := range append(LocalSources(f, r, l.spec.ImportAttr), defaults...) {
+		if f != nil && l.spec.ProgramKind != "" && path.Ext(src) == razorExt {
+			namespace, unread, err := razorNamespace(filepath.Dir(f.Path), src, r)
+			if err != nil {
+				l.FailRead(f.Pkg, unread, err)
+			}
+			add(namespace)
+		}
 		if !isSource(src) {
 			continue
 		}

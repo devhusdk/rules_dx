@@ -444,7 +444,9 @@ pub const fn null_device(os: Os) -> &'static str {
 fn npm_env() -> Vec<(String, String)> {
     NPM_CONFIG_ENV
         .iter()
-        .map(|key| ((*key).to_owned(), null_device(Os::host()).to_owned()))
+        .map(|key| (*key, null_device(Os::host())))
+        .chain(PNPM_ENV)
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
         .collect()
 }
 
@@ -618,6 +620,9 @@ fn configured_pnpm_argv(
 
 const PNPM_TRUSTS_SYSTEM_CA: &str = "--node_options=--use-system-ca";
 
+// Why: the flag above reaches one node process. A pnpm that switches to the `packageManager` version runs as a child of it, which only inherits the environment.
+pub const PNPM_ENV: [(&str, &str); 1] = [("NODE_USE_SYSTEM_CA", "1")];
+
 #[inline]
 pub fn npm_repeer(
     workspace: &Path,
@@ -778,6 +783,19 @@ pub fn plan_swift_state(
         )?,
         dir: set.dir.clone(),
         env: Vec::new(),
+    })
+}
+
+#[inline]
+pub fn plan_cpan_state(
+    workspace: &Path,
+    set: &ResolvedSet,
+    head: &dx_process::BazelHead,
+) -> Result<DirRun, BackendError> {
+    Ok(DirRun {
+        argv: carton_argv(workspace, set, head, cpan::EMPTY_INSTALL_DIR, &["install"])?,
+        dir: set.dir.clone(),
+        env: carton_env(set)?,
     })
 }
 

@@ -1,8 +1,6 @@
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;
-    #[cfg(unix)]
-    use core::time::Duration;
     use dx_testing::CommandExt as _;
     use dx_testing::http::{GRPC_ACCEPTS, GRPC_REJECTS, grpc_cache};
     use std::env;
@@ -1166,7 +1164,7 @@ mod tests {
         dx_test_wait::watch_until(
             &dir.join("download"),
             "a download starting",
-            Duration::from_secs(20),
+            dx_test_wait::time_left(),
             || has_part(dir),
         )
         .expect("download starts");

@@ -275,6 +275,7 @@ mod tests {
                     format!("{} = {}", attribute.name, names.join(" "))
                 }
                 AttributeValue::Text(text) => format!("{} = {text}", attribute.name),
+                AttributeValue::Dict(entries) => format!("{} = {entries:?}", attribute.name),
             })
             .collect()
     }
@@ -366,6 +367,16 @@ mod tests {
             let imported = import(&[(name, &app(properties, ""))], &[name]).unwrap();
             assert_eq!(settings(&imported, "a"), want, "{name} {properties}");
         }
+    }
+
+    #[test]
+    fn the_friend_assemblies_of_a_library_see_its_internals() {
+        let items = r#"<InternalsVisibleTo Include="B.Tests" /><InternalsVisibleTo Include="A.Tests, PublicKey=00" />"#;
+        let imported = import(&[("a/A.fsproj", &app("", items))], &["a/A.fsproj"]).unwrap();
+        assert_eq!(
+            settings(&imported, "a"),
+            ["out = A", "internals_visible_to = A.Tests B.Tests"]
+        );
     }
 
     #[test]

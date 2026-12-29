@@ -253,6 +253,96 @@ function pest(array $argv, string $vendor): int
     return is_int($code) ? $code : 1;
 }
 
+function setDefault(string $name, string $value): void
+{
+    if (getenv($name) !== false) {
+        return;
+    }
+    putenv($name . "=" . $value);
+    $_ENV[$name] = $value;
+    $_SERVER[$name] = $value;
+}
+
+/** @param list<string> $argv */
+function namesAppKey(array $argv): bool
+{
+    $at = array_search("--configuration", $argv, true);
+    $config = $at === false ? "phpunit.xml" : $argv[$at + 1] ?? "";
+
+    return is_file($config) &&
+        str_contains((string) file_get_contents($config), "APP_KEY");
+}
+
+/**
+ * @param list<string> $argv
+ */
+function writableLaravel(array $argv): void
+{
+    if (!class_exists("Illuminate\\Foundation\\Application")) {
+        return;
+    }
+    $storage = scratch() . "/dx-laravel/storage";
+    foreach (
+        [
+            "app",
+            "logs",
+            "framework/cache/data",
+            "framework/sessions",
+            "framework/testing",
+            "framework/views",
+        ]
+        as $folder
+    ) {
+        writeScratch($storage . "/" . $folder . "/.keep", "");
+    }
+    setDefault("LARAVEL_STORAGE_PATH", $storage);
+    foreach (["config", "events", "packages", "routes", "services"] as $cache) {
+        setDefault(
+            "APP_" . strtoupper($cache) . "_CACHE",
+            scratch() . "/dx-laravel/cache/" . $cache . ".php",
+        );
+    }
+    writeScratch(scratch() . "/dx-laravel/cache/.keep", "");
+    if (!is_file(".env") && !namesAppKey($argv)) {
+        setDefault("APP_KEY", "base64:" . base64_encode(str_repeat("dx", 16)));
+    }
+}
+
+/** @param list<string> $files */
+function laravelBasePath(array $files): void
+{
+    if (!class_exists("Illuminate\\Foundation\\Application")) {
+        return;
+    }
+    foreach ($files as $file) {
+        $dir = dirname($file);
+        while (
+            !is_file($dir . "/bootstrap/app.php") &&
+            dirname($dir) !== $dir
+        ) {
+            $dir = dirname($dir);
+        }
+        if (is_file($dir . "/bootstrap/app.php")) {
+            setDefault("APP_BASE_PATH", (string) realpath($dir));
+
+            return;
+        }
+    }
+}
+
+function writableSymfony(): void
+{
+    if (!class_exists("Symfony\\Bundle\\FrameworkBundle\\FrameworkBundle")) {
+        return;
+    }
+    foreach (["cache", "build", "share", "log"] as $folder) {
+        setDefault(
+            "APP_" . strtoupper($folder) . "_DIR",
+            scratch() . "/dx-symfony/" . $folder,
+        );
+    }
+}
+
 function loadOwnClassesByTheirRealPaths(mixed $loader): void
 {
     if (!($loader instanceof ClassLoader)) {
@@ -298,6 +388,9 @@ $loader = require $autoload;
 if (!$pest) {
     loadOwnClassesByTheirRealPaths($loader);
 }
+writableLaravel($argv);
+laravelBasePath(testFiles($argv));
+writableSymfony();
 
 $version = Version::id();
 $major = (int) $version;

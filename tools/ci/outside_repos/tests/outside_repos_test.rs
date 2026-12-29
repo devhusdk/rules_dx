@@ -2,7 +2,9 @@ mod fixture;
 
 #[cfg(test)]
 mod tests {
-    use crate::fixture::{DIRECTIVE, assert_fails, columns, fixture, report_of, rerun_step, step};
+    use crate::fixture::{
+        DIRECTIVE, assert_fails, columns, fixture, report_of, rerun_step, step, until_hung,
+    };
     use core::time::Duration;
     use dx_testing::{read_json, write};
     use outside_repos::{Repo, count_repos, parse_list, select};
@@ -59,7 +61,17 @@ mod tests {
     fn the_report_names_the_first_failing_step_and_why() {
         let finding = r#"{"event":"diagnostic","severity":"error","tool":"ruff","message":"unused | import"}"#;
         let error = r#"{"event":"error","code":"fetch_failed","message":"no route"}"#;
+        let notice = r#"{"event":"notice","severity":"warning","code":"wiring_failed","message":"lock not wired"}"#;
         let cases = [
+            (
+                "generate",
+                format!("echo '{notice}'; echo 'dx: disk_low: 1 GB left' >&2; exit 1"),
+                vec![
+                    step("clone"),
+                    step("init"),
+                    failed_step("generate", "wiring_failed: lock not wired"),
+                ],
+            ),
             (
                 "init",
                 "printf '%s\\n' 'dx: disk_low: 1 GB left' 'dx: init_failed: no license' 'next: dx init --accept-license' >&2; exit 1".to_owned(),
@@ -262,8 +274,9 @@ echo "worker died" > "$HOME/base/bazel-workers/multiplex-worker-1-Javac.log"
     fn a_step_that_hits_the_time_limit_keeps_its_log() {
         let mut fixture = fixture(
             "outside-timeout",
-            "[ \"$1\" != generate ] || { echo loading; echo fetching >&2; exec sleep 600; }\n",
+            "[ \"$1\" != generate ] || { echo loading; echo fetching >&2; : > \"${0%/*}/hung\"; exec sleep 600; }\n",
         );
+        fixture.runner.wait = until_hung;
         fixture.runner.step_timeout = Duration::from_secs(5);
         let report = report_of(&fixture);
         let failed = failed_step("generate", "timed out after 5s");

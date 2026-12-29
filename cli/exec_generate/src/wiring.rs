@@ -415,7 +415,7 @@ fn pnpm_lock_matches(request: &GenerateRequest, env: &Env<'_>, dir: &str) -> Res
         layout != PnpmLayout::Own,
         &command,
     );
-    match env.runner.run(&argv, env.workspace, &[]) {
+    match env.runner.run(&argv, env.workspace, &backend::PNPM_ENV) {
         Ok(status) if status.code == Some(0i32) => Ok(true),
         Ok(status) if status.code == Some(1i32) => Ok(false),
         Ok(status) => Err(format!(
@@ -742,9 +742,7 @@ pub(super) fn seed_resolver_lock(
         );
         return;
     }
-    if hub.ecosystem == Ecosystem::SwiftPm.name()
-        && let Err(detail) = pick_swift_versions(env, &head, hub, lock)
-    {
+    if let Err(detail) = write_resolver_state(env, &head, hub, lock) {
         wiring.failed(env.err, format!("{lock} not written: {detail}"));
         return;
     }
@@ -803,22 +801,36 @@ fn root_set(hub: &dx_families::Hub, ecosystem: Ecosystem, lock: &str) -> Resolve
     }
 }
 
-fn pick_swift_versions(
+pub(super) fn write_resolver_state(
     env: &Env<'_>,
     head: &dx_process::BazelHead,
     hub: &dx_families::Hub,
     lock: &str,
-) -> Result<(), String> {
-    let set = root_set(hub, Ecosystem::SwiftPm, lock);
-    let run =
-        backend::plan_swift_state(env.workspace, &set, head).map_err(|error| error.coded())?;
-    match env.runner.run(&run.argv, env.workspace, &[]) {
-        Ok(status) if status.code == Some(0i32) => Ok(()),
+) -> Result<bool, String> {
+    let (ecosystem, tool) = match hub.ecosystem.as_str() {
+        name if name == Ecosystem::SwiftPm.name() => (Ecosystem::SwiftPm, "swift package resolve"),
+        name if name == Ecosystem::Cpan.name() => (Ecosystem::Cpan, "carton install"),
+        _ => return Ok(false),
+    };
+    let set = root_set(hub, ecosystem, lock);
+    let run = if ecosystem == Ecosystem::Cpan {
+        backend::plan_cpan_state(env.workspace, &set, head)
+    } else {
+        backend::plan_swift_state(env.workspace, &set, head)
+    }
+    .map_err(|error| error.coded())?;
+    let pairs: Vec<(&str, &str)> = run
+        .env
+        .iter()
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
+        .collect();
+    match env.runner.run(&run.argv, env.workspace, &pairs) {
+        Ok(status) if status.code == Some(0i32) => Ok(true),
         Ok(status) => Err(format!(
-            "swift package resolve exited {}; fix this, then run dx generate --apply again",
+            "{tool} exited {}; fix this, then run dx generate --apply again",
             lock_tools::exit_text(status.code)
         )),
-        Err(error) => Err(format!("swift package resolve: {error}")),
+        Err(error) => Err(format!("{tool}: {error}")),
     }
 }
 
@@ -943,7 +955,7 @@ pub(super) fn seed_pnpm_lock(
         wiring,
         lock,
         "pnpm install",
-        env.runner.run(&argv, env.workspace, &[]),
+        env.runner.run(&argv, env.workspace, &backend::PNPM_ENV),
     );
 }
 

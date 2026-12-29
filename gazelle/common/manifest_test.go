@@ -1077,4 +1077,14 @@ func TestWrittenKindsPicksTheFirstOfKindsMappedToOne(t *testing.T) {
 	if got := writtenKinds(cfg, kinds); !reflect.DeepEqual(got, want) {
 		t.Errorf("writtenKinds = %v, want %v", got, want)
 	}
+	cfg.KindMap["d_library"] = config.MappedKind{FromKind: "d_library", KindName: "a_library"}
+	cfg.KindMap["unknown_library"] = config.MappedKind{FromKind: "unknown_library", KindName: "own"}
+	original := originalKind(cfg, kinds)
+	all := writtenKinds(cfg, kinds)
+	for _, wrapped := range []string{"shared", "own", "a_library", "b_library", "c_library", "d_library", "unknown_library"} {
+		wantKind, wantFound := all[wrapped]
+		if got, found := original(wrapped); got != wantKind || found != wantFound {
+			t.Errorf("originalKind(%q) = %q, %v, want %q, %v", wrapped, got, found, wantKind, wantFound)
+		}
+	}
 }

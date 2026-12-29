@@ -186,6 +186,7 @@ pub(crate) fn amended(
         .map(|entry| CatalogLibrary {
             module: entry.key.module.clone(),
             fields: fields(entry),
+            pinned: entry.pinned,
         })
         .collect();
     let named: Vec<CatalogBundle> = bundles

@@ -29,6 +29,44 @@ class RailsTestRunnerTest < Minitest::Test
     end
   end
 
+  def test_coverage_counts_the_copied_app_as_its_source_and_runs_in_one_process
+    root = File.join(ENV.fetch("TEST_TMPDIR"), "coverage")
+    app = File.join(root, "source")
+    write(app, "app/greeting.rb", "def greet = 1\n")
+    write(app, "test/a_test.rb", "require_relative '../app/greeting'\n")
+    write(root, "stub/rails/all.rb", "")
+    env = { "DX_RAILS_ROOT" => app, "TEST_TMPDIR" => root }
+    code = <<~RUBY
+      require #{File.expand_path(ENV.fetch("RUNFILES_PATHS")).dump}
+      require #{File.expand_path(ENV.fetch("COVERAGE_PATHS")).dump}
+      Coverage.start(lines: true)
+      load #{File.expand_path(ENV.fetch("RUNNER")).dump}
+      puts ENV.fetch("PARALLEL_WORKERS"), Coverage.result.keys.grep(/greeting/)
+    RUBY
+
+    output = IO.popen(env, [RbConfig.ruby, "-I", File.join(root, "stub"), "-e", code], &:read)
+
+    assert_equal ["1", File.join(app, "app/greeting.rb")], output.split
+  end
+
+  def test_an_app_without_tests_fails
+    root = File.join(ENV.fetch("TEST_TMPDIR"), "empty")
+    app = File.join(root, "source")
+    write(app, "config/application.rb", "")
+    write(root, "stub/rails/all.rb", "")
+    env = {
+      "DX_RAILS_ROOT" => app,
+      "RUBYOPT" => "-r#{File.expand_path(ENV.fetch('NO_TESTS'))}",
+      "TEST_TMPDIR" => root,
+    }
+
+    command = [env, RbConfig.ruby, "-I", File.join(root, "stub"), File.expand_path(ENV.fetch("RUNNER"))]
+    output = IO.popen(command, err: %i[child out], &:read)
+
+    refute Process.last_status.success?, output
+    assert_match "contains no tests", output
+  end
+
   private
 
   def write(root, path, text)

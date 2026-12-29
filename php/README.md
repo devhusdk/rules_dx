@@ -193,10 +193,19 @@ php_binary(
 )
 ```
 
-Give feature tests the same folders. Files are
-read-only, so point `LARAVEL_STORAGE_PATH` and the `APP_*_CACHE` variables at a
-writable folder, set `APP_KEY` (or list a secret-free `.env` in `data`), and give
-SQLite a full `DB_DATABASE` path. Set them in the test `bootstrap` for tests.
+`artisan` needs writable folders. Files are read-only, so point
+`LARAVEL_STORAGE_PATH` and the `APP_*_CACHE` variables at a writable folder, set
+`APP_KEY` (or list a secret-free `.env` in `data`), and give SQLite a full
+`DB_DATABASE` path.
+
+Feature tests need none of this. For a test that extends Laravel's `TestCase`,
+`dx generate` adds the app folders to its `deps`. With Laravel and PHPUnit in
+`composer.lock`, `php_test` also sets a writable storage and cache folder, and a
+test `APP_KEY` when you have no `.env` and `phpunit.xml` names none. A variable
+you set yourself wins.
+
+The app can sit below the workspace root. For a test under a folder with
+`bootstrap/app.php`, `php_test` sets `APP_BASE_PATH` to that folder.
 
 ```sh
 dx run //:artisan_bin -- migrate
@@ -205,15 +214,29 @@ dx run //:artisan_bin -- serve
 
 ### Symfony
 
-Symfony loads config, templates and bundles that `dx generate` can't see. Add
-them to the root `BUILD.bazel`:
+`dx test` runs a fresh Symfony app's kernel and web tests. When a test extends
+`KernelTestCase` or `WebTestCase`, `dx generate` gives it:
+
+- `src`, `config`, `migrations` and `translations`;
+- `.env`, `.env.test`, `composer.json`, `templates` and `assets` as `data`;
+- every package in `composer.json`, `require-dev` included.
+
+The test gets writable `APP_CACHE_DIR`, `APP_BUILD_DIR`, `APP_SHARE_DIR` and
+`APP_LOG_DIR` folders. Run `dx generate --apply` after you add a template or a
+config file.
+
+- For SQLite, copy the database to `TEST_TMPDIR` in the test `bootstrap` and set
+  `DATABASE_URL`.
+- List other files your app reads in the `data` of the test.
+- The app must be at the root of the repository.
+
+For commands and a web server, add a `project` target to the root `BUILD.bazel`:
 
 ```starlark
 php_library(
     name = "project",
     data = [
         ".env",
-        ".env.test",
         "composer.json",
         "//config:yaml_files",
     ] + glob([
@@ -222,7 +245,6 @@ php_library(
     ]),
     deps = [
         "//config",  # keep
-        "@composer//symfony/browser-kit",  # keep
         "@composer//symfony/runtime",  # keep
         "@composer//symfony/twig-bundle",  # keep
         "@composer//symfony/yaml",  # keep
@@ -230,20 +252,12 @@ php_library(
 )
 ```
 
-Add each package named in `config/bundles.php` or YAML to `deps`. Then add
-`":project",  # keep` to each kernel test.
-
-- Point `APP_CACHE_DIR`, `APP_BUILD_DIR`, `APP_SHARE_DIR` and `APP_LOG_DIR` at
-  writable folders.
-- For SQLite, copy the database to `TEST_TMPDIR` in the test `bootstrap` and set
-  `DATABASE_URL`.
-- List files that console commands write, such as `assets/vendor`, in `data`.
-- The app must be at the root of the repository.
+Add each package named in `config/bundles.php` or YAML to `deps`.
 
 `bin/console` and `public/index.php` load `vendor/autoload_runtime.php`, which
 targets depending on `@composer//symfony/runtime` get. `dx generate` writes
-`console_bin`; add `"//:project",  # keep` to its `deps` and the folders above to
-its `env`:
+`console_bin`; add `"//:project",  # keep` to its `deps`, and point the four
+`APP_*_DIR` variables at writable folders in its `env`:
 
 ```sh
 dx run //bin:console_bin -- about

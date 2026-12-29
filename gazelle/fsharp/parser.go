@@ -87,12 +87,18 @@ func Parse(content []byte) common.ParsedSource {
 	}
 	decl, ok := treeTopDecl(tree, masked)
 	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree, masked)}
+	main := treeDefinesMain(tree) || !ok && isTopLevelProgram(masked)
+	var packages []string
+	if module := facts.topModule(); strings.Contains(module, ".") {
+		packages = []string{facts.pkg(), module}
+	}
 	return common.ParsedSource{
-		Package: facts.pkg(),
-		Main:    treeDefinesMain(tree) || !ok && isTopLevelProgram(masked),
-		Tests:   treeHasTests(tree),
-		Imports: importSet(facts.opens),
-		Facts:   facts,
+		Package:  facts.pkg(),
+		Packages: packages,
+		Main:     main,
+		Tests:    treeHasTests(tree) || runsExpecto(tree, facts.opens, main),
+		Imports:  importSet(facts.opens),
+		Facts:    facts,
 	}
 }
 
@@ -329,7 +335,17 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 	return found
 }
 
+func runsExpecto(tree *treesitter.Tree, opens []string, main bool) bool {
+	return slices.Contains(opens, "Expecto") && (main || hasAttribute(tree, func(name string) bool {
+		return slices.Contains([]string{"Tests", "FTests", "PTests"}, name[strings.LastIndex(name, ".")+1:])
+	}))
+}
+
 func treeHasTests(tree *treesitter.Tree) bool {
+	return hasAttribute(tree, common.IsTestAttribute)
+}
+
+func hasAttribute(tree *treesitter.Tree, matches func(name string) bool) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if found {
@@ -337,7 +353,7 @@ func treeHasTests(tree *treesitter.Tree) bool {
 		}
 		if tree.Type(n) == "attribute" {
 			name, _, _ := strings.Cut(tree.Text(n), "(")
-			found = common.IsTestAttribute(strings.TrimSpace(name))
+			found = matches(strings.TrimSpace(name))
 			return false
 		}
 		return true

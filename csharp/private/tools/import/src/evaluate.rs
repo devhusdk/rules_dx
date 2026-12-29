@@ -7,7 +7,7 @@ use std::thread;
 use dx_lock::{Error, Scratch};
 use serde::Deserialize;
 
-const ITEMS: &str = "-getItem:PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content";
+const ITEMS: &str = "-getItem:PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content,InternalsVisibleTo";
 const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,DocumentationFile,LangVersion,MaxSupportedLangVersion,Nullable,RestoreProjectStyle,RootNamespace,TreatWarningsAsErrors";
 const JOBS: usize = 8;
 
@@ -28,6 +28,8 @@ pub(crate) struct Items {
     pub(crate) downloads: Vec<Item>,
     #[serde(rename = "EmbeddedResource")]
     pub(crate) embedded: Vec<Item>,
+    #[serde(rename = "InternalsVisibleTo")]
+    pub(crate) friends: Vec<Item>,
     #[serde(rename = "GlobalPackageReference")]
     pub(crate) global: Vec<Item>,
     #[serde(rename = "Reference")]

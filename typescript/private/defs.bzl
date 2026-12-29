@@ -25,6 +25,7 @@ load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
 load(":kwargs.bzl", "typescript_inner_kwargs")
+load(":sources.bzl", "typescript_sources")
 
 visibility(["//..."])
 
@@ -149,8 +150,8 @@ def typescript_project_defaults(kwargs):
     tsconfig = kwargs.get("tsconfig", None)
     own = tsconfig.get("compilerOptions", {}) if type(tsconfig) == "dict" else {}
     is_asked = kwargs.get("declaration", None) != None or own.get("declaration", None) != None
-    defaults = {} if is_asked else {"tsc": Label("//javascript/private/quality/typescript:tsc_or_source")}
-    defaults |= {
+    defaults = {
+        "tsc": Label("//javascript/private/quality/typescript:" + ("tsc_declaring" if is_asked else "tsc_or_source")),
         "declaration": True,
         "tsconfig": "//:tsconfig" if kwargs.get("extends", None) == None else {},
     }
@@ -497,13 +498,15 @@ def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, de
             size = size,
         )
 
-def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, extends = None, transpiler = None, declaration = None, isolated_typecheck = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
-    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest", for TypeScript sources. runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; tsconfig defaults to //:tsconfig; declaration and isolated typecheck are on by default. declaration_srcs holds declaration files, which dx checks too."""
+def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, extends = None, transpiler = None, declaration = None, isolated_typecheck = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, angular = False, globals = False, **kwargs):
+    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest", for TypeScript sources. runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; tsconfig defaults to //:tsconfig; declaration and isolated typecheck are on by default. declaration_srcs holds declaration files, which dx checks too. With vitest, globals injects describe, it and expect, and angular also compiles components from their TypeScript sources and sets up TestBed."""
     srcs = srcs or []
     _require_project_srcs("typescript_test", name, srcs, declaration_srcs)
     runner_rejection = typescript_test_rejection(name, runner, node_modules, main, kwargs)
     if runner_rejection != None:
         fail(runner_rejection)
+    if runner != "vitest" and (angular or globals):
+        fail("typescript_test //%s:%s: angular and globals need runner = \"vitest\"" % (native.package_name(), name))
     inputs = node_test_inputs(runner, node_modules, package_json)
     _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, isolated_typecheck, declaration_srcs, kwargs, is_test = True)
     if runner == "node":
@@ -513,8 +516,17 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), [":" + name + "_ts_upstream"], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), dx_list(deps) + dx_list(data))
         upstream = _js_test
         upstream_kwargs = vitest.attrs
-        kwargs["env"] = vitest.env
+        kwargs["env"] = vitest.env | ({"DX_VITEST_GLOBALS": "1"} if globals else {}) | ({"DX_VITEST_ANGULAR": "1"} if angular else {})
         data = dx_list(data) + vitest.data
+        if angular:
+            typescript_sources(
+                name = name + "_dx_sources",
+                testonly = True,
+                deps = [":" + name + "_ts_upstream"] + dx_list(deps),
+                visibility = ["//visibility:private"],
+                **typescript_inner_kwargs(kwargs),
+            )
+            data.append(":" + name + "_dx_sources")
     else:
         upstream = _jest_test
         kwargs["config"] = javascript_jest_config(name, kwargs.get("config"), kwargs.get("tags"))

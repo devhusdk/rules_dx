@@ -164,6 +164,34 @@ func IsOptionalGlob(value build.Expr) bool {
 	return ok && glob.AllowEmpty && len(glob.Excludes) == 0
 }
 
+func IsPlatformSelect(value build.Expr) bool {
+	call, ok := value.(*build.CallExpr)
+	if !ok || len(call.List) != 1 {
+		return false
+	}
+	name, named := call.X.(*build.Ident)
+	dict, keyed := call.List[0].(*build.DictExpr)
+	if !named || name.Name != "select" || !keyed {
+		return false
+	}
+	excludes := false
+	for _, entry := range dict.List {
+		key, text := entry.Key.(*build.StringExpr)
+		list, listed := entry.Value.(*build.ListExpr)
+		if !text || !listed || key.Value != AnyPlatform && !strings.HasPrefix(key.Value, OSConstraint) || len(list.List) > 1 {
+			return false
+		}
+		if len(list.List) == 1 {
+			item, quoted := list.List[0].(*build.StringExpr)
+			if !quoted || item.Value != IncompatiblePlatform {
+				return false
+			}
+			excludes = true
+		}
+	}
+	return excludes
+}
+
 func SetOwnedAttr(r, old *rule.Rule, attr string, generated build.Expr, owns func(build.Expr) bool) {
 	if old != nil && old.Attr(attr) != nil && !old.ShouldKeep() && !KeptAttr(old, attr) && owns(old.Attr(attr)) {
 		old.DelAttr(attr)
@@ -243,7 +271,7 @@ var binaryAttrs = map[string]attrCheck{
 	"name":               anyValue,
 	"testonly":           onlyValue(true),
 	"tsconfig": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
-		return strings.HasSuffix(value, ":tsconfig")
+		return strings.HasSuffix(value, ":tsconfig") || strings.HasSuffix(value, ":"+SpecConfigName)
 	}),
 }
 
@@ -298,6 +326,7 @@ var writtenAttrs = map[string]attrCheck{
 	"app": ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasPrefix(value, ":")
 	}), "elixir_binary", "erlang_binary", "erlang_escript_archive", "erlang_test"),
+	"angular":         ofKinds(onlyValue(true), "typescript_test"),
 	"app_description": anyValue,
 	"app_module":      anyValue,
 	"app_name":        anyValue,
@@ -325,6 +354,7 @@ var writtenAttrs = map[string]attrCheck{
 	}), "python_bench", "python_binary", "python_library", "python_test"),
 	"edition":       anyValue,
 	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
+	"globals":       ofKinds(onlyValue(true), "typescript_test"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))
 	},
@@ -347,6 +377,9 @@ var writtenAttrs = map[string]attrCheck{
 	"platforms": anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
 	"resources": ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return IsOptionalGlob(value)
+	}, swiftKinds...),
+	"target_compatible_with": ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return IsPlatformSelect(value)
 	}, swiftKinds...),
 	runnerAttr: anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test"), ofKinds(onlyValue(junitPlatform), "java_test", "kotlin_test", "scala_test"), ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		_, dotnet := runnerPackages[value]

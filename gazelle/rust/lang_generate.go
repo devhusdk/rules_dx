@@ -243,6 +243,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		l.fail(common.InPackage(args.Rel), "%v", resolveErr)
 		return language.GenerateResult{}
 	}
+	prefetchFacts(args.Config.RepoRoot)
 	sources := newCrateSources(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
 	})

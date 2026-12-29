@@ -5,10 +5,12 @@ import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import org.apache.maven.model.Build;
 import org.apache.maven.model.Dependency;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.model.PluginExecution;
+import org.apache.maven.model.PluginManagement;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
 
 /** Adds the annotation processors that the compiler of a project runs. */
@@ -73,16 +75,29 @@ final class Processors {
             .anyMatch(configuration -> Objects.equals(text(configuration, "proc"), "none"));
   }
 
-  private static Stream<Xpp3Dom> compiler(final Model model) {
-    if (model.getBuild() == null) {
-      return Stream.empty();
-    }
-    return model.getBuild().getPlugins().stream()
-        .filter(plugin -> Objects.equals(plugin.getArtifactId(), "maven-compiler-plugin"))
-        .flatMap(Processors::configurations);
+  static Stream<Xpp3Dom> compiler(final Model model) {
+    return bound(model, "maven-compiler-plugin");
   }
 
-  private static Stream<Xpp3Dom> configurations(final Plugin plugin) {
+  static Stream<Xpp3Dom> bound(final Model model, final String artifact) {
+    final Build build = model.getBuild();
+    if (build == null) {
+      return Stream.empty();
+    }
+    final List<Plugin> declared = named(build.getPlugins(), artifact);
+    final PluginManagement managed = build.getPluginManagement();
+    final List<Plugin> used =
+        declared.isEmpty() && managed != null ? named(managed.getPlugins(), artifact) : declared;
+    return used.stream().flatMap(Processors::configurations);
+  }
+
+  private static List<Plugin> named(final List<Plugin> plugins, final String artifact) {
+    return plugins.stream()
+        .filter(plugin -> Objects.equals(plugin.getArtifactId(), artifact))
+        .toList();
+  }
+
+  static Stream<Xpp3Dom> configurations(final Plugin plugin) {
     return Stream.concat(
             Stream.of(plugin.getConfiguration()),
             plugin.getExecutions().stream().map(PluginExecution::getConfiguration))

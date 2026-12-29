@@ -30,9 +30,10 @@ var (
 
 var projectSets = &common.SourceSets{Base: joinedBase, Roots: joinedRoots, LeftOut: leftOut, TestProject: testProject, TestRoots: testRoots}
 
-func testProject(_ *config.Config, root string) string {
+func testProject(c *config.Config, root string) string {
 	set := path.Dir(root)
-	if project := path.Dir(set); jvmTestSet(path.Base(set)) && path.Base(project) == "src" {
+	project := path.Dir(set)
+	if path.Base(project) == "src" && (jvmTestSet(path.Base(set)) || slices.Contains(testSetFolders(c, project), path.Base(set))) {
 		return project
 	}
 	return ""
@@ -47,9 +48,10 @@ func testRoots(c *config.Config, project string) []string {
 	if !shared || !slices.Contains(sets, jvmTestSources) {
 		return nil
 	}
+	added := testSetFolders(c, project)
 	var roots []string
 	for _, set := range sets {
-		if jvmTestSet(set) {
+		if jvmTestSet(set) || slices.Contains(added, set) {
 			roots = append(roots, path.Join(set, languageName))
 		}
 	}

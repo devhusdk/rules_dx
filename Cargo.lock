@@ -695,6 +695,7 @@ version = "0.0.0"
 name = "ci_fill_pins"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
  "tempfile",
 ]
 
@@ -1867,17 +1868,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dx_env"
-version = "0.0.0"
-dependencies = [
- "clap",
- "serde",
- "serde_json",
- "thiserror 2.0.20",
- "tracing",
-]
-
-[[package]]
 name = "dx_env_plan"
 version = "0.0.0"
 dependencies = [
@@ -2648,10 +2638,6 @@ version = "0.0.0"
 dependencies = [
  "thiserror 2.0.20",
 ]
-
-[[package]]
-name = "env_stubs"
-version = "0.0.0"
 
 [[package]]
 name = "equivalent"

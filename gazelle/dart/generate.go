@@ -56,6 +56,11 @@ func (e *nestedBuildError) Error() string {
 	return e.rel + " has its own BUILD file; a pub package is one Bazel package, so remove it or add # gazelle:exclude " + e.rel + " to this BUILD file"
 }
 
+func writtenBundle(f *rule.File, kind, name string) bool {
+	written := common.ExistingRule(f, FlutterLibraryKind, name)
+	return kind == FlutterLibraryKind && written != nil && shipsFiles(written)
+}
+
 func isTestFile(file string) bool { return strings.HasSuffix(file, "_test.dart") }
 
 type entry struct {
@@ -206,7 +211,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 
 	var entries []*entry
-	if len(lib) > 0 {
+	if len(lib) > 0 || writtenBundle(args.File, libKind, spec.Name) {
 		srcs := leftForLibrary(owners, lib, spec.Name)
 		refs, gen := scan(srcs, true, false)
 		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(srcs, leftForLibrary(owners, gen, spec.Name)), imports: refs})
@@ -270,7 +275,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if yielded[e] {
 			continue
 		}
-		emptyLibrary := e.kind == libKind && len(e.srcs) == 0
+		emptyLibrary := e.kind == libKind && len(e.srcs) == 0 && !writtenBundle(args.File, e.kind, e.name)
 		if emptyLibrary && common.ExistingRule(args.File, MetadataKind, MetadataName) == nil {
 			continue
 		}

@@ -217,6 +217,23 @@ pub struct Runner {
     pub scratch: Option<PathBuf>,
     pub step_timeout: Duration,
     pub repo_timeout: Duration,
+    pub wait: Wait,
+    pub settle: Settle,
+}
+
+pub type Wait = fn(&mut ProcessTree, &Command, Duration) -> Option<ExitStatus>;
+
+pub type Settle = fn(&[PathBuf]);
+
+#[inline]
+pub fn dump_grace(_server_dirs: &[PathBuf]) {
+    thread::sleep(DUMP_GRACE);
+}
+
+#[inline]
+#[must_use]
+pub fn wait_within(tree: &mut ProcessTree, _step: &Command, limit: Duration) -> Option<ExitStatus> {
+    tree.wait_within(limit)
 }
 
 #[derive(Deserialize)]
@@ -989,9 +1006,9 @@ impl Runner {
             Err(error) => return Ok(Some(format!("cannot run {program}: {error}"))),
         };
         let left = deadline.saturating_duration_since(Instant::now());
-        let status = tree.wait_within(left.min(self.step_timeout));
+        let status = (self.wait)(&mut tree, command, left.min(self.step_timeout));
         if status.is_none() {
-            dump_bazel_servers(command, log)?;
+            dump_bazel_servers(command, log, self.settle)?;
         }
         tree.kill();
         match status {
@@ -1363,7 +1380,7 @@ fn other_failed_builds(
         })
 }
 
-fn dump_bazel_servers(command: &Command, log: &Log) -> Result<(), String> {
+fn dump_bazel_servers(command: &Command, log: &Log, settle: Settle) -> Result<(), String> {
     let Some(home) = command
         .get_envs()
         .find_map(|(key, value)| value.filter(|_| key == "HOME"))
@@ -1387,7 +1404,8 @@ fn dump_bazel_servers(command: &Command, log: &Log) -> Result<(), String> {
         drop(run_checked(&mut kill, DEFAULT_TIMEOUT));
     }
     if !servers.is_empty() {
-        thread::sleep(DUMP_GRACE);
+        let dirs: Vec<PathBuf> = servers.iter().map(|(.., dir)| dir.clone()).collect();
+        settle(&dirs);
     }
     for (pid, base, server) in &servers {
         for file in [server.join("jvm.out"), base.join("java.log")] {
@@ -1510,6 +1528,11 @@ fn failure(stdout: &str, stderr: &str, status: ExitStatus) -> String {
             events
                 .iter()
                 .find(|event| event.name == "diagnostic" && event.severity == "error")
+        })
+        .or_else(|| {
+            events
+                .iter()
+                .find(|event| event.code.as_deref() == Some("wiring_failed"))
         })
         .map(Event::text)
         .or_else(|| {

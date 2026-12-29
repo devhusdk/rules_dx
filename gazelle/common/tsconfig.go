@@ -181,6 +181,8 @@ type tsConfigFile struct {
 	files   []string
 	exclude []string
 	source  string
+
+	references []tsReference
 }
 
 func TSConfigSource(c *config.Config, rel string) (string, error) {
@@ -245,7 +247,7 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), unmarshalErr)
 	}
 	options := doc.CompilerOptions
-	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX, options.JSXImportSource, options.ImportHelpers}, types: options.Types, include: doc.Include, files: doc.Files, exclude: doc.Exclude}
+	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX, options.JSXImportSource, options.ImportHelpers}, types: options.Types, include: doc.Include, files: doc.Files, exclude: doc.Exclude, references: doc.References}
 	if len(doc.Extends) > 0 && string(doc.Extends) != "null" {
 		var one string
 		if unmarshalErr := json.Unmarshal(doc.Extends, &one); unmarshalErr == nil {
@@ -268,18 +270,21 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 
 func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOptions, error) {
 	repoRoot := c.RepoRoot
-	if stack[file] {
-		return tsRawOptions{}, fmt.Errorf("extends cycle through %s", relDisplay(repoRoot, file))
-	}
-	stack[file] = true
-	defer delete(stack, file)
 	doc, err := readTSConfig(c, file)
 	if err != nil {
 		return tsRawOptions{}, err
 	}
 	dir := filepath.Dir(file)
+	extends := doc.extends
+	if doc.source != "" && len(stack) > 0 {
+		extends = nil
+	} else if stack[file] {
+		return tsRawOptions{}, fmt.Errorf("extends cycle through %s", relDisplay(repoRoot, file))
+	}
+	stack[file] = true
+	defer delete(stack, file)
 	var out tsRawOptions
-	for _, ext := range doc.extends {
+	for _, ext := range extends {
 		if generated, ok, ignoreErr := ungeneratedConfig(c, dir, ext); ignoreErr != nil {
 			return tsRawOptions{}, fmt.Errorf("%s: extends %q: %v", relDisplay(repoRoot, file), ext, ignoreErr)
 		} else if ok {

@@ -1,9 +1,9 @@
 Upstream: held (aran/rules_dart)
 Why: The repository that compiles the pubspec reader, which every pub package waits for, asks for its seven package repositories and the Dart SDK in one `rctx.watch` call, so our Bazel fetches them together instead of one after the other
-diff --git a/dart/pub/private/pubspec_reader/reader.bzl b/dart/pub/private/pubspec_reader/reader.bzl
+
 --- a/dart/pub/private/pubspec_reader/reader.bzl
 +++ b/dart/pub/private/pubspec_reader/reader.bzl
-@@ -227,6 +227,10 @@ dart_sdk_error(
+@@ -221,6 +221,10 @@
          # True of this machine only: the real reader has this rule and these
          # attributes too.
          return rctx.repo_metadata(reproducible = False)

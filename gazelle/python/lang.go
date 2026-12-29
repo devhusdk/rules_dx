@@ -596,7 +596,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return libraryKind
 	}
 	depth := packageDepth(args.Config, args.Rel)
-	if d, ok := existingDepth(args.File, args.Rel); ok {
+	superseded := supersededByPackage(args)
+	current := common.WithoutStale(args, pythonKinds, superseded)
+	if d, ok := existingDepth(current.File, args.Rel); ok {
 		depth = d
 	}
 	pkgName, pkgNameErr := common.Normalize(path.Base(args.Rel))
@@ -689,6 +691,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			continue
 		}
 		names, _ := owners.Names(src, kind)
+		names = slices.DeleteFunc(names, func(name string) bool {
+			old := common.ExistingRule(args.File, libraryKind, name)
+			return old != nil && superseded(old)
+		})
 		conventional, nameErr := conventionalName(src)
 		content, err := common.ReadSource(filepath.Join(args.Dir, src))
 		if err != nil {
@@ -1145,23 +1151,14 @@ func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Ru
 		return err == nil && nestedErr == nil && (name == r.Name() || nested == r.Name()) && common.AllMatch(files, func(file string) bool { return file == module || file == module+"i" })
 	})
 	lostProgram := common.LostProgram(args, pythonKinds)
-	entries := common.NewEntries(args, pythonKinds)
-	generatedFor := func(r *rule.Rule) string {
-		srcs := r.AttrStrings("srcs")
-		if len(srcs) != 1 || common.Commented(args.File, r) || !common.AllMatch(entries.EditedAttrs(r), func(attr string) bool { return attr == depGroupAttr }) {
-			return ""
-		}
-		if name, err := sourceTargetName(srcs[0]); err != nil || name != r.Name() {
-			return ""
-		}
-		return srcs[0]
-	}
+	generatedFor := generatedSource(args)
+	superseded := supersededByPackage(args)
 	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case extensionKind:
 			return false
 		case libraryKind:
-			return common.OwnsByName(args, "")(r) || lostOwnFile(r) || tests[generatedFor(r)]
+			return common.OwnsByName(args, "")(r) || lostOwnFile(r) || tests[generatedFor(r)] || superseded(r)
 		case testKind:
 			return r.AttrString("runner") == "" && (!common.HasSourcesOnDisk(args, r) || IsTestFile(path.Join(args.Rel, generatedFor(r)))) || r.AttrString("runner") == "plain" && lostOwnFile(r)
 		case benchKind:
@@ -1176,6 +1173,39 @@ func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Ru
 		}
 		return true
 	}
+}
+
+func generatedSource(args language.GenerateArgs) func(*rule.Rule) string {
+	entries := common.NewEntries(args, pythonKinds)
+	return func(r *rule.Rule) string {
+		srcs := r.AttrStrings("srcs")
+		if len(srcs) != 1 || common.Commented(args.File, r) || !common.AllMatch(entries.EditedAttrs(r), func(attr string) bool { return attr == depGroupAttr }) {
+			return ""
+		}
+		if name, err := sourceTargetName(srcs[0]); err != nil || name != r.Name() {
+			return ""
+		}
+		return srcs[0]
+	}
+}
+
+// Why: libraries generated per file before the folder had an __init__.py keep its old import root.
+func supersededByPackage(args language.GenerateArgs) func(*rule.Rule) bool {
+	none := func(*rule.Rule) bool { return false }
+	if args.File == nil {
+		return none
+	}
+	generatedFor := generatedSource(args)
+	perFile := func(r *rule.Rule) bool {
+		return r.Kind() == libraryKind && slices.Equal(r.AttrStrings("imports"), importsFor(0)) && generatedFor(r) != ""
+	}
+	packaged := slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool {
+		return isPythonKind(r.Kind()) && slices.Contains(common.LocalSources(args.File, r, "srcs"), "__init__.py")
+	})
+	if packaged || !slices.ContainsFunc(args.File.Rules, perFile) || !inPythonPackage(args.Config, args.Rel) {
+		return none
+	}
+	return perFile
 }
 
 func misnamedIn(dir, src, file string) bool {

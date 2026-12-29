@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load(":defs.bzl", "wrapper_tests")
+
+wrapper_tests(
+    size = "small",
+    data_runfiles_name = "data_runfiles_test",
+    providers_name = "providers_test",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -2,6 +2,12 @@
 name: release-tools
 on:
   workflow_call:
+    inputs:
+      exclude_platforms:
+        description: "Comma-separated platforms to leave out of the release, for example macos_arm64."
+        type: string
+        required: false
+        default: ""
 permissions:
   contents: read
 env:
@@ -10,6 +16,12 @@ env:
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 jobs:
+  platforms:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-platforms.yml
+    with:
+      exclude: ${{ inputs.exclude_platforms }}
   python-tools:
     name: python-tools
     runs-on: ubuntu-latest
@@ -75,10 +87,11 @@ jobs:
           if-no-files-found: error
   haskell:
     name: haskell (${{ matrix.platform }})
+    needs: platforms
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]') }}
+        platform: ${{ fromJSON(needs.platforms.outputs.platforms) }}
         exclude:
           - platform: windows_arm64
     runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}

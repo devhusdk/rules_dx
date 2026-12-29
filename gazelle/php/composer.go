@@ -2,6 +2,7 @@ package php
 
 import (
 	"encoding/json"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -57,6 +58,7 @@ type composerDev struct {
 	dir              string
 	autoload, always autoloadPaths
 	bin              []string
+	requires         []string
 	err              error
 }
 
@@ -70,13 +72,26 @@ func nearestComposerDev(c *config.Config, rel string) (composerDev, error) {
 			Autoload    autoloadPaths `json:"autoload"`
 			AutoloadDev autoloadPaths `json:"autoload-dev"`
 			Bin         pathList      `json:"bin"`
+			Require     packageNames  `json:"require"`
+			RequireDev  packageNames  `json:"require-dev"`
 		}
 		err := common.ReadManifest(c.RepoRoot, path.Join(dir, composerManifest), func(content []byte) error {
 			return json.Unmarshal(content, &manifest)
 		})
-		return composerDev{dir: dir, autoload: manifest.AutoloadDev, always: manifest.Autoload, bin: manifest.Bin, err: err}
+		return composerDev{dir: dir, autoload: manifest.AutoloadDev, always: manifest.Autoload, bin: manifest.Bin, requires: slices.Concat(manifest.Require, manifest.RequireDev), err: err}
 	})
 	return dev, dev.err
+}
+
+type packageNames []string
+
+func (n *packageNames) UnmarshalJSON(content []byte) error {
+	var versions map[string]string
+	if err := json.Unmarshal(content, &versions); err != nil {
+		return err
+	}
+	*n = slices.Sorted(maps.Keys(versions))
+	return nil
 }
 
 func (d composerDev) runs(file string) bool {

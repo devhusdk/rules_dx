@@ -30,6 +30,7 @@ use dx_plan::reports::Destination;
 use dx_plan::resolve;
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::ResolveError;
+use dx_process::rc::FreeFloor;
 use dx_process::{
     Runner, broken_pipe_code, operational_code, pre_exec_code, stderr_tail, stdout_io_code,
 };
@@ -1273,16 +1274,41 @@ fn warn_low_disk(
     workspace: &Path,
     argv: &[String],
 ) -> Result<(), i32> {
+    let floor = dx_process::rc::current().free_floor(argv);
+    warn_low_disk_below(output, out, err, runner, workspace, argv, floor.as_ref())
+}
+
+fn warn_low_disk_below(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    runner: &dyn Runner,
+    workspace: &Path,
+    argv: &[String],
+    floor: Option<&FreeFloor>,
+) -> Result<(), i32> {
     if dx_process::is_ci() {
         return Ok(());
     }
     let below = disk::warn_below(env::var(dx_env_vars::DISK_WARN_BELOW_BYTES).ok().as_deref());
-    let Some((path, free)) =
-        disk::low(&|item| runner.free_disk_bytes(item), workspace, argv, below)
-    else {
+    let probe = |item: &Path| runner.free_disk_bytes(item);
+    let breached = floor.filter(|_| below > 0).and_then(|floor| {
+        floor
+            .dirs
+            .iter()
+            .filter_map(|dir| probe(dir).map(|free| (dir, free)))
+            .filter(|&(_, free)| free < floor.bytes)
+            .min_by_key(|&(_, free)| free)
+            .map(|(dir, free)| disk::floor_message(dir, free, &floor.option))
+    });
+    let Some(message) = breached.or_else(|| {
+        disk::low(&probe, workspace, argv, below).map(|(path, free)| disk::low_message(&path, free))
+    }) else {
         return Ok(());
     };
-    let message = disk::low_message(&path, free);
+    if !runner.claim_low_disk_warning() {
+        return Ok(());
+    }
     dx_output::write_stderr(
         err,
         format_args!("dx: {}: {message}\n", NoticeCode::DiskLow.name()),

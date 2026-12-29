@@ -18,6 +18,12 @@ perl_test(
     deps = [":beside"],
 )
 
+perl_test(
+    name = "environment_test",
+    srcs = ["t/environment.t"],
+    env = {"PERL5OPT": "-MText::Wrap"},
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

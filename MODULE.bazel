@@ -1823,6 +1823,7 @@ dx_pins.archive(
         "//patches:rules_dotnet/package_interceptors.patch",
         "//patches:rules_dotnet/program_deps_json.patch",
         "//patches:rules_dotnet/package_metadata.patch",
+        "//patches:rules_dotnet/web_framework_assets.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -1864,20 +1865,22 @@ dx_pins.archive(
         "docs",
         "e2e",
         "util",
+        "zig/packages.bzl",
+        "zig/private/bzlmod/zig_packages.bzl",
+        "zig/private/repo/zig_package.bzl",
     ],
     patches = [
         "//patches:rules_zig/contents_cache.patch",
         "//patches:rules_zig/auto_mode.patch",
         "//patches:rules_zig/toolchain_type_alias.patch",
         "//patches:rules_zig/test_dsym.patch",
-        "//patches:rules_zig/zig_package_host_attrs.patch",
         "//patches:rules_zig/translate_c_cache.patch",
         "//patches:rules_zig/translate_c_absolute_include_dirs.patch",
         "//patches:rules_zig/strip_link.patch",
         "//patches:rules_zig/proc_self_cwd.patch",
-        "//patches:rules_zig/wasm32_single_threaded.patch",
-        "//patches:rules_zig/cache_in_execution_root.patch",
+        "//patches:rules_zig/default_threads.patch",
         "//patches:rules_zig/cc_toolchain_when_needed.patch",
+        "//patches:rules_zig/test_root_zigopts.patch",
         "//patches:rules_zig/module_as_test_root.patch",
         "//patches:rules_zig/csrcs_headers.patch",
     ],
@@ -2037,6 +2040,7 @@ dx_pins.archive(
         "//patches:rules_d/interface_only_library.patch",
         "//patches:rules_d/compile_path_mapping.patch",
         "//patches:rules_d/library_member_names.patch",
+        "//patches:rules_d/data_runfiles.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",
@@ -2247,6 +2251,7 @@ dx_pins.archive(
         "//patches:rules_julia/image_shards.patch",
         "//patches:rules_julia/image_host_facts.patch",
         "//patches:rules_julia/anchored_tree.patch",
+        "//patches:rules_julia/data_runfiles.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -3081,7 +3086,7 @@ swiftpm.lock(
 use_repo(swiftpm, "swiftpkg")
 
 # floor: equals tested
-bazel_dep(name = "rules_dart", version = "0.12.1")
+bazel_dep(name = "rules_dart", version = "0.13.0")
 single_version_override(
     module_name = "rules_dart",
     patch_strip = 1,
@@ -3099,7 +3104,7 @@ single_version_override(
         "//patches:rules_dart/files_package_metadata.patch",
         "//patches:rules_dart/trimmed_analyzer_source.patch",
     ],
-    version = "0.12.1",
+    version = "0.13.0",
 )
 
 dart = use_extension("//dart:extensions.bzl", "dart")
@@ -3379,7 +3384,10 @@ perl_tools_cpan = use_extension("//perl:extensions.bzl", "cpan")
 perl_tools_cpan.lock(
     name = "dx_perl_cpan",
     lock = "//perl/private/tools:cpan.lock.json",
-    patches = ["//patches:carton/update_transitive_module.patch"],
+    patches = [
+        "//patches:carton/update_transitive_module.patch",
+        "//patches:ppi/mojo_base_signatures.patch",
+    ],
 )
 use_repo(perl_tools_cpan, "dx_perl_cpan")
 
@@ -3577,6 +3585,18 @@ composer.lock(
 use_repo(composer, php_fixture_phpunit12 = "composer_php.tests.fixtures.phpunit12")
 
 composer.lock(
+    name = "composer_php.tests.fixtures.laravel",
+    lock = "//php/tests/fixtures/laravel:composer.lock.json",
+)
+use_repo(composer, php_fixture_laravel = "composer_php.tests.fixtures.laravel")
+
+composer.lock(
+    name = "composer_php.tests.fixtures.symfony",
+    lock = "//php/tests/fixtures/symfony:composer.lock.json",
+)
+use_repo(composer, php_fixture_symfony = "composer_php.tests.fixtures.symfony")
+
+composer.lock(
     name = "composer_php.tests.fixtures.pest",
     lock = "//php/tests/fixtures/pest:composer.lock.json",
 )
@@ -3720,7 +3740,7 @@ use_repo(
 )
 
 jq_toolchains = use_extension("@jq.bzl//jq:extensions.bzl", "toolchains")
-use_repo(jq_toolchains, "jq_toolchains_windows_amd64")
+use_repo(jq_toolchains, "jq_toolchains", "jq_toolchains_windows_amd64")
 
 register_toolchains("//deploy/private/oci_toolchains:all")
 
@@ -3968,9 +3988,14 @@ npm_dev.npm_translate_lock(
     name = "dx_js_node_app",
     pnpm_lock = "//javascript/tests/fixtures/node_app:pnpm-lock.yaml",
 )
+npm_dev.npm_translate_lock(
+    name = "dx_angular_fixture",
+    pnpm_lock = "//typescript/tests/fixtures/angular:pnpm-lock.yaml",
+)
 use_repo(
     npm_dev,
     "dx_npm",
+    npm_angular_fixture = "dx_angular_fixture",
     npm_node_app = "dx_js_node_app",
 )
 

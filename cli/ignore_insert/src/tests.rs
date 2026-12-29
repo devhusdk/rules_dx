@@ -970,3 +970,47 @@ fn the_registered_forms_accept_findings_and_leave_syntax_errors() {
         ]
     );
 }
+
+#[test]
+fn a_ruff_code_needs_digits_after_its_letters() {
+    let forms = forms(false);
+    for (rule, written) in [("E501", true), ("PLW", false)] {
+        let found = python("a = b\n", &[finding("ruff", rule, 1)], &forms);
+        assert_eq!(!found.edits.is_empty(), written, "{rule}");
+        assert_eq!(found.left.is_empty(), written, "{rule}");
+    }
+}
+
+#[test]
+fn a_colon_outside_brackets_starts_a_format_spec_that_may_hold_a_quote() {
+    let found = python(
+        "a = f\"{x:'>10}\"\n",
+        &[finding("ruff", "E2", 1)],
+        &forms(false),
+    );
+    assert_eq!(found.left, []);
+}
+
+#[test]
+fn php_tags_and_single_quotes_are_read_as_php_reads_them() {
+    written_once(
+        Syntax::Php,
+        vec![
+            (
+                "<p>\n<?= f(\n    $a\n) ?>\n",
+                vec![stan(3)],
+                "<p>\n<?= f(\n    // @phpstan-ignore return.type (REASON)\n    $a\n) ?>\n",
+            ),
+            (
+                "<?phpx it's ?>\n<?php\nf();\n",
+                vec![stan(3)],
+                "<?phpx it's ?>\n<?php\n// @phpstan-ignore return.type (REASON)\nf();\n",
+            ),
+            (
+                "<?php\n$a = '{$b[\"';\nf();\n",
+                vec![stan(3)],
+                "<?php\n$a = '{$b[\"';\n// @phpstan-ignore return.type (REASON)\nf();\n",
+            ),
+        ],
+    );
+}

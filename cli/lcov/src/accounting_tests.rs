@@ -885,6 +885,62 @@ fn only_reports_with_dart_uris_are_rewritten() {
     );
 }
 
+#[test]
+fn a_report_with_either_dart_uri_spelling_alone_is_rewritten() {
+    let owned = BTreeSet::from(["app/lib/main.dart".to_owned()]);
+    for uri in [
+        "package:app/main.dart",
+        "org-dartlang-root:///app/lib/main.dart",
+    ] {
+        assert_eq!(
+            resolve_dart_uris(&lcov(uri, &[(3, 1)]), &owned),
+            lcov("app/lib/main.dart", &[(3, 1)]),
+            "{uri}"
+        );
+    }
+}
+
+#[test]
+fn a_range_covering_an_instrumented_line_only_at_an_edge_is_not_stale() {
+    let source = format!(
+        "fn a() {{}}\nfn b() {{}} // {} - reason: rare, issue: 1.\n\nfn c() {{}} // {} - reason: rare, issue: 1.\n",
+        marker("_START"),
+        marker("_STOP")
+    );
+    for edge in [2, 4] {
+        assert_eq!(
+            hygiene_errors(&source, &[(1, 1), (edge, 1)]),
+            Vec::<String>::new(),
+            "{edge}"
+        );
+    }
+}
+
+#[test]
+fn markers_outside_the_code_for_another_platform_are_still_stale() {
+    let line = marker("_LINE");
+    for (source, compiled) in [
+        (
+            format!(
+                "#[cfg(windows)]\nfn b() {{}}\n// {line} - reason: gone, issue: 1.\nfn a() {{}}\n"
+            ),
+            4,
+        ),
+        (
+            format!(
+                "fn a() {{}}\n// {line} - reason: gone, issue: 1.\n#[cfg(windows)]\nfn b() {{}}\n"
+            ),
+            1,
+        ),
+    ] {
+        assert_eq!(
+            hygiene_errors(&source, &[(compiled, 1)]).len(),
+            1,
+            "{source}"
+        );
+    }
+}
+
 fn hygiene_errors(source: &str, lines: &[(u32, u64)]) -> Vec<String> {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let load = sources(&[("a.rs", source)]);

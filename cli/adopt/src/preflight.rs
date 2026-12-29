@@ -42,7 +42,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("bazel_features", "1.58.0"),
     ("rules_swift", "4.5.0"),
     ("bazel_linux_packages", "0.5.0"),
-    ("rules_dart", "0.12.1"),
+    ("rules_dart", "0.13.0"),
     ("rules_flutter", "0.4.1"),
     ("tar.bzl", "0.10.9"),
     ("toml.bzl", "0.5.0"),

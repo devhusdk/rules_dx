@@ -1,0 +1,16 @@
+Upstream: held (periareon/rules_julia)
+Why: julia_library drops the runfiles of its data targets, so a program in data runs without its own files
+diff --git a/julia/private/julia.bzl b/julia/private/julia.bzl
+--- a/julia/private/julia.bzl
++++ b/julia/private/julia.bzl
+@@ -39,7 +39,9 @@
+         transitive = [julia_common.collect_includes(deps)],
+     )
+ 
+-    runfiles = ctx.runfiles(files = ctx.files.srcs + data)
++    runfiles = ctx.runfiles(files = ctx.files.srcs + data).merge_all(
++        [target[DefaultInfo].default_runfiles for target in ctx.attr.data],
++    )
+     for dep in deps:
+         if JuliaInfo in dep:
+             runfiles = runfiles.merge(dep[JuliaInfo].runfiles)

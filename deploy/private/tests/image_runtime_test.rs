@@ -245,11 +245,13 @@ mod tests {
                 "image_dotnet_runtime",
                 "image_java",
                 "image_java_runtime",
+                "image_lua",
                 "image_mixed",
                 "image_multi_image_amd64",
                 "image_multi_image_arm64",
                 "image_node",
                 "image_node_runtime",
+                "image_php",
                 "image_py",
                 "image_py_runtime",
             ]
@@ -322,6 +324,19 @@ mod tests {
                 "image_static",
             ]
         );
+    }
+
+    #[test]
+    fn a_launcher_finds_its_descriptor_beside_the_program_of_a_demo_image() {
+        for (name, descriptor) in [
+            ("image_lua", "/app/hello_lua.luaentry"),
+            ("image_php", "/app/hello_php_upstream.launch"),
+        ] {
+            assert!(
+                IMAGES[name].file(descriptor).is_some(),
+                "{name}: no {descriptor}"
+            );
+        }
     }
 
     #[test]

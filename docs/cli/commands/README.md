@@ -185,7 +185,7 @@ When `dx` runs Bazel, smaller disks get smaller limits, and a limit you set your
 echo 'common --repo_contents_cache_gc_min_free_space=5G' >> user.bazelrc
 ```
 
-The caches can stay over a limit while a command or `bazel run` program uses entries, so start dev servers with `bazel run`, not from `bazel-bin`. On Linux and macOS, fetched repositories are read-only; if a build step writes into one, copy the files first.
+The caches can stay over a limit while a command, a `bazel run` program or a running Bazel server uses entries, so start dev servers with `bazel run`, not from `bazel-bin`. On Linux and macOS, fetched repositories are read-only; if a build step writes into one, copy the files first.
 
 ## Environment
 

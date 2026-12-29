@@ -1,0 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+package(default_visibility = ["//visibility:public"])
+
+kotlin_library(
+    name = "ktapp",
+    testonly = True,
+    srcs = ["src/main/kotlin/ktapp/App.kt"],
+    deps = ["//gazelle/protobuf/tests/roundtrip/api/v1:v1_kt_proto"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

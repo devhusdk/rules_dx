@@ -44,6 +44,8 @@ _INCOMPATIBLE = Label("@platforms//:incompatible")
 _UNWIND = Label("//rust/private:unwind")
 _LIBCXX_MSVC = Label("//rust/private:libcxx_msvc")
 _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverage_map_format"]
+_LINUX = Label("@platforms//os:linux")
+_WINDOWS = Label("@platforms//os:windows")
 _MSVC = Label("//core/platforms:msvc")
 MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib"]
 _CLANG_CL_LIBCXX = Label("//core/platforms:clang_cl_libcxx")
@@ -62,6 +64,7 @@ def _libstdcxx_forward(rustc_flags = None):
     crt_static = type(rustc_flags) == "list" and any([msvc_crt_static_flag(flag) for flag in rustc_flags])
     return WASM_COVERAGE_KWARGS | {
         "libstdcxx": select({_LIBSTDCXX: True, "//conditions:default": False}),
+        "linux": select({_LINUX: True, "//conditions:default": False}),
         "msvc": select({_MSVC: True, "//conditions:default": False}),
         "crt_static": crt_static,
     }
@@ -521,7 +524,7 @@ def rust_shared_library(
         **kwargs):
     """Minimal wrapper over rust_shared_library that links the C++ runtime into the library, so whatever loads it needs none. allow_unsafe_code = True lets the crate use unsafe code."""
     kwargs.setdefault("cc_runtime_linkage", select({
-        "@platforms//os:windows": "dynamic",
+        _WINDOWS: "dynamic",
         "//conditions:default": "static",
     }))
     _wrap_crate(dx_wrap, "rust_shared_library", _rust_shared_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, outputs = {"docs": rust_library_docs})

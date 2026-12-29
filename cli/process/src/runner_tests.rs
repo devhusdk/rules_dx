@@ -13,6 +13,8 @@ static STOPPED: AtomicI32 = AtomicI32::new(0);
 
 static HELD_STOPPED: AtomicI32 = AtomicI32::new(0);
 
+static NESTED_STOPPED: AtomicI32 = AtomicI32::new(0);
+
 static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
 
 fn runner() -> BinaryLauncher {
@@ -21,6 +23,13 @@ fn runner() -> BinaryLauncher {
         inherit_stdout: InheritStdout::Never,
         on_stop: |_| {}, // LCOV_EXCL_LINE - reason: the stop hook is never called by these tests, issue: 8104
         stop: || None,
+    }
+}
+
+pub(crate) fn cancelling_with(on_stop: fn(i32)) -> BinaryLauncher {
+    BinaryLauncher {
+        on_stop,
+        ..cancelling()
     }
 }
 
@@ -80,6 +89,19 @@ fn a_quiet_run_shows_its_output_only_when_it_matters() {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines, want, "{stderr}: {code}");
     }
+}
+
+#[test]
+fn run_without_stdout_keeps_the_child_off_our_stdout() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
+    let argv = probe_argv(&["--stdout-text=graph\n", "--exit-code=7"]);
+    let taken = Held::default();
+    let status = BinaryLauncher::new(InheritStdout::Always, |_| {})
+        .run_with_stdout_into(&argv, scratch.path(), &[], Box::new(taken.clone()))
+        .expect("run");
+    assert_eq!(status.code, Some(7i32));
+    assert_eq!(taken.take(), b"graph\n");
 }
 
 #[test]
@@ -187,6 +209,25 @@ fn a_held_stop_reaches_the_stop_hook_when_the_hold_ends() {
     assert_eq!(HELD_STOPPED.swap(0i32, Ordering::SeqCst), 15i32);
     drop(StopHold::start());
     assert_eq!(HELD_STOPPED.load(Ordering::SeqCst), 0i32);
+}
+
+#[test]
+fn only_the_outermost_hold_lets_a_stop_through() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
+    let argv = probe_argv(&["--exit-code=0"]);
+    let launcher = BinaryLauncher {
+        on_stop: |signo| NESTED_STOPPED.store(signo, Ordering::SeqCst),
+        ..cancelling()
+    };
+    let outer = StopHold::start();
+    let inner = StopHold::start();
+    let status = launcher.run(&argv, scratch.path(), &[]).expect("run");
+    assert_eq!(status, ChildStatus::signalled(None));
+    drop(inner);
+    assert_eq!(NESTED_STOPPED.load(Ordering::SeqCst), 0i32);
+    drop(outer);
+    assert_eq!(NESTED_STOPPED.load(Ordering::SeqCst), 15i32);
 }
 
 #[test]
@@ -512,6 +553,13 @@ fn holding_forwards_every_runner_call() {
         holding
             .run_hermetic(&seven, cwd, &[])
             .expect("hermetic")
+            .code,
+        Some(7i32)
+    );
+    assert_eq!(
+        holding
+            .run_without_stdout(&seven, cwd, &[])
+            .expect("without stdout")
             .code,
         Some(7i32)
     );

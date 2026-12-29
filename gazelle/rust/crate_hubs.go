@@ -144,7 +144,7 @@ func (l *rustLang) hubsForFolder(c *config.Config, pkg string) ([]common.CargoHu
 		if manifest == nil {
 			continue
 		}
-		if manifest.workspacePath != "" {
+		if manifest.workspacePath != "" || dir == pkg {
 			_, hubs, hubsErr := l.hubsForManifest(c, dir, manifest)
 			return hubs, hubsErr
 		}
@@ -251,8 +251,9 @@ type testedLibrary struct {
 }
 
 func testedBy(file *rule.File, gen []*rule.Rule, test, compiled *rule.Rule) *testedLibrary {
+	crate, local := common.LocalSource(file.Pkg, test.AttrString("crate"))
 	for _, r := range gen {
-		if compiled != nil && r.Name() == compiled.Name() || test.AttrString("crate") == ":"+r.Name() {
+		if compiled != nil && r.Name() == compiled.Name() || local && crate == r.Name() {
 			return &testedLibrary{file: file, made: r, old: matchingRule(file.Rules, r), inherit: compiled != nil}
 		}
 	}

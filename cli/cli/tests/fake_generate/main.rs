@@ -135,6 +135,7 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
     let joined = format!(" {} ", args.join(" "));
     let uv_like = joined.contains(" uv ") || joined.contains("uv_lock") || joined.contains("/uv");
     match (joined.contains("pnpm"), uv_like) {
+        (true, _) if args.iter().any(|arg| arg == "--frozen-lockfile") => {}
         (true, _) => write("pnpm-lock.yaml", "lockfileVersion: 9\n")?,
         (false, true) => write("uv.lock", "version = 1\n")?,
         (false, false) => {}

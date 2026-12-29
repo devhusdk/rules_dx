@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "python",
 	"title": "Python",
+	"test_layout": "`tests/test_*.py`",
 	"family": "python",
 	"ecosystems": ["uv"],
 	"semver": false,

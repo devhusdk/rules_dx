@@ -1,0 +1,1 @@
+java_binary "App" in src/main/java/app/BUILD.bazel has none of the Spring Boot starters the version catalog lists (@maven//:org_springframework_boot_spring_boot_starter_web), and no import names one; list those the application runs with in the runtime bundle of the catalog

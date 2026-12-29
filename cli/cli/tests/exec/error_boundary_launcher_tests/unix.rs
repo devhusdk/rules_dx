@@ -5,7 +5,7 @@ use core::time::Duration;
 use dx_os_sys::process;
 use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
 use dx_testing::{CommandExt as _, Drain};
-use std::fs;
+use std::fs::{self, File};
 use std::io;
 use std::io::{BufRead as _, BufReader};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
@@ -309,4 +309,62 @@ fn check_with_a_stdout_closed_during_the_shared_build_ends_with_the_broken_pipe_
     assert_eq!(outcome.status.code(), Some(141i32), "{context}");
     assert!(!outcome.out.contains("check/format"), "{context}");
     assert_eq!(builds_and_tests(&outcome), 1, "{context}");
+}
+
+#[test]
+fn a_cancelled_dependency_edit_leaves_the_module_file_as_it_was() {
+    for signo in [SIGINT, SIGTERM] {
+        let consumer = Consumer::new();
+        let module = consumer.workspace().join("MODULE.bazel");
+        let outcome = run_cancelled(
+            &consumer,
+            &["add", "bazel:fmt", "11.0.2", "--apply"],
+            &[("FAKE_BUILD", "sleep"), ("FAKE_VERBS", "graph")],
+            signo,
+        );
+        assert_eq!(
+            outcome.status.signal(),
+            Some(signo),
+            "{}",
+            outcome.context()
+        );
+        assert_eq!(
+            fs::read_to_string(&module).expect("module"),
+            super::MODULE,
+            "{}",
+            outcome.context()
+        );
+    }
+}
+
+#[test]
+fn a_dependency_edit_waits_for_the_command_that_is_writing() {
+    let consumer = Consumer::new();
+    let state = consumer.workspace().join(".cache/dx");
+    fs::create_dir_all(&state).expect("state directory");
+    let held = File::create(state.join("write.lock")).expect("lock file");
+    held.lock().expect("lock");
+    let mut child = consumer
+        .command(&["add", "bazel:fmt", "11.0.2", "--apply"], &[], true)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    let mut lines = BufReader::new(child.stderr.take().expect("stderr")).lines();
+    let waited = lines
+        .by_ref()
+        .map(|line| line.expect("stderr line"))
+        .any(|line| line.contains("waiting for another dx command"));
+    let module = consumer.workspace().join("MODULE.bazel");
+    let before = fs::read_to_string(&module).expect("module");
+    let called = consumer.bazel_calls();
+    drop(held);
+    let rest = lines
+        .map(|line| line.expect("stderr line"))
+        .collect::<Vec<_>>();
+    let status = child.wait().expect("wait");
+    assert!(waited, "{rest:?}");
+    assert_eq!(before, super::MODULE);
+    assert!(called.is_empty(), "{called:?}");
+    assert!(!consumer.bazel_calls().is_empty(), "{status:?} {rest:?}");
 }

@@ -29,6 +29,23 @@ pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Wri
             err,
             format_args!("dx: warning: .dx not refreshed: {error}\n"),
         );
+        return;
+    }
+    match dx_adopt::move_older_bazel_pin(workspace) {
+        Ok(None) => {}
+        Ok(Some((old, new))) => {
+            common::record_preset_rewritten([".bazelversion".to_owned()]);
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx: .bazelversion moved from {old} to {new}, which .dx/bazelrc needs\n"
+                ),
+            );
+        }
+        Err(error) => dx_output::write_stderr(
+            err,
+            format_args!("dx: warning: .bazelversion not moved: {error}\n"),
+        ),
     }
 }
 

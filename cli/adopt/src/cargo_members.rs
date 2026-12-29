@@ -4,12 +4,13 @@ use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::line_at;
-use dx_lockfiles::cargo::{self, Package};
+use dx_lockfiles::cargo::{self, Edge, Package};
 use globset::{GlobBuilder, GlobMatcher};
+use semver::{Version, VersionReq};
 use toml_edit::{Array, DocumentMut, Item, TableLike, Value, value};
 
 use crate::AdoptError;
-use crate::cargo_paths::{declared_paths, is_vendored};
+use crate::cargo_paths::{Declared, declared_dependencies, declared_paths, is_vendored};
 use crate::dependency_sets::{GLOB_META, cargo_workspace_manifests};
 use crate::lock_hubs::{Excludes, in_dir, skipped_dir};
 use crate::module_pin::{
@@ -384,6 +385,41 @@ fn lock_matches(packages: &[Package], members: &BTreeSet<&str>) -> bool {
     members.is_subset(&local) && local.is_subset(&reached)
 }
 
+fn matches_manifest(name: &str, declared: &[Declared<'_>], edges: &[Edge]) -> bool {
+    let undeclared = edges
+        .iter()
+        .any(|edge| edge.name != name && declared.iter().all(|item| item.name != edge.name));
+    let unlocked = declared
+        .iter()
+        .filter(|item| item.name != name)
+        .any(|item| {
+            let mut locked = edges
+                .iter()
+                .filter(|edge| edge.name == item.name)
+                .peekable();
+            if locked.peek().is_none() {
+                return !item.is_optional;
+            }
+            let is_shared = declared
+                .iter()
+                .filter(|other| other.name == item.name)
+                .count()
+                > 1;
+            if item.is_optional && is_shared {
+                return false;
+            }
+            let Some(wanted) = item
+                .requirement
+                .and_then(|text| VersionReq::parse(text).ok())
+            else {
+                return false;
+            };
+            !locked
+                .any(|edge| Version::parse(&edge.version).is_ok_and(|found| wanted.matches(&found)))
+        });
+    !undeclared && !unlocked
+}
+
 #[inline]
 pub fn cargo_lock_is_stale(tree: &SourceTree) -> Result<bool, AdoptError> {
     let root = tree.root();
@@ -405,6 +441,9 @@ pub fn cargo_lock_is_stale(tree: &SourceTree) -> Result<bool, AdoptError> {
         .map(|path| clean(path).to_owned())
         .collect();
     let crates = workspace_crates(tree, &kept_out)?;
+    let edges =
+        cargo::local_edges(&lock).map_err(|error| parse_error(LOCK, error.line())(error))?;
+    let top = manifest(root, "")?;
     let mut members = BTreeSet::new();
     for (dir, table) in &crates {
         match table.as_ref().and_then(package_name) {
@@ -415,7 +454,19 @@ pub fn cargo_lock_is_stale(tree: &SourceTree) -> Result<bool, AdoptError> {
             None => return Ok(false),
         }
     }
-    Ok(!lock_matches(&packages, &members))
+    let is_edited = crates.values().flatten().any(|table| {
+        package_name(table).is_some_and(|name| {
+            matches!(
+                edges.get(name).map(Vec::as_slice),
+                Some([locked]) if !matches_manifest(
+                    name,
+                    &declared_dependencies(table, top.as_ref()),
+                    locked,
+                )
+            )
+        })
+    });
+    Ok(is_edited || !lock_matches(&packages, &members))
 }
 
 #[inline]
@@ -639,7 +690,8 @@ mod tests {
 
     #[test]
     fn a_lock_is_stale_when_it_lacks_a_member_or_keeps_a_gone_one() {
-        let one = "[[package]]\nname = \"one\"\nversion = \"0.1.0\"\ndependencies = [\n \"outside\",\n \"serde 1.0.0\",\n]\n";
+        let one = "[[package]]\nname = \"one\"\nversion = \"0.1.0\"\ndependencies = [\n \"outside\",\n \"serde 1.0.0\",\n \"two\",\n]\n";
+        let bare = "[[package]]\nname = \"one\"\nversion = \"0.1.0\"\ndependencies = [\n \"outside\",\n \"serde 1.0.0\",\n]\n";
         let outside = "[[package]]\nname = \"outside\"\nversion = \"0.1.0\"\n";
         let serde =
             "[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://x\"\n";
@@ -647,7 +699,7 @@ mod tests {
         let gone = "[[package]]\nname = \"gone\"\nversion = \"0.1.0\"\ndependencies = [\"two\"]\n";
         for (lock, stale) in [
             (vec![one, outside, serde, two], false),
-            (vec![one, outside, serde], true),
+            (vec![bare, outside, serde], true),
             (vec![one, outside, serde, two, gone], true),
             (
                 vec![
@@ -665,7 +717,7 @@ mod tests {
                 ("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
                 (
                     "crates/one/Cargo.toml",
-                    "[package]\nname = \"one\"\n[dependencies]\ntwo = { path = \"../../two\" }\n",
+                    "[package]\nname = \"one\"\n[dependencies]\ntwo = { path = \"../../two\" }\noutside = { path = \"../../../outside\" }\nserde = \"1\"\n",
                 ),
                 ("two/Cargo.toml", "[package]\nname = \"two\"\n"),
                 ("Cargo.lock", &lock.concat()),
@@ -676,6 +728,73 @@ mod tests {
                 cargo_lock_is_stale(&SourceTree::changing(dir.path())),
                 Ok(stale),
                 "{lock:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_lock_is_stale_when_a_manifest_no_longer_matches_its_dependencies() {
+        let registry = |name: &str, version: &str| {
+            format!(
+                "[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"registry+https://x\"\n"
+            )
+        };
+        let member = |edges: &str| {
+            format!("[[package]]\nname = \"one\"\nversion = \"0.1.0\"\ndependencies = [{edges}]\n")
+        };
+        let extras = [
+            registry("itoa", "1.0.0"),
+            registry("syn", "1.0.0"),
+            registry("syn", "2.0.0"),
+        ]
+        .concat();
+        for (declared, edges, stale) in [
+            ("[dependencies]\nitoa = \"1\"\n", "\"itoa\"", false),
+            ("[dependencies]\nitoa = \"1\"\n", "", true),
+            ("", "\"itoa\"", true),
+            ("[dependencies]\nitoa = \"2\"\n", "\"itoa\"", true),
+            (
+                "[dependencies]\nitoa = { version = \"1\", optional = true }\n",
+                "",
+                false,
+            ),
+            (
+                "[dependencies]\nitoa = { version = \"2\", optional = true }\n",
+                "\"itoa\"",
+                true,
+            ),
+            (
+                "[dev-dependencies]\nitoa.workspace = true\n",
+                "\"itoa\"",
+                false,
+            ),
+            (
+                "[target.'cfg(unix)'.build-dependencies]\nold = { package = \"syn\", version = \"1\" }\n[dependencies]\nsyn = \"2\"\n",
+                "\"syn 1.0.0\", \"syn 2.0.0\"",
+                false,
+            ),
+            ("[dependencies]\nsyn = \"2\"\n", "\"syn 1.0.0\"", true),
+            ("[dev-dependencies]\none = { path = \".\" }\n", "", false),
+        ] {
+            let dir = tempdir("cargo_lock");
+            for (rel, text) in [
+                (
+                    "Cargo.toml",
+                    "[workspace]\nmembers = [\"one\"]\n[workspace.dependencies]\nitoa = \"1\"\n"
+                        .to_owned(),
+                ),
+                (
+                    "one/Cargo.toml",
+                    format!("[package]\nname = \"one\"\n{declared}"),
+                ),
+                ("Cargo.lock", format!("{}{extras}", member(edges))),
+            ] {
+                write(dir.path(), rel, &text).expect("write");
+            }
+            assert_eq!(
+                cargo_lock_is_stale(&SourceTree::changing(dir.path())),
+                Ok(stale),
+                "{declared:?} {edges}"
             );
         }
     }

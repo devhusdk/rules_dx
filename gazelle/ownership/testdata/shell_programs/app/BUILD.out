@@ -3,12 +3,14 @@ load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "shell_test", 
 shell_binary(
     name = "mine",
     srcs = ["own.sh"],
+    data = [":tool_bin"],
     deps = [":shell_files"],
 )
 
 shell_library(
     name = "shell_files",
     srcs = [
+        "bats/test_helper.bash",
         "lib/names.sh",
         "old.sh",
         "setup.sh",
@@ -41,7 +43,14 @@ shell_binary(
 )
 
 shell_test(
+    name = "bats_cli_test",
+    srcs = ["bats/cli.bats"],
+    deps = [":shell_files"],
+)
+
+shell_test(
     name = "greet_test",
     srcs = ["greet_test.sh"],
+    data = [":greet_bin"],
     deps = [":shell_files"],
 )

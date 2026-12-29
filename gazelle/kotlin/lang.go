@@ -25,6 +25,7 @@ var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testName
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
 		Projects:       sourceRoots,
+		MavenLayout:    true,
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,
@@ -46,6 +47,7 @@ func NewLanguage() language.Language {
 		Android:        true,
 		External:       "maven",
 		Resources:      true,
+		Processors:     true,
 		CompileDeps:    []string{"associates"},
 		Associates:     true,
 		Tests: &common.TestSpec{

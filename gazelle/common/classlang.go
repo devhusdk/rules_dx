@@ -53,6 +53,9 @@ type ClassLangSpec struct {
 	Runtime        string
 	Companions     func(c *config.Config, names []string) []string
 	Resources      bool
+	MavenLayout    bool
+	Processors     bool
+	PluginKind     string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -192,15 +195,18 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				Friends:     s.Friends,
 			}
 			if !s.Dotnet {
-				if s.Resources && startsSpringApplication(readParsed(args, slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !isSource(name) || isTest != nil && isTest(name) }), parseFile)) {
-					scannedOf(args.Config).applications[args.Rel] = true
+				if s.Resources {
+					noteSpringApplication(args, readParsed(args, slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !isSource(name) || isTest != nil && isTest(name) }), parseFile))
 				}
 				result := GenerateSingleDir(args, kinds, dir, rep)
 				if s.Resources {
 					failUnlockedRuntimeDeps(args, kinds, rep)
-					addScannedLibraries(args, s.LibraryKind, result)
+					addScannedLibraries(args, s.LibraryKind, result, parseFile)
 				}
 				for _, r := range result.Gen {
+					if s.MavenLayout && (tests == nil || r.Kind() != tests.Kind) {
+						placedJVMSources(args, s.LanguageName, r, compiled, parseFile, rep)
+					}
 					switch {
 					case s.CommonSource != nil && r.Kind() == s.LibraryKind:
 						s.setCommonSources(args, r)
@@ -214,6 +220,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					if isTest := tests != nil && r.Kind() == tests.Kind; s.Resources && (isTest || s.Binary && r.Kind() == s.MainRule) {
 						addRuntimeLabels(args, r, isTest)
 						addScannedLabels(args, r, isTest, readParsed(args, r.AttrStrings("srcs"), parseFile))
+						if !isTest {
+							noticeMissingStarters(args, r)
+						}
+					}
+					if s.Processors && len(r.AttrStrings("srcs")) > 0 {
+						addProcessorPlugins(args, r, tests != nil && r.Kind() == tests.Kind)
 					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)
@@ -358,6 +370,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
 	}
+	if s.PluginKind != "" {
+		spec.Kinds[s.PluginKind] = rule.KindInfo{
+			NonEmptyAttrs:  map[string]bool{"deps": true},
+			MergeableAttrs: map[string]bool{"deps": true},
+		}
+		spec.ExtraKinds = append(spec.ExtraKinds, s.PluginKind)
+	}
 	if s.CommonSource != nil {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
 		if tests != nil {
@@ -456,17 +475,33 @@ func placedJVMTests(args language.GenerateArgs, lang string, r *rule.Rule, parse
 	placed := true
 	for _, src := range r.AttrStrings("srcs") {
 		file := path.Join(args.Rel, src)
-		if inMavenTestFolder(file) {
+		if inMavenTestFolder(file) || inPlayFolder(args.Config, file, playTests) {
 			continue
 		}
-		var pkg string
-		for _, parsed := range readParsed(args, []string{src}, parse) {
-			pkg = parsed.Package
-		}
-		rep.Fail(InPackage(args.Rel), "%s: %s holds tests, and test files are under src/test/%s: %s", lang, file, lang, mavenTestMove(file, args.Rel, pkg, lang))
+		pkg := sourcePackage(args, src, parse)
+		rep.Fail(InPackage(args.Rel), "%s: %s holds tests, and test files are under src/test/%s: %s", lang, file, lang, mavenTestMove(args.Config, file, pkg, lang))
 		placed = false
 	}
 	return placed
+}
+
+func placedJVMSources(args language.GenerateArgs, lang string, r *rule.Rule, exts []string, parse func([]byte) ParsedSource, rep Reporter) {
+	for _, src := range r.AttrStrings("srcs") {
+		file := path.Join(args.Rel, src)
+		if !HasExt(src, exts) || !IsFile(args.Config, file) || inMavenSourceFolder(file) || inPlayFolder(args.Config, file, playMain, playTests) {
+			continue
+		}
+		pkg := sourcePackage(args, src, parse)
+		rep.Fail(InPackage(args.Rel), "%s: %s is not in a source set, and sources are under src/<set>/%s: %s", lang, file, lang, mavenMainMove(args.Config, file, pkg, lang))
+	}
+}
+
+func sourcePackage(args language.GenerateArgs, src string, parse func([]byte) ParsedSource) string {
+	var pkg string
+	for _, parsed := range readParsed(args, []string{src}, parse) {
+		pkg = parsed.Package
+	}
+	return pkg
 }
 
 func (s ClassLangSpec) setCommonSources(args language.GenerateArgs, r *rule.Rule) {

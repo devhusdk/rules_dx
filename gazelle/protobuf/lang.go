@@ -191,15 +191,13 @@ func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 		return rustImports(r, f)
 	}
 	if r.Kind() == tsKind {
-		return tsImports(r, f)
+		return tsImports(c, r, f)
 	}
 	if r.Kind() == csKind {
 		return l.csImports(c, r, f)
 	}
-	for _, b := range bindings {
-		if r.Kind() == b.kind || b.grpc != nil && r.Kind() == b.grpc.kind {
-			return l.bindingImports(c, r, f)
-		}
+	if isBindingKind(r.Kind()) {
+		return l.bindingImports(c, r, f)
 	}
 	specs := l.SingleLang.Imports(c, r, f)
 	if len(specs) > 0 {
@@ -303,7 +301,7 @@ func (l *protoLang) generateRules(args language.GenerateArgs, kinds map[string]r
 	result = addRustLibraries(args, result, files)
 	result = addTypeScriptLibraries(args, result)
 	result = addCSharpLibraries(args, result, files)
-	return addBindings(args, result, files)
+	return addBindings(args, result, files, l.Fail)
 }
 
 func writtenStrip(file *rule.File, name string) string {
@@ -460,13 +458,13 @@ func transformedCrate(f *rule.File, proto label.Label) string {
 	return ""
 }
 
-func tsImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func tsImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if f == nil {
 		return nil
 	}
 	var specs []resolve.ImportSpec
 	for _, lib := range f.Rules {
-		if ":"+lib.Name() != r.AttrString("proto") || !isLibrary(lib) {
+		if !common.IsSiblingLabel(c, f.Pkg, r.AttrString("proto"), lib.Name()) || !isLibrary(lib) {
 			continue
 		}
 		for _, src := range common.LocalSources(f, lib, "srcs") {
@@ -484,7 +482,7 @@ func (l *protoLang) csImports(c *config.Config, r *rule.Rule, f *rule.File) []re
 	var specs []resolve.ImportSpec
 	seen := map[string]bool{}
 	for _, lib := range f.Rules {
-		if ":"+lib.Name() != r.AttrString("proto") || !isLibrary(lib) {
+		if !common.IsSiblingLabel(c, f.Pkg, r.AttrString("proto"), lib.Name()) || !isLibrary(lib) {
 			continue
 		}
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyCSProto, protoLabel(c, f.Pkg, lib.Name()))})

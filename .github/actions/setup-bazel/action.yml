@@ -27,7 +27,7 @@ inputs:
     required: false
   local-repo-contents-cache:
     default: "true"
-    description: Share fetched repositories between the output bases of the job. Bazel then downloads every remotely cached repository whose files it read in full at the end of each command. A job with one output base shares nothing and turns it off, so only the files that Bazel reads are downloaded.
+    description: Share fetched repositories between the output bases of the job. A job with one output base shares nothing and turns it off.
     required: false
   remote-repo-contents-cache:
     default: "true"

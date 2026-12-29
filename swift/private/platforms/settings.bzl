@@ -1,26 +1,32 @@
-"""Execution platforms Swift targets build with."""
+"""Linux platforms Swift targets build for."""
 
-visibility(["//swift/private", "//swift/tests"])
+visibility("public")
 
-_EXEC = "//command_line_option:extra_execution_platforms"
-_EXEC_HOST = str(Label("//swift/private/platforms:exec_host"))
-_EXEC_LINUX = [str(Label("//swift/private/platforms:exec_linux_" + cpu)) for cpu in ["aarch64", "x86_64"]]
-_SWIFT_LINUX = [str(Label("//tools/platforms:swift_linux_" + cpu)) for cpu in ["aarch64", "x86_64"]]
+_PLATFORMS = "//command_line_option:platforms"
 
-def swift_platform_settings(settings, _attr, platforms):
-    """Returns the execution platforms for Swift: the host, then the requested platform or every Linux cpu."""
-    if len(platforms) == 0:
-        return {_EXEC: settings[_EXEC]}
-    requested = str(platforms[0])
-    first = [_EXEC_HOST] + (_EXEC_LINUX if requested in _EXEC_LINUX + _SWIFT_LINUX else [p for p in [requested] if p != _EXEC_HOST])
-    return {_EXEC: first + [str(p) for p in settings[_EXEC] if str(p) not in first]}
+SWIFT_PLATFORM_ATTRS = {
+    "swift_platforms": attr.string_list(
+        doc = "Label of the platform the Swift toolchain builds for, set by the macro. Empty uses the current target platform.",
+    ),
+}
 
-SWIFT_PLATFORM_SETTINGS = [_EXEC]
+def _swift_program_platforms(settings, attr):
+    return {_PLATFORMS: attr.swift_platforms or settings[_PLATFORMS]}
+
+swift_program_transition = transition(
+    implementation = _swift_program_platforms,
+    inputs = [_PLATFORMS],
+    outputs = [_PLATFORMS],
+)
 
 def swift_linux_platforms():
     """Returns the Linux platform for the current target cpu, or no platform elsewhere."""
     return select({
-        Label("//swift/private/platforms:is_linux_aarch64"): [_SWIFT_LINUX[0]],
-        Label("//swift/private/platforms:is_linux_x86_64"): [_SWIFT_LINUX[1]],
+        Label("//swift/private/platforms:is_linux_aarch64"): [str(Label("//swift/private/platforms:linux_aarch64"))],
+        Label("//swift/private/platforms:is_linux_x86_64"): [str(Label("//swift/private/platforms:linux_x86_64"))],
         "//conditions:default": [],
     })
+
+def swift_program_initializer(swift_platforms = None, **kwargs):
+    """Returns the attributes of a rules_swift program, which builds for the Swift platform unless swift_platforms is given."""
+    return kwargs | {"swift_platforms": swift_linux_platforms() if swift_platforms == None else swift_platforms}

@@ -55,7 +55,7 @@ class StdlibgenTest(unittest.TestCase):
     def source(self, name: str, text: str) -> str:
         """Write a text file and return its path."""
         path = self.root / name
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="")
         return str(path)
 
     def test_writes_sorted_names(self) -> None:

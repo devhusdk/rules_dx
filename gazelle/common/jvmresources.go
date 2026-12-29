@@ -3,8 +3,10 @@ package common
 import (
 	"io/fs"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -46,7 +48,13 @@ func inResources(c *config.Config, rel string) bool {
 	return ok
 }
 
-func isTestSet(set string) bool { return set == testSourceSet || strings.HasSuffix(set, "Test") }
+func isTestSet(set string) bool {
+	if set == testSourceSet || strings.HasSuffix(set, "Test") {
+		return true
+	}
+	variant, found := strings.CutPrefix(set, testSourceSet)
+	return found && !strings.HasPrefix(set, testFixtures) && variant != "" && unicode.IsUpper(rune(variant[0]))
+}
 
 func holdsFile(c *config.Config, rel string, below, counts func(name string) bool) bool {
 	found := false
@@ -140,7 +148,7 @@ func finishedResourceGroups(c *config.Config) map[string]bool {
 func resourceGlob(args language.GenerateArgs, excludes ...string) build.Expr {
 	name := args.Config.DefaultBuildFileName()
 	if args.File != nil {
-		name = path.Base(args.File.Path)
+		name = filepath.Base(args.File.Path)
 	}
 	return &build.CallExpr{X: &build.Ident{Name: "glob"}, List: []build.Expr{
 		rule.ExprFromValue([]string{"**"}),

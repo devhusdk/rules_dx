@@ -51,7 +51,7 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 	}
 	var specs []resolve.ImportSpec
 	for _, src := range common.LocalSources(f, r, "srcs") {
-		if !isSupported(src) || IsTestSource(pkg, src) {
+		if !isSupported(src) || isProjectFile(src) || IsTestSource(pkg, src) {
 			continue
 		}
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: LoadPath(pkg, src)},
@@ -60,7 +60,7 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 	return l.Indexed(r, f, specs)
 }
 
-func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
+func isSupported(name string) bool { return common.HasExt(name, SupportedExts) || isProjectFile(name) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	if isRailsRoot(args.Config, args.Rel) {
@@ -111,7 +111,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			parsed.Imports = append(parsed.Imports, globbed...)
 			slices.Sort(parsed.Imports)
 			parsed.Imports = slices.Compact(parsed.Imports)
-			parsed.Main = parsed.Main || scripts[name]
+			parsed.Main = scripts[name] || parsed.Main && !isProjectFile(name)
 			return parsed
 		},
 		Siblings: func(c []byte) map[string]string { return requiredSiblings(c, args.Rel) },

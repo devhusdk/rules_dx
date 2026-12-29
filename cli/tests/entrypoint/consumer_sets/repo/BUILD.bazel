@@ -94,13 +94,13 @@ DISTRIBUTIONS
   Text-CSV-2.06
     pathname: I/IS/ISHIGAKI/Text-CSV-2.06.tar.gz
 EOF
-echo '{"packages": [{"name": "Text-CSV", "archives": [{"strip_prefix": "Text-CSV-2.06"}]}]}' > "$(execpath sets_ok/perl/cpan.lock.json)"
+echo '{"schema": 1, "ecosystem": "cpan", "inputs": {"cpanfile": "9fd452973d12ece39df472c090b058c1d3879eee6b9517288b614ed0437e9ee5", "cpanfile.snapshot": "ba89696866d3a6f7e86174a97ad0e00fe3edabf2b7d94707b6da7f654d61165d"}, "packages": [{"name": "Text-CSV", "version": "2.06", "archives": [{"sha256": "0000000000000000000000000000000000000000000000000000000000000000", "strip_prefix": "Text-CSV-2.06", "urls": ["https://cpan.metacpan.org/authors/id/I/IS/ISHIGAKI/Text-CSV-2.06.tar.gz"]}]}]}' > "$(execpath sets_ok/perl/cpan.lock.json)"
 echo 'import PackageDescription' > "$(execpath sets_ok/apps/swift/Package.swift)"
 echo '{"pins": [], "version": 3}' > "$(execpath sets_ok/apps/swift/Package.resolved)"
-echo '{}' > "$(execpath sets_ok/apps/swift/swiftpm.lock.json)"
+echo '{"schema": 1, "ecosystem": "swiftpm", "inputs": {"Package.swift": "4e94390453b239b707a01e0696b311e92130659cfa59b3122cb81b824184e23f", "Package.resolved": "907fda6db609da15f5bb5b3ec174ec9c9b62b8b1a2c06701ebe9607d9afccf04"}, "packages": []}' > "$(execpath sets_ok/apps/swift/swiftpm.lock.json)"
 echo '{"require": {"psr/log": "^1.1"}}' > "$(execpath sets_ok/apps/php/composer.json)"
 echo '{"packages": [], "packages-dev": []}' > "$(execpath sets_ok/apps/php/composer.lock)"
-echo '{}' > "$(execpath sets_ok/apps/php/composer.lock.json)"
+echo '{"schema": 1, "ecosystem": "composer", "inputs": {"composer.json": "f1c7979b12e469eec2f20d74df7759dd9721962431221608dfe6581ab7c568f4", "composer.lock": "b661e31f64f4c1be23bf3d22215616b85c82ce260e65589fac5a432b146d2bb6"}, "packages": []}' > "$(execpath sets_ok/apps/php/composer.lock.json)"
 echo 'package = "app"' > "$(execpath sets_ok/apps/lua/app-1.0-1.rockspec)"
 echo '{"schema": 1, "ecosystem": "luarocks", "inputs": {"app-1.0-1.rockspec": "c10d9aa7856fc7e714700cda6afe501a57cddd245198046c8c7e14e24416831a"}, "packages": [{"name": "inspect", "version": "3.1.3-0", "archives": [{"urls": ["https://github.com/kikito/inspect.lua/archive/v3.1.3.tar.gz"], "sha256": "43386a613f9916186af4919f36392d8b8dad8c4428a5f8c85ebac80acba71eeb"}]}]}' > "$(execpath sets_ok/apps/lua/luarocks.lock.json)"
 cat > "$(execpath sets_ok/license.toml)" <<'EOF'
@@ -160,7 +160,7 @@ version = "0.1.0"
 EOF
 cp "$(execpath sets_ok/apps/rs/Cargo.lock)" "$$orig/consumer_sets_cargo_lock.orig"
 echo 'source "https://rubygems.org"' > "$(execpath sets_ok/apps/rb/Gemfile)"
-echo '{"ecosystem": "ruby", "packages": []}' > "$(execpath sets_ok/apps/rb/ruby.lock.json)"
+echo '{"schema": 1, "ecosystem": "ruby", "inputs": {"Gemfile": "2626800dfc7a9e4fdff7441d002834a4d510dc727c23f3100c3a7b07e77e764d", "Gemfile.lock": "41095ee39ca0717c9e5b5827a3d468f58e70ee29c316a2fd56df37cceaeee96d"}, "packages": []}' > "$(execpath sets_ok/apps/rb/ruby.lock.json)"
 cat > "$(execpath sets_ok/apps/rb/Gemfile.lock)" <<'EOF'
 GEM
   remote: https://rubygems.org/

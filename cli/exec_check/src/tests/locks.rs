@@ -10,13 +10,14 @@ fn untimed_notes(err: &str) -> Vec<&str> {
 }
 
 #[test]
-fn check_names_the_dependency_sets_and_runs_no_resolver() {
+fn check_names_the_dependency_sets_and_only_checks_their_locks() {
     let (mut harness, hub) = Harness::composer_lock("check-lock-to-build");
-    harness.app_code = Some(1i32);
+    harness.app_code = Some(0i32);
     let (code, out, err) = harness.run(&["check"]);
     let resolver = hub.resolver.as_deref().expect("resolver");
-    assert!(harness.resolver_runs(resolver).is_empty(), "{out}{err}");
-    assert!(harness.query.calls.borrow().is_empty(), "no resolver probe");
+    let runs = harness.resolver_runs(resolver);
+    assert_eq!(runs.len(), 1, "{out}{err}");
+    assert!(runs[0].iter().any(|arg| arg == "--check"), "{runs:?}");
     assert_eq!(
         (code, untimed_notes(&err)),
         (
@@ -64,7 +65,11 @@ fn lock_resolvers_carry_the_bazel_options_after_the_double_dash() {
         assert_eq!(
             (builds, runs, cqueries),
             (
-                vec![bazel_argv("build", &options, &[resolver])],
+                vec![bazel_argv(
+                    "build",
+                    &options,
+                    &["--remote_download_outputs=toplevel", resolver]
+                )],
                 vec![bazel_argv(
                     "run",
                     &options,

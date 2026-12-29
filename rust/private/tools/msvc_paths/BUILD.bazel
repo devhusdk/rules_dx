@@ -36,6 +36,10 @@ rust_binary_without_process_wrapper(
     name = "msvc_link",
     srcs = ["src/msvc_link.rs"],
     edition = "2024",
+    linux = select({
+        "@platforms//os:linux": True,
+        "//conditions:default": False,
+    }),
     msvc = select({
         "//core/platforms:msvc": True,
         "//conditions:default": False,
@@ -97,7 +101,7 @@ rust_binary(
 
 librarian_tool(
     name = "msvc_lib_exec",
-    tool = "@dx_prebuilt//dx:msvc_lib",
+    tool = ":msvc_lib",
 )
 
 alias(

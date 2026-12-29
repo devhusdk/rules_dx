@@ -31,6 +31,8 @@ The [global flags](README.md) work too. Arguments after `--` go to Bazel unchang
 
 A check that found nothing is not repeated until a file, setting, environment variable or the `bazel` or `dx` binary changes.
 
+With `--apply`, `dx generate` also locks a dependency set again when its manifest changed. Without it, the command fails with `lock of <set> is stale; run dx generate --apply` and writes nothing.
+
 ## Scopes
 
 A scope is a label in your repository such as `//pkg:lib` (that package only), a pattern such as `//pkg/...`, or a file or directory path. A file means its own directory, a directory the tree under it. Labels of other repositories are usage errors. With no scope, `dx generate` covers `//...`, or with `--here` the current directory tree.
@@ -184,7 +186,7 @@ dx does not find names built with `{{ }}`, collections only named in inventory, 
 Add the package to your manifest, such as `Cargo.toml`, `pyproject.toml` or `package.json`, and run `dx generate --apply` (or use [`dx add`](add.md)). It updates the locks and writes the `<set>.license`, `<set>.security` and `<set>.update` targets of each [dependency set](dependency-sets.md).
 
 - A lock step that can't run on your platform is skipped with a `not written` note.
-- A lock with merge conflict markers fails the step and names the file and line. Resolve it and run again.
+- A lock with merge conflict markers fails the step and names the file and line. Don't edit it by hand. Resolve the manifests, take either side of the lock (for example `git checkout --theirs Cargo.lock`), and run `dx generate --apply`. It re-locks `Cargo.lock`, `uv.lock` and `pnpm-lock.yaml` from your manifests.
 - A `pubspec.lock` or `maven_install.json` written by another tool counts as stale until one `--apply`.
 
 For a manifest at the root, `--apply` can write the first lock and add the hub to `MODULE.bazel`:
@@ -216,6 +218,7 @@ A few limits:
 
 - `package.json` needs a dependency, with `packageManager` set to `pnpm@<version>` or left out, or a `pnpm-workspace.yaml`. `workspaces` need a `packageManager`. npm, Yarn and Bun locks are imported by [`dx init --apply`](init.md#npm-yarn-and-bun-locks), and Poetry or PDM projects by [`dx init --apply`](init.md#import).
 - A `go.mod` with requirements and no `go.sum` gets one from `go mod download all`, run with the pinned Go. `go.mod` must already list what you import. A `go.work` module that requires another one needs `go mod tidy` from you.
+- A `go.sum` with no line for a version that `go.mod` requires is filled the same way, with `--apply`.
 - Other manifests (and a `cpanfile` without a `cpanfile.snapshot`) need you to declare the lock in `MODULE.bazel` first, as the [page for your language](https://devhusdk.github.io/rules_dx/) shows. dx then writes the lock.
 - dx writes no root lock when `MODULE.bazel` already uses that extension, and leaves stanzas you wrote alone. A taken repository name is reported.
 - Manifests in other directories get their own lock and hub named after the directory, such as `@crates_tools` or `@npm_apps_web`. Members of a Cargo, uv or pnpm workspace use the workspace lock. A `go.mod` elsewhere is wired when `.go` files use it (a `go.work` wires all its modules at once). That needs `--experimental_isolated_extension_usages`, which `dx init` sets.
@@ -224,7 +227,11 @@ A few limits:
 - For a wired pnpm lock, dx adds `allowBuilds: {}` to `pnpm-workspace.yaml` if unset, and runs `pnpm install --lockfile-only` for new `package.json` entries.
 - A `maven.override` points `protobuf-java` at `@protobuf//java/core` when you use `java_proto_library`.
 
-Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. Crates in another workspace or module, vendored crates and excluded directories are left out, and so are crates under `examples/`; list those yourself. A submodule member that isn't checked out stays.
+Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. It runs that too when `Cargo.lock` no longer matches the manifests, such as after you add, remove or bump a dependency. Crates in another workspace or module, vendored crates and excluded directories are left out, and so are crates under `examples/`; list those yourself. A submodule member that isn't checked out stays.
+
+pnpm: `dx generate` runs `pnpm install --lockfile-only --frozen-lockfile --offline` for each lock, and `--apply` re-locks it when that check fails.
+
+uv: `dx generate` runs `uv lock --check` with the pinned uv, and `--apply` re-locks `uv.lock` when that check fails, such as after you add, remove or bump a dependency in `pyproject.toml`.
 
 `--apply` also writes an empty `BUILD.bazel` where a lock or workspace label needs one, and refreshes `MODULE.bazel.lock` (at the root, also `bazel mod tidy`). See [Registries](update.md#registries) if it rejects a `--registry`.
 
@@ -248,7 +255,9 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 - Each `main` gets a `java_binary`, `kotlin_binary` or `scala_binary` with `main_class`. A test-named file with only a `main` is a program.
 - `src/{main,test}/resources` become `resource_files` libraries in `runtime_deps`.
 - Libraries needed only at run time: list them in a catalog [bundle](https://docs.gradle.org/current/userguide/version_catalogs.html) named `runtime`, or `testRuntime` for tests only (`runtime-app` for the folder `app`). These names are reserved: binaries and tests get the members in `runtime_deps`, and `dx generate` prints what it added. Delete an entry from `runtime_deps` yourself after removing it from the bundle. If the library also left the Maven lock file, `dx generate` fails and names the line.
-- Spring Boot: a program in a folder with `@SpringBootApplication` also gets every library in the folders below it in `runtime_deps`, because Spring finds classes by scanning packages. So do tests with `@SpringBootTest` or another `org.springframework.boot` test annotation.
+- Annotation processors: list them in the catalog bundles `annotationProcessor` and `testAnnotationProcessor` (`annotationProcessor-app` for the folder `app`). Java and Kotlin libraries, programs and tests with sources get them in `plugins`. A jar that declares no processor, such as `micronaut-serde-processor`, goes into an `annotation_processors` `java_plugin` next to the lock file. As with `runtime`, delete an entry from `plugins` yourself after removing it from the bundle.
+- Spring Boot: a program in a folder with `@SpringBootApplication` also gets every library in the folders below it in `runtime_deps`, because Spring finds classes by scanning packages. So do tests with `@SpringBootTest` or another `org.springframework.boot` test annotation. It also gets the libraries of the packages that `scanBasePackages`, `scanBasePackageClasses` or `@ComponentScan` on the application name, wherever they are. No `import` names a starter, so put the ones the application runs with in the `runtime` bundle of your version catalog. `dx generate` tells you when a Spring Boot program has none of the starters the catalog lists.
+- Ktor: a test that imports `io.ktor.server.testing` gets every library under `src/main` in `runtime_deps` when `src/main/resources` has an `application.conf` or `application.yaml`, because the test loads the modules that file names.
 - Maven excludes in `pom.xml` are honored. Build logic (`buildSrc`, Gradle and sbt plugin projects) gets no targets.
 - Kotlin tests under `src/test` use `associates` to reach `internal` code. In a target you edited, move new deps there yourself. Kotlin multiplatform builds the JVM and Android sources only.
 - Scala cross projects build for the JVM only, and versioned folders such as `src/main/scala-2.13` only when they match `scala_version`.
@@ -289,6 +298,7 @@ A test in another folder sees `internal` types only when you add its target name
 
 ### Rust
 
+- A `deps` entry that points into a deleted directory is removed, so you can delete a crate and run `dx generate --apply`. Entries marked `# keep` stay.
 - With a `Cargo.toml`, targets get its default features in `crate_features`; lists you wrote stay, so update them when features change. A target with unmet `required-features` gets no rule.
 - `src/bin/` files become `rust_binary` targets, with a `_bin_test` when they have unit tests.
 - Integration tests live in a `tests/` folder, as in Cargo. Each `tests/*.rs` file with a test gets a `rust_test`; put shared test code in `tests/<name>/mod.rs`. `dx generate` fails on a `*_test.rs` test root outside `tests/` and names the `git mv` to run. Unit tests stay in the file they test.
@@ -297,7 +307,7 @@ A test in another folder sees `internal` types only when you add its target name
 
 - **Go.** New files join the `go_library` or `<directory>_test` of the folder. Folders with several packages, `import "C"` or only tests work only when your targets list every file.
 - **Fortran.** Each folder gets a library. Folders under a `src` folder that use each other's modules in a circle become one library there.
-- **Shell.** Scripts with a `bash` or `sh` shebang get a `shell_binary` (`<file>_bin`) or `shell_test` (`*_test.sh`). Others stay in `shell_files`.
+- **Shell.** Scripts with a `bash` or `sh` shebang get a `shell_binary` (`<file>_bin`) or `shell_test` (`*_test.sh`). Every `*.bats` file gets a `shell_test`. Others stay in `shell_files`.
 - **Haskell.** `main` modules get `haskell_binary`. `test-suite` `main-is` files and `*Spec.hs`, `*Test.hs` or `*Tests.hs` files with a `main` get `haskell_test`; without a `main`, import them from a test. `ghcopts` follow your `.cabal` file. Test files live in a `test/` or `tests/` folder. `dx generate` fails on one with a `main` elsewhere and names the `git mv` to run, unless a `test-suite` names it in `main-is`.
 - **Ruby.** A file comparing `__FILE__` with `$0` gets a binary, `*_spec.rb` a `ruby_test` (needs the `rspec` gem). Specs live in a `spec/` folder and Minitest files (`*_test.rb`) in a `test/` folder. `dx generate` fails on a test elsewhere and names the `git mv` to run.
 - **Swift.** `@main` or `main.swift` gets a binary. `Package.swift` targets become one rule each, built in the language mode the package declares (`swiftLanguageModes`, else `swift-tools-version`). Below Swift 6, the targets get `language_mode` and no strict Swift 6 checks. `*Tests.swift` files live in `Tests/<Name>Tests/`. `dx generate` fails on one elsewhere and names the `git mv` to run, unless a `testTarget` with its own `path` holds it.

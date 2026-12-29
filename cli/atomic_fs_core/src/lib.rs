@@ -292,8 +292,36 @@ pub fn followed(path: PathBuf, link: Option<&Path>) -> io::Result<PathBuf> {
 }
 
 #[inline]
-pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
+pub fn write_dx_file(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Synced)
+}
+
+#[inline]
+pub fn write_user_file(path: &Path, content: &[u8]) -> io::Result<()> {
+    write_dx_file(&follow_link(path.to_path_buf())?, content)
+}
+
+#[inline]
+pub fn write_user_files(files: &[(&Path, &[u8])]) -> Result<(), (PathBuf, io::Error)> {
+    let mut targets = Vec::with_capacity(files.len());
+    for &(path, content) in files {
+        targets.push((
+            follow_link(path.to_path_buf()).map_err(blame(path))?,
+            path,
+            content,
+        ));
+    }
+    let batch: Vec<(&Path, &[u8])> = targets
+        .iter()
+        .map(|(target, _, content)| (target.as_path(), *content))
+        .collect();
+    write_dx_files(&batch).map_err(|(failed, error)| {
+        let named = targets
+            .iter()
+            .find(|(target, _, _)| *target == failed)
+            .map_or_else(|| failed.clone(), |&(_, path, _)| path.to_path_buf());
+        (named, error)
+    })
 }
 
 #[inline]
@@ -308,7 +336,7 @@ pub fn holds(path: &Path, content: &[u8]) -> bool {
 }
 
 #[inline]
-pub fn write_atomic_all(files: &[(&Path, &[u8])]) -> Result<(), (PathBuf, io::Error)> {
+pub fn write_dx_files(files: &[(&Path, &[u8])]) -> Result<(), (PathBuf, io::Error)> {
     let mut staged = Vec::with_capacity(files.len());
     for &(path, content) in files {
         staged.push((path, stage(path, content).map_err(blame(path))?));

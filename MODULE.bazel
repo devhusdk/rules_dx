@@ -208,6 +208,7 @@ _LLVM_RUNTIMES_PATCHES = [
     "//patches/llvm:with_cfg_no_java_rules.patch",
     "//patches/llvm:clang_cl_runtime_flags.patch",
     "//patches/llvm:wide_stdio_record.patch",
+    "//patches/llvm:prebuilt_runtimes_musl.patch",
 ]
 
 # floor: equals tested
@@ -219,6 +220,8 @@ single_version_override(
         "//patches/llvm:linux_link_pthread.patch",
         "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
+        "//patches/llvm:prebuilt_runtimes_fingerprint.patch",
+        "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
     ],
@@ -646,6 +649,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/grpc:no_checked_in_upb_includes.patch",
+        "//patches/grpc:no_telemetry_deps.patch",
         "//patches/grpc:register_toolchains_dev.patch",
         "//patches/grpc:native_proto_plugins.patch",
         "//patches/grpc:proto_toolchain_protoc.patch",
@@ -675,6 +679,7 @@ single_version_override(
         "//patches:rules_java/jdk25_without_jmods.patch",
         "//patches:rules_java/ijar_path_mapping.patch",
         "//patches:rules_java/cc_toolchain_when_needed.patch",
+        "//patches:rules_java/header_compilation_lombok.patch",
     ],
     version = "10.0.0",
 )
@@ -2156,6 +2161,7 @@ dx_pins.archive(
         "//patches:rules_haskell/binary_cabal_data.patch",
         "//patches:rules_haskell/cabal_header_paths.patch",
         "//patches:rules_haskell/shared_link_no_pie.patch",
+        "//patches:rules_haskell/unversioned_version_macros.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2265,7 +2271,7 @@ dx_pins.archive(
         "examples",
     ],
     patches = [
-        "//patches/rules_cuda:coverage_keep.patch",
+        "//patches/rules_cuda:llvm_coverage_keep.patch",
         "//patches/rules_cuda:toolchain_type_alias.patch",
         "//patches/rules_cuda:bazel_tools_bzl_srcs.patch",
         "//patches/rules_cuda:dlink_external_includes.patch",
@@ -2816,6 +2822,9 @@ use_repo(
     "dx_ninja__macos_arm64",
     "dx_ninja__windows_arm64",
     "dx_ninja__windows_x86_64",
+    "dx_node_api_headers",
+    "dx_node_lib_windows_arm64",
+    "dx_node_lib_windows_x86_64",
     "dx_ocaml_dune",
     "dx_ocaml_src",
     "dx_opam_repository",
@@ -3000,6 +3009,7 @@ single_version_override(
         "//patches:rules_swift/premature_exit.patch",
         "//patches:rules_swift/macos_fuzz_runtimes.patch",
         "//patches:rules_swift/vendorless_linux_triple.patch",
+        "//patches:rules_swift/linux_tool_platform.patch",
     ],
     version = "4.5.0",
 )
@@ -3373,11 +3383,6 @@ julia_pkg.pkg_annotation(
     patches = ["//julia/private/tools/patches:JSON.patch"],
 )
 use_repo(julia_pkg, "dx_julia_package_test", "dx_julia_tools")
-
-single_version_override(
-    module_name = "rules_perl",
-    version = "2.1.0",
-)
 
 perl_repositories = use_extension("//perl/private:repositories.bzl", "perl_repositories")
 use_repo(
@@ -3937,6 +3942,21 @@ single_version_override(
     version = "6.7.7",
 )
 
+dx_pins.archive(
+    name = "dx_node_api_headers",
+    build = "//javascript/private:node_api_headers.BUILD.bazel",
+    license = "MIT",
+    pins = "//javascript:pins.json",
+)
+dx_pins.archive(
+    name = "dx_node_lib_windows_arm64",
+    pins = "//javascript:pins.json",
+)
+dx_pins.archive(
+    name = "dx_node_lib_windows_x86_64",
+    pins = "//javascript:pins.json",
+)
+
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
 use_repo(
     node,
@@ -4277,13 +4297,6 @@ use_repo(
 
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.annotation(
-    crate = "cc",
-    patch_args = ["-p1"],
-    patches = ["@rules_dx//patches:cc/unix_archive_batches.patch"],
-    repositories = ["dx_crates"],
-    version = "1.11.0",
-)
-crate.annotation(
     build_script_env = {
         "CFLAGS_aarch64_apple_darwin": "-fno-profile-instr-generate -fno-coverage-mapping",
         "OPT_LEVEL": "3",
@@ -4330,6 +4343,13 @@ crate.annotation_select(
     repositories = ["dx_crates"],
     triples = ["aarch64-pc-windows-msvc"],
     version = "0.17.14",
+)
+crate.annotation(
+    crate = "quick-junit",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches/quick-junit:character_references.patch"],
+    repositories = ["dx_crates"],
+    version = "0.8.0",
 )
 crate.annotation(
     crate = "starlark_syntax",
@@ -4784,7 +4804,7 @@ _portable_git(
 )
 
 nested_bazel = use_extension("//tools/testing:extensions.bzl", "nested_bazel", dev_dependency = True)
-use_repo(nested_bazel, "nested_bazel_darwin_arm64", "nested_bazel_darwin_x86_64", "nested_bazel_linux_arm64", "nested_bazel_linux_x86_64", "nested_bazel_windows_arm64", "nested_bazel_windows_x86_64")
+use_repo(nested_bazel, "nested_bazel_linux_arm64", "nested_bazel_linux_x86_64", "nested_bazel_windows_arm64", "nested_bazel_windows_x86_64")
 
 _fixture_repo(
     name = "shared_consumer",

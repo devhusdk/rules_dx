@@ -706,3 +706,43 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
     };
     assert!(streamed.contains(&failed));
 }
+
+#[test]
+fn a_python_warning_that_failed_a_test_is_told_apart() {
+    let outcome = |log: &str, superseded| TestOutcome {
+        log_tail: Some(log.to_owned()),
+        superseded,
+        ..TestOutcome::default()
+    };
+    for (log, expected) in [
+        (
+            "E       ResourceWarning: unclosed file\ntests/test_app.py:6: ResourceWarning",
+            true,
+        ),
+        ("File \"app.py\", line 3\nDeprecationWarning: old", true),
+        (
+            "E   pytest.PytestUnraisableExceptionWarning: x\ntests/test_app.py:1",
+            true,
+        ),
+        (
+            "tests/test_app.py:3: UserWarning: shown, not raised\nE   AssertionError: 1",
+            false,
+        ),
+        (
+            "INTERNALERROR> pytest.PytestDeprecationWarning: unset\nINTERNALERROR> x.py:1",
+            true,
+        ),
+        ("WARNING Warning: from a.java", false),
+        ("Warning: see app.py", false),
+    ] {
+        assert_eq!(
+            super::failed_on_python_warning(&[outcome(log, false)]),
+            expected,
+            "{log}"
+        );
+        assert!(
+            !super::failed_on_python_warning(&[outcome(log, true)]),
+            "{log}"
+        );
+    }
+}

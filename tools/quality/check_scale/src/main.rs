@@ -69,7 +69,7 @@ fn record(target: &Path, setup: Setup) -> Result<String, String> {
     }
     .run(setup)?
     .json()?;
-    dx_atomic_fs::write_atomic(target, json.as_bytes())
+    dx_atomic_fs::write_user_file(target, json.as_bytes())
         .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
     Ok(json)
 }

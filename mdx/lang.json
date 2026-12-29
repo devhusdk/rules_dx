@@ -1,6 +1,7 @@
 {
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "mdx",
+	"bundle_rules": ["mdx_build"],
 	"title": "MDX",
 	"family": "core",
 	"ecosystems": ["npm"],

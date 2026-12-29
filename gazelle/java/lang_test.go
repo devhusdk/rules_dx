@@ -117,6 +117,33 @@ func TestGenerateBenchmarkRule(t *testing.T) {
 	}
 }
 
+func TestGenerateAdoptedBenchmarkDropsJMH(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "src/test/java/pkg/demo/Sum.java", "package demo;\n\nimport org.openjdk.jmh.annotations.Benchmark;\nimport com.example.Widget;\n\npublic class Sum {\n  @Benchmark\n  public int sum() { return 1; }\n}\n")
+	existing := rule.EmptyFile("BUILD.bazel", "")
+	for _, name := range []string{"sum_bench", "sum_bench_inner"} {
+		bench := rule.NewRule("java_bench", name)
+		bench.SetAttr("srcs", []string{"Sum.java"})
+		bench.Insert(existing)
+	}
+	existing.Sync()
+	result := NewLanguage().GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          filepath.Join(root, "src", "test", "java", "pkg", "demo"),
+		Rel:          "src/test/java/pkg/demo",
+		RegularFiles: []string{"Sum.java"},
+		File:         existing,
+	})
+	if len(result.Gen) != 2 {
+		t.Fatalf("generated %d rules, want both benchmarks adopted", len(result.Gen))
+	}
+	for i, r := range result.Gen {
+		if got := common.MustAs[common.ImportSet](result.Imports[i]); strings.Join(got.Names, ",") != "com.example.Widget" {
+			t.Errorf("%s imports = %+v, want only com.example.Widget", r.Name(), got.Names)
+		}
+	}
+}
+
 func TestGenerateTestImplicitJUnit(t *testing.T) {
 	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
 		"src/test/java/pkg/demo/DemoTest.java": "package demo;\n\nimport static org.junit.Assert.assertEquals;\nimport org.junit.Test;\nimport org.junit.jupiter.api.Assertions;\n\npublic class DemoTest {}\n",
@@ -621,6 +648,54 @@ java_binary(
 	})
 }
 
+func TestSourcesRunTheAnnotationProcessorsOfTheCatalog(t *testing.T) {
+	const (
+		lock    = `{"packages": {}, "services": {"org.kit:inject": {"javax.annotation.processing.Processor": ["org.kit.Beans"]}}}`
+		catalog = `[libraries]
+inject = "org.kit:inject:1"
+serde = "org.kit:serde:1"
+
+[bundles]
+annotationProcessor = ["inject", "serde"]
+testAnnotationProcessor = ["inject"]
+`
+		main = "package demo;\nclass Main {}\n"
+		test = "package demo;\nimport org.junit.Test;\npublic class MainTest {}\n"
+	)
+	fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", `java_library(
+    name = "demo",
+    srcs = ["Main.java"],
+    plugins = ["//tools:own"],
+    visibility = ["//visibility:public"],
+)
+`, fixture.Step{
+		Write: map[string]string{"maven_install.json": lock, "gradle/libs.versions.toml": catalog, "Main.java": main, "MainTest.java": test},
+		Notices: []string{
+			`java_library "demo" in src/test/java/pkg/demo/BUILD.bazel: added :annotation_processors, @maven//:org_kit_inject__java_plugin__org_kit_Beans to plugins from the annotationProcessor and testAnnotationProcessor bundles of the version catalog`,
+			`java_test "main_test" in src/test/java/pkg/demo/BUILD.bazel: added @maven//:org_kit_inject__java_plugin__org_kit_Beans to plugins from the annotationProcessor and testAnnotationProcessor bundles of the version catalog`,
+		},
+		Resolved: `java_library(
+    name = "demo",
+    srcs = ["Main.java"],
+    plugins = [
+        "//tools:own",
+        ":annotation_processors",
+        "@maven//:org_kit_inject__java_plugin__org_kit_Beans",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+java_test(
+    name = "main_test",
+    srcs = ["MainTest.java"],
+    plugins = ["@maven//:org_kit_inject__java_plugin__org_kit_Beans"],
+    test_class = "demo.MainTest",
+    deps = [":demo"],
+)
+`,
+	})
+}
+
 func TestSpringProgramsAndTestsGetTheLibrariesTheFrameworkScans(t *testing.T) {
 	const (
 		application = "package shop;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n@SpringBootApplication\npublic class Shop {\n  public static void main(String[] args) {}\n}\n"
@@ -668,6 +743,67 @@ func TestSpringProgramsAndTestsGetTheLibrariesTheFrameworkScans(t *testing.T) {
 				t.Errorf("test runtime_deps = %q, want %q", got, tc.tests)
 			}
 			common.TakeDepNotices()
+		})
+	}
+}
+
+func TestKtorTestsGetTheLibrariesTheApplicationConfigLoads(t *testing.T) {
+	const (
+		ktorTest = "package shop;\nimport io.ktor.server.testing.ApplicationTestBuilder;\nimport org.junit.Test;\npublic class ShopTest {}\n"
+		unitTest = "package shop;\nimport org.junit.Test;\npublic class ShopTest {}\n"
+	)
+	for _, tc := range []struct {
+		name, config, test string
+		tests              []string
+	}{
+		{name: "a test with a config that names modules", config: "application.yaml", test: ktorTest, tests: []string{"//src/main/java/shop"}},
+		{name: "a test with a HOCON config", config: "application.conf", test: ktorTest, tests: []string{"//src/main/java/shop"}},
+		{name: "a test that starts no application", config: "application.yaml", test: unitTest},
+		{name: "a project without an application config", config: "logback.xml", test: ktorTest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"src/main/java/shop/Shop.java":     "package shop;\npublic class Shop {}\n",
+				"src/test/java/shop/ShopTest.java": tc.test,
+				"src/main/resources/" + tc.config:  "",
+			}
+			args := fixture.Args(t, "src/main/java/shop", files, []string{"Shop.java"})
+			args.Config.Exts = map[string]any{}
+			common.CacheDirs(args.Config)
+			lang := NewLanguage()
+			lang.GenerateRules(args)
+			args.Rel, args.Dir, args.RegularFiles = "src/test/java/shop", filepath.Join(args.Config.RepoRoot, filepath.FromSlash("src/test/java/shop")), []string{"ShopTest.java"}
+			var got []string
+			for _, r := range lang.GenerateRules(args).Gen {
+				if r.Kind() == TestKind {
+					got = r.AttrStrings("runtime_deps")
+				}
+			}
+			if !slices.Equal(got, tc.tests) {
+				t.Errorf("test runtime_deps = %q, want %q", got, tc.tests)
+			}
+			common.TakeDepNotices()
+		})
+	}
+}
+
+func TestSpringScanArgumentsNameThePackagesToScan(t *testing.T) {
+	const head = "package shop.app;\nimport shop.data.Entity;\n"
+	for _, tc := range []struct {
+		name, annotation string
+		want             []string
+	}{
+		{name: "base packages", annotation: `@SpringBootApplication(scanBasePackages = {"shop.web", "shop.data"})`, want: []string{"shop.data", "shop.web"}},
+		{name: "a package class that is imported", annotation: `@SpringBootApplication(scanBasePackageClasses = Entity.class)`, want: []string{"shop.data"}},
+		{name: "a component scan value", annotation: `@ComponentScan("shop.web")`, want: []string{"shop.web"}},
+		{name: "an exclude filter", annotation: `@ComponentScan(excludeFilters = @Filter(pattern = "shop.web"))`},
+		{name: "another argument", annotation: `@SpringBootApplication(scanBasePackages = "shop.web", exclude = Entity.class)`, want: []string{"shop.web"}},
+		{name: "another annotation", annotation: `@Qualifier("shop.web")`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Parse([]byte(head + tc.annotation + "\npublic class Shop {}\n")).Scans; !slices.Equal(got, tc.want) {
+				t.Errorf("Scans = %q, want %q", got, tc.want)
+			}
 		})
 	}
 }

@@ -1,7 +1,6 @@
 use core::time::Duration;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command as Process;
 
 use dx_atomic_fs::path_io::{PathIoError, read_to_string_if_exists};
 use dx_error::DxError;
@@ -11,7 +10,6 @@ use dx_output::{NoticeEvent, OutputMode, write_stderr};
 use dx_plan::args::{Command, Invocation};
 use dx_process::rc::BazelRcPolicy;
 use dx_process::remote_cache::{Credential, RemoteStatus};
-use dx_process_core::capture::{Captured, run_captured_with_input};
 use serde_json::{Value, json};
 
 const HELPER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -45,35 +43,10 @@ pub fn key_header(workspace: &Path) -> Result<Option<String>, DxError> {
 #[must_use]
 #[inline]
 pub fn helper_has_key(workspace: &Path, helper: &str, host: &str) -> bool {
-    let program = if helper.contains(['/', '\\']) {
-        dx_rc::import_path(helper, workspace)
-    } else {
-        PathBuf::from(helper)
-    };
-    let request = json!({"uri": format!("https://{host}")}).to_string();
-    let answer = run_captured_with_input(
-        Process::new(program).arg("get").current_dir(workspace),
-        Some(request.as_bytes()),
-        HELPER_TIMEOUT,
-    );
-    answer
-        .ok()
-        .filter(Captured::success)
-        .and_then(|done| serde_json::from_slice::<Value>(&done.stdout).ok())
-        .is_none_or(|reply| names_a_key(&reply))
-}
-
-fn names_a_key(reply: &Value) -> bool {
-    reply
-        .get("headers")
-        .and_then(Value::as_object)
-        .is_some_and(|headers| {
-            headers
-                .values()
-                .filter_map(Value::as_array)
-                .flatten()
-                .filter_map(Value::as_str)
-                .any(|value| !value.is_empty())
+    let url = format!("https://{host}");
+    dx_http::credential_helper::ask(helper, workspace, &url, HELPER_TIMEOUT)
+        .map_or(true, |headers| {
+            headers.iter().any(|(_, value)| !value.is_empty())
         })
 }
 

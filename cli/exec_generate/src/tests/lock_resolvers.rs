@@ -1,5 +1,7 @@
 use super::*;
-use crate::wiring::seed_uv_lock;
+use crate::wiring::{check_pnpm_lock, check_uv_lock, seed_uv_lock};
+use dx_output::ColorMode;
+use dx_plan::args::{CommonOptions, OperationMode};
 use dx_update::backend::{UV_VERSION_LINE, UvClosure};
 
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
@@ -559,6 +561,35 @@ fn apply_reports_a_broken_package_json_beside_a_wired_lock_once() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn apply_writes_pnpm_settings_through_a_symlinked_workspace_file() {
+    let mut harness = Harness::new("apply-linked-pnpm-settings");
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    for (rel, text) in [
+        (
+            "MODULE.bazel",
+            "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\nuse_repo(npm, \"npm\")\n",
+        ),
+        ("BUILD.bazel", ""),
+        ("package.json", "{}"),
+        ("pnpm-lock.yaml", ""),
+        ("shared/pnpm-workspace.yaml", "packages: []\n"),
+    ] {
+        harness.write_source(rel, text);
+    }
+    let link = harness.workspace.join("pnpm-workspace.yaml");
+    std::os::unix::fs::symlink("shared/pnpm-workspace.yaml", &link).expect("link");
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    assert!(link.is_symlink());
+    assert!(
+        fs::read_to_string(harness.workspace.join("shared/pnpm-workspace.yaml"))
+            .expect("shared")
+            .contains("allowBuilds"),
+        "{out}{err}"
+    );
+}
+
 #[test]
 fn apply_reports_unusable_dependency_sets_once() {
     let (harness, resolver) = composer_beside_cargo("apply-unusable-sets", "web");
@@ -648,10 +679,12 @@ fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
             .filter(|note| note.contains("pubspec.yaml"))
             .count();
         assert_eq!(blaming, 1, "{name}: {err}");
+        let runs = harness.resolver_runs(composer);
+        assert_eq!(runs.len(), 1, "{name}: {out}{err}");
         assert_eq!(
-            harness.resolver_runs(composer).len(),
-            usize::from(apply),
-            "{name}: {out}{err}"
+            runs[0].iter().any(|arg| arg == "--check"),
+            !apply,
+            "{name}: {runs:?}"
         );
         assert!(harness.resolver_runs(dart).is_empty(), "{name}: {out}{err}");
         assert!(
@@ -683,7 +716,8 @@ fn apply_builds_every_resolver_in_one_bazel_build() {
         })
         .collect();
     assert_eq!(resolver_builds.len(), 1, "{builds:?}\n{out}{err}");
-    assert_eq!(*resolver_builds[0], bazel_argv("build", &[], &resolvers));
+    let built = [&[dx_process::DOWNLOAD_TOPLEVEL_FLAG], resolvers.as_slice()].concat();
+    assert_eq!(*resolver_builds[0], bazel_argv("build", &[], &built));
     for resolver in resolvers {
         let launcher = launcher_of(resolver);
         let runs = builds
@@ -774,6 +808,29 @@ fn generate_apply_runs_the_resolver_without_check() {
 }
 
 #[test]
+fn a_check_fails_on_the_exit_code_of_the_lock_check() {
+    for (name, app_code, code, notes) in [
+        ("current", 0i32, 0i32, Vec::new()),
+        (
+            "stale",
+            1i32,
+            1i32,
+            vec!["lock of web is stale; run dx generate --apply".to_owned()],
+        ),
+    ] {
+        let (mut harness, hub) = Harness::composer_lock(&format!("generate-lock-check-{name}"));
+        harness.intended = Some(intended_witness("check", true, "", ""));
+        harness.app_code = Some(app_code);
+        let (got, out, err) = harness.run(&["generate"]);
+        assert_eq!(got, code, "{name}: {out}{err}");
+        assert_eq!(dx_notes(&err), notes, "{name}: {err}");
+        let runs = harness.resolver_runs(hub.resolver.as_deref().expect("resolver"));
+        assert_eq!(runs.len(), 1, "{name}: {out}{err}");
+        assert!(runs[0].iter().any(|arg| arg == "--check"), "{runs:?}");
+    }
+}
+
+#[test]
 fn a_resolver_that_breaks_fails_the_apply() {
     let (mut harness, hub) = Harness::composer_lock("generate-lock-broken");
     harness.intended = Some(intended_witness("default", true, "", ""));
@@ -806,7 +863,7 @@ fn a_resolver_that_does_not_build_fails_the_apply() {
 }
 #[test]
 fn generate_check_says_which_lock_it_would_create() {
-    let harness = cargo_workspace("generate-seed-check", "check");
+    let mut harness = cargo_workspace("generate-seed-check", "check");
     let (code, out, err) = harness.run(&["generate"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
@@ -835,6 +892,14 @@ fn generate_check_says_which_lock_it_would_create() {
             .borrow()
             .iter()
             .any(|argv| argv.contains(&backend::cargo_label("rules_dx")))
+    );
+    harness.bazel_code = 2i32;
+    let (failed, out_bazel, _) = harness.run(&["generate", "--output=json"]);
+    assert_eq!(failed, 2i32, "{out_bazel}");
+    assert_eq!(
+        Stream::of(&out_bazel).with_code("wiring_pending")["message"],
+        pending["message"],
+        "{out_bazel}"
     );
 }
 
@@ -1248,6 +1313,7 @@ fn generate_warns_when_a_locked_project_leaves_out_the_python_version() {
                 ),
             );
             harness.write_source("lib/pyproject.toml", &project(member));
+            pin_uv(&mut harness);
             harness.write_source("uv.lock", lock);
             harness.intended = Some(intended_witness(mode, true, "", ""));
             let (code, out, err) = harness.run(&args);
@@ -1304,4 +1370,117 @@ fn a_go_mod_without_go_sum_is_downloaded_only_with_apply() {
         harness.seen_env.borrow()[run].contains(&("GOWORK".to_owned(), "off".to_owned())),
         "{out}{err}"
     );
+}
+
+#[test]
+fn a_uv_lock_that_uv_rejects_is_reported_and_apply_locks_it_again() {
+    for (codes, applies, launches, failed, note) in [
+        (vec![0i32], false, 1usize, false, None),
+        (
+            vec![1i32],
+            false,
+            1,
+            false,
+            Some("uv.lock is out of step with pyproject.toml; run dx generate --apply"),
+        ),
+        (vec![1i32, 0i32], true, 2, false, Some("wrote uv.lock")),
+        (
+            vec![2i32, 2i32],
+            true,
+            2,
+            true,
+            Some("uv.lock not checked: uv lock --check exited 2"),
+        ),
+    ] {
+        let mut harness = Harness::new("generate-check-uv");
+        harness.write_source("uv.lock", "version = 1\n");
+        harness.launch_codes = codes.clone();
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let pinned = |name: &str| Some(harness.workspace.join(name).display().to_string());
+        let closure = UvClosure {
+            uv: pinned("uv"),
+            python: pinned("python"),
+            ..UvClosure::default()
+        };
+        let mut wiring = Wiring::default();
+        check_uv_lock(
+            applies,
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut wiring,
+            &closure,
+            Ecosystem::Uv.lockfile(),
+        );
+        let err = String::from_utf8_lossy(&err).into_owned();
+        assert_eq!(
+            harness.build_argv.borrow().len(),
+            launches,
+            "{codes:?} {err}"
+        );
+        assert_eq!(wiring.failed, failed, "{codes:?} {err}");
+        assert_eq!(
+            dx_notes(&err),
+            note.into_iter().collect::<Vec<_>>(),
+            "{codes:?}"
+        );
+    }
+}
+
+#[test]
+fn a_pnpm_lock_that_pnpm_rejects_is_reported_and_apply_locks_it_again() {
+    let note = "pnpm-lock.yaml failed pnpm install --frozen-lockfile; run dx generate --apply";
+    for (codes, applies, failed, expected) in [
+        (vec![0i32], false, false, None),
+        (vec![1i32], false, false, Some(note)),
+        (vec![1i32, 0i32], true, false, Some("wrote pnpm-lock.yaml")),
+        (
+            vec![2i32],
+            true,
+            true,
+            Some("pnpm-lock.yaml not checked: pnpm install --frozen-lockfile exited 2"),
+        ),
+    ] {
+        let mut harness = Harness::new("generate-check-pnpm");
+        harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+        harness.write_source("package.json", "{}");
+        harness.write_source("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+        harness.launch_codes = codes.clone();
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let request = GenerateRequest {
+            bazel_options: Vec::new(),
+            bazel_startup_options: Vec::new(),
+            common: CommonOptions {
+                color: ColorMode::Never,
+                include_edits: false,
+                max_findings: None,
+                output: OutputMode::Text { quiet: false },
+                quiet: false,
+                reports: Vec::new(),
+                verbose: false,
+            },
+            drop_deps: false,
+            list_unresolved: false,
+            mode: if applies {
+                OperationMode::Apply
+            } else {
+                OperationMode::Check
+            },
+            targets: Vec::new(),
+            workspace: None,
+        };
+        let mut wiring = Wiring::default();
+        check_pnpm_lock(
+            &request,
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut wiring,
+            Ecosystem::Npm.lockfile(),
+        );
+        let err = String::from_utf8_lossy(&err).into_owned();
+        assert_eq!(wiring.failed, failed, "{codes:?} {err}");
+        match expected {
+            Some(expected) => assert!(dx_notes(&err).contains(&expected), "{codes:?} {err}"),
+            None => assert!(dx_notes(&err).is_empty(), "{codes:?} {err}"),
+        }
+    }
 }

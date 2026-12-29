@@ -26,10 +26,20 @@ _DX_RUBY_LIBRARY_PROVIDES = [
 
 _DX_RUBY_SOURCE_EXTS = [".rb"]
 
+_DX_RUBY_FILE_EXTS = [".gemspec", ".rake", ".rb", ".ru"]
+
 _RUBY = dx_language_spec(what = "ruby_*", quality_specs = RUBY_SOURCE_SPECS, allow_files = _DX_RUBY_SOURCE_EXTS)
 
+def _validate_program(ctx):
+    for src in ctx.attr.srcs:
+        files = src[DefaultInfo].files.to_list()
+        if not [f for f in files if not f.extension or "." + f.extension in _DX_RUBY_FILE_EXTS]:
+            fail("{}: {} is not a Ruby file; list files that end in {} or have no extension.".format(ctx.label, src.label, ", ".join(_DX_RUBY_FILE_EXTS)))
+
+_RUBY_PROGRAM = dx_language_spec(what = "ruby_*", quality_specs = RUBY_PROGRAM_SPECS, allow_files = True, validate = _validate_program)
+
 _ruby_library_forward = dx_library_forward_rule(
-    _RUBY,
+    _RUBY_PROGRAM,
     dx_forward_spec(
         provides = _DX_RUBY_LIBRARY_PROVIDES,
         required_providers = [(RubyFilesInfo, "RubyFilesInfo")],
@@ -48,14 +58,6 @@ def _ruby_run_environment(upstream, environment = {}):
 
 def _ruby_binary_environment(_ctx, upstream):
     return [_ruby_run_environment(upstream)]
-
-def _validate_program(ctx):
-    for src in ctx.attr.srcs:
-        files = src[DefaultInfo].files.to_list()
-        if not [f for f in files if not f.extension or "." + f.extension in _DX_RUBY_SOURCE_EXTS]:
-            fail("{}: {} is not a Ruby program; list files that end in {} or have no extension.".format(ctx.label, src.label, ", ".join(_DX_RUBY_SOURCE_EXTS)))
-
-_RUBY_PROGRAM = dx_language_spec(what = "ruby_*", quality_specs = RUBY_PROGRAM_SPECS, allow_files = True, validate = _validate_program)
 
 _ruby_forward_binary = dx_executable_forward_rule(
     _RUBY_PROGRAM,
@@ -148,8 +150,19 @@ _ruby_forward_test = dx_executable_forward_rule(
 )
 
 def ruby_library(name, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over rb_library; takes .rb srcs."""
-    dx_wrap(name, _rb_library, _ruby_library_forward, srcs, checks = RUBY_CHECKS, outputs = {"docs": ruby_library_docs}, visibility = visibility, **kwargs)
+    """Minimal wrapper over rb_library; takes .rb, .gemspec, .rake and .ru srcs, Gemfile and Rakefile."""
+    upstream = kwargs
+    loaded = srcs
+    if type(srcs) == type([]):
+        loaded = [src for src in srcs if not _is_ruby_task_file(src)]
+        tasks = [src for src in srcs if _is_ruby_task_file(src)]
+        if tasks:
+            upstream = dict(kwargs, data = dx_list(kwargs.get("data")) + tasks)
+    dx_wrap(name, _rb_library, _ruby_library_forward, loaded, checks = RUBY_CHECKS, outputs = {"docs": ruby_library_docs}, visibility = visibility, upstream_kwargs = upstream, quality_srcs = srcs, **kwargs)
+
+def _is_ruby_task_file(src):
+    name = str(src).split(":")[-1].split("/")[-1]
+    return name == "Rakefile" or name.endswith((".rake", ".ru"))
 
 def _with_load_path(name, srcs, kwargs):
     """Declares the toolchain that puts the lib folders on the load path, and returns kwargs with it."""

@@ -21,7 +21,9 @@ use prost::Message as _;
 use prost::encoding::{WireType, decode_key, decode_varint};
 use proto::{BuildEvent, build_event, build_event_id};
 
-pub use evidence::{FailureEvidence, LoadError, SourcePlace, collect_failure_evidence};
+pub use evidence::{
+    AnalysisLoss, FailureEvidence, LoadError, ServerLoss, SourcePlace, collect_failure_evidence,
+};
 pub use failures::{
     BuildFailure, BuildFailures, FailedTargetKind, FailureStage, StderrRef, collect_build_failures,
 };
@@ -929,6 +931,26 @@ mod tests {
         assert_eq!(
             non_shard_artifact_paths(&outputs, ".shard.pb").unwrap(),
             ["out/lib.rs", "out/b.pb"]
+        );
+    }
+
+    #[test]
+    fn non_shard_artifact_paths_use_forward_slashes_on_every_host() {
+        let output = TargetOutput {
+            label: "//a:t".to_owned(),
+            aspect: None,
+            configuration: None,
+            success: true,
+            declared: true,
+            incomplete: false,
+            artifacts: vec![CollectedArtifact {
+                exec_path: ["out", "client", "api.py"].iter().collect(),
+                bytes: Vec::new(),
+            }],
+        };
+        assert_eq!(
+            non_shard_artifact_paths(&[output], ".shard.pb").unwrap(),
+            ["out/client/api.py"]
         );
     }
 

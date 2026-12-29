@@ -101,7 +101,7 @@ fn add(root: &Path, folder: &str, wanted: &[Attribute]) -> Result<Option<String>
     let edited = build
         .add_attributes(&added)
         .map_err(|error| failed(error.to_string()))?;
-    dx_atomic_fs::write_atomic(&root.join(&file), edited.as_bytes())
+    dx_atomic_fs::write_user_file(&root.join(&file), edited.as_bytes())
         .map_err(|error| failed(error.to_string()))?;
     Ok(Some(file))
 }
@@ -229,6 +229,29 @@ mod tests {
         );
         let events = json_events(&out);
         assert_eq!(events_of_kind(&events, "change").len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_build_file_stays_a_symlink() {
+        let dir = tempdir("dx-attributes-link-");
+        write(
+            dir.path(),
+            "shared/app.bazel",
+            "app_library(\n    name = \"app\",\n)\n",
+        )
+        .expect("write");
+        fs::create_dir_all(dir.path().join("app")).expect("mkdir");
+        let link = dir.path().join("app/BUILD.bazel");
+        std::os::unix::fs::symlink("../shared/app.bazel", &link).expect("link");
+        let flag = attribute("unsafe", Rules::Every(kinds()), AttributeValue::Flag(true));
+        assert_eq!(run(&dir, vec![flag]).0, 0);
+        assert!(fs::symlink_metadata(&link).expect("meta").is_symlink());
+        assert!(
+            fs::read_to_string(dir.path().join("shared/app.bazel"))
+                .expect("read")
+                .contains("unsafe = True")
+        );
     }
 
     #[test]

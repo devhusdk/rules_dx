@@ -11,3 +11,6 @@ dependencies = [
   "pydoclint>=0.9.1",
   "pytest>=9.0.4",
 ]
+
+[tool.uv]
+override-dependencies = ["markdown>=3.8.1"]

@@ -98,7 +98,7 @@ pub(crate) fn stage_env_generation(
     let rendered = serde_json::to_string(&values)
         .map_err(|err| dx_error::DxError::failure(format!("cannot render values.json: {err}")))?;
     let target = dir.join(ENV_VALUES_FILE);
-    dx_atomic_fs::write_atomic(&target, rendered.as_bytes()).map_err(|err| {
+    dx_atomic_fs::write_dx_file(&target, rendered.as_bytes()).map_err(|err| {
         dx_error::DxError::failure(format!("cannot publish {}: {err}", target.display()))
     })?;
     Ok(lease)

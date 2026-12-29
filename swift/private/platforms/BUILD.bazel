@@ -26,29 +26,6 @@ SWIFT_PACKAGE_OS = [
 ]
 
 [
-    platform(
-        name = "exec_linux_" + platform_name(key, "swift"),
-        constraint_values = [
-            "@llvm//constraints/cxxstdlib:libstdcxx.11.5.0",
-            "@llvm//constraints/libc:gnu.2.35",
-        ] + platform_constraints(key),
-    )
-    for key in [
-        "linux_arm64",
-        "linux_x86_64",
-    ]
-]
-
-platform(
-    name = "exec_host",
-    constraint_values = [
-        "@llvm//constraints/cxxstdlib:libstdcxx.11.5.0",
-        "@llvm//constraints/libc:gnu.2.35",
-    ],
-    parents = ["@platforms//host"],
-)
-
-[
     config_setting(
         name = "is_linux_" + platform_name(key, "swift"),
         constraint_values = platform_constraints(key),

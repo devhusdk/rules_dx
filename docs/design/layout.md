@@ -36,6 +36,11 @@ Each language owns one top-level directory. `language-skeleton.md` fixes its sha
 - `tests/` holds the language tests, fixtures, Starlark suites and `testdata/`.
 - `<lang>/tests/consumer/`, and every directory named `repo`, is a Bazel workspace of its own. The root `REPO.bazel` ignores both by pattern, so no package of the root module lives in a directory with such a name.
 
+## Test layout
+
+- Each language has one test layout: `test_layout` in `<lang>/lang.json`. The `AGENTS.md` block of `dx init` prints it.
+- Where the language's own tools allow other places or names, Gazelle fails on them and prints the move.
+
 ## Labels
 
 - Rules and macros: `@rules_dx//<lang>:defs.bzl`.
@@ -83,6 +88,10 @@ examples/   tested examples
 - Every `Cargo.toml` ships, because Cargo reads the manifest of each workspace member in the consumer's build.
 - The root holds only language directories with a `lang.json` and the directories above.
 - Every `.bzl` file is loaded, every fixture and Rust file is named by a target or a test, every `filegroup` and exported file has a user, and every directory belongs to a package.
+
+## JVM sources
+
+Gazelle wants generated JVM sources under `src/<set>/<folder>`, or `app/` beside `conf/` (Play). `<folder>` is `java`, `java<N>` (multi-release JARs), `java-templates`, `kotlin`, `scala` or `scala-<version>`. Hand-written targets are exempt.
 
 ## Quality code
 

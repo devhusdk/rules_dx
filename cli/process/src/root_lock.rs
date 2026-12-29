@@ -1,6 +1,7 @@
 #[cfg(test)]
 #[path = "root_lock_tests.rs"]
 mod root_lock_tests;
+use crate::runner::StopHold;
 use crate::{BazelHead, Runner, rc};
 use dx_error::ErrorKind;
 use dx_process_core::capture;
@@ -107,7 +108,7 @@ fn mod_tidy(head: &BazelHead, options: &[&str]) -> Vec<String> {
 
 fn exit_code(runner: &dyn Runner, workspace: &Path, argv: &[String]) -> Result<i32, RefreshError> {
     let status = runner
-        .run(argv, workspace, &[])
+        .run_without_stdout(argv, workspace, &[])
         .map_err(|error| RefreshError::Spawn {
             argv: argv.join(" "),
             kind: ErrorKind::of_io(&error),
@@ -307,6 +308,7 @@ fn tidy_apply(
     }
     require_workspace_registries(workspace, head, "mod")?;
     let argv = mod_tidy(head, &["--lockfile_mode=update"]);
+    let _hold = StopHold::start();
     let ran = exit_code(runner, workspace, &argv);
     let mut changed = false;
     for entry in &before {
@@ -316,7 +318,7 @@ fn tidy_apply(
         }
         changed = true;
         if ran != Ok(0i32) {
-            dx_atomic_fs::write_atomic(path, bytes).map_err(|error| RefreshError::Restore {
+            dx_atomic_fs::write_user_file(path, bytes).map_err(|error| RefreshError::Restore {
                 message: error.to_string(),
                 path: path.display().to_string(),
             })?;

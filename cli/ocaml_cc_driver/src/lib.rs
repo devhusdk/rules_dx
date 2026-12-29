@@ -42,9 +42,9 @@ pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {
 
 #[must_use]
 #[inline]
-pub fn run_by_argv0(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
-    let argv0 = args.next()?;
-    is_driver(&argv0).then(|| run_tool(&argv0, args.collect()))
+pub fn run_by_argv0(argv: impl Iterator<Item = OsString>) -> Option<i32> {
+    let (program, rest) = dx_path_core::program_and_args(argv)?;
+    is_driver(&program).then(|| run_tool(&program, rest))
 }
 
 #[must_use]

@@ -2,24 +2,24 @@ Upstream: held (bazel-contrib/rules_cuda)
 Why: The debug info of an object nvcc writes does not name the output directory of the configuration, so the object is the same in every configuration
 
 diff --git a/cuda/private/actions/compile.bzl b/cuda/private/actions/compile.bzl
-index edf8d64..5c1b837 100644
+index fc40f57..39d38d1 100644
 --- a/cuda/private/actions/compile.bzl
 +++ b/cuda/private/actions/compile.bzl
-@@ -104,6 +104,9 @@ def compile(
-             cmd = [arg for arg in cmd if arg != "--objdir-as-tempdir"]
-             keep_dir = actions.declare_directory("{}/{}/{}.keep".format(_prefix, ctx.attr.name, filename))
-         args.add_all(cmd)
-+        if cuda_helper.is_enabled(common.cuda_feature_config, "host_debug_prefix_map"):
-+            # The debug info names the intermediates nvcc writes next to the object.
-+            args.add_all(["-Xcompiler", "-fdebug-prefix-map={}=bazel-out/bin".format(ctx.bin_dir.path)])
+@@ -137,6 +137,9 @@ def compile(
          if keep_dir:
              args.add("--keep")
              args.add("--keep-dir", keep_dir.path)
++        if cuda_helper.is_enabled(common.cuda_feature_config, "host_debug_prefix_map"):
++            # The debug info names the intermediates nvcc writes next to the object.
++            args.add_all(["-Xcompiler", "-fdebug-prefix-map={}=bazel-out/bin".format(ctx.bin_dir.path)])
+ 
+         actions.run(
+             executable = cuda_compiler,
 diff --git a/cuda/private/toolchain_configs/nvcc.bzl b/cuda/private/toolchain_configs/nvcc.bzl
-index 76c4647..fbc315a 100644
+index 92923f3..2a24871 100644
 --- a/cuda/private/toolchain_configs/nvcc.bzl
 +++ b/cuda/private/toolchain_configs/nvcc.bzl
-@@ -133,6 +133,12 @@ def _impl(ctx):
+@@ -155,6 +155,12 @@ def _impl(ctx):
  
      supports_compiler_device_link_feature = feature(name = "supports_compiler_device_link")
  
@@ -32,7 +32,7 @@ index 76c4647..fbc315a 100644
      cuda_device_link_action = action_config(
          action_name = ACTION_NAMES.device_link,
          flag_sets = [
-@@ -644,6 +650,7 @@ def _impl(ctx):
+@@ -718,6 +724,7 @@ def _impl(ctx):
          pic_feature,
          host_compiler_feature,
          supports_compiler_device_link_feature,

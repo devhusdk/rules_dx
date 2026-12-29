@@ -65,7 +65,7 @@ impl dx_process::Runner for GoRunner {
         let at = argv.iter().position(|arg| arg == "-C").expect("-C");
         let out = PathBuf::from(&argv[at + 1]);
         for entry in &self.writes {
-            dx_atomic_fs::write_atomic(&out.join(entry.0), entry.1.as_bytes())?;
+            dx_atomic_fs::write_dx_file(&out.join(entry.0), entry.1.as_bytes())?;
         }
         *self.scratch.borrow_mut() = out.parent().map(Path::to_path_buf);
         Ok(dx_process::ChildStatus::new(self.code, None))

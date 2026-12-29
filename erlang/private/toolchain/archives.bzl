@@ -2,10 +2,9 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
+load("//erlang/private:erl_runtime.bzl", "CLOSURE_DIR", "RESTORE_EVAL", "RESTORE_VARIABLE")
 
 visibility(["//erlang/tests"])
-
-CLOSURE_DIR = "dx_closure"
 
 VERSION_FILE = "DX_OTP_VERSION"
 
@@ -63,10 +62,6 @@ def erts_mismatch_message(expected, found_dirs, otp_version):
         "OTP archive ships no erts-" + expected + " directory (found: " + found + "); " +
         "set ERTS_VERSION in erlang/private/toolchain/pins.bzl to match the erts-* directory of OTP " + otp_version
     )
-
-RESTORE_VARIABLE = "DX_ERL_LOADER_RESTORE"
-
-RESTORE_EVAL = 'case os:getenv("' + RESTORE_VARIABLE + '") of false -> ok; "" -> os:unsetenv("LD_LIBRARY_PATH"); Saved -> os:putenv("LD_LIBRARY_PATH", Saved) end.'
 
 def erl_script(source, closure):
     """Returns the relocatable erl launcher whose loader path covers only the emulator."""

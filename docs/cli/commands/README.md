@@ -185,7 +185,7 @@ When `dx` runs Bazel, smaller disks get smaller limits, and a limit you set your
 echo 'common --repo_contents_cache_gc_min_free_space=5G' >> user.bazelrc
 ```
 
-The caches can stay over a limit while a command or `bazel run` program uses entries, so start dev servers with `bazel run`, not from `bazel-bin`. On Linux and macOS, fetched repositories are read-only; if a build step writes into one, copy the files first.
+The caches can stay over a limit while a command, a `bazel run` program or a running Bazel server uses entries, so start dev servers with `bazel run`, not from `bazel-bin`. On Linux and macOS, fetched repositories are read-only; if a build step writes into one, copy the files first.
 
 ## Environment
 
@@ -222,6 +222,8 @@ dx shim where
 The version is `DX_VERSION`, else the `rules_dx` version in your `MODULE.bazel` (a `single_version_override` wins). With no `MODULE.bazel` it is the shim's own, so `dx init` works in a new directory. A `MODULE.bazel` with no `bazel_dep` for `rules_dx` stops the shim, which prints the line to add. The binary is downloaded from the GitHub release into `<cache>/bin/<version>/` and must match the sha256 in `MODULE.bazel.lock`, so commit that file. A cached binary runs offline.
 
 When the shim can't tell which release you use (no sha256 in the lock yet, your own `rules_dx` override, a non-semver version) it runs `bazel run @rules_dx//dx/launch:dx` instead. In the rules_dx repo itself it builds dx from source; `dx worktree` there uses one shared build of the main checkout's `HEAD`.
+
+After you move to a newer rules_dx, the files in `third_party/rules_dx/` can be out of date, and then Bazel can't build dx in your workspace. Run `dx generate --apply`. The shim builds dx from the rules_dx source in its own cache and uses it to rewrite those files. The first time takes a few minutes. This also works for `init --apply` and `upgrade --apply`, but not for `bazel run @rules_dx//dx/launch:dx`. A newer rules_dx can also need a newer Bazel. When `.bazelversion` holds an older `-dx` release, any command that refreshes `.dx/` moves it forward and says so.
 
 `dx shim version` prints the shim's version. `dx shim where` shows which dx would run and whether it is cached, without downloading. `dx status` warns on `shim` if you run dx without it.
 

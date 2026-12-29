@@ -90,7 +90,6 @@ fn every_program_name_runs_its_own_tool() {
             Some("ocaml_cc_driver: dx-ocaml-compile: "),
         ),
         ("ghc", Some("ghc_musl: ")),
-        ("msvc_lib", None),
     ] {
         assert_refused_by(
             name,

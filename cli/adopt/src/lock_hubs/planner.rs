@@ -4,18 +4,18 @@ use super::paths::{Excludes, dir_label, hub_name, identifier, in_dir, root_label
 use super::resolvers::sets_refused;
 use super::tags::{string, tag};
 use super::unlocked::{npm_folder_declares, package_json, unsupported_mix_lock};
-use super::{LockHubs, MODULE_FILE, PNPM_SETTINGS, PnpmSettings, joined};
+use super::{LockHubs, MODULE_FILE, PNPM_SETTINGS, PnpmSettings, StaleSum, joined};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::dependency_sets::flutter_pubspec;
 use crate::dependency_sets::python_version::pinned;
 use crate::dependency_sets::requires_python;
-use crate::status::toolchain_versions;
 use crate::go_work::{GO_WORK, read_go_work};
 use crate::includes::module_include;
 use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
 use crate::preset::{inspect_preset, own_rc_lines};
 use crate::source_tree::{Listing, SourceTree};
+use crate::status::toolchain_versions;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
@@ -146,6 +146,7 @@ struct Planner<'plan> {
     unread: Vec<String>,
     unwritten_locks: Vec<String>,
     unsummed: Vec<String>,
+    stale_sums: Vec<StaleSum>,
 }
 
 impl Planner<'_> {
@@ -251,15 +252,20 @@ impl Planner<'_> {
             .find(|version| ranges.iter().all(|(_, range)| version.allowed_by(range)))
         else {
             let minors: Vec<&str> = pinned().iter().map(|v| v.minor.as_str()).collect();
-            let narrow = stated(&mut ranges.iter().filter(|(_, range)| {
-                !pinned().iter().all(|version| version.allowed_by(range))
-            }));
+            let narrow =
+                stated(&mut ranges.iter().filter(|(_, range)| {
+                    !pinned().iter().all(|version| version.allowed_by(range))
+                }));
             return Err(refuse_at(DxError::failure(format!(
                 "no Python that rules_dx pins ({}) fits every requires-python, and one build has one interpreter: {narrow}",
                 minors.join(", ")
             ))));
         };
-        let narrow = stated(&mut ranges.iter().filter(|(_, range)| !default.allowed_by(range)));
+        let narrow = stated(
+            &mut ranges
+                .iter()
+                .filter(|(_, range)| !default.allowed_by(range)),
+        );
         let file = ModuleFile::parse(&self.text).map_err(refuse)?;
         let extension = respell_rules_dx(&self.repo, PYTHON_EXTENSION);
         let taken = file
@@ -385,6 +391,9 @@ impl Planner<'_> {
         if root {
             dirs.insert(0, String::new());
         }
+        for dir in &dirs {
+            self.stale_sum(&go.manifest, dir)?;
+        }
         let Some(first) = dirs.first() else {
             return Ok(());
         };
@@ -443,6 +452,71 @@ impl Planner<'_> {
         }
         for work in works {
             self.go_work(go, &work, &wired)?;
+        }
+        Ok(())
+    }
+
+    fn stale_sum(&mut self, manifest: &str, dir: &str) -> Result<(), AdoptError> {
+        let Some(mut sums) = read_listed(self.root, &in_dir(dir, lock_of("go")?))? else {
+            return Ok(());
+        };
+        let Some(Ok(parsed)) =
+            read_listed(self.root, &in_dir(dir, manifest))?.map(|text| dx_gomod::parse_mod(&text))
+        else {
+            return Ok(());
+        };
+        let mut siblings: BTreeSet<String> = BTreeSet::new();
+        if let Some(Ok(work)) = self.go_work_of(dir) {
+            let listed = read_listed(self.root, &work)?.unwrap_or_default();
+            if dx_gomod::parse_work_replaces(&listed).map_err(parse_error(&work, None))? {
+                return Ok(());
+            }
+            let read = read_go_work(&work, &listed).map_err(parse_error(&work, None))?;
+            for folder in &read.folders {
+                if let Some(Ok(sibling)) = read_listed(self.root, &in_dir(folder, manifest))?
+                    .map(|text| dx_gomod::parse_mod(&text))
+                {
+                    let _new = siblings.insert(sibling.module);
+                }
+                let sum = in_dir(folder, lock_of("go")?);
+                sums.push('\n');
+                sums.push_str(&read_listed(self.root, &sum)?.unwrap_or_default());
+            }
+            sums.push('\n');
+            sums.push_str(&read_listed(self.root, &format!("{work}.sum"))?.unwrap_or_default());
+        }
+        let summed: BTreeSet<(&str, &str)> = sums
+            .lines()
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                let module = words.next()?;
+                let version = words.next()?;
+                Some((module, version.strip_suffix("/go.mod").unwrap_or(version)))
+            })
+            .collect();
+        let missing = parsed
+            .require
+            .iter()
+            .filter(|entry| !siblings.contains(&entry.module))
+            .filter_map(|entry| {
+                match parsed
+                    .replacement_for(&entry.module, &entry.version)
+                    .map(|replace| &replace.target)
+                {
+                    Some(GoReplacementTarget::FilePath(_)) => None,
+                    Some(GoReplacementTarget::Module { module, version }) => {
+                        Some((module, version))
+                    }
+                    None => Some((&entry.module, &entry.version)),
+                }
+            })
+            .find(|(module, version)| !summed.contains(&(module.as_str(), version.as_str())));
+        if let Some((module, version)) = missing {
+            self.stale_sums.push(StaleSum {
+                dir: dir.to_owned(),
+                module: module.clone(),
+                version: version.clone(),
+            });
         }
         Ok(())
     }
@@ -1563,6 +1637,7 @@ fn plan_over(
         unread: Vec::new(),
         unwritten_locks: Vec::new(),
         unsummed: Vec::new(),
+        stale_sums: Vec::new(),
     };
     run(&mut plan)?;
     let edit = (plan.text != text).then(|| ModuleEdit {
@@ -1576,5 +1651,6 @@ fn plan_over(
         unread: plan.unread,
         unwritten_locks: plan.unwritten_locks,
         unsummed: plan.unsummed,
+        stale_sums: plan.stale_sums,
     })
 }

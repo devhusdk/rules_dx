@@ -4,7 +4,7 @@ kotlin_library(
     name = "app",
     srcs = ["App.kt"],
     visibility = ["//visibility:public"],
-    deps = ["//hello:processor_lib"],
+    deps = ["//src/main/kotlin/hello:processor_lib"],
 )
 
 kotlin_test(
@@ -12,7 +12,7 @@ kotlin_test(
     srcs = ["AppTest.kt"],
     test_class = "app.AppTest",
     deps = [
-        "//hello:hello_lib",
+        "//src/main/kotlin/hello:hello_lib",
         "//stale:dep",
     ],
 )

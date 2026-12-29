@@ -336,7 +336,7 @@ fn set_repositories_aside(dir: &Path, remove: &impl Fn(&Path) -> io::Result<()>)
 fn remove_entry(path: &Path) -> io::Result<()> {
     let removed = std::fs::remove_file(path);
     #[cfg(windows)]
-    let removed = removed.or_else(|error| std::fs::remove_dir(path).map_err(|_| error));
+    let removed = removed.or_else(|error| std::fs::remove_dir(path).map_err(|_not_a_dir| error));
     match removed {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         outcome => outcome,

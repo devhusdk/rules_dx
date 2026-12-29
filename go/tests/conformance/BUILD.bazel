@@ -124,7 +124,10 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.go",
     early_exit = {"subject": ":premature_exit_subject_test"},
-    empty = {"subject": ":empty_subject_test"},
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "no tests, benchmarks, fuzz targets or examples with output in the sources of this go_test",
+    },
     expected = "hello world",
     failing_case = "TestFailingCase",
     failing_test = ":fail_subject_test",

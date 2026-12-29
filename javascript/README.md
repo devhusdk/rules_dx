@@ -14,6 +14,9 @@ in `package.json`:
 "packageManager": "pnpm@10.18.0"
 ```
 
+Once `package.json` has a dependency and you have generated, `dx add` adds the next
+one in one step:
+
 ```sh
 dx add --apply npm:zod
 ```
@@ -58,6 +61,116 @@ a file with Node.
 `dx generate` picks the runner from the imports (`node:test`, `vitest`,
 `@jest/globals`), else from the nearest `package.json`. It also adds snapshots and
 imported assets such as CSS to `data`.
+
+### Build a React or plain Vite app
+
+`javascript_vite_build` runs `vite build` on the files you give it and puts the
+site in a directory named after the target. Put it in the package that holds
+`index.html`:
+
+```starlark
+load("@rules_dx//javascript:defs.bzl", "javascript_vite_build")
+
+javascript_vite_build(
+    name = "site",
+    srcs = [
+        "index.html",
+        "//src:sources",
+    ],
+    config = "vite.config.ts",
+    node_modules = "//:node_modules",
+    package_json = "package.json",
+    deps = [
+        "//:node_modules/@vitejs/plugin-react",
+        "//:node_modules/react",
+        "//:node_modules/react-dom",
+    ],
+)
+```
+
+`srcs` holds the files Vite reads and `deps` the npm packages they import. Vite
+compiles the sources itself, so each folder below the app gives them to the build:
+
+```starlark
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+
+javascript_types_sources(
+    name = "sources",
+    data = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//:__pkg__"],
+)
+```
+
+```sh
+dx build //:site
+```
+
+### Native addons
+
+Build a Node-API addon from C or C++ with `javascript_extension`. This is
+`demo/BUILD.bazel`, next to `demo/hello.cc`:
+
+```starlark
+load("@rules_dx//javascript:defs.bzl", "javascript_extension")
+
+javascript_extension(
+    name = "hello",
+    srcs = ["hello.cc"],
+    types = ["hello.node.d.ts"],
+    visibility = ["//visibility:public"],
+)
+```
+
+`hello.cc` includes `<node_api.h>` and defines the module with `NAPI_MODULE` or
+`NAPI_MODULE_INIT`:
+
+```cpp
+#include <node_api.h>
+
+static napi_value Init(napi_env env, napi_value exports) {
+  napi_value answer;
+  napi_create_int32(env, 42, &answer);
+  napi_set_named_property(env, exports, "answer", answer);
+  return exports;
+}
+
+NAPI_MODULE(NODE_GYP_MODULE_NAME, Init)
+```
+
+Put `hello` in the `data` or `deps` of a target and load it by its relative path,
+as in `require("./hello.node")`. ES modules and TypeScript use `createRequire`:
+
+```ts
+import { createRequire } from "node:module";
+
+const load = createRequire(import.meta.url);
+const hello = load("./hello.node") as typeof import("./hello.node");
+```
+
+`types` gives TypeScript the declarations, here `export declare const answer: number;`
+in `hello.node.d.ts`.
+
+`dx generate --apply` writes the `javascript_extension` for a C or C++ file that
+defines an addon, with a `cc_library` for the other sources it includes, and adds
+the dependency to the files that import it.
+
+To link libraries yourself, pass `library` a `cc_shared_library` instead of `srcs`.
+Its `cc_library` needs `alwayslink = True` and depends on
+`@rules_dx//javascript:node_api`.
+
+It builds with the hermetic (Bazel-fetched) C++ toolchain. Only the Node-API C
+functions are provided, not the `node-addon-api` C++ wrapper (`napi.h`).
+
+| Attribute     | Default         | Use                                   |
+| ------------- | --------------- | ------------------------------------- |
+| `srcs`        | none            | The C and C++ files of the addon.     |
+| `deps`        | none            | The `cc_library` targets it links.    |
+| `library`     | none            | A `cc_shared_library` to use instead. |
+| `module_name` | the target name | The name of the `.node` file.         |
+| `types`       | none            | The `.node.d.ts` file of the addon.   |
 
 ### Build and run a SvelteKit app
 

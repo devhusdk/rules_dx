@@ -587,9 +587,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.11.0"
+version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "375989decec1a0fa424442bed520fa12ede43a48475ce8c7417d2c69b32b5f6b"
+checksum = "7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -685,14 +685,6 @@ dependencies = [
  "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "ci_affected_tests"
-version = "0.0.0"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -1726,6 +1718,7 @@ dependencies = [
 name = "dx_audit"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "flate2",
  "globset",
@@ -2006,6 +1999,7 @@ name = "dx_exec_sync"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "tempfile",
  "tracing",
 ]
 
@@ -2083,10 +2077,12 @@ version = "0.0.0"
 name = "dx_http"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "regex",
  "ring",
  "rustls",
  "rustls-webpki",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.20",
  "ureq",
@@ -2142,6 +2138,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_lock_seed"
+version = "0.0.0"
+dependencies = [
+ "flate2",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "dx_lockfiles"
 version = "0.0.0"
 dependencies = [
@@ -2177,15 +2182,6 @@ version = "0.0.0"
 [[package]]
 name = "dx_manifest_testing"
 version = "0.0.0"
-
-[[package]]
-name = "dx_lock_seed"
-version = "0.0.0"
-dependencies = [
- "flate2",
- "serde_json",
- "tempfile",
-]
 
 [[package]]
 name = "dx_merge"
@@ -2737,9 +2733,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.15"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flatbuffers_tests"

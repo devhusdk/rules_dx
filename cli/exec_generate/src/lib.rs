@@ -273,7 +273,9 @@ fn run_generate_request(
         &mut wiring,
         unlocked.as_deref().unwrap_or_default(),
     );
-    if apply && let (Some(manifests), Some(found)) = (unlocked.as_deref(), sets.as_deref()) {
+    if (apply || !unchanged)
+        && let (Some(manifests), Some(found)) = (unlocked.as_deref(), sets.as_deref())
+    {
         lock_sets(request, &mut env, &mut wiring, found, manifests, &resolved);
     }
     let locks = locks_from..wiring.notices.len();
@@ -283,6 +285,7 @@ fn run_generate_request(
     } else {
         Launch::First
     };
+    let said = wiring.notices.len();
     let Generated {
         bazel_code,
         mut projected,
@@ -294,6 +297,7 @@ fn run_generate_request(
         &resolved,
         launch,
         declared.as_deref(),
+        &wiring.notices,
     )
     .and_then(|generated| {
         let mut again = |env_2: &mut Env<'_>, kind_2: &mut PhaseKind| {
@@ -304,6 +308,7 @@ fn run_generate_request(
                 &resolved,
                 Launch::Again,
                 declared.as_deref(),
+                &[],
             )
         };
         if apply {
@@ -373,8 +378,9 @@ fn run_generate_request(
         not_applied: projected.not_applied(),
     };
     if request.common.output == OutputMode::Json {
+        let unsaid = wiring.notices.get(said..).unwrap_or_default();
         if let Err(exit) =
-            emit_generate_events(request, &mut env, &wiring, &projected, gazelle, bazel_code)
+            emit_generate_events(request, &mut env, unsaid, &projected, gazelle, bazel_code)
         {
             return exit;
         }
@@ -481,7 +487,7 @@ fn settle(
         } else {
             Unread::Fails
         };
-        let mapped = map_imports(env, wiring, &imports, unread);
+        let mapped = map_imports(env, wiring, &imports, unread, &request.bazel_head());
         looked_up.extend(imports);
         if mapped {
             wiring.wrote();
@@ -522,6 +528,7 @@ fn launch_generate(
     resolved: &ResolvedScope,
     launch: Launch,
     dependency_sets: Option<&str>,
+    known: &[NoticeEvent],
 ) -> Result<Generated, i32> {
     let apply = request.applies();
     let patch = patch_path(env.temp_dir, env.pid, env.nonce);
@@ -555,6 +562,9 @@ fn launch_generate(
             "check"
         };
         emit_built(env.out, command_started("generate", requested))?;
+        for notice in known {
+            emit_built(env.out, Ok(notice_value(notice)))?;
+        }
     } else if request.chatty() {
         check_stdout_write(writeln!(env.out, "{}", plan.summary))?;
     }
@@ -702,7 +712,7 @@ fn leave_out_unplaced(notices: &mut Vec<NoticeEvent>, locking: &[NoticeEvent]) -
 fn emit_generate_events(
     request: &GenerateRequest,
     env: &mut Env<'_>,
-    wiring: &Wiring<'_>,
+    wiring_notices: &[NoticeEvent],
     projected: &ProjectedManifest,
     gazelle: GazelleStatus,
     bazel_code: i32,
@@ -714,7 +724,7 @@ fn emit_generate_events(
             return Err(kept_child(env.err, bazel_code, exit));
         }
     }
-    for notice in wiring.notices.iter().chain(&projected.notices) {
+    for notice in wiring_notices.iter().chain(&projected.notices) {
         if let Err(exit) = emit_event(env.out, &notice_value(notice)) {
             return Err(kept_child(env.err, bazel_code, exit));
         }

@@ -8,21 +8,54 @@ mod tests {
     use std::fs;
     use std::io;
     use std::io::Read;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, LazyLock};
 
     const LIBC: [&str; 2] = [
         "/usr/lib/x86_64-linux-gnu/libc.so.6",
         "/usr/lib/aarch64-linux-gnu/libc.so.6",
     ];
 
+    type Members = BTreeMap<String, Member>;
+
+    static IMAGES: LazyLock<BTreeMap<String, Image>> = LazyLock::new(|| {
+        let images: Vec<(String, Manifest)> = env_rootpaths("DX_IMAGES")
+            .into_iter()
+            .map(|path| {
+                let name = path.file_name().to_owned();
+                (name, Manifest::read(&path.resolve()))
+            })
+            .collect();
+        let unique: BTreeMap<&str, &Path> = images
+            .iter()
+            .flat_map(|(_, manifest)| &manifest.layers)
+            .map(|(digest, path)| (digest.as_str(), path.as_path()))
+            .collect();
+        let layers: BTreeMap<&str, Members> = std::thread::scope(|scope| {
+            let mut readers = Vec::new();
+            for (digest, path) in unique {
+                readers.push((digest, scope.spawn(move || read_layer(path))));
+            }
+            readers
+                .into_iter()
+                .map(|(digest, reader)| (digest, reader.join().expect("read a layer")))
+                .collect()
+        });
+        images
+            .iter()
+            .map(|(name, manifest)| (name.clone(), Image::new(manifest, &layers)))
+            .collect()
+    });
+
+    #[derive(Clone)]
     enum Member {
-        File(Vec<u8>),
+        File(Arc<[u8]>),
         Link(String),
     }
 
     struct Image {
         entrypoint: Vec<String>,
-        members: BTreeMap<String, Member>,
+        members: Members,
     }
 
     impl Image {
@@ -54,22 +87,18 @@ mod tests {
             }
         }
 
-        fn read(layout: &Path) -> Self {
-            let index = json(&layout.join("index.json"));
-            let manifest = json(&blob(layout, &index["manifests"][0]));
-            let config = json(&blob(layout, &manifest["config"]));
-            let mut members = BTreeMap::new();
-            for layer in manifest["layers"].as_array().expect("layers") {
-                read_layer(&blob(layout, layer), &mut members);
+        fn new(manifest: &Manifest, layers: &BTreeMap<&str, Members>) -> Self {
+            let mut members = Members::new();
+            for (digest, _) in &manifest.layers {
+                let layer = &layers[digest.as_str()];
+                members.extend(
+                    layer
+                        .iter()
+                        .map(|(name, member)| (name.clone(), member.clone())),
+                );
             }
-            let entrypoint = config["config"]["Entrypoint"]
-                .as_array()
-                .expect("entrypoint")
-                .iter()
-                .map(|word| word.as_str().expect("a word").to_owned())
-                .collect();
             Self {
-                entrypoint,
+                entrypoint: manifest.entrypoint.clone(),
                 members,
             }
         }
@@ -80,7 +109,36 @@ mod tests {
         }
     }
 
-    fn blob(layout: &Path, descriptor: &Value) -> std::path::PathBuf {
+    struct Manifest {
+        entrypoint: Vec<String>,
+        layers: Vec<(String, PathBuf)>,
+    }
+
+    impl Manifest {
+        fn read(layout: &Path) -> Self {
+            let index = json(&layout.join("index.json"));
+            let manifest = json(&blob(layout, &index["manifests"][0]));
+            let config = json(&blob(layout, &manifest["config"]));
+            let entrypoint = config["config"]["Entrypoint"]
+                .as_array()
+                .expect("entrypoint")
+                .iter()
+                .map(|word| word.as_str().expect("a word").to_owned())
+                .collect();
+            let layers = manifest["layers"]
+                .as_array()
+                .expect("layers")
+                .iter()
+                .map(|layer| {
+                    let digest = layer["digest"].as_str().expect("digest");
+                    (digest.to_owned(), blob(layout, layer))
+                })
+                .collect();
+            Self { entrypoint, layers }
+        }
+    }
+
+    fn blob(layout: &Path, descriptor: &Value) -> PathBuf {
         let digest = descriptor["digest"].as_str().expect("digest");
         layout.join("blobs").join(digest.replace(':', "/"))
     }
@@ -105,7 +163,8 @@ mod tests {
         serde_json::from_slice(&bytes).expect("JSON")
     }
 
-    fn read_layer(path: &Path, members: &mut BTreeMap<String, Member>) {
+    fn read_layer(path: &Path) -> Members {
+        let mut members = Members::new();
         let bytes = fs::read(path).expect("layer");
         let tar: Box<dyn Read + '_> = if bytes.starts_with(&[0x1f, 0x8b]) {
             Box::new(MultiGzDecoder::new(bytes.as_slice()))
@@ -127,7 +186,7 @@ mod tests {
                     if head == b"\x7fELF" {
                         let _rest = body.read_to_end(&mut head)?;
                     }
-                    Member::File(head)
+                    Member::File(head.into())
                 }
                 _ => return Ok(()),
             };
@@ -135,15 +194,12 @@ mod tests {
             Ok(())
         })
         .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        members
     }
 
     #[test]
     fn an_image_with_extra_binaries_holds_each_of_them_beside_the_entrypoint() {
-        let path = env_rootpaths("DX_IMAGES")
-            .into_iter()
-            .find(|path| path.file_name() == "image_mixed")
-            .expect("image_mixed");
-        let image = Image::read(&path.resolve());
+        let image = &IMAGES["image_mixed"];
         assert_eq!(image.entrypoint, ["/app/hello_rs"]);
         for extra in ["/app/hello_cc", "/app/hello_go"] {
             let bytes = image.file(extra).unwrap_or_else(|| panic!("no {extra}"));
@@ -155,9 +211,8 @@ mod tests {
     fn every_demo_image_holds_the_interpreter_of_the_program_it_starts() {
         let mut dynamic = Vec::new();
         let mut fixed = Vec::new();
-        for path in env_rootpaths("DX_IMAGES") {
-            let name = path.file_name().to_owned();
-            let image = Image::read(&path.resolve());
+        for (name, image) in IMAGES.iter() {
+            let name = name.as_str();
             let program = &image.entrypoint[0];
             let bytes = image
                 .file(program)
@@ -178,8 +233,6 @@ mod tests {
             assert_eq!(loader.machine, linkage.machine, "{name}");
             dynamic.push(name);
         }
-        dynamic.sort();
-        fixed.sort();
         assert_eq!(fixed, ["image_go", "image_static", "image_zig"]);
         assert_eq!(
             dynamic,
@@ -190,13 +243,17 @@ mod tests {
                 "image_dotnet",
                 "image_dotnet_named",
                 "image_dotnet_runtime",
+                "image_elixir",
+                "image_erlang",
                 "image_java",
                 "image_java_runtime",
+                "image_lua",
                 "image_mixed",
                 "image_multi_image_amd64",
                 "image_multi_image_arm64",
                 "image_node",
                 "image_node_runtime",
+                "image_php",
                 "image_py",
                 "image_py_runtime",
             ]
@@ -206,9 +263,7 @@ mod tests {
     #[test]
     fn every_path_in_the_entrypoint_of_a_demo_image_is_in_the_image() {
         let mut missing = Vec::new();
-        for path in env_rootpaths("DX_IMAGES") {
-            let name = path.file_name().to_owned();
-            let image = Image::read(&path.resolve());
+        for (name, image) in IMAGES.iter() {
             let mut flag = "";
             for word in &image.entrypoint {
                 let target = word.strip_prefix('@').unwrap_or(word);
@@ -233,9 +288,9 @@ mod tests {
     #[test]
     fn a_demo_image_holds_its_program_once() {
         let mut checked = Vec::new();
-        for path in env_rootpaths("DX_IMAGES") {
-            let name = path.file_name().to_owned();
-            let (program, upstream) = match name.as_str() {
+        for (name, image) in IMAGES.iter() {
+            let name = name.as_str();
+            let (program, upstream) = match name {
                 "image" | "image_static" => ("hello_rs", "hello_rs_upstream"),
                 "image_cc" => ("hello_cc", "hello_cc_upstream"),
                 "image_go" => ("hello_go", "hello_go_upstream_/hello_go_upstream"),
@@ -243,7 +298,6 @@ mod tests {
                 "image_py" | "image_py_runtime" => ("hello_py", "hello_py_upstream"),
                 _ => continue,
             };
-            let image = Image::read(&path.resolve());
             let copy = format!("app/{program}");
             assert!(
                 matches!(image.members.get(&copy), Some(Member::File(_))),
@@ -260,7 +314,6 @@ mod tests {
             }
             checked.push(name);
         }
-        checked.sort();
         assert_eq!(
             checked,
             [
@@ -273,6 +326,21 @@ mod tests {
                 "image_static",
             ]
         );
+    }
+
+    #[test]
+    fn a_launcher_finds_its_descriptor_beside_the_program_of_a_demo_image() {
+        for (name, descriptor) in [
+            ("image_elixir", "/app/hello_elixir.launch"),
+            ("image_erlang", "/app/hello_erlang.launch"),
+            ("image_lua", "/app/hello_lua.luaentry"),
+            ("image_php", "/app/hello_php_upstream.launch"),
+        ] {
+            assert!(
+                IMAGES[name].file(descriptor).is_some(),
+                "{name}: no {descriptor}"
+            );
+        }
     }
 
     #[test]

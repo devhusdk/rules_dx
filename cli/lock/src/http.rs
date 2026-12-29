@@ -1,4 +1,8 @@
+use std::env;
+
+use dx_http::credential_helper::CredentialHelpers;
 use dx_http::{Client, Settings};
+use dx_process_core::CREDENTIAL_HELPERS_ENV;
 
 use crate::{Download, Error, Fetch};
 
@@ -12,7 +16,7 @@ impl HttpFetch {
     pub fn accepting(&self, url: &str, accept: &str) -> Result<Vec<u8>, Error> {
         self.client()?
             .bytes(url, &[("Accept", accept)], BODY_LIMIT)
-            .map_err(lock_error)
+            .map_err(|error| self.lock_error(error))
     }
 
     fn client(&self) -> Result<&Client, Error> {
@@ -22,7 +26,40 @@ impl HttpFetch {
     #[must_use]
     #[inline]
     pub fn new() -> Self {
-        Self(Client::for_downloads(Settings::default(), None).map_err(lock_error))
+        Self::over(
+            Client::for_downloads(Settings::default(), None)
+                .and_then(|client| client.with_netrc(|name| env::var(name).ok()))
+                .map(|client| {
+                    let helpers = env::var(CREDENTIAL_HELPERS_ENV)
+                        .ok()
+                        .and_then(|text| CredentialHelpers::decode(&text));
+                    client.with_credential_helpers(helpers)
+                }),
+        )
+    }
+
+    fn over(client: Result<Client, dx_http::Error>) -> Self {
+        Self(client.map_err(|error| Error::new(error.to_string())))
+    }
+
+    fn lock_error(&self, error: dx_http::Error) -> Error {
+        let hint = match (&self.0, &error) {
+            (Ok(client), dx_http::Error::Status { url, code }) => {
+                client.credential_hint(url, *code)
+            }
+            _ => None,
+        };
+        let hint = hint.map(|hint| format!("; {hint}")).unwrap_or_default();
+        match error {
+            dx_http::Error::Status { code: 404, .. } => Error::missing(format!("HTTP 404{hint}")),
+            dx_http::Error::Status { code, .. } => Error::new(format!("HTTP {code}{hint}")),
+            other @ (dx_http::Error::Config(_)
+            | dx_http::Error::Blocked(_)
+            | dx_http::Error::Transport { .. }
+            | dx_http::Error::TooLarge { .. }
+            | dx_http::Error::Tried(_)
+            | dx_http::Error::Write { .. }) => Error::new(other.to_string()),
+        }
     }
 }
 
@@ -45,20 +82,7 @@ impl Fetch for HttpFetch {
     fn sha256(&self, url: &str) -> Result<String, Error> {
         self.client()?
             .sha256(url, &[], BODY_LIMIT)
-            .map_err(lock_error)
-    }
-}
-
-fn lock_error(error: dx_http::Error) -> Error {
-    match error {
-        dx_http::Error::Status { code: 404, .. } => Error::missing("HTTP 404"),
-        dx_http::Error::Status { code, .. } => Error::new(format!("HTTP {code}")),
-        other @ (dx_http::Error::Config(_)
-        | dx_http::Error::Blocked(_)
-        | dx_http::Error::Transport { .. }
-        | dx_http::Error::TooLarge { .. }
-        | dx_http::Error::Tried(_)
-        | dx_http::Error::Write { .. }) => Error::new(other.to_string()),
+            .map_err(|error| self.lock_error(error))
     }
 }
 
@@ -106,11 +130,11 @@ mod tests {
     }
 
     fn with_config(settings: Settings, config: &Path) -> HttpFetch {
-        HttpFetch(Client::downloads_with(settings, Some(config), |_| None).map_err(lock_error))
+        HttpFetch::over(Client::downloads_with(settings, Some(config), |_| None))
     }
 
     fn plain() -> HttpFetch {
-        HttpFetch(Client::downloads_with(plain_settings(), None, |_| None).map_err(lock_error))
+        HttpFetch::over(Client::downloads_with(plain_settings(), None, |_| None))
     }
 
     #[test]
@@ -135,6 +159,21 @@ mod tests {
     fn a_missing_archive_names_the_status() {
         let url = serve(&[("404 Not Found", "gone")]);
         assert_eq!(plain().sha256(&url), Err(Error::missing("HTTP 404")));
+    }
+
+    #[test]
+    fn a_refused_download_says_where_to_put_the_credential() {
+        let url = serve(&[("401 Unauthorized", "no")]);
+        let fetch = HttpFetch::over(
+            Client::downloads_with(plain_settings(), None, |_| None)
+                .and_then(|client| client.with_netrc(|_| None)),
+        );
+        assert_eq!(
+            fetch.sha256(&url),
+            Err(Error::new(
+                "HTTP 401; if it needs credentials, add `machine 127.0.0.1 login <user> password <token>` to ~/.netrc"
+            ))
+        );
     }
 
     fn configured(text: &str) -> HttpFetch {

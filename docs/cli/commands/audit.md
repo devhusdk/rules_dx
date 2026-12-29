@@ -134,7 +134,7 @@ A relative destination is relative to the workspace root, and its parent directo
 - Each advisory is a `vulnerability`, `unsound`, `unmaintained`, `notice` or `yanked`. Every kind fails the run unless `fail_on` in `security.toml` says otherwise.
 - Databases often publish one vulnerability under several IDs, such as a `GHSA` and a `PYSEC`. These are one finding with the rated severity, listed as `GHSA-... (also CVE-..., PYSEC-...; severity ...)`. You can accept it by any of those IDs.
 - Critical, high and unscored advisories are errors, medium and moderate are warnings, low is info.
-- A stale, missing or unreadable lock file, or one with merge conflict markers, fails the run. For a stale lock, run `dx generate --apply`.
+- A stale, missing or unreadable lock file, or one with merge conflict markers, fails the run. For a stale lock, run `dx generate --apply`. A `pubspec.lock` or Maven lock that `dx` has not written yet records no inputs, so it is assessed as it is.
 - A package dx can't assess (unparsable version, or not from a public registry) makes the run exit `1`. See [Packages outside a registry](#packages-outside-a-registry). Directories inside the workspace are skipped.
 
 ### Bazel modules
@@ -258,7 +258,7 @@ Expiry uses today's UTC date. `DX_AUDIT_TODAY=YYYY-MM-DD` pins it.
 
 ## `license.toml`
 
-Without a `license.toml`, `dx license` assumes you ship your software to others. Then only permissive licenses pass (those the [Blue Oak Council list](https://blueoakcouncil.org/list) rates Model, Gold, Silver or Bronze, such as MIT, Apache-2.0, BSD and ISC). Every license finding is an error. A list you set replaces the built-in one, and your `blocked`, `deny` and `review` lists win over built-in permissive ones. Every key is in the [config reference](config.md#licensetoml).
+Without a `license.toml`, `dx license` assumes you ship your software to others. Then only permissive licenses pass (those the [Blue Oak Council list](https://blueoakcouncil.org/list) rates Model, Gold, Silver or Bronze, such as MIT, Apache-2.0, BSD and ISC, and Perl's `Artistic-1.0-Perl`). Every license finding is an error. A list you set replaces the built-in one, and your `blocked`, `deny` and `review` lists win over built-in permissive ones. Every key is in the [config reference](config.md#licensetoml).
 
 ```toml
 [policy]
@@ -287,7 +287,8 @@ text_present = true
 - A license id may be in only one list. To move an id, also set the list it was in.
 - `[distribution] internal` takes label patterns (`//...`, `//pkg/...`, `//pkg:all` or one label). An internal run fails only on `blocked`, and only when the patterns cover every scope.
 - When distributed, `MIT`, `Apache-2.0` and the BSD licenses need their text, or you get `license/missing-notice-text`. `--accept` doesn't cover it: add the text to an `[[inventory]]` entry, or write the `[[exception]]` yourself.
-- `dx license` reads licenses only for cargo crates and Bazel modules. Everything else needs `[[inventory]]` (`package`, `family`, `license`, `versions`), or it is `UNKNOWN`. `versions = "*"` matches every version. In `ansible`, `bazel`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` it is one exact version or `*`.
+- `dx license` reads licenses for cargo crates, npm packages, Bazel modules, Composer packages, Ruby gems and CPAN distributions. An npm license comes from the fetched tarball, or from the registry when the tarball isn't on disk (not with `--offline`). Gem and CPAN licenses, and the license texts of gems and Composer and CPAN packages, come from the fetched archives. A gem whose archive isn't on disk takes its license from the gem server in `Gemfile.lock` (not with `--offline`). Everything else needs `[[inventory]]` (`package`, `family`, `license`, `versions`), or it is `UNKNOWN`. `versions = "*"` matches every version. In `ansible`, `bazel`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` it is one exact version or `*`.
+- A `LICENSE`, `LICENCE`, `COPYING` or `UNLICENSE` file in a fetched cargo crate or npm tarball counts as the text. A tarball Bazel didn't fetch, such as a binary for another platform, can't be checked.
 - `text_present = true` says the text ships with the package. Or pin it with `texts = [{ url = "https://...", sha256 = "<hex>" }]`, adding `member` and `text_sha256` for a file inside an archive. `redistributable = false` and `copyright = [...]` are also accepted.
 - `[[exception]]` needs `package`, `family`, `license`, `versions`, `reason` and `expires`. Expired and unmatched entries fail, as in `security.toml`.
 

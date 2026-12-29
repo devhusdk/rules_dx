@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "java",
 	"title": "Java",
+	"test_layout": "under `src/test/java/`",
 	"family": "core",
 	"ecosystems": ["maven"],
 	"semver": false,

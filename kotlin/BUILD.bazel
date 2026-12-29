@@ -11,6 +11,7 @@ exports_files([
     "README.md",
     "defs.bzl",
     "lang.json",
+    "proto.bzl",
 ])
 
 module_srcs(name = "module_srcs")
@@ -28,6 +29,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "proto.bzl",
     ],
     visibility = ["//visibility:public"],
 )

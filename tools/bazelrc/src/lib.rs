@@ -292,7 +292,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 31] = [
+const RESOURCE_FLAGS: [Flag; 33] = [
     (
         "common --local_resources=ios_simulator=1",
         "Run one iOS simulator test at a time, and let Bazel schedule it.",
@@ -354,20 +354,16 @@ const RESOURCE_FLAGS: [Flag; 31] = [
         "Drop repository cache downloads unused for 30 days.",
     ),
     (
-        "common --experimental_repository_cache_gc_idle_delay=10s",
-        "Collect the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
-    ),
-    (
         "common --repo_contents_cache_gc_max_size=80G",
         "Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.",
     ),
     (
         "common --repo_contents_cache_gc_idle_delay=10s",
-        "Collect the repository contents cache once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
+        "Collect the repository contents cache and the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
     ),
     (
         "common --repo_contents_cache_gc_min_free_space=20G",
-        "After each command, collect the least recently used repository contents cache entries until the disk has 20 GB free.",
+        "When a command fetches a repository or ends, delete the least recently used downloads, then repository contents, until the disk has 20 GB free.",
     ),
     (
         "common --experimental_repo_contents_cache_read_only",
@@ -417,6 +413,18 @@ const RESOURCE_FLAGS: [Flag; 31] = [
         "build --worker_max_instances=DxQualityParse=HOST_CPUS*4",
         "Run four quality parse workers per CPU, as for plans.",
     ),
+    (
+        "build --worker_max_instances=DxRealQualityFormat=HOST_CPUS",
+        "Run one format worker per CPU. These actions reserve CPU and memory, which bounds how many run at once.",
+    ),
+    (
+        "build --worker_max_instances=DxRealQualityLint=HOST_CPUS",
+        "Run one lint worker per CPU. These actions reserve CPU and memory, which bounds how many run at once.",
+    ),
+    (
+        "build --worker_max_instances=DxRealQualityTypecheck=HOST_CPUS",
+        "Run one typecheck worker per CPU. These actions reserve CPU and memory, which bounds how many run at once.",
+    ),
 ];
 
 const SANDBOX_FLAGS: [Flag; 5] = [
@@ -442,7 +450,7 @@ const SANDBOX_FLAGS: [Flag; 5] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 3] = [
+const OUTPUT_PATH_FLAGS: [Flag; 4] = [
     (
         "common:linux --experimental_output_paths=strip",
         "On Linux, drop the configuration from output paths of actions that support it.",
@@ -454,6 +462,10 @@ const OUTPUT_PATH_FLAGS: [Flag; 3] = [
     (
         "common:rules_xcodeproj --experimental_output_paths=off",
         "Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.",
+    ),
+    (
+        "common --noexperimental_use_platforms_in_output_dir_legacy_heuristic",
+        "Name a platform's output directory after its whole label, so two platforms with the same name never share one.",
     ),
 ];
 

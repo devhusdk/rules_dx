@@ -152,14 +152,16 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 }
 
 func ownerKindsKey(kinds map[string]rule.KindInfo) string {
-	var differing strings.Builder
-	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
-		registered, known := registeredKinds()[kind]
-		if fills := fillsAttrs(kinds[kind]); !known || fills != fillsAttrs(registered) {
-			differing.WriteString("\x00" + kind + "\x00" + strconv.FormatBool(fills))
+	var differing []string
+	all := registeredKinds()
+	for kind, info := range kinds {
+		registered, known := all[kind]
+		if fills := fillsAttrs(info); !known || fills != fillsAttrs(registered) {
+			differing = append(differing, "\x00"+kind+"\x00"+strconv.FormatBool(fills))
 		}
 	}
-	return differing.String()
+	slices.Sort(differing)
+	return strings.Join(differing, "")
 }
 
 func (f *ownerFinder) claimElsewhere(in starlarkScope) {
@@ -449,6 +451,20 @@ func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) 
 	return f
 }
 
+func originalKind(c *config.Config, kinds map[string]rule.KindInfo) func(wrapped string) (string, bool) {
+	if len(c.KindMap) == 0 {
+		return func(wrapped string) (string, bool) {
+			_, ok := kinds[wrapped]
+			return wrapped, ok
+		}
+	}
+	mapped := writtenKinds(c, kinds)
+	return func(wrapped string) (string, bool) {
+		original, ok := mapped[wrapped]
+		return original, ok
+	}
+}
+
 func writtenKinds(c *config.Config, kinds map[string]rule.KindInfo) map[string]string {
 	original := make(map[string]string, len(kinds))
 	if len(c.KindMap) == 0 {
@@ -544,7 +560,7 @@ func (f *ownerFinder) resolve(name string, in *starlarkFile, top bool) ownerSymb
 		if symbol, loaded := in.loads[name]; loaded {
 			external := f.external(symbol.from)
 			switch {
-			case f.fromRulesDx(symbol.from) && symbol.from.Pkg == deployPackage:
+			case f.fromRulesDx(symbol.from) && (symbol.from.Pkg == deployPackage || bundleRules[symbol.name]):
 				return ownerSymbol{}
 			case f.fromRulesDx(symbol.from):
 				return ownerSymbol{class: ourRule, kind: symbol.name}

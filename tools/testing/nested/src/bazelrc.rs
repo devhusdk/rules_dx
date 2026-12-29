@@ -3,6 +3,12 @@ use crate::layout::{REPO_CONTENTS, install_base};
 use crate::shared::Shares;
 use std::path::Path;
 
+pub const PATH_MAPPING_STRATEGIES: &str = if cfg!(windows) {
+    "local,hardlink-sandbox"
+} else {
+    "processwrapper-sandbox,local"
+};
+
 pub const MAX_IDLE_SECS: u32 = 60;
 
 pub const CPUS: u32 = 2;
@@ -84,7 +90,6 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
                 ),
             ]);
             text.push_str("common --repo_contents_cache_gc_idle_delay=1s\n");
-            text.push_str("common --experimental_repository_cache_gc_idle_delay=1s\n");
         }
         None => text.push_str("common --disk_cache=\n"),
     }

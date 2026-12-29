@@ -5,6 +5,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
@@ -25,7 +26,16 @@ var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testName
 type javaLang struct{ *common.SingleLang }
 
 func (l *javaLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
-	return l.Finish(args, common.FinishResourceLibrary)
+	return l.Finish(args, finishJava)
+}
+
+func finishJava(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	result := common.FinishResourceLibrary(args, kinds, rep)
+	plugins := common.FinishProcessorPaths(args)
+	result.Gen = append(result.Gen, plugins.Gen...)
+	result.Imports = append(result.Imports, plugins.Imports...)
+	result.Empty = append(result.Empty, plugins.Empty...)
+	return result
 }
 
 func NewLanguage() language.Language { return &javaLang{newSingleLang()} }
@@ -33,6 +43,7 @@ func NewLanguage() language.Language { return &javaLang{newSingleLang()} }
 func newSingleLang() *common.SingleLang {
 	return common.NewClassLang(common.ClassLangSpec{
 		Projects:       sourceRoots,
+		MavenLayout:    true,
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,
@@ -50,6 +61,8 @@ func newSingleLang() *common.SingleLang {
 		Android:        true,
 		External:       "maven",
 		Resources:      true,
+		Processors:     true,
+		PluginKind:     common.JavaPluginKind,
 		Tests: &common.TestSpec{
 			PackageNames: []string{"package-info"},
 			Kind:         TestKind,

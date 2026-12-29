@@ -81,6 +81,7 @@ fn diagnostics(out: &str) -> Vec<serde_json::Value> {
 fn package_licenses(out: &str) -> Vec<(String, String)> {
     diagnostics(out)
         .iter()
+        .filter(|diagnostic| diagnostic.get("package").is_some())
         .map(|diagnostic| {
             let package = &diagnostic["package"];
             (

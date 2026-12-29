@@ -27,11 +27,12 @@ var kotlinTestFrameworks = []string{kotlinTestJupiter, kotlinTestJUnit4, "kotlin
 var kotlinTestAnnotations = []string{"AfterTest", "BeforeTest", "Ignore", "Test", "*"}
 
 type mavenManifest struct {
-	packages map[string][]string
-	classes  map[string][]string
-	listed   map[string]bool
-	bundles  map[string][]string
-	locked   map[string]bool
+	packages   map[string][]string
+	classes    map[string][]string
+	listed     map[string]bool
+	bundles    map[string][]string
+	locked     map[string]bool
+	processors map[string][]string
 }
 
 func KotlinTestAnnotationOwners(c *config.Config, names []string) []string {
@@ -62,6 +63,7 @@ func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 		} `json:"artifacts"`
 		Packages map[string][]string            `json:"packages"`
 		Split    map[string]map[string][]string `json:"split_package_classes"`
+		Services map[string]map[string][]string `json:"services"`
 	}
 	if err := json.Unmarshal(content, &lock); err != nil {
 		return nil, err
@@ -69,7 +71,12 @@ func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 	if lock.Packages == nil {
 		return nil, fmt.Errorf("no packages map; pin it with rules_jvm_external lock format v2 or later")
 	}
-	m := &mavenManifest{packages: map[string][]string{}, classes: map[string][]string{}}
+	m := &mavenManifest{packages: map[string][]string{}, classes: map[string][]string{}, processors: map[string][]string{}}
+	for coord, services := range lock.Services {
+		if classes := services[annotationProcessorService]; len(classes) > 0 {
+			m.processors[MavenTargetName(coord)] = classes
+		}
+	}
 	add := func(targets map[string][]string, name, target string) {
 		if !slices.Contains(targets[name], target) {
 			targets[name] = append(targets[name], target)
@@ -183,8 +190,12 @@ func mavenEscape(s string) string {
 	return s
 }
 
+func (m *mavenManifest) Conjoined(name string) bool {
+	return name == kotlinTest+".*" && len(m.packages[name]) > 0
+}
+
 func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
-	if frameworks := m.packages[name]; name == kotlinTest+".*" && len(frameworks) > 0 {
+	if frameworks := m.packages[name]; m.Conjoined(name) {
 		return append(m.labels(repo, frameworks), m.labels(repo, m.packages[kotlinTest])...), ""
 	}
 	keys := append([]string{name}, JVMCandidates(name)...)

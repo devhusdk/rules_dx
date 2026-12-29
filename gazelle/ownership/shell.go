@@ -11,6 +11,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 const (
@@ -40,6 +41,9 @@ func (l *leftovers) shellProgram(name string) (kind string, program common.Progr
 	if !isShell(path.Base(name)) {
 		return "", program, false
 	}
+	if isBats(name) {
+		return namedShellProgram(name)
+	}
 	head := l.heads.read(name, sniffBytes)
 	if !head.ok || !slices.Contains(runnableShells, common.Shebang(head.data)) {
 		return "", program, false
@@ -54,12 +58,20 @@ func namedShellProgram(name string) (kind string, program common.Program, ok boo
 		return "", program, false
 	}
 	program = common.Program{Source: name, Binary: target, Srcs: []string{name}}
+	if isBats(name) {
+		if !strings.HasSuffix(stem, common.UnitTestName("")) {
+			program.Binary = common.UnitTestName(target)
+		}
+		return shellTestKind, program, true
+	}
 	if stem != name && strings.HasSuffix(stem, common.UnitTestName("")) {
 		return shellTestKind, program, true
 	}
 	program.Binary = common.BinaryName(target)
 	return shellBinaryKind, program, true
 }
+
+func isBats(name string) bool { return path.Ext(name) == ".bats" }
 
 func (l *leftovers) shellMain(r *rule.Rule) (string, bool) {
 	if r == nil || !slices.Contains(shellProgramKinds, r.Kind()) {
@@ -122,9 +134,87 @@ func (l *leftovers) splitShell(entries *common.Entries, claimants []common.Claim
 		}
 	}
 	for _, p := range kept {
+		if p.Rule.Kind() == shellBinaryKind {
+			l.targets[strings.TrimPrefix(p.Source, args.Rel+"/")] = ":" + p.Rule.Name()
+		}
+	}
+	for _, p := range kept {
+		source := strings.TrimPrefix(p.Source, args.Rel+"/")
+		if content, ok := common.ReadReported(l.rep.Fail, languageName, args.Dir, args.Rel, source); ok {
+			l.setData(p.Rule, []common.SourceFile{{Name: source, Content: content}})
+		}
 		rules = append(rules, p.Rule)
 	}
 	return rules, append(claimants, claims...), library
+}
+
+func ownsMissing(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry }
+
+func programTargets(args language.GenerateArgs, kinds map[string]rule.KindInfo) map[string]string {
+	targets := make(map[string]string)
+	if args.File == nil {
+		return targets
+	}
+	for _, r := range args.File.Rules {
+		if r.Kind() != shellBinaryKind {
+			continue
+		}
+		if mains := common.BinaryMain(args.File, r); len(mains) == 1 && isShell(path.Base(mains[0])) {
+			targets[mains[0]] = ":" + r.Name()
+		}
+	}
+	return targets
+}
+
+func (l *leftovers) setData(r *rule.Rule, sources []common.SourceFile) {
+	if !slices.Contains(shellProgramKinds, r.Kind()) {
+		return
+	}
+	args := l.args
+	args.RegularFiles = l.walked()
+	var data []string
+	for _, source := range sources {
+		sourced := shellReferences(args.Config, path.Join(args.Rel, source.Name), source.Content)
+		for _, name := range scriptFolderReferences(source.Content) {
+			file := path.Join(path.Dir(source.Name), name)
+			if file == source.Name || !slices.Contains(args.RegularFiles, file) || slices.Contains(sourced, path.Join(args.Rel, file)) {
+				continue
+			}
+			if target, ok := l.targets[file]; ok {
+				file = target
+			}
+			data = append(data, file)
+		}
+	}
+	slices.Sort(data)
+	common.NewEntries(args, l.kinds).Set(r, "data", slices.Compact(data), ownsMissing)
+}
+
+const (
+	scriptPath   = `(?:\$0|\$\{0\}|\$BASH_SOURCE|\$\{BASH_SOURCE(?:\[0\])?\})`
+	scriptDir    = `\$\(dirname (?:-- )?"?` + scriptPath + `"?\)`
+	scriptFolder = `(?:` + scriptDir + `|\$\(cd (?:-- )?"?` + scriptDir + `"?(?: *>/dev/null)?(?: 2>&1)? && pwd(?: -P)?\)|\$\{(?:0|BASH_SOURCE(?:\[0\])?)%/\*\})`
+)
+
+var folderVariable = regexp.MustCompile(`(?m)(?:^|[; \t])([A-Za-z_][A-Za-z0-9_]*)="?` + scriptFolder + `"?(?:$|[; \t])`)
+
+func scriptFolderReferences(content []byte) []string {
+	folders := []string{scriptFolder}
+	for _, match := range folderVariable.FindAllSubmatch(content, -1) {
+		name := string(match[1])
+		folders = append(folders, `\$`+name+`\b`, `\$\{`+name+`\}`)
+	}
+	reference := regexp.MustCompile(`(?:` + strings.Join(folders, "|") + `)"?/([A-Za-z0-9_./+-]+)`)
+	var names []string
+	for _, match := range reference.FindAllSubmatchIndex(content, -1) {
+		if rest := content[match[1]:]; len(rest) > 0 && strings.IndexByte("$`{*?[\\", rest[0]) >= 0 {
+			continue
+		}
+		if name := path.Clean(string(content[match[2]:match[3]])); path.Base(name) != ".." && name != "." {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func (l *leftovers) staysInLibrary(entries *common.Entries, kind string, program common.Program) bool {
@@ -171,6 +261,7 @@ func (l *leftovers) sourcedScripts() map[string]bool {
 
 var (
 	sourceCommand   = regexp.MustCompile(`(?m)(?:^|[;&|({!]|\b(?:then|do|else|if|elif|while|until|command|builtin)[ \t])[ \t]*(?:source|\.)[ \t]+`)
+	loadCommand     = regexp.MustCompile(`(?m)^[ \t]*load[ \t]+`)
 	sourceDirective = regexp.MustCompile(`(?m)^[ \t]*#[ \t]*shellcheck[ \t](?:[^\n]*[ \t])?source=([^ \t\r\n]+)`)
 )
 
@@ -182,6 +273,12 @@ func shellReferences(c *config.Config, file string, content []byte) []string {
 		words = append(words, strings.Replace(strings.Trim(string(match[1]), `"'`), "SCRIPTDIR", expansion, 1))
 	}
 	text := string(content)
+	if isBats(file) {
+		for _, match := range loadCommand.FindAllStringIndex(text, -1) {
+			word := shellWord(text[match[1]:])
+			words = append(words, word, word+".bash")
+		}
+	}
 	for _, match := range sourceCommand.FindAllStringIndex(text, -1) {
 		words = append(words, shellWord(text[match[1]:]))
 	}

@@ -4,7 +4,7 @@ use prost::Message;
 use serde::Deserialize;
 
 use super::common::ParseError;
-use super::jvm_diagnostics::unnamed_jars;
+use super::jvm_diagnostics::{relocated_jars, unnamed_jars};
 use super::rust_unused_deps::UnusedDependency;
 
 pub const RULE_ID: &str = "unused_deps";
@@ -160,10 +160,18 @@ pub fn parse_unused_dependencies(
     tool: &'static str,
     map: &[u8],
     jdeps: &[u8],
+    log: Option<&[u8]>,
 ) -> Result<Vec<UnusedDependency>, ParseError> {
     let deps_map = read_map(tool, map)?;
-    let used =
+    let mut used =
         used_jars(jdeps, &UNUSED_KINDS).map_err(|detail| ParseError::Shape { detail, tool })?;
+    if let Some(log) = log {
+        used.extend(
+            relocated_jars(tool, log)?
+                .iter()
+                .map(|jar| config_free(jar)),
+        );
+    }
     Ok(deps_map
         .deps
         .iter()
@@ -344,7 +352,7 @@ mod tests {
     fn names_the_dependency_whose_jar_is_not_used() {
         let mut jdeps = dependency("a.jar", 0);
         jdeps.extend(dependency("b.jar", 3));
-        let found = parse_unused_dependencies("javac", MAP.as_bytes(), &jdeps).unwrap();
+        let found = parse_unused_dependencies("javac", MAP.as_bytes(), &jdeps, None).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].label, "//b:idle");
         assert_eq!(found[0].target, "lib");
@@ -357,7 +365,7 @@ mod tests {
 {"dep":"//b:idle","jars":["bazel-out/cfg/bin/b.jar"]}"#;
         let mut jdeps = dependency("bazel-out/k8-fastbuild-ST-1/bin/a.jar", 0);
         jdeps.extend(dependency("bazel-out/k8-fastbuild-ST-1/bin/b.jar", 2));
-        let found = parse_unused_dependencies("kotlinc", map.as_bytes(), &jdeps).unwrap();
+        let found = parse_unused_dependencies("kotlinc", map.as_bytes(), &jdeps, None).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].label, "//b:idle");
     }
@@ -366,7 +374,7 @@ mod tests {
     fn kotlin_marks_the_idle_jar_with_kind_two() {
         let mut jdeps = dependency("a.jar", 0);
         jdeps.extend(dependency("b.jar", 2));
-        let found = parse_unused_dependencies("kotlinc", MAP.as_bytes(), &jdeps).unwrap();
+        let found = parse_unused_dependencies("kotlinc", MAP.as_bytes(), &jdeps, None).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].label, "//b:idle");
     }
@@ -376,7 +384,17 @@ mod tests {
         let mut jdeps = vec![0x18, 0x01];
         jdeps.extend(dependency("a.jar", 0));
         jdeps.extend(dependency("b.jar", 1));
-        let found = parse_unused_dependencies("javac", MAP.as_bytes(), &jdeps).unwrap();
+        let found = parse_unused_dependencies("javac", MAP.as_bytes(), &jdeps, None).unwrap();
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_jar_relocating_a_named_package_is_not_unused() {
+        let map = MAP.replace("\"b.jar\"", "\"bazel-out/cfg/bin/b.jar\"");
+        let jdeps = dependency("a.jar", 0);
+        let log = br#"{"tool":"kotlinc","exit":0,"diagnostics":[],"relocated_jars":["bazel-out/k8-opt/bin/b.jar"]}"#;
+        let found =
+            parse_unused_dependencies("kotlinc", map.as_bytes(), &jdeps, Some(log)).unwrap();
         assert!(found.is_empty(), "{found:?}");
     }
 
@@ -389,21 +407,25 @@ mod tests {
             &[0x0e, 0x01],
         ] {
             assert!(
-                parse_unused_dependencies("javac", MAP.as_bytes(), jdeps)
+                parse_unused_dependencies("javac", MAP.as_bytes(), jdeps, None)
                     .err()
                     .is_some(),
                 "{jdeps:?}"
             );
         }
         assert!(
-            parse_unused_dependencies("javac", b"{", &[])
+            parse_unused_dependencies("javac", b"{", &[], None)
                 .err()
                 .is_some()
         );
-        assert!(parse_unused_dependencies("javac", b"", &[]).err().is_some());
+        assert!(
+            parse_unused_dependencies("javac", b"", &[], None)
+                .err()
+                .is_some()
+        );
         let bad_line = format!("{MAP}\n{{\"other\":1}}");
         assert!(
-            parse_unused_dependencies("javac", bad_line.as_bytes(), &[])
+            parse_unused_dependencies("javac", bad_line.as_bytes(), &[], None)
                 .err()
                 .is_some()
         );

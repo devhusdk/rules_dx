@@ -275,7 +275,7 @@ func TestASplitOfALibraryStays(t *testing.T) {
 				return fmt.Sprintf("\n%s(\n    name = %q,\n    %s = %s,\n)\n", tc.kind, target, attr, value(base))
 			}
 			split := files{"one." + attr: value("A"), "two." + attr: value("B")}
-			fixture.Rerun(t, composedByName()[tc.lang],
+			fixture.RerunAt(t, composedByName()[tc.lang], packageRel(tc.lang),
 				fmt.Sprintf("load(\"@rules_dx//%s:defs.bzl\", %q)\n", tc.lang, tc.kind)+rule("one", "A")+rule("two", "B"),
 				fixture.Step{Write: files{name("A"): tc.first, name("B"): tc.second}, Want: split},
 				fixture.Step{Write: files{name("C"): tc.later}, Want: files{
@@ -308,8 +308,8 @@ java_library(
     srcs = ["A.java"],
 )
 `
-	extra := `java_library "demo" in pkg/demo/BUILD.bazel lists :extra in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`
-	fixture.Rerun(t, composedByName()["java"], build,
+	extra := `java_library "demo" in src/main/java/pkg/demo/BUILD.bazel lists :extra in deps, and none of its sources imports it; "dx check --apply src/main/java/pkg/demo" removes it, a "# keep" comment on the line keeps it`
+	fixture.RerunAt(t, composedByName()["java"], packageRel("java"), build,
 		fixture.Step{
 			Write: map[string]string{
 				"A.java":     "package demo;\n\nclass A {}\n",

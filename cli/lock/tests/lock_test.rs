@@ -329,6 +329,27 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_lock_and_state_file_stay_links() {
+        let (set, archives) = (set(), Archives::default());
+        let real = set.path().join("real");
+        fs::create_dir_all(&real).expect("real");
+        for name in ["fixture.lock.json", "fixture.state"] {
+            fs::write(real.join(name), "").expect("target");
+            std::os::unix::fs::symlink(Path::new("real").join(name), set.path().join(name))
+                .expect("link");
+        }
+        let mut upgraded = args(set.path(), false);
+        upgraded.upgrade_all = true;
+        let outcome = run(&spec(), &upgraded, &registry(), &archives);
+        assert_eq!(outcome, Ok(Outcome::Written));
+        for name in ["fixture.lock.json", "fixture.state"] {
+            assert!(set.path().join(name).is_symlink(), "{name}");
+            assert_ne!(text(&real.join(name)), "", "{name}");
+        }
+    }
+
     #[test]
     fn the_first_run_writes_the_golden_lock_and_the_state_file() {
         let (set, registry, archives) = (set(), registry(), Archives::default());
@@ -1275,7 +1296,7 @@ mod tests {
         for (bytes, reason) in [
             (
                 &b"<<<<<<< HEAD\n{}\n"[..],
-                "merge conflict marker on line 1",
+                "has a merge conflict marker on line 1; resolve the conflict first",
             ),
             (&b"{\"ecosystem\": "[..], "cannot read the lock"),
             (&b"\xff\xfe"[..], "cannot read the lock"),
@@ -1294,6 +1315,8 @@ mod tests {
                 .to_string();
                 assert!(error.starts_with(lock), "{error}");
                 assert!(error.contains(reason), "{error}");
+                assert!(error.matches(reason).count() == 1, "{error}");
+                assert!(!error.contains("first; resolve"), "{error}");
                 assert_eq!(*parts.0.borrow(), Vec::<String>::new(), "resolved");
                 assert_eq!(fs::read(set.path().join(lock)).expect(lock), bytes);
             }
@@ -1381,6 +1404,7 @@ mod tests {
                 "swift_cxx_standard": "c++20",
                 "swift_declared_traits": {"Quiet": [], "default": ["Quiet"]},
                 "swift_requests": {"b": [{"name": "Quiet", "traits": ["Fast"]}]},
+                "swift_resources": {"A": {"resources": ["Sources/A/a.json"], "copied_resources": ["Sources/A/b"]}},
                 "swift_products": {"A": ["A"]},
                 "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
             }),

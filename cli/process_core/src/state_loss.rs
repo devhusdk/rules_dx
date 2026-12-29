@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 const RESTART: &str = "server needs to be killed, because";
 const RESTART_OPTIONS: &str = "following startup options are different";
 const ONLY_IN: &str = "- Only in ";
+const OPTIONS_DIFFER: &str = "the startup options differ";
 const OTHER_BAZEL: &str = "the running server was another Bazel version";
 const OTHER_VERSION: &str = "Killing running server because it is using another version";
 const UNRESPONSIVE: &str = "Killed non-responsive server process";
@@ -55,8 +56,9 @@ const VALUES_LAST: [&str; 2] = ["'", "<default>"];
 const HIDDEN: &str = " more have changed";
 const ALIAS_PACKAGE: &str = "//config:";
 const COVERAGE_MODE: &str = "--collect_code_coverage";
-const COVERAGE_SWITCH: [&str; 3] = [
+const COVERAGE_SWITCH: [&str; 4] = [
     COVERAGE_MODE,
+    "--generate_llvm_lcov",
     "--instrument_test_targets",
     "--instrumentation_filter",
 ];
@@ -89,9 +91,73 @@ impl Kind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    names: Vec<String>,
+    shortened: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
+    pub changed: Option<Changed>,
     pub detail: String,
     pub kind: Kind,
+}
+
+impl Event {
+    #[inline]
+    #[must_use]
+    pub const fn new(kind: Kind, detail: String) -> Self {
+        Self {
+            changed: None,
+            detail,
+            kind,
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn options_changed(names: &[String]) -> Self {
+        let names = dashed(names);
+        let ((head, tail), listed) = match names.as_slice() {
+            [one] => (CHANGED_ONE, one.clone()),
+            many => (CHANGED_MANY, many.join(", ")),
+        };
+        Self {
+            changed: Some(Changed {
+                names,
+                shortened: false,
+            }),
+            detail: format!("{head}{listed}{tail}"),
+            kind: Kind::AnalysisDiscarded,
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn other_bazel() -> Self {
+        Self::new(Kind::ServerRestarted, OTHER_BAZEL.to_owned())
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn startup_options_changed(names: &[String]) -> Self {
+        let detail = if names.is_empty() {
+            OPTIONS_DIFFER.to_owned()
+        } else {
+            format!("{OPTIONS_DIFFER}: {}", dashed(names).join(", "))
+        };
+        Self::new(Kind::ServerRestarted, detail)
+    }
+
+    fn all_changed(&self, expected: impl Fn(&str) -> bool) -> bool {
+        self.changed.as_ref().is_some_and(|changed| {
+            !changed.shortened && changed.names.iter().all(|name| expected(name))
+        })
+    }
+}
+
+fn dashed(names: &[String]) -> Vec<String> {
+    names.iter().map(|name| format!("--{name}")).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -183,12 +249,16 @@ fn classify(line: &str, following: &[&str]) -> Option<Event> {
     } else {
         return None;
     };
-    Some(Event { detail, kind })
+    Some(Event {
+        changed: changed(&detail),
+        detail,
+        kind,
+    })
 }
 
 fn restart_detail(line: &str, following: &[&str]) -> String {
     if !line.contains(RESTART_OPTIONS) {
-        return "the startup options differ".to_owned();
+        return OPTIONS_DIFFER.to_owned();
     }
     let sides: Vec<String> = following
         .iter()
@@ -200,9 +270,9 @@ fn restart_detail(line: &str, following: &[&str]) -> String {
         })
         .collect();
     if sides.is_empty() {
-        "the startup options differ".to_owned()
+        OPTIONS_DIFFER.to_owned()
     } else {
-        format!("the startup options differ, {}", sides.join("; "))
+        format!("{OPTIONS_DIFFER}, {}", sides.join("; "))
     }
 }
 
@@ -300,12 +370,12 @@ pub struct Watch {
 
 impl Watch {
     #[inline]
-    pub fn finish(self, unwatched: impl FnOnce(&[String]) -> Option<String>) {
+    pub fn finish(self, reported: Vec<Event>, unwatched: impl FnOnce(&[String]) -> Option<String>) {
         let text = match self.seen.as_ref() {
             Some(seen) => seen.lock().unwrap_or_else(PoisonError::into_inner).finish(),
             None => unwatched(&self.argv).unwrap_or_default(),
         };
-        record(&self.argv, self.owned, &text);
+        record(&self.argv, self.owned, reported, &text);
     }
 }
 
@@ -342,7 +412,12 @@ pub fn watch(spec: &mut StreamSpec) -> Option<Watch> {
 #[inline]
 pub fn observe<'arg>(argv: impl Iterator<Item = &'arg OsStr>, stderr: &[u8]) {
     if let Some(argv) = strings(argv) {
-        record(&argv, owned(&argv), &String::from_utf8_lossy(stderr));
+        record(
+            &argv,
+            owned(&argv),
+            Vec::new(),
+            &String::from_utf8_lossy(stderr),
+        );
     }
 }
 
@@ -381,16 +456,18 @@ pub fn verb(argv: &[String]) -> Option<&str> {
         .find(|arg| !arg.starts_with('-'))
 }
 
-fn record(argv: &[String], owned: Owned, text: &str) {
+fn record(argv: &[String], owned: Owned, reported: Vec<Event>, text: &str) {
     let command = command_of(argv);
     let mut losses = LOSSES.lock().unwrap_or_else(PoisonError::into_inner);
-    for event in detect(text) {
+    let mut printed = detect(text);
+    printed.retain(|event| reported.iter().all(|known| known.kind != event.kind));
+    for event in reported.into_iter().chain(printed) {
         if event.kind == Kind::AnalysisDiscarded
-            && (switched_only(&event.detail, argv)
-                || coverage_switch(&event.detail)
-                || rc_change(&event.detail)
-                || mode_switch(&event.detail)
-                || (owned.first_after_shim && asked_change(&event.detail)))
+            && (switched_only(&event, argv)
+                || coverage_switch(&event)
+                || rc_change(&event)
+                || mode_switch(&event)
+                || (owned.first_after_shim && asked_change(&event)))
         {
             continue;
         }
@@ -453,13 +530,26 @@ fn flag(name: &str) -> String {
     }
 }
 
-fn rc_change(detail: &str) -> bool {
+fn rc_change(event: &Event) -> bool {
     let known = RC_CHANGED.lock().unwrap_or_else(PoisonError::into_inner);
     let aliased = known.iter().any(|name| name.starts_with(ALIAS_PACKAGE));
-    changed_options(&shown(detail)).is_some_and(|changed| {
+    event.changed.as_ref().is_some_and(|changed| {
         changed
+            .names
             .iter()
             .all(|option| known.contains(&flag(option)) || (aliased && option.contains("//")))
+    })
+}
+
+fn changed(detail: &str) -> Option<Changed> {
+    let listed = shown(detail);
+    let names = changed_options(&listed)?
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .collect();
+    Some(Changed {
+        names,
+        shortened: matches!(listed, Cow::Owned(_)),
     })
 }
 
@@ -473,12 +563,9 @@ fn shown(detail: &str) -> Cow<'_, str> {
         })
 }
 
-fn switched_only(detail: &str, argv: &[String]) -> bool {
-    let Some(changed) = changed_options(detail) else {
-        return false;
-    };
+fn switched_only(event: &Event, argv: &[String]) -> bool {
     let switched = SWITCHED.lock().unwrap_or_else(PoisonError::into_inner);
-    changed.iter().all(|option| {
+    event.all_changed(|option| {
         switched.iter().any(|known| known == option)
             && argv.iter().any(|arg| {
                 arg.strip_prefix(option)
@@ -487,22 +574,22 @@ fn switched_only(detail: &str, argv: &[String]) -> bool {
     })
 }
 
-fn mode_switch(detail: &str) -> bool {
+fn mode_switch(event: &Event) -> bool {
     MODES_SWITCH.load(Ordering::Relaxed)
-        && changed_options(detail)
-            .is_some_and(|changed| changed.iter().all(|option| MODE_OPTIONS.contains(option)))
+        && event.all_changed(|option| MODE_OPTIONS.contains(&option))
 }
 
-fn asked_change(detail: &str) -> bool {
-    OPTIONS_ASKED.load(Ordering::Relaxed) && changed_options(detail).is_some()
+fn asked_change(event: &Event) -> bool {
+    OPTIONS_ASKED.load(Ordering::Relaxed) && event.all_changed(|_| true)
 }
 
-fn coverage_switch(detail: &str) -> bool {
-    changed_options(detail).is_some_and(|changed| {
-        changed.contains(&COVERAGE_MODE)
+fn coverage_switch(event: &Event) -> bool {
+    event.changed.as_ref().is_some_and(|changed| {
+        changed.names.iter().any(|option| option == COVERAGE_MODE)
             && changed
+                .names
                 .iter()
-                .all(|option| COVERAGE_SWITCH.contains(option))
+                .all(|option| COVERAGE_SWITCH.contains(&option.as_str()))
     })
 }
 

@@ -153,7 +153,7 @@ fn apply_files(
         .iter()
         .map(|(_, dest, content)| (*dest, content.as_bytes()))
         .collect();
-    let outcome = dx_atomic_fs::write_atomic_all(&batch);
+    let outcome = dx_atomic_fs::write_user_files(&batch);
     applied.wrote.extend(
         writes
             .iter()

@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
 load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
+load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_escript_env_test")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
@@ -12,8 +13,15 @@ erlang_app(
 erlang_escript_archive(
     name = "repro_escript",
     app = ":repro",
+    env = {"DX_REPRO": "escript"},
     headers = ["shebang"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
+)
+
+erlang_escript_env_test(
+    name = "escript_env_test",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    target_under_test = ":repro_escript",
 )
 
 erlang_test(

@@ -18,8 +18,8 @@ use dx_worktree::pool::main_checkout;
 use crate::protocol::LaunchError;
 use crate::spec::Spec;
 
-const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
-const SERVER_IDLE: &str = "--max_idle_secs=600";
+pub(crate) const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
+pub(crate) const SERVER_IDLE: &str = "--max_idle_secs=600";
 const CHECKOUT_FILE: &str = "checkout";
 const COPIES_DIR: &str = "bin";
 const CURRENT_FILE: &str = "tree";
@@ -91,7 +91,7 @@ impl SharedBuild {
         let src = self.dir.join("src");
         fs::create_dir_all(&src).map_err(|error| io_failure("create", &src, &error))?;
         let checkout = self.dir.join(CHECKOUT_FILE);
-        dx_atomic_fs::write_atomic(&checkout, self.main.to_string_lossy().as_bytes())
+        dx_atomic_fs::write_dx_file(&checkout, self.main.to_string_lossy().as_bytes())
             .map_err(|error| io_failure("write", &checkout, &error))?;
         let index = self.dir.join("index");
         dx_atomic_fs::discard_file(index.with_extension("lock"));
@@ -114,7 +114,7 @@ impl SharedBuild {
         if last == tree {
             return Ok(());
         }
-        dx_atomic_fs::write_atomic(&current, tree.as_bytes())
+        dx_atomic_fs::write_dx_file(&current, tree.as_bytes())
             .map_err(|error| io_failure("write", &current, &error))?;
         let copies = self.dir.join(COPIES_DIR);
         let entries = fs::read_dir(&copies).map_err(|error| io_failure("read", &copies, &error))?;
@@ -176,7 +176,7 @@ pub(crate) fn build(dir: &Path, args: &[String], context: &str) -> Result<(), La
     })
 }
 
-fn io_failure(action: &str, path: &Path, error: &io::Error) -> LaunchError {
+pub(crate) fn io_failure(action: &str, path: &Path, error: &io::Error) -> LaunchError {
     LaunchError::failure(format!("cannot {action} {}: {error}", path.display()))
 }
 

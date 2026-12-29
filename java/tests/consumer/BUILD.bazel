@@ -1,13 +1,6 @@
 # dx: written once, yours to edit
 
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
-load("@rules_dx//java:defs.bzl", "java_library")
-
-java_library(
-    name = "my_project",
-    srcs = ["Greet.java"],
-    visibility = ["//visibility:public"],
-)
 
 markdown_library(
     name = "markdown_files",

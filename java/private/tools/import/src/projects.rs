@@ -30,7 +30,9 @@ pub(crate) struct Project {
     pub(crate) runtime_projects: Vec<String>,
     pub(crate) scala: Option<String>,
     pub(crate) system: Vec<Library>,
+    pub(crate) test_processors: Vec<String>,
     pub(crate) test_projects: Vec<String>,
+    pub(crate) unfetched: Vec<String>,
     pub(crate) unused: Vec<String>,
 }
 

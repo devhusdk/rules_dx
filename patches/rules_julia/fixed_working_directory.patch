@@ -1,4 +1,5 @@
 Upstream: held (periareon/rules_julia)
+Why: a package that stores pwd() while it precompiles stored the sandbox and Bazel configuration path, so caches and images differed between builds
 --- a/julia/private/precompile.jl
 +++ b/julia/private/precompile.jl
 @@ -53,8 +53,9 @@

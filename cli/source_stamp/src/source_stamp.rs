@@ -170,7 +170,7 @@ impl Keyed<'_> {
             return;
         };
         let written =
-            fs::create_dir_all(dir).and_then(|()| dx_atomic_fs::write_atomic(&path, body));
+            fs::create_dir_all(dir).and_then(|()| dx_atomic_fs::write_dx_file(&path, body));
         drop(written);
         prune(dir, &path);
     }
@@ -279,7 +279,7 @@ impl<'stamp> SourceStamp<'stamp> {
             .path
             .parent()
             .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| dx_atomic_fs::write_atomic(&self.path, &content));
+            .and_then(|()| dx_atomic_fs::write_dx_file(&self.path, &content));
         drop(written);
     }
 }

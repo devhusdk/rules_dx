@@ -8,6 +8,8 @@ load("//deploy/private:oci.bzl", "oci_deploy")
 load("//go:defs.bzl", "go_binary")
 load("//java:defs.bzl", "java_binary")
 load("//javascript:defs.bzl", "javascript_binary")
+load("//lua:defs.bzl", "lua_binary")
+load("//php:defs.bzl", "php_binary")
 load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -202,6 +204,44 @@ oci_image_from_binary(
     base = "dotnet",
     binary = ":hello_dotnet",
     runtime = True,
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+lua_binary(
+    name = "hello_lua",
+    srcs = ["hello.lua"],
+    main = "hello.lua",
+)
+
+oci_image_from_binary(
+    name = "image_lua",
+    binary = ":hello_lua",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+php_binary(
+    name = "hello_php",
+    testonly = True,
+    srcs = ["hello.php"],
+    main = "hello.php",
+)
+
+oci_image_from_binary(
+    name = "image_php",
+    testonly = True,
+    binary = ":hello_php",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+oci_image_from_binary(
+    name = "image_erlang",
+    binary = "//deploy/private/image_demo/erlang_hello:hello_erlang",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+oci_image_from_binary(
+    name = "image_elixir",
+    binary = "//deploy/private/image_demo/elixir_hello:hello_elixir",
     target_compatible_with = ["@platforms//os:linux"],
 )
 

@@ -17,7 +17,7 @@ many platforms. To start a repository of your own, run
   Its `BUILD.bazel` works only inside rules_dx. To use it in your repository, copy the folder and change it:
 
   1. In `BUILD.bazel` and `adler2.BUILD.bazel`, load the rules from `@rules_dx`, such as `@rules_dx//rust:defs.bzl`. Write `//rust:wasm_bindgen` as `@rules_dx//rust:wasm_bindgen`.
-  2. Remove the loads from `//core` and `//tools` and the targets that use them. Also remove the tests that use targets from `//cli`, `//deploy`, `//rust` or `//tools`.
+  2. Remove the loads from `//core` and `//tools` and the targets that use them. Also remove the tests that use targets from `//cli`, `//deploy`, `//rust` or `//tools`, and delete the `tests/` folder, which holds their files. Otherwise `dx generate` writes targets for them again.
   3. Replace `":web_wasm32"` with `"@platforms//cpu:wasm32"`, then run `dx generate --apply` to add the `platforms` module.
   4. Declare the `adler2` crate in `MODULE.bazel`. Change `shared-rust` to the folder you copied to:
 

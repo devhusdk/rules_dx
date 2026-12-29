@@ -1,6 +1,6 @@
 use crate::launch::{
     Item, Plan, arguments, child_env, command, descriptor_candidates, descriptor_keys,
-    descriptor_path, exec_path_copy, parse, plan, run, run_with,
+    descriptor_path, exec_path_copy, invoked_path, multicall, parse, plan, run, run_with,
 };
 use core::slice;
 use dx_path_resolve::Resolver;
@@ -72,6 +72,10 @@ fn rejects_bad_descriptors() {
         "program=x\nenv_dir=A\n",
         "program=x\nenv_dir=\tk\n",
         "program=x\nenv_default=A\n",
+        "program=x\nenv_save=A\n",
+        "program=x\nenv_prepend=A\tlib\n",
+        "program=x\nenv_prepend=\tlib\tk\n",
+        "program=x\nenv_prepend=A\t\tk\n",
         "program=x\nenv_default=A=B\tv\n",
         "fail=\n",
         "fail=a\nfail=b\n",
@@ -912,5 +916,84 @@ fn a_test_gets_its_scripts_as_files_and_keeps_every_other_link() {
     assert!(
         nested.is_none(),
         "a tree with its own scripts is not copied again"
+    );
+}
+
+#[test]
+fn multicall_runs_the_program_under_the_name_of_the_executable() {
+    let exe = Path::new("bazel-out/fast/bin/ocaml/sys_cc/cl.exe");
+    let command = multicall(
+        exe,
+        "../../../../../bazel-out/opt/bin/tools/dx.exe",
+        &[OsString::from("-c")],
+    );
+    assert_eq!(
+        dx_path::posix(Path::new(command.get_program())),
+        "bazel-out/opt/bin/tools/dx.exe"
+    );
+    let args: Vec<&OsStr> = command.get_args().collect();
+    assert_eq!(
+        args,
+        [OsStr::new("--argv0"), exe.as_os_str(), OsStr::new("-c")]
+    );
+}
+
+#[test]
+fn a_bare_argv0_from_a_path_search_means_the_file_that_runs() {
+    fn found() -> io::Result<PathBuf> {
+        Ok(PathBuf::from("/tools/cl.exe"))
+    }
+    assert_eq!(
+        invoked_path(Path::new("cl"), found).unwrap(),
+        Path::new("/tools/cl.exe")
+    );
+    assert_eq!(
+        invoked_path(Path::new("x/cl"), found).unwrap(),
+        Path::new("x/cl")
+    );
+}
+
+#[test]
+fn a_multicall_descriptor_needs_no_runfiles() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_multicall_");
+    let tools = scratch.path().join("tools");
+    let drivers = scratch.path().join("drivers");
+    fs::create_dir_all(&tools).unwrap();
+    fs::create_dir_all(&drivers).unwrap();
+    let program = stub_program(&tools, "argc");
+    fs::write(
+        drivers.join("cl.launch"),
+        format!("multicall=../tools/{program}\n"),
+    )
+    .unwrap();
+    let status = launcher(&drivers.join("cl.exe"))
+        .arg("one")
+        .run_output()
+        .unwrap();
+    assert_eq!(status.status.code(), Some(7i32), "{status:?}");
+}
+
+#[test]
+fn env_prepend_adds_an_existing_directory_and_env_save_keeps_the_old_value() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_env_prepend_");
+    let root = scratch.path();
+    fs::create_dir_all(root.join("_main/otp/closure/lib")).unwrap();
+    fs::write(root.join("_main/otp/VERSION"), "1\n").unwrap();
+    let resolver = Resolver::for_tree(root).unwrap();
+    let descriptor = parse(
+        "program=x\nenv_save=SAVED\tLIBS\nenv_prepend=LIBS\tclosure/lib\t_main/otp/VERSION\nenv_prepend=NONE\tabsent\t_main/otp/VERSION\n",
+    )
+    .unwrap();
+
+    let inherited = |name: &str| (name == "LIBS").then(|| OsString::from("/old"));
+    let env = child_env(&resolver, &descriptor, &inherited).unwrap();
+
+    let joined = join_paths([root.join("_main/otp/closure/lib"), PathBuf::from("/old")]).unwrap();
+    assert_eq!(
+        env,
+        [
+            ("SAVED".to_owned(), OsString::from("/old")),
+            ("LIBS".to_owned(), joined),
+        ]
     );
 }

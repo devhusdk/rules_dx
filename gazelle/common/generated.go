@@ -164,12 +164,12 @@ func IsOptionalGlob(value build.Expr) bool {
 	return ok && glob.AllowEmpty && len(glob.Excludes) == 0
 }
 
-func SetTestData(r, old *rule.Rule, generated build.Expr, owns func(build.Expr) bool) {
-	if old != nil && old.Attr("data") != nil && !old.ShouldKeep() && !KeptAttr(old, "data") && owns(old.Attr("data")) {
-		old.DelAttr("data")
+func SetOwnedAttr(r, old *rule.Rule, attr string, generated build.Expr, owns func(build.Expr) bool) {
+	if old != nil && old.Attr(attr) != nil && !old.ShouldKeep() && !KeptAttr(old, attr) && owns(old.Attr(attr)) {
+		old.DelAttr(attr)
 	}
 	if generated != nil {
-		r.SetAttr("data", generated)
+		r.SetAttr(attr, generated)
 	}
 }
 
@@ -304,9 +304,10 @@ var writtenAttrs = map[string]attrCheck{
 	"args": ofKinds(func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
 		return runsOwnSpec(ExprSources(args.File, r.Attr("srcs")), r.AttrStrings("args")) && SameExpr(value, rule.ExprFromValue(r.AttrStrings("args")))
 	}, "ruby_test"),
-	"aspect_hints": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
-	"bundle_id":    anyValue,
-	"compile_data": ofKinds(anyValue, rustCrateKinds...),
+	"aspect_hints":     func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
+	"bundle_id":        anyValue,
+	"compile_data":     ofKinds(anyValue, rustCrateKinds...),
+	"copied_resources": ofKinds(anyValue, swiftKinds...),
 	"config": anyOf(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
 	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig), textValue(isInheritedJestConfig), ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
@@ -315,9 +316,7 @@ var writtenAttrs = map[string]attrCheck{
 	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
 	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return IsRustTestData(value)
-	}, "rust_bench", "rust_test"), ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
-		return IsOptionalGlob(value)
-	}, "swift_binary", "swift_library", "swift_test"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+	}, "rust_bench", "rust_test"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	}),
 	"dep_group": ofKinds(textValue(func(args language.GenerateArgs, _ *rule.Rule, group string) bool {
@@ -341,7 +340,13 @@ var writtenAttrs = map[string]attrCheck{
 	"node_options": onlyValue([]string{"--experimental-vm-modules"}),
 	"package_json": anyOf(onlyValue(RootPackageJSON), vitestSuffix("package_json")),
 	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
-	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
+	pluginsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return onlyProcessorPlugins(args.Config, args.Rel, value)
+	}, "java_library", "java_test", "kotlin_library", "kotlin_test"),
+	"platforms": anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
+	"resources": ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return IsOptionalGlob(value)
+	}, swiftKinds...),
 	runnerAttr:     anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test"), ofKinds(onlyValue(junitPlatform), "java_test", "kotlin_test", "scala_test")),
 	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library"),
 	"rustc_env":    ofKinds(cargoPackageEnv, rustCrateKinds...),
@@ -390,6 +395,8 @@ func cargoPackageEnv(args language.GenerateArgs, _ *rule.Rule, value build.Expr)
 func RegisterWrittenAttr(attr string, kinds []string, written func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool) {
 	writtenAttrs[attr] = ofKinds(written, kinds...)
 }
+
+var swiftKinds = []string{"swift_binary", "swift_library", "swift_test"}
 
 var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}
 

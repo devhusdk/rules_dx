@@ -11,8 +11,8 @@ use crate::audit_error::{entry_problem, joined};
 use crate::audit_families::LicenseResult;
 use crate::audit_locks::unrecorded_note;
 use crate::audit_locks::{
-    AuditTarget, LockPaths, bazel_inputs_for_configured, lock_texts_for_configured, package_ref,
-    parse_locked_for_configured,
+    AuditTarget, LockPaths, bazel_inputs_for_configured, lock_folder, lock_texts_for_configured,
+    npm_registries, package_ref, parse_locked_for_configured,
 };
 use crate::audit_thresholds::{load_license_policy, meets_audit_threshold, tier_for_roots};
 use crate::audit_uncovered::FoundFiles;
@@ -43,6 +43,7 @@ use dx_plan::plan;
 use dx_plan::resolve::QueryRunner;
 use std::env;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -56,6 +57,7 @@ pub(super) struct CrateLicenseBuild<'input> {
     pub bazel_options: &'input [String],
     pub list_all: bool,
     pub nonce: u64,
+    pub registry_manifest: &'input locks::RegistryManifest<'input>,
     pub offline: bool,
     pub pid: u32,
     pub queries: &'input dyn QueryRunner,
@@ -160,7 +162,9 @@ fn same_contents(left: &cargo::Package, right: &cargo::Package) -> bool {
 struct LockedSet {
     cargo: Option<CargoLicenses>,
     gem_locks: Vec<(String, String)>,
+    hub_locks: Vec<String>,
     locked: Vec<LockedPackage>,
+    npm_locks: Vec<locks::NpmLock>,
     paths: LockPaths,
 }
 
@@ -173,18 +177,56 @@ impl LockedSet {
             .map_err(|error| DxError::from(&error))?;
         let cargo = (set.ecosystem == Ecosystem::Cargo)
             .then(|| CargoLicenses::read(workspace, set, &locks, &locked, &policy.inventory));
-        let gem_locks = if set.ecosystem == Ecosystem::Ruby {
-            locks
-        } else {
-            Vec::new()
-        };
+        let hub_locks = hub_lock_texts(workspace, set, &locks)?;
+        let mut npm_locks = Vec::new();
+        let mut gem_locks = Vec::new();
+        if set.ecosystem == Ecosystem::Npm {
+            for (rel, text) in locks {
+                let registries = npm_registries(workspace, lock_folder(&rel))
+                    .map_err(|error| DxError::from(&error))?;
+                npm_locks.push(locks::NpmLock { registries, text });
+            }
+        } else if set.ecosystem == Ecosystem::Ruby {
+            gem_locks = locks;
+        }
         Ok(Self {
             cargo,
             gem_locks,
+            hub_locks,
             locked,
+            npm_locks,
             paths,
         })
     }
+}
+
+fn hub_lock_texts(
+    workspace: &Path,
+    set: &ResolvedSet,
+    locks: &[(String, String)],
+) -> Result<Vec<String>, DxError> {
+    if !matches!(set.ecosystem, Ecosystem::Composer | Ecosystem::Cpan) {
+        return Ok(Vec::new());
+    }
+    let Some(lock) = dx_families::hub(set.ecosystem.name()).and_then(|hub| hub.lock.as_deref())
+    else {
+        return Ok(Vec::new());
+    };
+    let mut texts = Vec::new();
+    for (rel, _) in locks {
+        let path = match lock_folder(rel) {
+            "" => lock.to_owned(),
+            folder => format!("{folder}/{lock}"),
+        };
+        match fs::read_to_string(workspace.join(&path)) {
+            Ok(text) => texts.push(text),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(DxError::failure(format!("cannot read {path}: {error}")));
+            }
+        }
+    }
+    Ok(texts)
 }
 
 #[derive(Default)]
@@ -199,9 +241,40 @@ struct Collected {
     lock_paths: BTreeMap<String, LockPaths>,
     notes: Vec<DiagnosticEvent>,
     notice_present: BTreeMap<(String, String, String), bool>,
+    unread_packages: BTreeSet<String>,
+    unread_path: Option<String>,
 }
 
 impl Collected {
+    fn note_unread(&mut self, unread: Vec<String>, path: &str) {
+        if !unread.is_empty() {
+            self.unread_path = self.unread_path.take().or_else(|| Some(path.to_owned()));
+            self.unread_packages.extend(unread);
+        }
+    }
+
+    fn unread_note(&self, offline: bool) -> Option<DiagnosticEvent> {
+        let path = self.unread_path.clone()?;
+        let names = self
+            .unread_packages
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let message = if offline {
+            format!(
+                "no tarball of {names} is in the repository cache, so its license is not known; run without --offline or add an [[inventory]] entry"
+            )
+        } else {
+            format!("could not read the registry manifest of {names}, so its license is not known")
+        };
+        Some(DiagnosticEvent {
+            rule: Some("license/unread-packages".to_owned()),
+            path: Some(path),
+            ..DiagnosticEvent::new(Severity::Info, "license", message)
+        })
+    }
+
     fn add_bazel(
         &mut self,
         workspace: &Path,
@@ -230,8 +303,16 @@ impl Collected {
         for (probe, entry) in locked.iter().zip(&mut licensed) {
             let key = (entry.name.clone(), entry.version.clone());
             let module = modules.found.get(&key);
+            let found = module.and_then(|module| {
+                module.license.as_ref().or_else(|| {
+                    module
+                        .candidates
+                        .iter()
+                        .find(|id| license_class(policy, BAZEL_SET, id) == IdClass::Blocked)
+                })
+            });
             if entry.license == "UNKNOWN"
-                && let Some(license) = module.and_then(|module| module.license.as_ref())
+                && let Some(license) = found
             {
                 entry.license.clone_from(license);
             }
@@ -283,11 +364,15 @@ impl Collected {
         let LockedSet {
             cargo,
             gem_locks,
+            hub_locks,
             locked,
+            npm_locks,
             paths,
         } = locked_set;
+        let mut with_text: BTreeSet<CrateKey> = BTreeSet::new();
         let licensed = if let Some(crates) = cargo {
-            let (licensed, problems) = crates.finish(workspace, build);
+            let (licensed, texts, problems) = crates.finish(workspace, build);
+            with_text = texts;
             for problem in problems {
                 self.note_incomplete(set, problem);
             }
@@ -295,7 +380,33 @@ impl Collected {
         } else {
             let mut licensed = locks::inventory_licenses(&locked, &policy.inventory, ecosystem);
             if !gem_locks.is_empty() {
-                locks::fill_gem_licenses(&mut licensed, &gem_locks, &repository_caches(workspace));
+                let caches = repository_caches(workspace);
+                let unread = locks::fill_gem_licenses(
+                    &mut licensed,
+                    &gem_locks,
+                    &caches,
+                    (!build.offline).then_some(build.registry_manifest),
+                );
+                self.note_unread(unread, &paths.fallback);
+                with_text = locks::gems_with_text(&gem_locks, &caches);
+            }
+            if !hub_locks.is_empty() {
+                let caches = repository_caches(workspace);
+                match locks::fill_archive_licenses(&mut licensed, &hub_locks, &caches) {
+                    Ok(texts) => with_text = texts,
+                    Err(error) => self.note_incomplete(set, DxError::failure(error)),
+                }
+            }
+            if !npm_locks.is_empty() {
+                with_text =
+                    locks::npm_packages_with_text(&npm_locks, &repository_caches(workspace));
+                let unread = locks::fill_npm_licenses(
+                    &mut licensed,
+                    &npm_locks,
+                    &repository_caches(workspace),
+                    (!build.offline).then_some(build.registry_manifest),
+                );
+                self.note_unread(unread, &paths.fallback);
             }
             licensed
         };
@@ -322,7 +433,8 @@ impl Collected {
             }
             self.notice_present.extend([(
                 (item.set.clone(), item.name.clone(), item.version.clone()),
-                locks::inventory_text_present(&probe, &policy.inventory),
+                locks::inventory_text_present(&probe, &policy.inventory)
+                    || with_text.contains(&(item.name.clone(), item.version.clone())),
             )]);
             self.licensed_all.push(item);
         }
@@ -435,24 +547,28 @@ fn finding_of(licensed: &Licensed) -> LicenseFinding {
 }
 
 fn license_class(policy: &Policy, family: &str, id: &str) -> IdClass {
-    if policy.tables.blocked.contains(id) {
+    let deprecated = id.strip_suffix("-only");
+    let listed = |table: &BTreeSet<String>| {
+        table.contains(id) || deprecated.is_some_and(|alias| table.contains(alias))
+    };
+    if listed(&policy.tables.blocked) {
         return IdClass::Blocked;
     }
-    if policy.tables.allow.contains(id) {
+    if listed(&policy.tables.allow) {
         return IdClass::Allow;
     }
-    if policy.tables.review.contains(id) {
+    if listed(&policy.tables.review) {
         return IdClass::Review;
     }
-    if policy.tables.deny.contains(id) {
+    if listed(&policy.tables.deny) {
         return IdClass::Deny;
     }
     for adjustment in &policy.families {
-        if adjustment.family == family && adjustment.review.contains(id) {
+        if adjustment.family == family && listed(&adjustment.review) {
             return IdClass::Review;
         }
     }
-    if policy.tables.permissive.contains(id) {
+    if listed(&policy.tables.permissive) {
         return IdClass::Allow;
     }
     IdClass::Unlisted
@@ -638,6 +754,7 @@ pub(super) fn run_license(
     } = evaluate_licenses(&policy, &collected, tier, fail_on, today);
     let finding_count = diagnostics.len();
     diagnostics.append(&mut collected.notes);
+    diagnostics.extend(collected.unread_note(build.offline));
     let uncovered_count = found.uncovered.len();
     diagnostics.extend(
         found
@@ -779,7 +896,7 @@ impl CargoLicenses {
         mut self,
         workspace: &Path,
         build: &CrateLicenseBuild<'_>,
-    ) -> (Vec<LicensedPackage>, Vec<DxError>) {
+    ) -> (Vec<LicensedPackage>, BTreeSet<CrateKey>, Vec<DxError>) {
         if !self.built {
             let labels = self.labels(&self.missing());
             if !labels.is_empty() {
@@ -788,7 +905,18 @@ impl CargoLicenses {
                 self.problems.extend(problem.map(DxError::failure));
             }
         }
-        (self.licensed, self.problems)
+        let with_text = self
+            .sourced
+            .iter()
+            .filter(|(_, package)| {
+                package
+                    .checksum
+                    .as_deref()
+                    .is_some_and(|checksum| locks::cargo_cached_text(&self.caches, checksum))
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        (self.licensed, with_text, self.problems)
     }
 }
 

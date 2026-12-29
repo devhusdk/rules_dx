@@ -2,7 +2,8 @@ load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
+load("//core/codegen:codegen_tests.bzl", "codegen_one_plan_test", "codegen_shard_argv_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//thrift:defs.bzl", "thrift_cc_library", "thrift_library")
@@ -157,13 +158,23 @@ failure_tests(
     },
 )
 
+codegen_one_plan_test(
+    name = "rust_libraries_of_one_schema_test",
+    libraries = [
+        ":base_rs_generated",
+        ":shapes_rs_generated",
+        "//thrift/tests/fixtures/api:api_rust_generated",
+        "//thrift/tests/fixtures/base:base_rust_generated",
+    ],
+)
+
 codegen_shard_argv_test(
     name = "shapes_rs_shard_argv_test",
     size = "small",
     entries = [
-        "gen/lib.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/lib.rs",
-        "gen/color.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/color.rs",
-        "gen/shape.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/shape.rs",
+        "gen/thrift/tests/shapes_rs_generated_thrift_rs/lib.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/lib.rs",
+        "gen/thrift/tests/shapes_rs_generated_thrift_rs/color.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/color.rs",
+        "gen/thrift/tests/shapes_rs_generated_thrift_rs/shape.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/shape.rs",
     ],
     language = "rust",
     output = "thrift/tests/shapes_rs_generated.dxcodegen.pb",
@@ -299,4 +310,22 @@ toml_library(
     name = "toml_files",
     testonly = True,
     srcs = ["Cargo.toml"],
+)
+
+thrift_rust_library(
+    name = "incompatible_rs",
+    library = "//thrift/tests/fixtures/base",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//:incompatible"],
+)
+
+starlark_test(
+    name = "rust_compatibility",
+    size = "small",
+    checks = [expect_equal(
+        "the generator is skipped where the library is incompatible",
+        [str(label) for label in existing_rule("incompatible_rs_generated")["target_compatible_with"]],
+        [str(package_relative_label("@platforms//:incompatible"))],
+    )],
+    mode = "unit",
 )

@@ -1,5 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1016, hermeticbuild/hermetic-llvm#1053, hermeticbuild/hermetic-llvm#1014
-Why: the llvm extension takes archives of the runtimes (libc++, libc++abi, libunwind, compiler-rt builtins, CRT objects, glibc stubs, libc++ and compiler-rt headers, and the `//tools/internal` tools, keyed by the exec platform) from the index that the root module's `llvm.prebuilt_runtimes(index, patches)` tag names, so a build for a platform in it neither fetches `llvm-project` nor compiles them. `//runtimes:prefer_prebuilt` turns it off, and sanitizers, profile and FDO instrumentation and a source bootstrap build from source. Coverage builds keep the prebuilt runtimes, since the runtimes build without coverage either way. `//prebuilt/runtimes:<platform>` builds an archive, which the release publishes as `dx-llvm-runtimes-<platform>.tar.zst` and `//patches/llvm/tests:prebuilt_runtimes_parity_test` compares with the runtimes built from source. The extension takes only the entries whose `key` is the SHA-256 of the llvm module version, the LLVM version and the bytes of the tag's patches with each canonical label `@@<repo>//` read as `@@//`, which dx generate's rewrite of the patches for consumers leaves alike, so a module or patch change, an LLVM source override or a root without the tag builds the runtimes from source. rules_dx passes its `single_version_override` patch list (`_LLVM_PATCHES` in `MODULE.bazel`) to a dev-dependency tag, and `dx generate` gives a consumer whose llvm override it writes the same tag over the same list. (upstream: hermeticbuild/hermetic-llvm#1016; drop when an llvm release has it)
+Why: the llvm extension takes archives of the runtimes (libc++, libc++abi, libunwind, compiler-rt builtins, CRT objects, glibc stubs, libc++ and compiler-rt headers, and the `//tools/internal` tools, keyed by the exec platform) from the index that the root module's `llvm.prebuilt_runtimes(index, patches)` tag names, so a build for a platform in it neither fetches `llvm-project` nor compiles them. `//runtimes:prefer_prebuilt` turns it off, and sanitizers, profile and FDO instrumentation and a source bootstrap build from source. Coverage builds keep the prebuilt runtimes, since the runtimes build without coverage either way. `//prebuilt/runtimes:<platform>` builds an archive, which the release publishes as `dx-llvm-runtimes-<platform>.tar.zst` and `//patches/llvm/tests:prebuilt_runtimes_parity_test` compares with the runtimes built from source. The extension takes only the entries whose `key` is the SHA-256 of the llvm module version, the LLVM version and the bytes of the tag's patches from the first file of each on, with each canonical label `@@<repo>//` read as `@@//`, which dx generate's rewrite of the patches for consumers leaves alike, so a module or patch change, an LLVM source override or a root without the tag builds the runtimes from source. rules_dx passes its `single_version_override` patch list (`_LLVM_PATCHES` in `MODULE.bazel`) to a dev-dependency tag, and `dx generate` gives a consumer whose llvm override it writes the same tag over the same list. (upstream: hermeticbuild/hermetic-llvm#1016; drop when an llvm release has it)
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
@@ -364,7 +364,7 @@ diff --git a/prebuilt/runtimes/key.bzl b/prebuilt/runtimes/key.bzl
 new file mode 100644
 --- /dev/null
 +++ b/prebuilt/runtimes/key.bzl
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,109 @@
 +"""The key that binds prebuilt runtimes archives to the llvm module and the patches it was built with."""
 +
 +_BYTES = (
@@ -452,6 +452,13 @@ new file mode 100644
 +        out.append("//" + rest if separator and not name.lstrip(_REPO_NAME_CHARS) else piece)
 +    return "@@".join(out)
 +
++def _without_preamble(patch):
++    lines = patch.split("\n")
++    for i, line in enumerate(lines):
++        if line.startswith("diff ") or line.startswith("--- "):
++            return "\n".join(lines[i:])
++    return patch
++
 +def prebuilt_runtimes_key(module_version, llvm_version, patches):
 +    """Returns the key of runtimes built by a module version, an LLVM version and patches.
 +
@@ -463,8 +470,9 @@ new file mode 100644
 +    Returns:
 +        The SHA-256 of all three, with each canonical label of the patches read as
 +        a label of the main repository, so a patch keys alike wherever its labels point.
++        The text above the first file of a patch changes no file, so it is left out.
 +    """
-+    parts = [module_version, llvm_version] + [_main_repo_labels(patch) for patch in patches]
++    parts = [module_version, llvm_version] + [_main_repo_labels(_without_preamble(patch)) for patch in patches]
 +    return sha256("".join(["%d:%s" % (len(part), part) for part in parts]))
 diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 new file mode 100644

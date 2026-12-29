@@ -143,7 +143,7 @@ func NewSingleLang(spec SingleLangSpec) *SingleLang { return &SingleLang{spec: s
 func (l *SingleLang) Before(context.Context) {
 	l.errors = nil
 	l.ignores = nil
-	l.generated = GeneratedRels{}
+	l.generated.Reset()
 	l.exposed = nil
 	l.uses = nil
 	l.provided = nil
@@ -154,7 +154,8 @@ func (l *SingleLang) DoneGeneratingRules() {}
 
 func (l *SingleLang) RegisterFlags(*flag.FlagSet, string, *config.Config) {}
 
-func (l *SingleLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
+func (l *SingleLang) CheckFlags(fs *flag.FlagSet, c *config.Config) error {
+	l.generated.ReadFlags(fs)
 	CacheDirs(c)
 	return nil
 }

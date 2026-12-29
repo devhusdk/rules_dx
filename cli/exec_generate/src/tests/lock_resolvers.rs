@@ -687,7 +687,8 @@ fn apply_builds_every_resolver_in_one_bazel_build() {
         })
         .collect();
     assert_eq!(resolver_builds.len(), 1, "{builds:?}\n{out}{err}");
-    assert_eq!(*resolver_builds[0], bazel_argv("build", &[], &resolvers));
+    let built = [&[dx_process::DOWNLOAD_TOPLEVEL_FLAG], resolvers.as_slice()].concat();
+    assert_eq!(*resolver_builds[0], bazel_argv("build", &[], &built));
     for resolver in resolvers {
         let launcher = launcher_of(resolver);
         let runs = builds

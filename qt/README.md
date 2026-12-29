@@ -122,7 +122,15 @@ cp "$(bazel cquery --output=files @rules_dx//qt:linux_x86_64_cell)" third_party/
 
 ### Targets
 
-Depend on the Qt modules as `@dx_qt//:<name>`:
+`qt_*` rules take Qt modules by name in `modules`. To depend on the targets
+themselves, add the repository to `MODULE.bazel`:
+
+```python
+qt = use_extension("@rules_dx//qt:extensions.bzl", "qt")
+use_repo(qt, "dx_qt")
+```
+
+Then use `@dx_qt//:<name>`:
 
 - Libraries: `core`, `network`, `gui`, `widgets`, `test`, `qml`, `quick`,
   `quick_test`.
@@ -233,10 +241,12 @@ float properties, and mark Rust-owned ones `READ, NOTIFY`.
 ### Linking Qt
 
 Use `@rules_dx//qt:qt_linux_x86_64` or `qt_linux_arm64`, or a platform with the
-same `@llvm` constraints. To use a plain `cc_binary`, compile with `-fPIC` and
-link dynamically:
+same `@llvm` constraints. To use a plain `cc_binary`, add `dx_qt` as in
+[Targets](#targets), compile with `-fPIC` and link dynamically:
 
 ```python
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+
 cc_binary(
     name = "app",
     srcs = ["main.cc"],
@@ -244,6 +254,10 @@ cc_binary(
     linkstatic = False,
     deps = ["@dx_qt//:qml"],
 )
+```
+
+```sh
+bazel build //:app --platforms=@rules_dx//qt:qt_linux_x86_64
 ```
 
 Only glibc comes from the host: 2.34 or newer on x86_64, 2.39 on arm64.

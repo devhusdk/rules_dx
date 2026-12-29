@@ -1,4 +1,4 @@
-use super::common::{FileFinding, ParseError, json_text, known_spelled};
+use super::common::{FileFinding, ParseError, json_text};
 use super::trivy::{entries, report, severity, text};
 use crate::{ColumnEncoding, Finding, RelatedLocation, TextPosition};
 use std::ffi::OsStr;
@@ -71,23 +71,50 @@ fn scanned(stderr: &[u8]) -> Result<(), ParseError> {
 }
 
 #[inline]
-pub fn parse_trivy_source(
+pub fn parse_trivy_files(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
-    source: &str,
+    names: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let base = Path::new(source)
-        .file_name()
-        .and_then(OsStr::to_str)
-        .unwrap_or(source);
-    parse_report(stdout, stderr, code, |target| {
-        if !target.is_empty() {
-            let _known = known_spelled(TOOL, &[source, base], target)?;
-        }
-        Ok(source.to_owned())
+    let logs = real_names(stderr, names);
+    parse_report(stdout, logs.as_bytes(), code, |target| {
+        numbered(target, names)
     })
     .map(found)
+}
+
+fn real_names(stderr: &[u8], names: &[&str]) -> String {
+    let logs = String::from_utf8_lossy(stderr).into_owned();
+    names.iter().enumerate().fold(logs, |logs, (index, name)| {
+        let base = Path::new(name)
+            .file_name()
+            .and_then(OsStr::to_str)
+            .unwrap_or(name);
+        logs.replace(
+            &format!("file_path=\"{index}/{base}\""),
+            &format!("file_path=\"{name}\""),
+        )
+    })
+}
+
+fn numbered(target: &str, names: &[&str]) -> Result<String, ParseError> {
+    if target.is_empty()
+        && let [only] = names
+    {
+        return Ok((*only).to_owned());
+    }
+    let spelled = target.replace('\\', "/");
+    spelled
+        .split_once('/')
+        .and_then(|(index, base)| {
+            let name = names.get(index.parse::<usize>().ok()?)?;
+            (Path::new(name).file_name() == Some(OsStr::new(base))).then(|| (*name).to_owned())
+        })
+        .ok_or_else(|| ParseError::UnknownFile {
+            path: target.to_owned(),
+            tool: TOOL,
+        })
 }
 
 #[inline]
@@ -150,17 +177,17 @@ mod tests {
     use super::*;
     use crate::{Place, ToolSeverity};
 
-    const DIRTY: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"Dockerfile","Class":"config","Type":"dockerfile","MisconfSummary":{"Successes":0,"Failures":2},"Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH","CauseMetadata":{"StartLine":1,"EndLine":3}},{"ID":"DS-0026","Title":"No HEALTHCHECK defined","Severity":"LOW","CauseMetadata":{}}]}]}"#;
+    const DIRTY: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"0/Dockerfile","Class":"config","Type":"dockerfile","MisconfSummary":{"Successes":0,"Failures":2},"Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH","CauseMetadata":{"StartLine":1,"EndLine":3}},{"ID":"DS-0026","Title":"No HEALTHCHECK defined","Severity":"LOW","CauseMetadata":{}}]}]}"#;
 
     const STORAGE_ACCOUNT_WITHOUT_PROPERTIES: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"","Class":"config","Type":"azure-arm","MisconfSummary":{"Successes":0,"Failures":4},"Misconfigurations":[{"ID":"AZU-0011","Title":"The minimum TLS version for Storage Accounts should be TLS1_2 or higher","Severity":"CRITICAL","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage"}},{"ID":"AZU-0057","Title":"Storage account should have logging enabled","Severity":"MEDIUM","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage"}},{"ID":"AZU-0058","Title":"Storage account should use geo-redundant replication","Severity":"LOW","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage"}},{"ID":"AZU-0059","Title":"Storage account should have secure transfer and minimum TLS version configured","Severity":"HIGH","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage"}}]},{"Target":"0.json","Class":"config","Type":"azure-arm","MisconfSummary":{"Successes":6,"Failures":2},"Misconfigurations":[{"ID":"AZU-0012","Title":"The default action on Storage account network rules should be set to deny","Severity":"CRITICAL","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage","StartLine":12,"EndLine":21,"Occurrences":[{"Filename":"0.json","Location":{"StartLine":1,"EndLine":23}},{"Filename":"0.json","Location":{}}]}},{"ID":"AZU-0061","Title":"Storage account should have infrastructure encryption enabled","Severity":"MEDIUM","Status":"FAIL","CauseMetadata":{"Provider":"Azure","Service":"storage","StartLine":12,"EndLine":21,"Occurrences":[{"Filename":"0.json","Location":{"StartLine":1,"EndLine":23}},{"Filename":"0.json","Location":{}}]}}]}]}"#;
 
     #[test]
     fn a_clean_run_has_no_results() {
-        let clean = parse_trivy_source(b"{\"SchemaVersion\":2}", b"", Some(0i32), "Dockerfile")
+        let clean = parse_trivy_files(b"{\"SchemaVersion\":2}", b"", Some(0i32), &["Dockerfile"])
             .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        let passing = br#"{"Results":[{"Target":"Dockerfile","Misconfigurations":null}]}"#;
-        let actual = parse_trivy_source(passing, b"", Some(0i32), "Dockerfile").expect("parsed");
+        let passing = br#"{"Results":[{"Target":"0/Dockerfile","Misconfigurations":null}]}"#;
+        let actual = parse_trivy_files(passing, b"", Some(0i32), &["Dockerfile"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -185,7 +212,7 @@ mod tests {
     #[test]
     fn misconfigurations_become_findings_with_mapped_severity() {
         let findings =
-            parse_trivy_source(DIRTY.as_bytes(), b"", Some(0i32), "Dockerfile").expect("parsed");
+            parse_trivy_files(DIRTY.as_bytes(), b"", Some(0i32), &["Dockerfile"]).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "Dockerfile");
         assert_eq!(findings[0].finding.tool_id, "trivy_config");
@@ -201,7 +228,7 @@ mod tests {
     fn medium_is_a_warning() {
         let medium = DIRTY.replace("HIGH", "MEDIUM");
         let findings =
-            parse_trivy_source(medium.as_bytes(), b"", Some(0i32), "Dockerfile").expect("parsed");
+            parse_trivy_files(medium.as_bytes(), b"", Some(0i32), &["Dockerfile"]).expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
     }
 
@@ -224,9 +251,11 @@ mod tests {
 
     #[test]
     fn a_result_without_a_file_name_belongs_to_the_only_source() {
-        let report = STORAGE_ACCOUNT_WITHOUT_PROPERTIES.as_bytes();
+        let report = STORAGE_ACCOUNT_WITHOUT_PROPERTIES
+            .replace(r#""Target":"0.json""#, r#""Target":"0/0.json""#);
         let findings =
-            parse_trivy_source(report, b"", Some(0i32), "dx-bicep-arm/0.json").expect("parsed");
+            parse_trivy_files(report.as_bytes(), b"", Some(0i32), &["dx-bicep-arm/0.json"])
+                .expect("parsed");
         let found: Vec<(&str, &str, ToolSeverity, u64)> = findings
             .iter()
             .map(|found| {
@@ -259,38 +288,54 @@ mod tests {
         };
         for (value, accepted) in [
             (r#""Target":"","#, true),
-            (r#""Target":"main.tf","#, true),
-            (r#""Target":"infra/main.tf","#, true),
+            (r#""Target":"0/main.tf","#, true),
+            (r#""Target":"main.tf","#, false),
+            (r#""Target":"1/main.tf","#, false),
             (r#""Target":"other/main.tf","#, false),
             (r#""Target":null,"#, false),
             (r#""Target":[],"#, false),
             ("", false),
         ] {
-            let parsed = parse_trivy_source(&target(value), b"", Some(0i32), "infra/main.tf");
+            let parsed = parse_trivy_files(&target(value), b"", Some(0i32), &["infra/main.tf"]);
             assert_eq!(parsed.is_ok(), accepted, "{value}: {parsed:?}");
         }
     }
 
     #[test]
+    fn an_unparsed_file_is_named_by_its_source_path() {
+        let stderr =
+            b"ts\tERROR\t[dockerfile scanner] Failed to parse file\tfile_path=\"1/Dockerfile\"";
+        let error = parse_trivy_files(
+            br#"{"Results":[]}"#,
+            stderr,
+            Some(0i32),
+            &["app/Dockerfile", "web/Dockerfile"],
+        )
+        .expect_err("unparsed")
+        .to_string();
+        assert!(error.contains(r#"file_path="web/Dockerfile""#), "{error}");
+    }
+
+    #[test]
     fn unknown_files_severities_and_exits_are_errors() {
         assert!(
-            parse_trivy_source(DIRTY.as_bytes(), b"", Some(0i32), "other")
+            parse_trivy_files(DIRTY.as_bytes(), b"", Some(0i32), &["other"])
                 .err()
                 .is_some()
         );
         let odd = DIRTY.replace("HIGH", "SEVERE");
         assert!(
-            parse_trivy_source(odd.as_bytes(), b"", Some(0i32), "Dockerfile")
+            parse_trivy_files(odd.as_bytes(), b"", Some(0i32), &["Dockerfile"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_trivy_source(b"", b"boom", Some(1i32), "Dockerfile")
+            parse_trivy_files(b"", b"boom", Some(1i32), &["Dockerfile"])
                 .err()
                 .is_some()
         );
         assert!(
-            parse_trivy_source(b"not json", b"", Some(0i32), "Dockerfile")
+            parse_trivy_files(b"not json", b"", Some(0i32), &["Dockerfile"])
                 .err()
                 .is_some()
         );

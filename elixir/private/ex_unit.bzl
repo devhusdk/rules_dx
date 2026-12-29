@@ -3,7 +3,7 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:platform_key.bzl", "target_is_windows")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//elixir/private:compile.bzl", "test_app")
+load("//elixir/private:compile.bzl", "elixir_carry_aspect", "test_app")
 load("//elixir/private:providers.bzl", "ElixirTestInfo")
 load("//elixir/private/tools:launcher.bzl", "elixir_root_key", "erl_descriptor_lines", "launcher_key")
 load("//erlang/private:erl_libs.bzl", "distinct", "erl_libs_roots")
@@ -75,7 +75,7 @@ ex_unit_test = rule(
     test = True,
     attrs = dict(NATIVE_LAUNCHER_ATTRS, **{
         "data": attr.label_list(allow_files = True, doc = "Files the tests read, copied next to the scripts."),
-        "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications started before the tests."),
+        "deps": attr.label_list(providers = [ErlangAppInfo], aspects = [elixir_carry_aspect], doc = "Applications started before the tests."),
         "elixir_opts": attr.string_list(doc = "elixir options before the test scripts."),
         "srcs": attr.label_list(allow_files = [".exs"], mandatory = True, doc = "Test scripts. The files before the first *_test.exs load in order, the rest load together as in mix test."),
         "tools": attr.label_list(cfg = "target", doc = "Programs the tests run, with their runfiles."),

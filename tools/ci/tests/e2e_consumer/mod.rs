@@ -1092,7 +1092,9 @@ rust_binary(
                 dx_testing::rules_dx_version(&checkout),
                 "read the rules_dx version",
             );
-            let release = PathBuf::from(dx_testing::env_text("TEST_TMPDIR")).join("release");
+            let release = PathBuf::from(dx_testing::env_text("TEST_TMPDIR"))
+                .join("release")
+                .join(name);
             let release = publish_release(&release, &checkout, &version);
             for (rel, text) in first_run_files() {
                 case.write(rel, &text);

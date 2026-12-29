@@ -57,3 +57,21 @@ ruby_load_path_toolchain = rule(
     },
     toolchains = [_TOOLCHAIN_TYPE],
 )
+
+_PROGRAM_SRC_NAMES = ["Gemfile", "Gemfile.lock"]
+
+_PROGRAM_SRC_EXTS = ["rb", "gemspec"]
+
+def _ruby_program_srcs_impl(ctx):
+    files = depset([file for file in ctx.files.srcs if file.extension in _PROGRAM_SRC_EXTS or file.basename in _PROGRAM_SRC_NAMES])
+    return [
+        DefaultInfo(files = files),
+        RubyFilesInfo(binary = None, transitive_data = depset(), transitive_deps = depset(), transitive_srcs = files),
+    ]
+
+ruby_program_srcs = rule(
+    implementation = _ruby_program_srcs_impl,
+    doc = "The Ruby files of the entries a macro cannot tell from a script without an extension, as a dep because rb_binary rejects a src that has none.",
+    attrs = {"srcs": attr.label_list(allow_files = True, doc = "The entries without an extension.")},
+    provides = [RubyFilesInfo],
+)

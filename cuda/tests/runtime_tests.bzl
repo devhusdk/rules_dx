@@ -17,10 +17,8 @@ def _make(platform):
     )
 
 _macos_arm64_test = _make("macos_arm64")
-_macos_x86_64_test = _make("macos_x86_64")
 
 def cuda_runtime_tests(name):
-    """Checks that //config:cuda_runtime analyzes to an empty runtime on each macOS platform."""
+    """Checks that //config:cuda_runtime analyzes to an empty runtime on macOS."""
     _macos_arm64_test(name = name + "_macos_arm64", target_under_test = "//config:cuda_runtime", size = "small")
-    _macos_x86_64_test(name = name + "_macos_x86_64", target_under_test = "//config:cuda_runtime", size = "small")
-    native.test_suite(name = name, tests = [":" + name + "_macos_arm64", ":" + name + "_macos_x86_64"])
+    native.test_suite(name = name, tests = [":" + name + "_macos_arm64"])

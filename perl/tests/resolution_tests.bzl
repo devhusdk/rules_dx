@@ -49,7 +49,6 @@ _CASES = [
     ("linux_arm64", "perl", False, "aarch64_linux_musl_static"),
     ("linux_arm64", "perl", True, "aarch64_linux_gnu"),
     ("macos_arm64", "perl", False, "aarch64_macos"),
-    ("macos_x86_64", "perl", False, "x86_64_macos"),
     ("windows_x86_64", "perl", False, "x86_64_windows_msvc"),
     ("windows_x86_64", "strawberry", False, "x86_64_windows_strawberry"),
     ("windows_arm64", "perl", False, "aarch64_windows_msvc"),

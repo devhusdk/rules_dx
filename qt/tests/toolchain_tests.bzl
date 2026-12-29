@@ -220,16 +220,16 @@ def _build_checks():
     macos_full = _cell_build("macos_arm64", "qtdeclarative")
     blocked_cells = dict(CELLS, windows_arm64 = struct(**dict({field: getattr(CELLS["windows_arm64"], field) for field in dir(CELLS["windows_arm64"])}, blocker = "pending")))
     windows = _cell_build("windows_x86_64", "qtbase")
-    hub = build_targets(hub_build({cell: cell_repository_name(cell) for cell in qualified_cells()}, "//qt/private:defs.bzl"))
+    hub = build_targets(hub_build({cell: cell_repository_name(cell) for cell in qualified_cells() if cell != "windows_arm64"}, "//qt/private:defs.bzl"))
     qmllint_routes = hub["qmllint_tool"].kwargs["actual"].args[0]
     cells = {"base": base, "full": full, "macos": macos, "macos_full": macos_full, "tools": tools, "windows": windows}
     strings = {cell: build_strings(text) for cell, text in cells.items()}
     calls = {cell: parse_build(text).calls for cell, text in cells.items()}
     return [
-        expect_equal("a host with no cell gets an unavailable qmllint", qmllint_routes[":macos_x86_64"], ":qmllint_unavailable"),
+        expect_equal("a host with no cell gets an unavailable qmllint", qmllint_routes[":windows_arm64"], ":qmllint_unavailable"),
         expect_equal("the unavailable qmllint names its tool", hub["qmllint_unavailable"], struct(args = [], kind = "dx_unavailable_tool", kwargs = {"name": "qmllint_unavailable", "tool": "qmllint"})),
         expect_equal("a cell routes qmllint_tool to its qmllint", qmllint_routes[":linux_x86_64"], "@dx_qt_linux_x86_64_qtdeclarative//:qmllint"),
-        expect_equal("a consumer cell serving a host keeps it out of the unsupported set", unsupported_hosts({"intel": platform_constraints("macos_x86_64")}), [host for host in HOST_PLATFORMS if host != "macos_x86_64"]),
+        expect_equal("a consumer cell serving a host keeps it out of the unsupported set", unsupported_hosts({"arm": platform_constraints("windows_arm64")}), [host for host in HOST_PLATFORMS if host != "windows_arm64"]),
         expect_contains("no-match names a blocked cell", no_match_error(blocked_cells), "not qualified: windows_arm64 (pending)"),
         expect_equal("windows arm64 cell passes the pin checks", cell_errors("windows_arm64", CELLS["windows_arm64"]), []),
         expect_equal("a blocked cell leaves the qualified list", qualified_cells(blocked_cells), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]),

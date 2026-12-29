@@ -371,9 +371,6 @@ def _android_checks():
     checks.append(expect_equal("app sdk leveled dirs", [entry.dest for entry in leveled], ["build-tools/" + BUILD_TOOLS, "platforms/android-33", "platform-tools"]))
     checks.append(expect_equal("app sdk leveled platform archive", leveled[1].artifact.archive, PLATFORM_ARTIFACTS[33].archive))
     checks.append(expect_equal("app sdk disabled", app_sdk_layout(_request(enabled = False), "linux_x86_64"), []))
-    macos_x64_sdk = app_sdk_layout(_request(api_level = 0), "macos_x86_64")
-    checks.append(expect_equal("app sdk macos x86_64 takes the universal build-tools", macos_x64_sdk[0].artifact, BUILD_TOOLS_ARTIFACTS["macos_arm64"]))
-    checks.append(expect_equal("app sdk macos x86_64 takes the universal platform-tools", macos_x64_sdk[2].artifact, PLATFORM_TOOLS_ARTIFACTS["macos_arm64"]))
     checks.append(expect_equal("app sdk linux arm64", app_sdk_layout(_request(api_level = 0), "linux_arm64"), []))
     checks.append(expect_equal("app sdk substitutions", app_sdk_substitutions(33, BUILD_TOOLS), {
         "__api_levels__": '"33"',

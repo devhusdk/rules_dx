@@ -511,12 +511,12 @@ fn plain_http_mirror_message_is_exact() {
 }
 
 #[test]
-fn platforms_map_to_the_six_assets() {
+fn platforms_map_to_the_release_assets() {
     let cases = [
         ("linux", "x86_64", Some("dx-linux-x86_64")),
         ("linux", "aarch64", Some("dx-linux-arm64")),
         ("macos", "aarch64", Some("dx-macos-arm64")),
-        ("macos", "x86_64", Some("dx-macos-x86_64")),
+        ("macos", "x86_64", None),
         ("windows", "x86_64", Some("dx-windows-x86_64")),
         ("windows", "aarch64", Some("dx-windows-arm64")),
         ("linux", "riscv64", None),
@@ -684,10 +684,14 @@ fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
 }
 
 #[test]
-fn intel_mac_resolves_the_x86_64_asset() {
+fn intel_mac_is_refused() {
     let arch = effective_arch("macos", "x86_64", &flags_set(&[]));
-    let resolved = platform("macos", arch).expect("intel mac is supported");
-    assert_eq!(asset_name(resolved), "dx-macos-x86_64");
+    assert_eq!(platform("macos", arch), None);
+    let text = unsupported_platform("1.2.3", "macos", arch).to_string();
+    assert!(
+        text.ends_with("rules_dx does not support Intel Macs"),
+        "{text}"
+    );
 }
 
 #[test]

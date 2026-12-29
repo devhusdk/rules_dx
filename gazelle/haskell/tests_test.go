@@ -1,9 +1,14 @@
 package haskell
 
 import (
+	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
 func TestGenerateTests(t *testing.T) {
@@ -23,6 +28,33 @@ func TestGenerateTests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture.RerunAt(t, NewLanguage, "test/demo", "", fixture.Step{Write: tc.files, Want: tc.want})
 		})
+	}
+}
+
+func TestAnHspecDiscoverDriverRunsItsSpecs(t *testing.T) {
+	result := fixture.GenerateAt(t, NewLanguage(), "test", map[string]string{
+		"test/Spec.hs":               "{-# OPTIONS_GHC -F -pgmF hspec-discover #-}\n",
+		"test/Shop/CartSpec.hs":      "module Shop.CartSpec (spec) where\n\nimport Shop.Cart\nimport Test.Hspec\n",
+		"test/Shop/Deep/SumSpec.hs":  "module Shop.Deep.SumSpec (spec) where\n\nimport Test.Hspec\n",
+		"test/fixtures/OtherSpec.hs": "module OtherSpec where\n",
+	}, []string{"Spec.hs", "Shop/CartSpec.hs", "Shop/Deep/SumSpec.hs", "fixtures/OtherSpec.hs"})
+	i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Name() == "Spec" })
+	if i < 0 {
+		t.Fatalf("no Spec rule in %v", result.Gen)
+	}
+	got := result.Gen[i]
+	for _, check := range []struct {
+		attr      string
+		got, want any
+	}{
+		{"srcs", got.AttrStrings("srcs"), []string{"Shop/CartSpec.hs", "Shop/Deep/SumSpec.hs", "Spec.hs"}},
+		{"main_file", got.AttrString("main_file"), "Spec.hs"},
+		{"tools", got.AttrStrings("tools"), []string{"@hackage//:hspec-discover-exe-hspec-discover"}},
+		{"imports", result.Imports[i], common.WrapImportSet([]string{"Shop.Cart", "Test.Hspec", "Test.Hspec.Discover"})},
+	} {
+		if !reflect.DeepEqual(check.got, check.want) {
+			t.Errorf("%s = %v, want %v", check.attr, check.got, check.want)
+		}
 	}
 }
 

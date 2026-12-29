@@ -1,5 +1,5 @@
 ---
-description: Declare the iOS simulator runtime to Bazel in user.bazelrc and create the simulator that the tests share. Only an Intel runner boots it, because a booted simulator overloads a smaller runner.
+description: Declare the iOS simulator runtime to Bazel in user.bazelrc and create the simulator that the tests share.
 inputs:
   runtime:
     default: ""
@@ -10,9 +10,8 @@ runs:
   steps:
     - env:
         ACTION_PATH: ${{ github.action_path }}
-        RUNNER_ARCHITECTURE: ${{ runner.arch }}
         RUNTIME: ${{ inputs.runtime }}
       name: Declare and create the iOS simulator
-      run: bash "$ACTION_PATH/create.sh" "$RUNTIME" "$RUNNER_ARCHITECTURE"
+      run: bash "$ACTION_PATH/create.sh" "$RUNTIME"
       shell: bash
   using: composite

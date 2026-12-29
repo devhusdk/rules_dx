@@ -35,9 +35,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]') }}
         build: [first, second]
-    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     permissions:
       contents: read
     steps:
@@ -87,24 +87,24 @@ jobs:
           local-repo-contents-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: prebuilt-first-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
+          pattern: prebuilt-first-{linux_x86_64,linux_arm64,macos_arm64,windows_x86_64,windows_arm64}
           merge-multiple: true
           path: ${{ runner.temp }}/dx-prebuilt
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
+          pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,windows_x86_64,windows_arm64}
           merge-multiple: true
           path: ${{ runner.temp }}/dx-prebuilt-second
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: stdlib-first-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
+          pattern: stdlib-first-{linux_x86_64,linux_arm64,macos_arm64,windows_x86_64,windows_arm64}
           path: ${{ runner.temp }}/dx-stdlib
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: stdlib-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
+          pattern: stdlib-second-{linux_x86_64,linux_arm64,macos_arm64,windows_x86_64,windows_arm64}
           path: ${{ runner.temp }}/dx-stdlib
       - name: Compare the Python standard library bytecode that every host compiled
-        run: bash tools/prebuilt/stdlib.sh compare "$RUNNER_TEMP/dx-stdlib" stdlib-first-linux_x86_64 stdlib-first-linux_arm64 stdlib-first-macos_arm64 stdlib-first-macos_x86_64 stdlib-first-windows_x86_64 stdlib-first-windows_arm64 stdlib-second-linux_x86_64 stdlib-second-linux_arm64 stdlib-second-macos_arm64 stdlib-second-macos_x86_64 stdlib-second-windows_x86_64 stdlib-second-windows_arm64
+        run: bash tools/prebuilt/stdlib.sh compare "$RUNNER_TEMP/dx-stdlib" stdlib-first-linux_x86_64 stdlib-first-linux_arm64 stdlib-first-macos_arm64 stdlib-first-windows_x86_64 stdlib-first-windows_arm64 stdlib-second-linux_x86_64 stdlib-second-linux_arm64 stdlib-second-macos_arm64 stdlib-second-windows_x86_64 stdlib-second-windows_arm64
       - name: Compare both rebuilds, check them against cli/prebuilt/prebuilt.json and the public releases, and list the binaries for the attestation
         env:
           GH_TOKEN: ${{ github.token }}

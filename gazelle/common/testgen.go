@@ -20,6 +20,7 @@ type TestSpec struct {
 	Make       func(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error)
 	IsImplicit func(imp string) bool
 	Generated  func(r *rule.Rule) bool
+	Primary    func(r *rule.Rule) string
 	Imports    func(src string, parsed ParsedSource) []string
 
 	benchKind string
@@ -107,6 +108,11 @@ func (t *TestSpec) generatedTest(r *rule.Rule) bool {
 		srcs = []string{r.AttrString("main")}
 	}
 	srcs = withoutGlobals(srcs, t.globals)
+	if t.Primary != nil {
+		if primary := t.Primary(r); primary != "" {
+			srcs = []string{primary}
+		}
+	}
 	if len(srcs) != 1 || srcs[0] == "" || strings.ContainsAny(srcs[0], ":\\@") || !t.IsSource(srcs[0]) {
 		return false
 	}

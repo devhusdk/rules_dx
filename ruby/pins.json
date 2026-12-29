@@ -38,14 +38,6 @@
       ],
       "version": "18.1.1"
     },
-    "dx_libclang_macos_x86_64": {
-      "sha256": "6f14c3f194704e5d09769108f03185fce7acaf1d1ae4bbb2f30a72c2400cb7c5",
-      "type": "zip",
-      "urls": [
-        "https://files.pythonhosted.org/packages/e2/e5/fc61bbded91a8830ccce94c5294ecd6e88e496cc85f6704bf350c0634b70/libclang-18.1.1-py2.py3-none-macosx_10_9_x86_64.whl"
-      ],
-      "version": "18.1.1"
-    },
     "dx_libclang_windows_arm64": {
       "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
       "type": "zip",
@@ -110,14 +102,6 @@
       ]
     },
     "macos_arm64": {
-      "binary": "libexec/sorbet",
-      "sha256": "bd0d9e60f4acf2fd3c919d3129e6ef4a5da33eb05c84c2388f965f925d90b621",
-      "type": "gem",
-      "urls": [
-        "https://rubygems.org/downloads/sorbet-static-0.6.13650-universal-darwin.gem"
-      ]
-    },
-    "macos_x86_64": {
       "binary": "libexec/sorbet",
       "sha256": "bd0d9e60f4acf2fd3c919d3129e6ef4a5da33eb05c84c2388f965f925d90b621",
       "type": "gem",

@@ -28,7 +28,6 @@ cargo.from_cargo(
         "armv7-linux-androideabi",
         "wasm32-unknown-unknown",
         "wasm32-wasip1",
-        "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
         "x86_64-pc-windows-gnullvm",

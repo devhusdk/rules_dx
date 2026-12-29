@@ -3926,7 +3926,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:typos",
         source_class = "text",
         generated = {
-            "matrix/typos_clean.txt": "say the word\n",
+            "matrix/typos_clean.txt": "say the word\nsha256-Oru+teh/47DEQpj8HBSa+TImW5JCeuQeRkm5NMpJ=\n",
         },
     ),
     matrix_case(

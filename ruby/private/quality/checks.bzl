@@ -6,7 +6,7 @@ load(":ruby.bzl", _RUBY_MEMBER = "MEMBER")
 
 visibility(["//ruby/private"])
 
-RUBY_SOURCE_SPECS = [("ruby", "rb")]
+RUBY_SOURCE_SPECS = [("ruby", ["gemspec", "rake", "rb", "ru"])]
 
 RUBY_PROGRAM_SPECS = RUBY_SOURCE_SPECS + [("ruby", "")]
 

@@ -16,6 +16,7 @@ var (
 	importRe = regexp.MustCompile(`^import\s+(?:safe\s+)?(?:qualified\s+)?(?:"[^"]*"\s+)?(?:qualified\s+)?(` + moduleName + `)`)
 	moduleRe = regexp.MustCompile(`^[ \t]*module\s+(` + moduleName + `)`)
 	mainSig  = regexp.MustCompile(`^main\s*(?:::|=)`)
+	quasiRe  = regexp.MustCompile(`^\[(?:` + moduleName + `\.)?[\p{Ll}_][\p{L}\p{N}_']*\|`)
 )
 
 type source struct {
@@ -125,6 +126,10 @@ func codeLines(content []byte) []string {
 				i++
 			}
 			out.WriteByte('\n')
+		case s[i] == '[' && quasiLen(s[i:]) > 0:
+			end := i + quasiLen(s[i:])
+			blank(i, end)
+			i = end - 1
 		case s[i] == '"':
 			end := stringEnd(s, i)
 			out.WriteByte('"')
@@ -145,6 +150,18 @@ func codeLines(content []byte) []string {
 		}
 	}
 	return strings.Split(out.String(), "\n")
+}
+
+func quasiLen(s string) int {
+	opening := quasiRe.FindString(s)
+	if opening == "" {
+		return 0
+	}
+	end := strings.Index(s[len(opening):], "|]")
+	if end < 0 {
+		return 0
+	}
+	return len(opening) + end + len("|]")
 }
 
 func stringEnd(s string, open int) int {

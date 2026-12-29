@@ -339,7 +339,7 @@ fn write_state(
     let mut text =
         serde_json::to_string_pretty(&state).map_err(|error| DxError::infra(error.to_string()))?;
     text.push('\n');
-    dx_atomic_fs::write_atomic(path, text.as_bytes())
+    dx_atomic_fs::write_dx_file(path, text.as_bytes())
         .map_err(|error| DxError::from_io(format!("writing {STATE_FILE}: {error}"), &error))
 }
 

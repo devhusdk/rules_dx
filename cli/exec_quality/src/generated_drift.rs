@@ -92,8 +92,14 @@ fn checked(
             continue;
         };
         let on_disk = fs::read(workspace.join(path)).ok();
-        if unstaged.contains(path) || on_disk.as_ref() != Some(bytes) || rewritten.contains(path) {
+        if on_disk.as_ref() != Some(bytes) || rewritten.contains(path) {
             found.push(drift(path, "differs from the generator output"));
+        } else if unstaged.contains(path) {
+            found.push(finding(
+                DRIFT_RULE,
+                path,
+                format!("{path} is up to date but not staged; run `git add {path}` and commit it"),
+            ));
         }
     }
     let uncommitted: Vec<&str> = RENDERED
@@ -301,6 +307,24 @@ mod tests {
         let tracked = dx_test_git::git_ok(root, root, &["ls-files", "--", ".dx"]);
         assert!(tracked.lines().count() > 1, "{tracked}");
         assert_eq!(*runner.verbs.borrow(), ["ls-files"]);
+    }
+
+    #[test]
+    fn a_regenerated_file_not_yet_staged_asks_to_stage_it() {
+        let scratch = committed();
+        let root = scratch.path();
+        let planned = fs::read(root.join(PRESET)).unwrap();
+        dx_test_scratch::write(root, PRESET, "edited\n").unwrap();
+        drop(dx_test_git::git_ok(root, root, &["add", PRESET]));
+        drop(dx_test_git::git_ok(
+            root,
+            root,
+            &["commit", "--quiet", "-m", "edit"],
+        ));
+        fs::write(root.join(PRESET), planned).unwrap();
+        let found = findings(&SourceTree::changing(root), &Git::default(), &[]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].message.contains("git add"), "{found:?}");
     }
 
     #[test]

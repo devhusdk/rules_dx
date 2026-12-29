@@ -151,6 +151,12 @@ pub fn parse_taplo_lint(
         detail: err.to_string(),
         tool: TOOL,
     })?;
+    if let Some(line) = stderr_text
+        .lines()
+        .find(|line| line.contains("load_config: invalid configuration file"))
+    {
+        return Err(ParseError::shape(TOOL, line.trim()));
+    }
     let mut findings = Vec::new();
     for block in taplo_blocks(stderr_text)? {
         let checked = known(TOOL, files, &block.file)?;
@@ -372,6 +378,19 @@ mod tests {
             .err()
             .is_some()
         );
+    }
+
+    #[test]
+    fn taplo_fails_when_it_cannot_load_its_config() {
+        for stderr in [
+            " WARN taplo:load_config: invalid configuration file error=invalid key\n",
+            " WARN taplo:format_files:load_config: invalid configuration file error=invalid key\n",
+        ] {
+            let lint = parse_taplo_lint(stderr.as_bytes(), Some(0i32), &["/s/a.toml"]);
+            assert!(lint.is_err(), "{stderr}");
+            let format = parse_taplo_format_check(stderr.as_bytes(), Some(0i32), &["/s/a.toml"]);
+            assert!(format.is_err(), "{stderr}");
+        }
     }
 
     #[test]

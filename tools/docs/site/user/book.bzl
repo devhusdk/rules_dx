@@ -48,6 +48,7 @@ USER_BOOK = [
     mdbook_page("GitLab CI", "examples/gitlab-ci/README.md", "//examples:gitlab-ci/README.md", nested = True),
     _doc("Use a remote cache", "remote-cache.md"),
     _doc("Use a proxy or custom CA", "proxy-and-ca.md"),
+    _doc("Use private dependencies", "private-dependencies.md"),
     _doc("Set up your editor", "editors.md"),
     _doc("Use your own C/C++ toolchain", "own-cc-toolchain.md"),
     _doc("Set up Windows", "cli/commands/windows.md"),

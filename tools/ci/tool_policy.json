@@ -306,6 +306,11 @@
 			"archives/dx_thrift_slf4j",
 			"cells"
 		],
+		"javascript/pins.json": [
+			"archives/dx_node_api_headers",
+			"archives/dx_node_lib_windows_arm64",
+			"archives/dx_node_lib_windows_x86_64"
+		],
 		"julia/pins.json": [
 			"archives/julia_src",
 			"archives/julia_src_libllvm",

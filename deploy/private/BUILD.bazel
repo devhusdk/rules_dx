@@ -39,7 +39,7 @@ load(":hex.bzl", "hex_deploy")
 load(":hex_tests.bzl", "hex_unit_tests")
 load(":homebrew.bzl", "homebrew_tap_deploy")
 load(":homebrew_tests.bzl", "homebrew_unit_tests")
-load(":image_tests.bzl", "image_base_tests", "image_missing_main_tests", "image_unit_tests")
+load(":image_tests.bzl", "image_base_tests", "image_missing_main_tests", "image_propagation_tests", "image_unit_tests")
 load(":linux_package_tests.bzl", "linux_package_unit_tests")
 load(":luarocks.bzl", "luarocks_deploy")
 load(":luarocks_tests.bzl", "luarocks_unit_tests")
@@ -220,11 +220,13 @@ _DEMO_IMAGES = [
         "image_go",
         "image_java",
         "image_java_runtime",
+        "image_lua",
         "image_mixed",
         "image_multi_image_amd64",
         "image_multi_image_arm64",
         "image_node",
         "image_node_runtime",
+        "image_php",
         "image_py",
         "image_py_runtime",
         "image_static",
@@ -1820,6 +1822,8 @@ oci_deploy(
 image_unit_tests(name = "image_unit")
 
 image_base_tests(name = "image_base_tests")
+
+image_propagation_tests(name = "image_propagation")
 
 image_missing_main_tests(name = "image_missing_main")
 

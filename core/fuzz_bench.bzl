@@ -6,12 +6,12 @@ visibility(["//apple/...", "//cc/...", "//core/...", "//csharp/...", "//cuda/...
 
 DEFAULT_SIZE = "small"
 
-_TEST_KWARGS = ("size", "timeout", "env", "args", "flaky", "shard_count", "target_compatible_with", "data", "local")
+_TEST_KWARGS = ("size", "timeout", "env", "args", "flaky", "shard_count", "target_compatible_with", "data", "local", "env_inherit")
 _RUNNER_KWARGS = ("args", "env", "target_compatible_with")
-_SHARED_KWARGS = ("deprecation", "target_compatible_with", "toolchains")
+_SHARED_KWARGS = ("deprecation", "exec_compatible_with", "exec_group_compatible_with", "exec_properties", "target_compatible_with", "toolchains")
 
 def split_test_kwargs(kwargs, keys = _TEST_KWARGS):
-    """Splits kwargs into build and run parts. deprecation, target_compatible_with and toolchains are in both."""
+    """Splits kwargs into build and run parts. deprecation, the exec attributes, target_compatible_with and toolchains are in both."""
     rejection = dx_testonly_rejection(kwargs)
     if rejection != None:
         fail(rejection)

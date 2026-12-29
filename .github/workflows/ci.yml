@@ -1,16 +1,56 @@
 ---
 name: ci
 on:
-  push:
-    branches: [main]
-  workflow_dispatch: {}
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Host of a run of targets."
+        type: choice
+        default: windows_x86_64
+        options: [linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64]
+      targets:
+        description: "Bazel target patterns such as //pkg/... to check on the platform alone. Empty runs the full check of main."
+        type: string
+        default: ""
+      windows_symlinks:
+        description: "Symlink mode of a run of targets on Windows."
+        type: choice
+        default: "on"
+        options: ["on", "off"]
 permissions: {}
+concurrency:
+  group: ci-${{ inputs.targets != '' && github.run_id || github.ref }}
+  cancel-in-progress: false
 jobs:
+  changed:
+    name: find an unchecked commit
+    if: ${{ !inputs.targets }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      checks: read  # Why: the job looks for an earlier full check of the commit.
+      contents: read  # Why: the job checks out the repository.
+    outputs:
+      run: ${{ steps.commit.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - id: commit
+        env:
+          DX_FULL_CHECK: dx / dx-ci (aggregate)
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/ci/unchecked_commit.sh
   dx:
+    needs: [changed]
+    if: ${{ needs.changed.outputs.run == 'true' }}
     uses: ./.github/workflows/reusable-consumer.yml
     with:
       coverage_may_fail: true
-      platforms: '["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]'
+      platforms: '["linux_x86_64","linux_arm64","windows_x86_64","windows_arm64"]'
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:
@@ -19,6 +59,8 @@ jobs:
       pull-requests: write  # Why: the checks job comments its report on the pull request.
   windows-without-symlinks:
     name: check without symlinks (${{ matrix.platform }})
+    needs: [changed]
+    if: ${{ needs.changed.outputs.run == 'true' }}
     timeout-minutes: 360
     defaults:
       run:
@@ -54,4 +96,33 @@ jobs:
         env:
           DX_JOB_TIMEOUT_MINUTES: "360"
           SCOPE: --output=json //...
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+  targets:
+    name: check targets (${{ inputs.platform }})
+    if: ${{ inputs.targets != '' }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    runs-on: ${{ inputs.platform == 'linux_x86_64' && 'ubuntu-latest' || inputs.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || inputs.platform == 'macos_arm64' && 'macos-15' || inputs.platform == 'windows_x86_64' && 'windows-latest' || inputs.platform == 'windows_arm64' && 'windows-11-arm' }}
+    permissions:
+      contents: read  # Why: the job checks out the repository.
+    env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      MSYS2_ARG_CONV_EXCL: "//"
+    steps:
+      - name: Record the job start
+        run: echo "DX_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup-check
+        with:
+          windows-symlinks: ${{ inputs.windows_symlinks }}
+      - name: dx check
+        env:
+          DX_JOB_TIMEOUT_MINUTES: "360"
+          SCOPE: --output=json ${{ inputs.targets }}
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh

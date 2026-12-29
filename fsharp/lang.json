@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "fsharp",
 	"title": "F#",
+	"test_layout": "in a `tests/` or `test/` folder, or a `<Name>.Tests` project",
 	"family": "core",
 	"ecosystems": ["nuget"],
 	"semver": false,

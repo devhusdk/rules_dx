@@ -1,18 +1,5 @@
 [
 	{
-		"off": "disabled",
-		"workflow": ".github/workflows/ci.yml",
-		"reason": "Automatic CI on main is off until it is switched back on.",
-		"issue": 20572
-	},
-	{
-		"off": "event",
-		"workflow": ".github/workflows/ci.yml",
-		"event": "schedule",
-		"reason": "Every push to main runs the same full check, so a nightly run would repeat it.",
-		"stays_off": true
-	},
-	{
 		"off": "event",
 		"workflow": ".github/workflows/ci.yml",
 		"event": "pull_request",
@@ -260,6 +247,13 @@
 		"workflow": ".github/workflows/switched-off.yml",
 		"reason": "Its daily schedule waits until automatic CI on main is back.",
 		"issue": 20572
+	},
+	{
+		"off": "job",
+		"workflow": ".github/workflows/reusable-consumer.yml",
+		"job": "bench",
+		"reason": "It runs for pull requests and pushes to main, and neither starts the CI of this repository.",
+		"stays_off": true
 	},
 	{
 		"off": "hosts",

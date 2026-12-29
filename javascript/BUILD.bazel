@@ -29,7 +29,10 @@ module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-    ]) + ["BUILD.bazel"],
+    ]) + [
+        "BUILD.bazel",
+        "pins.json",
+    ],
 )
 
 markdown_library(

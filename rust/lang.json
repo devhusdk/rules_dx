@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "rust",
 	"title": "Rust",
+	"test_layout": "unit tests in a `#[cfg(test)]` module in the file, integration tests in `tests/*.rs`",
 	"family": "core",
 	"ecosystems": ["cargo"],
 	"semver": true,

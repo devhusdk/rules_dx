@@ -116,6 +116,9 @@ func loadErrorGuard(tree *treesitter.Tree, n *treesitter.Node) int {
 
 func requireCall(tree *treesitter.Tree, n *treesitter.Node) (name, spec string, ok bool) {
 	kids := n.Children()
+	if len(kids) > 3 && strings.TrimPrefix(tree.Text(kids[0]), "::") == "Kernel" && tree.Text(kids[1]) == "." {
+		kids = kids[2:]
+	}
 	if len(kids) < 2 || tree.Type(kids[0]) != "identifier" {
 		return "", "", false
 	}

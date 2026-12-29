@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use dx_host::Os;
 use serde::Deserialize;
 
@@ -9,6 +11,8 @@ const TOOL: &str = "buf";
 const FINDINGS_EXIT: i32 = 100;
 
 const COMPILE: &str = "COMPILE";
+
+const REWRITTEN: &str = ";,:<>{}/*+";
 
 #[derive(Debug, Deserialize)]
 struct BufRecord {
@@ -185,7 +189,32 @@ pub fn parse_buf_format(
         };
         return Err(ParseError::Shape { detail, tool: TOOL });
     }
+    if let Some(lost) = lost_character(input, stdout) {
+        return Err(ParseError::Incomplete {
+            detail: format!(
+                "{file} has a syntax error and formatting it would delete `{lost}`; fix it first"
+            ),
+            tool: TOOL,
+        });
+    }
     rewrite_format(TOOL, stdout, code, input, file)
+}
+
+fn lost_character(input: &[u8], output: &[u8]) -> Option<char> {
+    let mut left: BTreeMap<char, usize> = BTreeMap::new();
+    for found in String::from_utf8_lossy(output).chars() {
+        *left.entry(found).or_default() += 1;
+    }
+    String::from_utf8_lossy(input)
+        .chars()
+        .filter(|found| !found.is_whitespace() && !REWRITTEN.contains(*found))
+        .find(|found| match left.get_mut(found) {
+            Some(count) if *count > 0 => {
+                *count -= 1;
+                false
+            }
+            _ => true,
+        })
 }
 
 #[cfg(test)]
@@ -466,6 +495,40 @@ mod tests {
         )
         .expect("linted first");
         assert_eq!(linted[0].finding.rule_id, "COMPILE");
+    }
+
+    #[test]
+    fn buf_format_refuses_output_that_deletes_source_text() {
+        for (input, output) in [
+            ("enum E { A 0; }", "enum E {\n  A;\n}\n"),
+            (
+                "message A { int32 = 2; }",
+                "message A {\n  int32;\n}\n",
+            ),
+            ("message A { @@@ }", "message A {}\n"),
+        ] {
+            let error = parse_buf_format(
+                output.as_bytes(),
+                b"",
+                Some(0i32),
+                input.as_bytes(),
+                "a.proto",
+            )
+            .expect_err(input);
+            assert!(
+                error.to_string().contains("would delete"),
+                "{input}: {error}"
+            );
+        }
+        let moved = parse_buf_format(
+            b"import \"a.proto\";\nimport \"z.proto\";\noption (o) = {\n  a: inf\n};\n",
+            b"",
+            Some(0i32),
+            b"import \"z.proto\";;\nimport \"a.proto\";\noption (o) = < a: +inf >;\n",
+            "a.proto",
+        )
+        .expect("reordered");
+        assert_eq!(moved.len(), 1);
     }
 
     #[test]

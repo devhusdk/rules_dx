@@ -82,12 +82,16 @@ pub(super) fn families_languages_json(
             "docs",
             "setup",
             "commands",
+            "test_layout",
         ] {
             if !manifest[key].is_null() {
                 let _previous_2 = row.insert(key.to_owned(), manifest[key].clone());
             }
         }
         if row.len() > 1 {
+            if row.contains_key("test_layout") {
+                let _previous_4 = row.insert("title".to_owned(), manifest["title"].clone());
+            }
             for key in ["ecosystems", "platforms", "manifests", "lockfiles", "pins"] {
                 if !manifest[key].is_null() {
                     let _previous_3 = row.insert(key.to_owned(), manifest[key].clone());

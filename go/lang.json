@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "go",
 	"title": "Go",
+	"test_layout": "`*_test.go`, next to the code it tests",
 	"family": "core",
 	"ecosystems": ["go"],
 	"semver": true,

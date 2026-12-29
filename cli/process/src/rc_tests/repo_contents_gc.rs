@@ -1,6 +1,6 @@
 use super::{GIB, Machine};
 use crate::DiskSpace;
-use crate::rc::BazelRcPolicy;
+use crate::rc::{BazelRcPolicy, UnknownDisk};
 use dx_path::host::Os;
 use std::path::PathBuf;
 
@@ -22,10 +22,7 @@ fn workspace(user_rc: &str) -> Machine {
 
 fn on_disk(machine: &Machine, free_gib: u64, total_gib: u64) -> BazelRcPolicy {
     let mut policy = machine.policy();
-    policy.repo_contents_space = policy
-        .repo_contents_cache
-        .as_ref()
-        .map(|_| DiskSpace::new(free_gib * GIB, total_gib * GIB));
+    policy.probe_cache_disks(&|_| Some(DiskSpace::new(free_gib * GIB, total_gib * GIB)));
     policy
 }
 
@@ -133,6 +130,43 @@ fn without_a_preset_floor_there_is_none() {
 }
 
 #[test]
+fn the_floor_follows_the_smallest_disk_of_the_enabled_caches() {
+    let both = "common --repository_cache=/downloads --repo_contents_cache=/contents\n";
+    let no_contents = "common --repository_cache=/downloads --repo_contents_cache=\n";
+    let no_downloads = "common --repository_cache= --repo_contents_cache=/contents\n";
+    let neither = "common --repository_cache=\n";
+    for (user_rc, contents, downloads, want) in [
+        (both, Some(2000), Some(72), Some("3G")),
+        (both, Some(72), Some(2000), Some("3G")),
+        (both, Some(2000), Some(2000), None),
+        (both, Some(72), None, None),
+        (both, None, Some(72), None),
+        (no_contents, Some(2000), Some(72), Some("3G")),
+        (no_contents, Some(72), Some(2000), None),
+        (no_contents, None, Some(72), Some("3G")),
+        (no_downloads, Some(72), Some(2000), Some("3G")),
+        (no_downloads, Some(2000), Some(72), None),
+        (no_downloads, Some(72), None, Some("3G")),
+        (neither, Some(72), Some(72), None),
+    ] {
+        let mut policy = workspace(user_rc).policy();
+        policy.probe_cache_disks(&|dir| {
+            let total = if dir.starts_with("/downloads") {
+                downloads
+            } else {
+                contents
+            };
+            total.map(|gib: u64| DiskSpace::new(10 * GIB, gib * GIB))
+        });
+        assert_eq!(
+            floor(&policy, "build", &[]).as_deref(),
+            want,
+            "{user_rc} {contents:?} {downloads:?}"
+        );
+    }
+}
+
+#[test]
 fn a_full_disk_still_gets_a_nonzero_cap_and_floor() {
     let full = on_disk(&workspace(""), 0, 2);
     assert_eq!(cap(&full, "build", &["--config=ci"]).as_deref(), Some("1G"));
@@ -199,7 +233,8 @@ fn a_user_cap_and_floor_skip_the_disk_probe() {
          common --repo_contents_cache_gc_min_free_space=20G\n",
     )
     .policy();
-    assert_eq!(policy.repo_contents_cache, None);
+    assert_eq!(policy.repo_contents_cache, Err(UnknownDisk));
+    assert_eq!(policy.download_cache, Err(UnknownDisk));
 }
 
 #[test]
@@ -232,12 +267,12 @@ fn the_cap_follows_the_filesystem_that_holds_the_contents() {
     ];
     for (user_rc, want) in cases {
         let policy = on_disk(&workspace(user_rc), 10, 72);
-        assert_eq!(policy.repo_contents_cache, want, "{user_rc}");
         assert_eq!(
             cap(&policy, "build", &[]).is_some(),
             want.is_some(),
             "{user_rc}"
         );
+        assert_eq!(policy.repo_contents_cache, Ok(want), "{user_rc}");
     }
 }
 

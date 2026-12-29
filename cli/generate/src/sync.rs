@@ -362,7 +362,7 @@ fn write_files(
         .iter()
         .map(|(path, bytes, _)| (path.as_path(), *bytes))
         .collect();
-    let outcome = dx_atomic_fs::write_atomic_all(&batch);
+    let outcome = dx_atomic_fs::write_dx_files(&batch);
     report.written.extend(
         pending
             .iter()

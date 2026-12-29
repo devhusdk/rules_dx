@@ -48,6 +48,7 @@ module_srcs(
         "fuzz_driver.cjs",
         "jest_config.mjs",
         "jest_reporter.cjs",
+        "node_api_headers.BUILD.bazel",
         "vite_tool.mjs",
         "vitest_driver.mjs",
     ],

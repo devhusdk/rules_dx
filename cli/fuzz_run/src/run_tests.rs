@@ -131,6 +131,30 @@ fn seeds_land_in_the_corpus_under_out_that_the_next_run_reuses() {
 }
 
 #[test]
+fn seeding_from_the_kept_corpus_leaves_its_files_whole() {
+    let scratch = dx_test_scratch::tempdir("dx-fuzz-own-corpus-");
+    let out = scratch.path().join("out");
+    let corpus = out.join("corpus");
+    fs::create_dir_all(&corpus).expect("corpus");
+    fs::write(corpus.join("seed-1"), "x").expect("seed");
+    let bin = scratch.path().join("absent");
+    let code = main_end(&strings(&[
+        "libfuzzer",
+        &bin.display().to_string(),
+        "--out",
+        &out.display().to_string(),
+        "--corpus",
+        &corpus.display().to_string(),
+    ]))
+    .code;
+    assert_eq!(code, 127i32);
+    assert_eq!(
+        fs::read_to_string(corpus.join("seed-1")).expect("kept seed"),
+        "x"
+    );
+}
+
+#[test]
 fn repro_replays_the_file() {
     assert_eq!(
         repro_args(Engine::Jazzer, "a.B", &[], Path::new("/r")).expect("args"),

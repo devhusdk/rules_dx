@@ -36,7 +36,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     fs::create_dir_all(ctx.dir)
         .map_err(|error| DxError::infra(format!("creating {}: {error}", ctx.dir.display())))?;
     let path = ctx.dir.join(WRAPPER);
-    dx_atomic_fs::write_atomic(&path, contents.as_bytes())
+    dx_atomic_fs::write_dx_file(&path, contents.as_bytes())
         .map_err(|error| DxError::infra(format!("writing {WRAPPER}: {error}")))?;
     set_executable(&path)
         .map_err(|error| DxError::infra(format!("making {WRAPPER} executable: {error}")))?;

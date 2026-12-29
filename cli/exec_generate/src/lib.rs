@@ -1,8 +1,8 @@
 extern crate alloc;
 
 mod host_inputs;
+mod lock_stamp;
 mod locks;
-mod pnpm_stamp;
 mod targets;
 #[cfg(test)]
 mod test_support;
@@ -279,6 +279,7 @@ fn run_generate_request(
     {
         lock_sets(request, &mut env, &mut wiring, found, manifests, &resolved);
     }
+    wiring.record_accepted_locks();
     let locks = locks_from..wiring.notices.len();
     let declared = dependency_set_rows(env.tree);
     let launch = if unchanged {

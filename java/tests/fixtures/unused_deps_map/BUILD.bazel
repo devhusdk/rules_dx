@@ -15,6 +15,15 @@ java_library(
     deps = [":dep"],
 )
 
+java_library(
+    name = "needed_at_run_time",
+    srcs = ["Lib.java"],
+    tags = ["manual"],
+    visibility = ["//java/tests:__pkg__"],
+    runtime_deps = [":dep"],
+    deps = [":dep"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

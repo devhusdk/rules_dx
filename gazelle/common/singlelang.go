@@ -604,7 +604,15 @@ const (
 func NoticeUnplacedOf(r *rule.Rule) { r.SetPrivateAttr(noticeUnplacedKey, true) }
 
 func WhenResolved(r *rule.Rule, finish func(*config.Config)) {
-	r.SetPrivateAttr(whenResolvedKey, finish)
+	earlier := As[func(*config.Config)](r.PrivateAttr(whenResolvedKey))
+	if earlier == nil {
+		r.SetPrivateAttr(whenResolvedKey, finish)
+		return
+	}
+	r.SetPrivateAttr(whenResolvedKey, func(c *config.Config) {
+		earlier(c)
+		finish(c)
+	})
 }
 
 func depsAttr(info rule.KindInfo) string {

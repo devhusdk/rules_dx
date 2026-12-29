@@ -13,6 +13,7 @@ go_library(
     srcs = [
         "android.go",
         "doc.go",
+        "gc.go",
         "lang.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/dispatch",
@@ -82,6 +83,7 @@ go_test(
         "conformance_test.go",
         "default_attrs_test.go",
         "directiveuse_test.go",
+        "gc_test.go",
         "git_ignored_test.go",
         "lang_test.go",
         "language_owner_rerun_test.go",

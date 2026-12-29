@@ -8,6 +8,7 @@
 	"manifests": ["build.zig.zon"],
 	"lockfiles": [],
 	"setup": {
+		"flags": ["common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache"],
 		"hubs": [
 			{
 				"ecosystem": "zig",

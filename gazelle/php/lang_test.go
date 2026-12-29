@@ -977,3 +977,39 @@ func TestResolveLoadsALaravelApplicationForItsTestCase(t *testing.T) {
 		"php_library(name = \"web\", srcs = [\"routes/web.php\"])\n"
 	fixture.CheckMergedDeps(t, NewLanguage, files, build, `[":boot", ":web", "@composer//laravel/framework"]`)
 }
+
+func TestResolveLoadsASymfonyApplicationForItsKernelTestCase(t *testing.T) {
+	const directives = "# gazelle:dx_external composer app/composer.lock.json\n"
+	files := map[string]string{
+		"composer.json":            `{"require": {"php": ">=8.2", "symfony/yaml": "^7.4"}, "require-dev": {"symfony/browser-kit": "^7.4"}}`,
+		".env":                     "APP_ENV=dev\n",
+		".env.test":                "APP_SECRET=test\n",
+		"config/bundles.php":       "<?php\nreturn [];\n",
+		"config/routes.yaml":       "a: b\n",
+		"templates/home.html.twig": "home\n",
+		"src/Kernel.php":           "<?php\n",
+		"src/Entity/.gitignore":    "",
+		"Case.php":                 "<?php\nnamespace App\\Tests;\nuse Symfony\\Bundle\\FrameworkBundle\\Test\\WebTestCase;\nclass AppCase extends WebTestCase {}\n",
+		"composer.lock.json": `{"ecosystem": "composer", "packages": [
+			{"name": "symfony/framework-bundle", "provides": ["Symfony\\Bundle\\FrameworkBundle"]},
+			{"name": "symfony/yaml", "provides": ["Symfony\\Component\\Yaml"]},
+			{"name": "symfony/browser-kit", "provides": ["Symfony\\Component\\BrowserKit"]}]}`,
+	}
+	build := directives +
+		"php_library(name = \"boot\", srcs = [\"config/bundles.php\"])\n" +
+		"php_library(name = \"kernel\", srcs = [\"src/Kernel.php\"])\n"
+	merged := fixture.CheckMergedDeps(t, NewLanguage, files, build,
+		`[":boot", ":kernel", "@composer//symfony/browser-kit", "@composer//symfony/framework-bundle", "@composer//symfony/yaml"]`)
+	file, err := rule.LoadData("BUILD.bazel", "app", []byte(merged))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(file.Rules, func(r *rule.Rule) bool { return r.Attr("data") != nil })
+	if i < 0 {
+		t.Fatalf("no rule has data:\n%s", merged)
+	}
+	want := []string{".env", ".env.test", "composer.json", "config/routes.yaml", "src/Entity/.gitignore", "templates/home.html.twig"}
+	if got := file.Rules[i].AttrStrings("data"); !slices.Equal(got, want) {
+		t.Errorf("data = %q, want %q", got, want)
+	}
+}

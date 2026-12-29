@@ -1864,20 +1864,22 @@ dx_pins.archive(
         "docs",
         "e2e",
         "util",
+        "zig/packages.bzl",
+        "zig/private/bzlmod/zig_packages.bzl",
+        "zig/private/repo/zig_package.bzl",
     ],
     patches = [
         "//patches:rules_zig/contents_cache.patch",
         "//patches:rules_zig/auto_mode.patch",
         "//patches:rules_zig/toolchain_type_alias.patch",
         "//patches:rules_zig/test_dsym.patch",
-        "//patches:rules_zig/zig_package_host_attrs.patch",
         "//patches:rules_zig/translate_c_cache.patch",
         "//patches:rules_zig/translate_c_absolute_include_dirs.patch",
         "//patches:rules_zig/strip_link.patch",
         "//patches:rules_zig/proc_self_cwd.patch",
-        "//patches:rules_zig/wasm32_single_threaded.patch",
-        "//patches:rules_zig/cache_in_execution_root.patch",
+        "//patches:rules_zig/default_threads.patch",
         "//patches:rules_zig/cc_toolchain_when_needed.patch",
+        "//patches:rules_zig/test_root_zigopts.patch",
         "//patches:rules_zig/module_as_test_root.patch",
         "//patches:rules_zig/csrcs_headers.patch",
     ],
@@ -3583,6 +3585,12 @@ composer.lock(
     lock = "//php/tests/fixtures/laravel:composer.lock.json",
 )
 use_repo(composer, php_fixture_laravel = "composer_php.tests.fixtures.laravel")
+
+composer.lock(
+    name = "composer_php.tests.fixtures.symfony",
+    lock = "//php/tests/fixtures/symfony:composer.lock.json",
+)
+use_repo(composer, php_fixture_symfony = "composer_php.tests.fixtures.symfony")
 
 composer.lock(
     name = "composer_php.tests.fixtures.pest",

@@ -1,6 +1,7 @@
 """Analysis test that swift_platforms changes the configuration of the Swift upstream."""
 
-load("//swift/private:defs.bzl", "SWIFT_PLATFORM_ATTRS", "swift_platforms_transition")
+load("//swift/private:defs.bzl", "swift_platforms_transition")
+load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_ATTRS")
 load("//tools/testing:platform_config.bzl", "platform_config_subject_rule", "platform_config_test")
 
 visibility("private")
@@ -14,9 +15,7 @@ def swift_platform_config_test(name, size):
         subject_rule = _swift_platforms_subject,
         constraints = ["@platforms//os:linux", "@platforms//cpu:aarch64", "@platforms//cpu:x86_64", "@llvm//constraints/libc:gnu.2.35"],
         subjects = {
-            "aarch64": ({"swift_platforms": [str(Label("//swift/private/platforms:exec_linux_aarch64"))]}, "linux,aarch64,gnu.2.35"),
-            "swift_linux_aarch64": ({"swift_platforms": [str(Label("//tools/platforms:swift_linux_aarch64"))]}, "linux,aarch64,gnu.2.35"),
-            "swift_linux_x86_64": ({"swift_platforms": [str(Label("//tools/platforms:swift_linux_x86_64"))]}, "linux,x86_64,gnu.2.35"),
-            "x86_64": ({"swift_platforms": [str(Label("//swift/private/platforms:exec_linux_x86_64"))]}, "linux,x86_64,gnu.2.35"),
+            "aarch64": ({"swift_platforms": [str(Label("//swift/private/platforms:linux_aarch64"))]}, "linux,aarch64,gnu.2.35"),
+            "x86_64": ({"swift_platforms": [str(Label("//swift/private/platforms:linux_x86_64"))]}, "linux,x86_64,gnu.2.35"),
         },
     )

@@ -273,7 +273,9 @@ fn run_generate_request(
         &mut wiring,
         unlocked.as_deref().unwrap_or_default(),
     );
-    if apply && let (Some(manifests), Some(found)) = (unlocked.as_deref(), sets.as_deref()) {
+    if (apply || !unchanged)
+        && let (Some(manifests), Some(found)) = (unlocked.as_deref(), sets.as_deref())
+    {
         lock_sets(request, &mut env, &mut wiring, found, manifests, &resolved);
     }
     let locks = locks_from..wiring.notices.len();

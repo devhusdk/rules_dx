@@ -103,6 +103,8 @@ pub(super) fn lock_sets(
     unlocked: &[UnlockedManifest],
     resolved: &ResolvedScope,
 ) {
+    let apply = request.applies();
+    let done = if apply { "written" } else { "checked" };
     let head = lock_tools::keep_analysis_state(request.bazel_head());
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_3: Vec<(&str, &str)> = run_env
@@ -134,7 +136,7 @@ pub(super) fn lock_sets(
                 wiring.info(
                     env.err,
                     format!(
-                        "lock of {} not written: {} is incompatible with this platform",
+                        "lock of {} not {done}: {} is incompatible with this platform",
                         set.name, set.resolver
                     ),
                 );
@@ -143,7 +145,7 @@ pub(super) fn lock_sets(
             Some(lock_tools::Resolver::Unbuilt(detail)) => {
                 wiring.failed(
                     env.err,
-                    format!("lock of {} not written: {detail}", set.name),
+                    format!("lock of {} not {done}: {detail}", set.name),
                 );
                 continue;
             }
@@ -154,11 +156,15 @@ pub(super) fn lock_sets(
         let (Some(dir), Some(workspace)) = (path.to_str(), env.workspace.to_str()) else {
             wiring.failed(
                 env.err,
-                format!("lock of {} not written: non-UTF-8 path", set.name),
+                format!("lock of {} not {done}: non-UTF-8 path", set.name),
             );
             continue;
         };
-        let argv = lock_tools::run_argv(&head, &set.resolver, launcher, &["--dir", dir]);
+        let mut words = vec!["--dir", dir];
+        if !apply {
+            words.push("--check");
+        }
+        let argv = lock_tools::run_argv(&head, &set.resolver, launcher, &words);
         let mut set_env = run_env_3.clone();
         if launcher.is_some() {
             set_env.extend(lock_tools::launcher_env(workspace));
@@ -169,11 +175,19 @@ pub(super) fn lock_sets(
             env.runner.run_quietly(&argv, env.workspace, &set_env)
         });
         match status {
-            Ok(status) if status.code == Some(0i32) => wiring.wrote(),
+            Ok(status) if status.code == Some(0i32) => {
+                if apply {
+                    wiring.wrote();
+                }
+            }
+            Ok(status) if !apply && status.code == Some(1i32) => wiring.pending(
+                env.err,
+                format!("lock of {} is stale; run dx generate --apply", set.name),
+            ),
             Ok(status) => wiring.failed(
                 env.err,
                 format!(
-                    "lock of {} not written: {} exited {}",
+                    "lock of {} not {done}: {} exited {}",
                     set.name,
                     set.resolver,
                     lock_tools::exit_text(status.code)
@@ -182,7 +196,7 @@ pub(super) fn lock_sets(
             Err(error) => wiring.failed(
                 env.err,
                 format!(
-                    "lock of {} not written: {}: {error}",
+                    "lock of {} not {done}: {}: {error}",
                     set.name, set.resolver
                 ),
             ),

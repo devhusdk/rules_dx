@@ -6,6 +6,7 @@ repo = here.parents[2]
 work = Path(os.environ["RUNNER_TEMP"]) / "big"
 work.mkdir()
 tarfile.open(here / "big.tgz").extractall(work)
+shutil.rmtree(work / ".cache")
 module = work / "MODULE.bazel"
 module.write_text(module.read_text().replace('"/home/user/rules_dx"', '"%s"' % repo.as_posix()))
 shutil.copy(repo / ".bazelversion", work / ".bazelversion")

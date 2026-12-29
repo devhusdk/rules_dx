@@ -34,11 +34,12 @@ const (
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
 
 var javascriptKinds = map[string]rule.KindInfo{
-	libraryKind: common.WithData(common.LibraryKindInfo()),
-	testKind:    testKindInfo(),
-	binaryKind:  binaryKindInfo(),
-	linkKind:    {NonEmptyAttrs: map[string]bool{}},
-	packageKind: common.NpmPackageKindInfo(),
+	libraryKind:            common.WithData(common.LibraryKindInfo()),
+	testKind:               testKindInfo(),
+	binaryKind:             binaryKindInfo(),
+	linkKind:               {NonEmptyAttrs: map[string]bool{}},
+	packageKind:            common.NpmPackageKindInfo(),
+	common.NpmManifestKind: common.NpmManifestKindInfo(),
 }
 
 func testKindInfo() rule.KindInfo {
@@ -70,7 +71,7 @@ func newLang() *common.SingleLang {
 		LanguageName:   languageName,
 		LibraryKind:    libraryKind,
 		NpmPackageKind: packageKind,
-		ExtraKinds:     []string{testKind, binaryKind, linkKind, packageKind},
+		ExtraKinds:     []string{testKind, binaryKind, linkKind, packageKind, common.NpmManifestKind},
 		KindDefs: map[string]string{
 			linkKind:    linkDefs,
 			packageKind: "@aspect_rules_js//npm:defs.bzl",
@@ -245,7 +246,10 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 	}
 	if len(sources) == 0 {
 		if packaged {
-			result = common.AddNpmPackage(result, packageKind, packageName, nil)
+			if result, err = common.CompileNpmManifest(args, common.AddNpmPackage(result, packageKind, packageName, nil)); err != nil {
+				common.FailManifest(rep, err)
+				return language.GenerateResult{}
+			}
 		}
 		return mergeStale(args, result, nil)
 	}
@@ -325,7 +329,10 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		}
 	}
 	if packaged {
-		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
+		if result, err = common.CompileNpmManifest(args, common.AddNpmPackage(result, packageKind, packageName, libraries)); err != nil {
+			common.FailManifest(rep, err)
+			return language.GenerateResult{}
+		}
 	}
 	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
 		return r.Kind() == linkKind
@@ -365,7 +372,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 		switch r.Kind() {
 		case linkKind:
 			return r.Name() == linkName && entries.Gone(npmManifestFile) && entries.Unedited(r)
-		case packageKind:
+		case packageKind, common.NpmManifestKind:
 			return false
 		case libraryKind:
 			return naming.Generates(args, r)

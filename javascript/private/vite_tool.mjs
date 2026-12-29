@@ -504,6 +504,12 @@ function generateTypes({ prefix, tree, config }) {
 		process.exit(DIAGNOSTICS);
 	}
 	const generated = step.outs.map((out) => path.join(root, out));
+	if (step.from) {
+		const written = path.join(root, step.from);
+		if (fs.existsSync(written)) {
+			fs.renameSync(written, generated[0]);
+		}
+	}
 	for (const dir of generated) {
 		fs.mkdirSync(dir, { recursive: true });
 	}
@@ -520,12 +526,15 @@ function generateTypes({ prefix, tree, config }) {
 	fs.mkdirSync(index, { recursive: true });
 	fs.writeFileSync(
 		path.join(index, "index.d.ts"),
-		declarations
-			.map((file) => {
+		[
+			...(step.references ?? []).map(
+				(name) => `/// <reference types="${name}" />\n`,
+			),
+			...declarations.map((file) => {
 				const target = toPosix(path.relative(index, path.join(root, file)));
 				return `/// <reference path="${target}" />\n`;
-			})
-			.join(""),
+			}),
+		].join(""),
 	);
 	return Object.fromEntries(
 		step.outs.map((out) => [out, path.join(root, out)]),

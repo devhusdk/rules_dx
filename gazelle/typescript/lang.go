@@ -38,11 +38,12 @@ var allKinds = func() map[string]rule.KindInfo {
 }()
 
 var typescriptKinds = map[string]rule.KindInfo{
-	libraryKind: common.WithData(libraryKindInfo()),
-	testKind:    common.WithData(common.LibraryKindInfo()),
-	binaryKind:  binaryKindInfo(),
-	configKind:  configKindInfo(),
-	packageKind: common.NpmPackageKindInfo(),
+	libraryKind:            common.WithData(libraryKindInfo()),
+	testKind:               common.WithData(common.LibraryKindInfo()),
+	binaryKind:             binaryKindInfo(),
+	configKind:             configKindInfo(),
+	packageKind:            common.NpmPackageKindInfo(),
+	common.NpmManifestKind: common.NpmManifestKindInfo(),
 }
 
 func configKindInfo() rule.KindInfo {
@@ -84,13 +85,14 @@ func newLang() *typescriptLang {
 		LanguageName:   languageName,
 		LibraryKind:    libraryKind,
 		NpmPackageKind: packageKind,
-		ExtraKinds:     []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
+		ExtraKinds:     []string{testKind, binaryKind, configKind, packageKind, common.NpmManifestKind, typesKind, typesSourcesKind},
 		Kinds:          allKinds,
 		DefsPackage:    "typescript:defs.bzl",
 		KindDefs: map[string]string{
-			packageKind:      "@aspect_rules_js//npm:defs.bzl",
-			typesKind:        "javascript:defs.bzl",
-			typesSourcesKind: "javascript:defs.bzl",
+			packageKind:            "@aspect_rules_js//npm:defs.bzl",
+			common.NpmManifestKind: "javascript:defs.bzl",
+			typesKind:              "javascript:defs.bzl",
+			typesSourcesKind:       "javascript:defs.bzl",
 		},
 		ImportAttr: "srcs",
 		IsImportSource: func(src string) bool {
@@ -208,6 +210,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if !ok {
 		return language.GenerateResult{}
 	}
+	project, inProject, projectErr := common.NearestTypesProject(args.Config, args.Rel)
+	if projectErr != nil {
+		common.FailManifest(rep, projectErr)
+		return language.GenerateResult{}
+	}
+	if inProject {
+		files = slices.DeleteFunc(slices.Clone(files), func(name string) bool { return project.Writes(args.Rel, name) })
+	}
 	var sources []string
 	for _, name := range files {
 		if isSupported(name) {
@@ -218,11 +228,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	sources = naming.WithoutCompiled(args, sources)
 	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
 	var result language.GenerateResult
-	project, inProject, projectErr := common.NearestTypesProject(args.Config, args.Rel)
-	if projectErr != nil {
-		common.FailManifest(rep, projectErr)
-		return language.GenerateResult{}
-	}
 	globalFiles, globalsErr := generateGlobals(args, &result, rep)
 	if globalsErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, globalsErr)
@@ -269,9 +274,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 		}
 		if len(globals.deps) > 0 {
-			visible, err := visibleTypesDeps(args.Config, args.Rel)
-			if err != nil {
-				common.FailManifest(rep, err)
+			visible, visibleErr := visibleTypesDeps(args.Config, args.Rel)
+			if visibleErr != nil {
+				common.FailManifest(rep, visibleErr)
 				return language.GenerateResult{}
 			}
 			globals.deps = append(globals.deps, visible...)
@@ -506,6 +511,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	if packaged && len(sources) > 0 {
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
+		if result, err = common.CompileNpmManifest(args, result); err != nil {
+			common.FailManifest(rep, err)
+			return language.GenerateResult{}
+		}
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	common.CarryData(args.File, result.Gen, libraryKind, testKind, binaryKind)
@@ -711,7 +720,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 		switch r.Kind() {
 		case configKind:
 			return r.Name() == configName && configGoes(args)
-		case packageKind:
+		case packageKind, common.NpmManifestKind:
 			return false
 		case libraryKind:
 			return naming.Generates(args, r)

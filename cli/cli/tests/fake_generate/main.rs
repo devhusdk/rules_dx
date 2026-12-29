@@ -54,7 +54,7 @@ fn logged(args: &[String]) -> Result<Option<i32>, String> {
         writeln!(file, "{} ", args.join(" ")).map_err(|error| format!("write {log}: {error}"))?;
     }
     let mod_only = env::var("DX_FAKE_BAZEL_MOD_ONLY").is_ok_and(|value| !value.is_empty());
-    if mod_only && !args.iter().any(|arg| arg == "mod") {
+    if mod_only && !args.iter().any(|arg| arg == "mod" || arg == "--version") {
         return Ok(Some(2));
     }
     Ok(None)

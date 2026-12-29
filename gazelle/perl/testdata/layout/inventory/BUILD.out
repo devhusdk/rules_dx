@@ -11,6 +11,7 @@ perl_library(
     data = [
         "lib/Inventory/resources/page.css",
         "lib/Inventory/resources/units.txt",
+        "//inventory/lib/Inventory/web:runtime_data",
     ],
     visibility = ["//visibility:public"],
 )

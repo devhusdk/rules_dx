@@ -67,7 +67,9 @@ func generateTypesProject(args language.GenerateArgs, project common.TypesProjec
 	if err != nil {
 		return err
 	}
-	data := slices.DeleteFunc(files, func(name string) bool { return !slices.Contains(typesConfigExts, path.Ext(name)) })
+	data := slices.DeleteFunc(files, func(name string) bool {
+		return !slices.Contains(typesConfigExts, path.Ext(name)) || project.Writes(args.Rel, name)
+	})
 	dirs, err := project.SourceDirs(c, rep.Fail)
 	if err != nil {
 		return err
@@ -90,7 +92,7 @@ func generateTypesProject(args language.GenerateArgs, project common.TypesProjec
 		return err
 	}
 	packages := slices.DeleteFunc(declared, func(name string) bool {
-		if name == project.Step.Package || strings.HasPrefix(name, "@types/") {
+		if name == project.Step.Package || strings.HasPrefix(name, "@types/") && !project.Step.TypesPackages {
 			return true
 		}
 		l, found := common.NpmLabelFor(c, args.Rel, name)

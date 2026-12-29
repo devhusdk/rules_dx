@@ -1,0 +1,5 @@
+{
+	"name": "@acme/built",
+	"main": "./src/index.js",
+	"types": "./src/index.d.ts"
+}

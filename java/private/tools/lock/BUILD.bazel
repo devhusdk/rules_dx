@@ -90,7 +90,7 @@ rust_test(
         "GOLDEN": "$(rootpath //java/tests/fixtures/maven_lock:golden.lock.json)",
         "REPO": "$(rootpath //java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom)",
     },
-    shard_count = 4,
+    shard_count = 8,
     tags = ["block-network"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = all_crate_deps(

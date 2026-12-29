@@ -143,7 +143,7 @@ rust_test(
         # Why: the macOS sandbox stops the Gradle daemon on ::ffff:127.0.0.1, the loopback address of a dual-stack JVM.
         "JDK_JAVA_OPTIONS": "-Djava.net.preferIPv4Stack=true",
     },
-    shard_count = 4,
+    shard_count = 8,
     tags = [
         "block-network",
         "cpu:2",

@@ -282,6 +282,31 @@ testRuntime-web = ["client-tests"]
     }
 
     #[test]
+    fn a_test_that_reads_the_source_tree_is_named() {
+        let root = project(
+            "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
+            <modules><module>app</module></modules>",
+        );
+        let app = module("app", "");
+        let reads = "class A {\n    Path base = Path.of(\"src/main/resources\");\n}\n".to_owned();
+        let classpath = "class B {\n    String name = \"messages.properties\";\n}\n".to_owned();
+        let imported = run(&[
+            ("pom.xml", root),
+            ("app/pom.xml", app),
+            ("app/src/test/java/org/app/A.java", reads.clone()),
+            ("app/src/test/java/org/app/B.java", classpath),
+            ("app/src/main/java/org/app/Main.java", reads),
+        ])
+        .expect("import");
+        assert_eq!(
+            subjects(&imported),
+            [
+                "app/src/test/java/org/app/A.java:2: reads the source tree by relative path, which a test cannot see"
+            ]
+        );
+    }
+
+    #[test]
     fn maven_scopes_decide_the_runtime_bundles() {
         let root = "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
             <modules><module>api</module><module>spi</module><module>web</module></modules>";

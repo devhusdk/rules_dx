@@ -247,7 +247,7 @@ func TSConfigDepsOf(c *config.Config, rel, name string) ([]string, error) {
 	if doc.source != "" {
 		start, solution = filepath.Join(filepath.Dir(file), doc.source), file
 	}
-	if err := addTSConfigParents(c, rel, start, solution, map[string]bool{start: true}, &out); err != nil {
+	if err = addTSConfigParents(c, rel, start, solution, map[string]bool{start: true}, &out); err != nil {
 		return nil, err
 	}
 	for _, name := range slices.Concat(tsPathsFor(c).typeNames(), AmbientTSTypes(c)) {

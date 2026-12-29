@@ -1,0 +1,96 @@
+load("@npm_angular_fixture//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "css_library", "html_template_library", "json_library", "starlark_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
+load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
+load("//core:defs.bzl", "yaml_library")
+load("//javascript:defs.bzl", "javascript_library")
+
+exports_files(["pnpm-lock.yaml"])
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+npm_link_all_packages(name = "node_modules")
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = ["pnpm-workspace.yaml"],
+)
+
+dx_dependency_set(name = "dx_angular_fixture")
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":package_json",
+        "//typescript/tests/fixtures/angular:node_modules/vitest",
+    ],
+)
+
+typescript_test(
+    name = "greeting_test",
+    testonly = True,
+    srcs = ["greeting.spec.ts"],
+    angular = True,
+    isolated_typecheck = False,
+    node_modules = "//typescript/tests/fixtures/angular:node_modules",
+    package_json = "//typescript/tests/fixtures/angular:package_json",
+    runner = "vitest",
+    tsconfig = ":tsconfig",
+    deps = [
+        ":greeting",
+        "//typescript/tests/fixtures/angular:node_modules/@angular/common",
+        "//typescript/tests/fixtures/angular:node_modules/@angular/compiler",
+        "//typescript/tests/fixtures/angular:node_modules/@angular/compiler-cli",
+        "//typescript/tests/fixtures/angular:node_modules/@angular/core",
+        "//typescript/tests/fixtures/angular:node_modules/@angular/platform-browser",
+        "//typescript/tests/fixtures/angular:node_modules/@vitest/coverage-v8",
+        "//typescript/tests/fixtures/angular:node_modules/jsdom",
+        "//typescript/tests/fixtures/angular:node_modules/tslib",
+        "//typescript/tests/fixtures/angular:node_modules/typescript",
+        "//typescript/tests/fixtures/angular:node_modules/vitest",
+    ],
+)
+
+typescript_library(
+    name = "greeting",
+    testonly = True,
+    srcs = ["greeting.ts"],
+    data = [
+        "greeting.css",
+        "greeting.html",
+    ],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    deps = [
+        "//typescript/tests/fixtures/angular:node_modules/@angular/core",
+        "//typescript/tests/fixtures/angular:node_modules/tslib",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["angular.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["greeting.css"],
+)
+
+html_template_library(
+    name = "html_template_files",
+    srcs = ["greeting.html"],
+)

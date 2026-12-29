@@ -213,6 +213,7 @@ go_library(
         "singlelang.go",
         "sourcecircles.go",
         "sourcewalk.go",
+        "specsetup.go",
         "springscans.go",
         "stale.go",
         "starlarkvalue.go",

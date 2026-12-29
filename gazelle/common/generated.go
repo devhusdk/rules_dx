@@ -243,7 +243,7 @@ var binaryAttrs = map[string]attrCheck{
 	"name":               anyValue,
 	"testonly":           onlyValue(true),
 	"tsconfig": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
-		return strings.HasSuffix(value, ":tsconfig")
+		return strings.HasSuffix(value, ":tsconfig") || strings.HasSuffix(value, ":"+SpecConfigName)
 	}),
 }
 
@@ -298,6 +298,7 @@ var writtenAttrs = map[string]attrCheck{
 	"app": ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasPrefix(value, ":")
 	}), "elixir_binary", "erlang_binary", "erlang_escript_archive", "erlang_test"),
+	"angular":         ofKinds(onlyValue(true), "typescript_test"),
 	"app_description": anyValue,
 	"app_module":      anyValue,
 	"app_name":        anyValue,
@@ -325,6 +326,7 @@ var writtenAttrs = map[string]attrCheck{
 	}), "python_bench", "python_binary", "python_library", "python_test"),
 	"edition":       anyValue,
 	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
+	"globals":       ofKinds(onlyValue(true), "typescript_test"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))
 	},

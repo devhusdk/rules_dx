@@ -1,0 +1,17 @@
+Upstream: none (rules_dx only: the pins format is that of rules_dx's cli/prebuilt/prebuilt.json)
+Why: `prebuilt.yml` pins a `fingerprint` by platform beside the `inputs_sha256`, `release` and `sha256` of an entry, and the extension refused an entry with a fourth key, so every build failed once the runtimes were pinned. This only reads the pins and can't change the runtimes, so it is no input of their key
+
+diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
+--- a/extensions/llvm.bzl
++++ b/extensions/llvm.bzl
+@@ -312,8 +312,8 @@ def _get_prebuilt_runtimes_index(mctx, tag, key):
+     entry = pins["tools"].get(_PINNED_RUNTIMES)
+     if entry == None:
+         return {}
+-    if type(entry) != "dict" or sorted(entry.keys()) != ["inputs_sha256", "release", "sha256"] or type(entry["sha256"]) != "dict":
+-        fail("Invalid '{}' entry of '{}': expected keys 'inputs_sha256', 'release' and 'sha256', a sha256 by platform".format(_PINNED_RUNTIMES, tag.index))
++    if type(entry) != "dict" or sorted([field for field in entry if field != "fingerprint"]) != ["inputs_sha256", "release", "sha256"] or type(entry["sha256"]) != "dict":
++        fail("Invalid '{}' entry of '{}': expected keys 'inputs_sha256', 'release' and 'sha256', a sha256 by platform, and optionally 'fingerprint'".format(_PINNED_RUNTIMES, tag.index))
+     for platform in entry["sha256"]:
+         if platform not in PREBUILT_RUNTIMES_PLATFORMS:
+             fail("Prebuilt pins '{}' have unknown runtimes platform '{}', expected one of {}".format(tag.index, platform, PREBUILT_RUNTIMES_PLATFORMS))

@@ -159,7 +159,7 @@ def describe = { project ->
         if (isOnClasspath) {
             excluded.addAll(configuration.excludeRules.collect { "${it.group ?: '*'}:${it.module ?: '*'}".toString() })
         }
-        configuration.dependencies.each { dependency ->
+        configuration.dependencies.toList().each { dependency ->
             if (dependency instanceof ProjectDependency) {
                 def holders = ends.findAll { configuration in it.hierarchy }
                 def name = "${dependency.group ?: ''}:${dependency.name}".toString()

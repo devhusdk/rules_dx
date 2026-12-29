@@ -1,5 +1,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@rules_cc//cc:defs.bzl", "cc_shared_library", upstream_cc_binary = "cc_binary", upstream_cc_library = "cc_library")
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
@@ -7,6 +8,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(
@@ -86,7 +88,7 @@ platform_transition_filegroup(
 
 platform(
     name = "linux_aarch64",
-    constraint_values = platform_constraints("linux_arm64") + ["@llvm//constraints/pie:off"],
+    constraint_values = platform_constraints("linux_arm64") + ["@llvm//constraints/fpu:vfpv4-d16"],
 )
 
 constraint_setting(name = "unread_by_runtimes")
@@ -104,6 +106,7 @@ constraint_value(
     )
     for name, constraint_values in {
         "linux_arm64_gnu_2_39": ["@llvm//constraints/libc:gnu.2.39"],
+        "linux_arm64_no_pie": ["@llvm//constraints/pie:off"],
         "linux_arm64_unread_by_runtimes": [":unread_by_runtimes_value"],
     }.items()
 ]
@@ -118,8 +121,31 @@ constraint_value(
     )
     for name, platform in {
         "gnu_2_39": ":linux_arm64_gnu_2_39",
+        "no_pie": ":linux_arm64_no_pie",
         "same_name": ":linux_aarch64",
         "unread_by_runtimes": ":linux_arm64_unread_by_runtimes",
+    }.items()
+]
+
+platform(
+    name = "windows_x86_64_cpu_and_os",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)
+
+[
+    platform_transition_filegroup(
+        name = "mingw_builtins_" + name,
+        srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+        tags = ["manual"],
+        target_compatible_with = ["@platforms//os:linux"],
+        target_platform = platform,
+    )
+    for name, platform in {
+        "cpu_and_os": ":windows_x86_64_cpu_and_os",
+        "llvm_platform": "@llvm//platforms:windows_x86_64",
     }.items()
 ]
 
@@ -197,6 +223,40 @@ runtime_roots_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":other_libc_runtimes",
+)
+
+runtime_roots(
+    name = "pie_runtimes",
+    runtimes = [
+        ":aarch64_builtins",
+        ":aarch64_builtins_no_pie",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+shared_roots_test(
+    name = "runtime_platform_pie_shared_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":pie_runtimes",
+)
+
+runtime_roots(
+    name = "mingw_abi_runtimes",
+    runtimes = [
+        ":mingw_builtins_cpu_and_os",
+        ":mingw_builtins_llvm_platform",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+shared_roots_test(
+    name = "runtime_platform_mingw_abi_shared_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":mingw_abi_runtimes",
 )
 
 runtime_roots(
@@ -319,6 +379,17 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+nested_bazel_test(
+    name = "macos_sdk_containment_test",
+    srcs = ["macos_sdk_containment_test.rs"],
+    data = ["@llvm//:http_pkg_archive"],
+    env = {"DX_HTTP_PKG_ARCHIVE": "$(rootpaths @llvm//:http_pkg_archive)"},
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+    ],
+)
+
 rust_binary(
     name = "unused_link_args",
     testonly = True,
@@ -402,6 +473,7 @@ _LINUX_RUNTIMES = "linux_x86_64_gnu." + GLIBC_FLOOR
 
 _PARITY_BUILTINS = {
     _LINUX_RUNTIMES: "lib/libclang_rt.builtins.a",
+    "linux_x86_64_musl": "lib/libclang_rt.builtins.a",
     "windows_aarch64_msvc": "lib/clang_rt.builtins.lib",
     "windows_x86_64_msvc": "lib/clang_rt.builtins.lib",
     "windows_x86_64_msvc_static_crt": "lib/clang_rt.builtins.lib",
@@ -411,7 +483,7 @@ _PARITY_BUILTINS = {
     prebuilt_runtimes_parity(
         name = platform.replace(".", "_"),
         testonly = True,
-        force_pic = not platform.startswith("windows_"),
+        force_pic = not platform.startswith("windows_") and not platform.endswith("_musl"),
         platform = platform,
         tags = ["manual"],
         target_compatible_with = ["@platforms//os:linux"],
@@ -480,6 +552,16 @@ sha256_test(
 key_test(
     name = "prebuilt_runtimes_key_test",
     size = "small",
+)
+
+starlark_test(
+    name = "prebuilt_runtimes_pin_test",
+    checks = [expect_equal(
+        "prebuilt.json pins archives of other llvm patches, so every build compiles the runtimes from source: dispatch prebuilt.yml on this branch",
+        PREBUILT["llvm_runtimes"]["inputs_sha256"],
+        PREBUILT_RUNTIMES_KEY,
+    )],
+    mode = "load",
 )
 
 test_suite(

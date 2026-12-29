@@ -33,6 +33,8 @@ const UNDECLARED_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HarnessError {
+    #[error("{name} reports nothing on a file that it cannot parse")]
+    AcceptedBrokenInput { name: String },
     #[error("invalid manifest {path}: {detail}")]
     BadManifest { path: String, detail: String },
     #[error("printed result rejected: {detail}")]
@@ -87,6 +89,8 @@ pub struct Manifest {
     pub name: String,
     pub printer_key: String,
     pub producer: String,
+    #[serde(default)]
+    pub rejects: bool,
     pub resolves: Vec<Mapping>,
     #[serde(default)]
     pub rewrites: bool,
@@ -844,6 +848,10 @@ fn run() -> Result<(), HarnessError> {
         return compare_golden(&plan, &name, normalized.as_bytes());
     }
     if !runner_out.status.starts_with("exit 0") {
+        if manifest_ref.rejects {
+            println!("matrix PASS (refused): {name}");
+            return Ok(());
+        }
         return Err(HarnessError::RunnerFailed {
             detail: format!("runner {}: {}", runner_out.status, runner_out.stderr),
         });
@@ -860,6 +868,15 @@ fn run() -> Result<(), HarnessError> {
     validate_result(&out_bytes, manifest_ref)?;
     let actual = String::from_utf8_lossy(&printer_out.stdout).into_owned();
     check_printed(&actual, manifest_ref.stages.len())?;
+    if manifest_ref.rejects {
+        let lines: Vec<&str> = actual.lines().collect();
+        if header_count(&lines, "initial")? == 0 {
+            println!("{actual}");
+            return Err(HarnessError::AcceptedBrokenInput { name });
+        }
+        println!("matrix PASS (reported): {name}");
+        return Ok(());
+    }
     if manifest_ref.drop_messages {
         return compare_golden(&plan, &name, drop_messages(&actual).as_bytes());
     }

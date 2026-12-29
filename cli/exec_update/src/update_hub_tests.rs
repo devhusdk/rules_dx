@@ -378,8 +378,13 @@ impl Row {
     }
 
     fn unused(&self) -> String {
+        let bundle = if self.ecosystem == Ecosystem::Maven {
+            MAVEN_BUNDLE
+        } else {
+            ""
+        };
         format!(
-            "unused: {}: no target uses it; if needed, add {} to deps or data\n",
+            "unused: {}: no target uses it; if needed, add {} to deps or data{bundle}\n",
             self.declared(),
             self.idle[1]
         )
@@ -612,6 +617,9 @@ struct Special {
     want: &'static str,
 }
 
+const MAVEN_BUNDLE: &str =
+    ", or, if no source imports it, add its alias to `runtime` or `testRuntime` under `[bundles]`";
+
 const SPECIAL: &[Special] = &[
     Special {
         ecosystem: Ecosystem::Maven,
@@ -631,7 +639,7 @@ const SPECIAL: &[Special] = &[
         )],
         name: "a maven artifact another used one already brings in",
         rules: &[("//app:bin", &["@deps//:acme_used", "@deps//:acme_extra"])],
-        want: "unused: deps: acme:idle (declared in app/gradle/libs.versions.toml:3): no target uses it; if needed, add @deps//:acme_idle to deps or data\nmissing: deps: acme:extra (used by //app:bin); add it with `dx add` or to the manifest by hand\n",
+        want: "unused: deps: acme:idle (declared in app/gradle/libs.versions.toml:3): no target uses it; if needed, add @deps//:acme_idle to deps or data, or, if no source imports it, add its alias to `runtime` or `testRuntime` under `[bundles]`\nmissing: deps: acme:extra (used by //app:bin); add it with `dx add` or to the manifest by hand\n",
     },
     Special {
         ecosystem: Ecosystem::Maven,

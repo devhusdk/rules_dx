@@ -119,12 +119,12 @@ func TestDefinesMain(t *testing.T) {
 }
 
 func TestDefinesMainScala3(t *testing.T) {
-	for _, src := range []string{"@main def run() = ()", "@main\ndef run() = ()", "object App extends App { }", "object M extends scala.App", "object M extends _root_.scala.App", "object O extends Foo with App", "object O { def main(args: Array[String]) = () }", "package a {\n  object O { def main(args: Array[String]) = () }\n}"} {
+	for _, src := range []string{"@main def run() = ()", "@main\ndef run() = ()", "object App extends App { }", "object M extends scala.App", "object M extends _root_.scala.App", "object O extends Foo with App", "object M extends IOApp", "object M extends IOApp.Simple", "object M extends cats.effect.IOApp.Simple", "object M extends _root_.cats.effect.IOApp", "object M extends ResourceApp.Forever", "object M extends ZIOAppDefault", "object M extends zio.ZIOAppDefault", "object O { def main(args: Array[String]) = () }", "package a {\n  object O { def main(args: Array[String]) = () }\n}"} {
 		if !Parse([]byte(src)).Main {
 			t.Errorf("Parse(%q).Main = false, want true", src)
 		}
 	}
-	for _, src := range []string{"class A extends AppConfig", "@mainly def run() = ()", "// @main def run()\nclass A", "val s = \"extends App\"", "/* @main def x */ class A"} {
+	for _, src := range []string{"class A extends AppConfig", "class M extends IOApp", "object M extends other.IOApp", "object M extends IOApp.Other", "@mainly def run() = ()", "// @main def run()\nclass A", "val s = \"extends App\"", "/* @main def x */ class A"} {
 		if Parse([]byte(src)).Main {
 			t.Errorf("Parse(%q).Main = true, want false", src)
 		}

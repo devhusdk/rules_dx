@@ -550,8 +550,13 @@ pub(super) fn emit_missing_json(out: &mut dyn Write, missing: &[Missing]) -> Res
 
 impl Unused {
     fn advice(&self) -> String {
+        let bundle = if Language::of_ecosystem(Ecosystem::Maven) == Some(self.language) {
+            ", or, if no source imports it, add its alias to `runtime` or `testRuntime` under `[bundles]`"
+        } else {
+            ""
+        };
         let label = self.label.as_ref();
-        let hint = label.map(|label| format!("; if needed, add {label} to deps or data"));
+        let hint = label.map(|label| format!("; if needed, add {label} to deps or data{bundle}"));
         format!(": no target uses it{}", hint.unwrap_or_default())
     }
 

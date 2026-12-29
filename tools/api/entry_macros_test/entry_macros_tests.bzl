@@ -56,7 +56,7 @@ load("//python:grpc.bzl", "python_grpc_library")
 load("//python:proto.bzl", "python_proto_library")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module", "qt_rust_cc_library")
 load("//qt:rust.bzl", "qt_rust_library")
-load("//rego:defs.bzl", "rego_library", "rego_test")
+load("//rego:defs.bzl", "rego_bench", "rego_library", "rego_test")
 load("//rst:defs.bzl", "rst_library")
 load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_fuzz_test", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
@@ -277,6 +277,7 @@ ENTRY_MACROS = {
     "qt_qml_module": _refuses(qt_qml_module, qml_srcs = ["A.qml"], uri = "A"),
     "qt_rust_cc_library": _refuses(qt_rust_cc_library, bridges = ["a.rs"], rust = ":a"),
     "qt_rust_library": _refuses(qt_rust_library, srcs = ["a.rs"], bridges = ["b.rs"], crate_root = "a.rs", uri = "A.Rust"),
+    "rego_bench": _refuses(rego_bench, srcs = ["a_test.rego"]),
     "rego_library": _wraps(rego_library, srcs = [":a.rego"], data = [":a.json"]),
     "rego_test": _refuses(rego_test, srcs = ["a_test.rego"]),
     "rst_library": _wraps(rst_library, srcs = [":a.rst"], deps = [":b"]),

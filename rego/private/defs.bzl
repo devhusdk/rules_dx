@@ -1,6 +1,7 @@
 """Rego source ownership for dx quality."""
 
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
+load("//core:fuzz_bench.bzl", "merge_tags")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -50,6 +51,8 @@ def _rego_test_impl(ctx):
     lines = ["opa=" + rlocation_path(ctx, opa)]
     if rego_version == 0:
         lines.append("v0_compatible")
+    if ctx.attr.bench:
+        lines.append("bench")
     for dest in sorted(staged.keys()):
         lines.append("file=" + rlocation_path(ctx, staged[dest]) + "\t" + dest)
     manifest = ctx.actions.declare_file(ctx.label.name + "_rego_test.manifest")
@@ -75,6 +78,7 @@ _REGO_TEST_ATTRS = {
     "data": attr.label_list(allow_files = [".json", ".yaml", ".yml"], doc = "Data files loaded with the Rego files."),
     "deps": attr.label_list(providers = [RegoInfo], doc = "Rego libraries the tests import."),
     "rego_version": REGO_VERSION_ATTR,
+    "bench": attr.bool(doc = "Under dx bench, times each test rule with opa test --bench and writes dx-bench.json."),
     "_opa": attr.label(default = Label(TOOL_DEFAULTS["tool_opa"]), allow_single_file = True, cfg = "target"),
     "_launcher": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = no_coverage_transition),
     "_windows_os": windows_os_attr(),
@@ -98,3 +102,7 @@ def rego_test(name, *, srcs, visibility = None, **kwargs):
     """Runs opa test over Rego files and their library dependencies."""
     kwargs.setdefault("size", "small")
     dx_declare_checked(_rego_test, name = name, checks = REGO_CHECKS, srcs = srcs, visibility = visibility, **kwargs)
+
+def rego_bench(name, *, srcs, tags = None, **kwargs):
+    """A rego_test run by dx bench, which times each test_ rule with opa test --bench and writes dx-bench.json."""
+    rego_test(name, srcs = srcs, bench = True, tags = merge_tags(tags, "dx-bench"), **kwargs)

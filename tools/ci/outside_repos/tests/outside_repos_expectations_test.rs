@@ -344,6 +344,40 @@ mod tests {
     }
 
     #[test]
+    fn a_check_passes_over_the_named_targets_only() {
+        let failure = |target: &str| {
+            json!({"event": "build_failure", "target": target, "category": "action_failed"})
+                .to_string()
+        };
+        let named = failure("//:cli");
+        let other = failure("//:lib");
+        let red = r#"{"event":"error","code":"bazel_failed","message":"Bazel build failed"}"#;
+        let lint = LINT.replace("\"results_complete\":true", "\"results_complete\":false");
+        let finished = RED.replace("\"results_complete\":true", "\"results_complete\":false");
+        for (lines, want) in [
+            (vec![FINDING, &named, red, &lint, &finished], None),
+            (
+                vec![FINDING, &named, &other, red, &lint, &finished],
+                Some("does not name a failure: build_failure: //:lib"),
+            ),
+            (vec![FINDING, &lint, &finished], Some("incomplete")),
+        ] {
+            let mut fixture = fixture("outside-check-past", &only("check", &lines, 1));
+            fixture.repo.expect_findings = Some(expect("finds an import"));
+            fixture.repo.expect_failed_builds = vec![FailedBuild {
+                target: "//:cli".to_owned(),
+                reason: "imports a file the project does not have".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            if let Some(want) = want {
+                assert_fails(&report, "check", want);
+                continue;
+            }
+            assert_eq!(step_of(&report, "check"), rerun_step("check"), "{report}");
+        }
+    }
+
+    #[test]
     fn a_build_without_a_target_fails() {
         let skipped = |labels: &[&str]| {
             json!({"event": "notice", "code": "targets_skipped", "message": "skipped", "skipped": [{"labels": labels}]})

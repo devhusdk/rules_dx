@@ -296,7 +296,6 @@ pub fn empty_output_base(rules: &Path) {
     bare.write(".bazelrc", &startup.join("\n"));
     seed_rules_dx_lock(bare.root(), rules);
     // Why: the output base keeps extension results, and only a command whose modules do not use an extension drops its result.
-    let _mapping = succeeded(&bare, &["mod", "dump_repo_mapping", ""]);
     let output_base = succeeded(&bare, &["info", "output_base"]);
     let _cleaned = succeeded(&bare, &["clean"]);
     dx_tool_sys::fs::remove_tree(&Path::new(output_base.stdout.trim()).join("external"))

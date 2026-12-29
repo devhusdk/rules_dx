@@ -75,6 +75,7 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		pest = r.Kind() == TestKind && slices.Contains(names, pestClass)
 		names = resolveQuoted(c, ix, names, spec.External)
 		names = slices.Concat(names, requiredFiles(c, ix, r))
+		names = slices.Concat(names, laravelFiles(c, ix, from.Pkg, names))
 		switch r.Kind() {
 		case TestKind:
 			names = slices.Concat(names, loadedFiles(c, ix, from.Pkg, composerDev.files), resolveBootstrap(c, ix, r, from))

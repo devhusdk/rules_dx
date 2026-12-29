@@ -3579,6 +3579,12 @@ composer.lock(
 use_repo(composer, php_fixture_phpunit12 = "composer_php.tests.fixtures.phpunit12")
 
 composer.lock(
+    name = "composer_php.tests.fixtures.laravel",
+    lock = "//php/tests/fixtures/laravel:composer.lock.json",
+)
+use_repo(composer, php_fixture_laravel = "composer_php.tests.fixtures.laravel")
+
+composer.lock(
     name = "composer_php.tests.fixtures.pest",
     lock = "//php/tests/fixtures/pest:composer.lock.json",
 )

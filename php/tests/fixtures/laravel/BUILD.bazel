@@ -1,0 +1,39 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
+load("@rules_dx//php:defs.bzl", "php_test")
+
+# gazelle:ignore
+
+exports_files([
+    "composer.json",
+    "composer.lock",
+    "composer.lock.json",
+])
+
+dx_dependency_set(name = "composer_php.tests.fixtures.laravel")
+
+php_test(
+    name = "home_test",
+    size = "small",
+    srcs = ["tests/HomeTest.php"],
+    data = [
+        "bootstrap/app.php",
+        "resources/views/home.blade.php",
+        "routes/web.php",
+    ],
+    env = {"SESSION_DRIVER": "array"},
+    deps = [
+        "@php_fixture_laravel//laravel/framework",
+        "@php_fixture_laravel//phpunit/phpunit",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["composer.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

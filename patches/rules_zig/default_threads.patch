@@ -1,0 +1,127 @@
+Upstream: hermeticbuild/rules_zig#768
+Why: `-fno-single-threaded` was passed for WebAssembly too, where the Zig standard library has no threads by default; without a setting, Zig now chooses the threading of the target
+
+diff --git a/zig/config/threaded/BUILD.bazel b/zig/config/threaded/BUILD.bazel
+--- a/zig/config/threaded/BUILD.bazel
++++ b/zig/config/threaded/BUILD.bazel
+@@ -1,16 +1,70 @@
++load("@bazel_skylib//lib:selects.bzl", "selects")
++
+ config_setting(
+-    name = "multi",
++    name = "_multi_explicit",
+     flag_values = {
+         "//zig/settings:threaded": "multi",
+     },
+-    visibility = ["//visibility:public"],
+ )
+ 
+ config_setting(
+-    name = "single",
++    name = "_single_explicit",
+     flag_values = {
+         "//zig/settings:threaded": "single",
+     },
++)
++
++config_setting(
++    name = "_auto",
++    flag_values = {
++        "//zig/settings:threaded": "auto",
++    },
++)
++
++# Zig makes these targets single-threaded by default.
++config_setting(
++    name = "_auto_wasm32",
++    constraint_values = ["@platforms//cpu:wasm32"],
++    flag_values = {
++        "//zig/settings:threaded": "auto",
++    },
++)
++
++config_setting(
++    name = "_auto_wasm64",
++    constraint_values = ["@platforms//cpu:wasm64"],
++    flag_values = {
++        "//zig/settings:threaded": "auto",
++    },
++)
++
++selects.config_setting_group(
++    name = "_multi_or_auto",
++    match_any = [
++        ":_multi_explicit",
++        ":_auto",
++    ],
++)
++
++# With `auto` on WebAssembly this must not match, or a `select` on `multi` and
++# `single` would be ambiguous.
++alias(
++    name = "multi",
++    actual = select({
++        ":_auto_wasm32": ":_multi_explicit",
++        ":_auto_wasm64": ":_multi_explicit",
++        "//conditions:default": ":_multi_or_auto",
++    }),
++    visibility = ["//visibility:public"],
++)
++
++selects.config_setting_group(
++    name = "single",
++    match_any = [
++        ":_single_explicit",
++        ":_auto_wasm32",
++        ":_auto_wasm64",
++    ],
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/zig/private/settings.bzl b/zig/private/settings.bzl
+--- a/zig/private/settings.bzl
++++ b/zig/private/settings.bzl
+@@ -32,11 +32,12 @@ COMPILATION_MODE_TO_MODE = {
+ }
+ 
+ THREADED_ARGS = {
++    "auto": [],
+     "multi": ["-fno-single-threaded"],
+     "single": ["-fsingle-threaded"],
+ }
+ 
+-THREADED_VALUES = ["multi", "single"]
++THREADED_VALUES = ["auto", "multi", "single"]
+ 
+ STRIP_VALUES = ["always", "never", "sometimes"]
+ 
+diff --git a/zig/private/zig_configure.bzl b/zig/private/zig_configure.bzl
+--- a/zig/private/zig_configure.bzl
++++ b/zig/private/zig_configure.bzl
+@@ -258,12 +258,12 @@ def _make_attrs(*, executable):
+             values = MODE_VALUES,
+         ),
+         "threaded": attr.string(
+-            doc = "The threaded setting, corresponds to the `-fsingle-threaded` Zig compiler flag.",
++            doc = "The threaded setting, corresponds to the `-fsingle-threaded` Zig compiler flag. `auto` leaves the choice to Zig, which makes only WebAssembly single-threaded.",
+             mandatory = False,
+             values = THREADED_VALUES,
+         ),
+         "host_threaded": attr.string(
+-            doc = "The threaded setting for the host configuration, corresponds to the `-fsingle-threaded` Zig compiler flag.",
++            doc = "The threaded setting for the host configuration, corresponds to the `-fsingle-threaded` Zig compiler flag. `auto` leaves the choice to Zig, which makes only WebAssembly single-threaded.",
+             mandatory = False,
+             values = THREADED_VALUES,
+         ),
+diff --git a/zig/settings/BUILD.bazel b/zig/settings/BUILD.bazel
+--- a/zig/settings/BUILD.bazel
++++ b/zig/settings/BUILD.bazel
+@@ -106,7 +106,7 @@ alias(
+ 
+ string_flag(
+     name = "threaded",
+-    build_setting_default = "multi",
++    build_setting_default = "auto",
+     values = THREADED_VALUES,
+     visibility = ["//zig/config/threaded:__pkg__"],
+ )

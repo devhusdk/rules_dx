@@ -1630,7 +1630,7 @@
     },
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
-        "bzlTransitiveDigest": "CkyWEIU49IzmOgGyR1XS67RLRdIvdqOEW82ZzCI3o5Y=",
+        "bzlTransitiveDigest": "Wkj5+1tqFUHX+kESWOHzXMIJA5HkUO2P3ZsUy6fU4L4=",
         "usagesDigest": "S7O3Cg3T3mCXra1TypvhcAPZAQrzhqCW+Cc+mpmr3OA=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",

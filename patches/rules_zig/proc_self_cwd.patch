@@ -1,5 +1,6 @@
-Upstream: held (hermeticbuild/rules_zig)
+Upstream: hermeticbuild/rules_zig#769
 Why: Zig writes absolute paths to the debug info and has no flag that maps them, so on Linux the rules name the execution root /proc/self/cwd, which is the same in every sandbox
+
 diff --git a/zig/private/BUILD.bazel b/zig/private/BUILD.bazel
 --- a/zig/private/BUILD.bazel
 +++ b/zig/private/BUILD.bazel
@@ -29,18 +30,18 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      "ZigModuleInfo",
      "zig_module_info",
      "zig_module_specifications",
-@@ -300,11 +301,26 @@ def _references_auto_c(root_module):
+@@ -288,11 +289,26 @@ def _references_auto_c(root_module):
                  return True
      return False
  
 -def _common_zig_args(*, zigtoolchaininfo, settings, zigtargetinfo, args):
-+def _exec_root(*, zigtoolchaininfo, strip, worker):
++def _exec_root(*, zigtoolchaininfo, worker):
 +    """Returns a path of the execution root that is the same in every action, or None.
 +
 +    Zig writes absolute paths to the debug info, and has no flag that maps them.
 +    The path of the execution root names the sandbox or the output base.
 +    """
-+    if strip or worker or not zigtoolchaininfo.proc_self_cwd or not semver.gte(zigtoolchaininfo.zig_version, "0.17.0"):
++    if worker or not zigtoolchaininfo.proc_self_cwd or not semver.gte(zigtoolchaininfo.zig_version, "0.17.0"):
 +        return None
 +    return PROC_SELF_CWD
 +
@@ -57,20 +58,19 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      zig_cache_output(
          zigtoolchaininfo = zigtoolchaininfo,
          args = args,
-@@ -652,6 +668,12 @@ def zig_build_impl(ctx, *, kind):
+@@ -646,6 +662,11 @@ def zig_build_impl(ctx, *, kind):
              "zig_shared_library": ("build-lib", "shared_library", "ZigBuildSharedLib"),
          }[kind]
  
 +    exec_root = _exec_root(
 +        zigtoolchaininfo = zigtoolchaininfo,
-+        strip = settings.strip or ctx.attr.strip_debug_symbols,
 +        worker = worker,
 +    )
 +
      args = ctx.actions.args()
      args.use_param_file("@%s")
  
-@@ -660,6 +682,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -654,6 +675,7 @@ def zig_build_impl(ctx, *, kind):
          settings = settings,
          zigtargetinfo = zigtargetinfo,
          args = args,
@@ -78,7 +78,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      )
  
      link_args = args
-@@ -671,6 +694,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -665,6 +687,7 @@ def zig_build_impl(ctx, *, kind):
              settings = settings,
              zigtargetinfo = zigtargetinfo,
              args = link_args,
@@ -86,7 +86,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
          )
          link_args.add_all(root_module.module_context.zigopts)
  
-@@ -719,7 +743,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -713,7 +736,7 @@ def zig_build_impl(ctx, *, kind):
              args.add("-fstrip")
  
      if kind == "zig_test" and ctx.attr.test_runner:
@@ -95,7 +95,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
          direct_inputs.append(ctx.file.test_runner)
  
      copts = location_expansion(
-@@ -820,6 +844,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -814,6 +837,7 @@ def zig_build_impl(ctx, *, kind):
          root_module = root_module,
          args = args,
          c_module = c_module,
@@ -103,7 +103,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      )
  
      transitive_inputs.append(root_module.transitive_inputs)
-@@ -838,7 +863,10 @@ def zig_build_impl(ctx, *, kind):
+@@ -832,7 +856,10 @@ def zig_build_impl(ctx, *, kind):
          env = {
              "ZIG_GLOBAL_CACHE_DIR": zigtoolchaininfo.zig_cache,
              "ZIG_LOCAL_CACHE_DIR": zigtoolchaininfo.zig_cache,
@@ -115,7 +115,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      ) | zig_exec_group_action_kwargs()
  
      linkopts = location_expansion(
-@@ -974,6 +1002,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -968,6 +995,7 @@ def zig_build_impl(ctx, *, kind):
                  settings = settings,
                  zigtargetinfo = zigtargetinfo,
                  args = runtime_args,
@@ -123,7 +123,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
              )
  
              # -lc sets builtin.link_libc, affecting runtime/panic code and
-@@ -999,7 +1028,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -993,7 +1021,7 @@ def zig_build_impl(ctx, *, kind):
                  runtime_output = ctx.actions.declare_file(ctx.label.name + ".compiler_rt.raw.bc")
                  runtime_args.add_all(["-fllvm", "-fno-libllvm", "-fno-lld", "-fno-emit-bin"])
              runtime_args.add(runtime_output, format = "--verbose-llvm-bc=%s" if cc_codegen else "-femit-bin=%s")
@@ -144,18 +144,15 @@ diff --git a/zig/private/common/zig_lib_dir.bzl b/zig/private/common/zig_lib_dir
      """Handle the Zig library directory.
  
      Sets the Zig library directory flag.
-@@ -11,6 +11,10 @@ def zig_lib_dir(*, zigtoolchaininfo, args):
+@@ -11,6 +11,7 @@ def zig_lib_dir(*, zigtoolchaininfo, args):
      Args:
        zigtoolchaininfo: ZigToolchainInfo.
        args: Args; mutable, Append the Zig cache flags to this object.
-+      exec_root: String or None, The path of the execution root to put before a relative library directory.
++      exec_root: String or None, The path of the execution root to put before the library directory.
      """
      args.add("--zig-lib-dir")
 -    args.add(zig_toolchain_lib_dir(zigtoolchaininfo))
-+    if exec_root and zigtoolchaininfo.mode == "file":
-+        args.add(zig_toolchain_lib_dir(zigtoolchaininfo), format = exec_root + "/%s")
-+    else:
-+        args.add(zig_toolchain_lib_dir(zigtoolchaininfo))
++    args.add(zig_toolchain_lib_dir(zigtoolchaininfo), format = exec_root + "/%s" if exec_root else "%s")
 diff --git a/zig/private/providers/zig_module_info.bzl b/zig/private/providers/zig_module_info.bzl
 --- a/zig/private/providers/zig_module_info.bzl
 +++ b/zig/private/providers/zig_module_info.bzl
@@ -215,7 +212,7 @@ diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/provider
      "zig_lib": "Struct containing either Files or an absolute path for the Zig lib directory.",
      "zig_version": "String, The Zig toolchain's version.",
      "zig_cache": "String, The Zig cache directory prefix used for the global and local cache.",
-+    "proc_self_cwd": "bool, Whether the execution platform has /proc/self/cwd, a name for the execution root that is the same in every action.",
++    "proc_self_cwd": "bool, Whether actions can name the execution root /proc/self/cwd, which is the same in every action. False for a Zig installation at absolute paths.",
      "validation": "File, Validation output ensuring that the configured Zig version matches.",
      "translate_c_cache": "File or None, A Zig cache directory that already holds the translate-c tool built for the execution platform.",
  }
@@ -228,7 +225,7 @@ diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/provider
      return ZigToolchainInfo(
          mode = "file",
          zig_exe = struct(
-@@ -34,10 +35,11 @@ def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache,
+@@ -34,6 +35,7 @@ def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache,
          zig_version = zig_version,
          zig_cache = zig_cache,
          validation = validation,
@@ -236,16 +233,11 @@ diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/provider
          translate_c_cache = translate_c_cache,
      )
  
--def zig_path_toolchain_info(*, zig_exe_path, zig_lib_path, zig_version, zig_cache, validation):
-+def zig_path_toolchain_info(*, zig_exe_path, zig_lib_path, zig_version, zig_cache, validation, proc_self_cwd):
-     return ZigToolchainInfo(
-         mode = "path",
-         zig_exe = struct(
 @@ -52,6 +54,7 @@ def zig_path_toolchain_info(*, zig_exe_path, zig_lib_path, zig_version, zig_cach
          zig_version = zig_version,
          zig_cache = zig_cache,
          validation = validation,
-+        proc_self_cwd = proc_self_cwd,
++        proc_self_cwd = False,
          translate_c_cache = None,
      )
  
@@ -281,7 +273,7 @@ diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
      fragments = ["platform"],
  )
  
-@@ -204,6 +216,7 @@ def _zig_toolchain_impl(ctx):
+@@ -205,6 +217,7 @@ def _zig_toolchain_impl(ctx):
          zig_version = zig_version,
          zig_cache = zig_cache,
          validation = validation,
@@ -289,11 +281,3 @@ diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
          translate_c_cache = _translate_c_cache(ctx, zig_exe = zig_exe, zig_lib = zig_lib),
      )
  
-@@ -255,6 +268,7 @@ def _zig_path_toolchain_impl(ctx):
-         zig_version = zig_version,
-         zig_cache = zig_cache,
-         validation = validation,
-+        proc_self_cwd = ctx.attr._validation_exec_platform[_ExecPlatformInfo].proc_self_cwd,
-     )
- 
-     # Make the $(tool_BIN) variable available in places like genrules.

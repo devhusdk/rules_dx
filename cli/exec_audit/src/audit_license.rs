@@ -42,8 +42,8 @@ use dx_path::host::Os;
 use dx_plan::plan;
 use dx_plan::resolve::QueryRunner;
 use std::env;
-use std::io::ErrorKind;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 

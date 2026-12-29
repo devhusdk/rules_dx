@@ -115,14 +115,20 @@ fn archive_licenses_and_texts_come_from_the_cached_archives_the_hub_lock_names()
         cache.path(),
         "ab02",
         tar_gz(&[
-            ("Twice-1.0/META.json", br#"{"license":["mit","apache_2_0"]}"#),
+            (
+                "Twice-1.0/META.json",
+                br#"{"license":["mit","apache_2_0"]}"#,
+            ),
             ("Twice-1.0/LICENSE", b"words"),
         ]),
     );
     cache_archive(
         cache.path(),
         "ab03",
-        tar_gz(&[("Vague-1.0/META.json", br#"{"license":["mit","restricted"]}"#)]),
+        tar_gz(&[(
+            "Vague-1.0/META.json",
+            br#"{"license":["mit","restricted"]}"#,
+        )]),
     );
     let mut zip = dx_archive::ZipWriter::new();
     zip.add_file("clock-abc/LICENSE", b"words", 0o644)
@@ -151,8 +157,8 @@ fn archive_licenses_and_texts_come_from_the_cached_archives_the_hub_lock_names()
         package("UNKNOWN", "Vague", "1.0"),
         package("MIT", "psr/clock", "1.0.0"),
     ];
-    let with_text = fill_archive_licenses(&mut licensed, &locks, &[cache.path().to_path_buf()])
-        .expect("locks");
+    let with_text =
+        fill_archive_licenses(&mut licensed, &locks, &[cache.path().to_path_buf()]).expect("locks");
     let found: Vec<&str> = licensed.iter().map(|one| one.license.as_str()).collect();
     assert_eq!(
         found,

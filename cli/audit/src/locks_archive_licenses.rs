@@ -1,6 +1,6 @@
 use super::locks_licenses::{
-    has_cached_license_file, is_license_file, read_cached_member, LicensedPackage, CRATE_LIMITS,
-    MANIFEST_BYTES,
+    CRATE_LIMITS, LicensedPackage, MANIFEST_BYTES, has_cached_license_file, is_license_file,
+    read_cached_member,
 };
 use dx_lockfiles::gemfile_lock;
 use flate2::read::GzDecoder;
@@ -163,7 +163,10 @@ fn cpan_license(name: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
-pub fn gems_with_text(locks: &[(String, String)], caches: &[PathBuf]) -> BTreeSet<(String, String)> {
+pub fn gems_with_text(
+    locks: &[(String, String)],
+    caches: &[PathBuf],
+) -> BTreeSet<(String, String)> {
     let mut found = BTreeSet::new();
     for (_, text) in locks {
         let Ok(lock) = gemfile_lock::parse(text) else {

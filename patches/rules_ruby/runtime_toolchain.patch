@@ -1,0 +1,85 @@
+Upstream: held (bazel-contrib/rules_ruby)
+diff --git a/ruby/BUILD b/ruby/BUILD
+index 264308a..83fa3a9 100644
+--- a/ruby/BUILD
++++ b/ruby/BUILD
+@@ -10,6 +10,12 @@ alias(
+     visibility = ["//visibility:public"],
+ )
+ 
++alias(
++    name = "runtime_toolchain_type",
++    actual = "@rules_dx//ruby:runtime_toolchain_type",
++    visibility = ["//visibility:public"],
++)
++
+ toolchain_type(
+     name = "ruby_grpc_protoc_plugin.toolchain_type",
+     visibility = ["//visibility:public"],
+diff --git a/ruby/private/binary.bzl b/ruby/private/binary.bzl
+index 95bf77f..2ad3679 100644
+--- a/ruby/private/binary.bzl
++++ b/ruby/private/binary.bzl
+@@ -75,10 +75,7 @@ Supports `$(location)` expansion for targets from `srcs`, `data` and `deps`.
+ }
+ 
+ # buildifier: disable=function-docstring
+-def generate_rb_binary_script(ctx, binary, bundler = False, args = [], env = {}, java_bin = "", jars_home_strip_suffix = "", coverage_helper = "", runfiles_helper = "", is_jruby = False):
+-    toolchain = ctx.toolchains["@rules_ruby//ruby:toolchain_type"]
+-    if ctx.attr.ruby != None:
+-        toolchain = ctx.attr.ruby[platform_common.ToolchainInfo]
++def generate_rb_binary_script(ctx, toolchain, binary, bundler = False, args = [], env = {}, java_bin = "", jars_home_strip_suffix = "", coverage_helper = "", runfiles_helper = "", is_jruby = False):
+ 
+     binary_path = ""
+     binary_fallback_path = ""
+@@ -169,7 +166,7 @@ def rb_binary_impl(ctx):
+     transitive_deps = get_transitive_deps(ctx.attr.deps)
+     transitive_srcs = get_transitive_srcs(ctx.files.srcs, ctx.attr.deps)
+ 
+-    ruby_toolchain = ctx.toolchains["@rules_ruby//ruby:toolchain_type"]
++    ruby_toolchain = ctx.toolchains["@rules_ruby//ruby:runtime_toolchain_type"]
+     if ctx.attr.ruby != None:
+         ruby_toolchain = ctx.attr.ruby[platform_common.ToolchainInfo]
+     tools = list(ruby_toolchain.files)
+@@ -230,6 +227,7 @@ def rb_binary_impl(ctx):
+ 
+     script = generate_rb_binary_script(
+         ctx,
++        ruby_toolchain,
+         executable,
+         bundler = bundler,
+         env = env,
+@@ -268,7 +266,7 @@ rb_binary = rule(
+         data = LIBRARY_ATTRS["data"],
+         deps = LIBRARY_ATTRS["deps"],
+     ),
+-    toolchains = ["@rules_ruby//ruby:toolchain_type"],
++    toolchains = ["@rules_ruby//ruby:runtime_toolchain_type"],
+     doc = """
+ Runs a Ruby binary.
+ 
+diff --git a/ruby/private/gem_push.bzl b/ruby/private/gem_push.bzl
+index 55fa0ee..8c181de 100644
+--- a/ruby/private/gem_push.bzl
++++ b/ruby/private/gem_push.bzl
+@@ -23,6 +23,7 @@ def _rb_gem_push_impl(ctx):
+ 
+     script = generate_rb_binary_script(
+         ctx,
++        ruby_toolchain,
+         binary = ruby_toolchain.gem,
+         bundler = False,
+         args = ["push", ctx.file.gem.short_path],
+diff --git a/ruby/private/test.bzl b/ruby/private/test.bzl
+index b2be23c..fd9f07d 100644
+--- a/ruby/private/test.bzl
++++ b/ruby/private/test.bzl
+@@ -14,7 +14,7 @@ rb_test = rule(
+         data = LIBRARY_ATTRS["data"],
+         deps = LIBRARY_ATTRS["deps"],
+     ),
+-    toolchains = ["@rules_ruby//ruby:toolchain_type"],
++    toolchains = ["@rules_ruby//ruby:runtime_toolchain_type"],
+     doc = """
+ Runs a Ruby test.
+ 

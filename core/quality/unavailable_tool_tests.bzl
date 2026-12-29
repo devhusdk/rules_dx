@@ -13,7 +13,6 @@ visibility(["//core/quality/tests"])
 _RECORDED = struct(
     langs = {"ocaml": "no OCaml"},
     platform = "windows_arm64",
-    platform_reason = "not qualified",
     tools = {"zanuda": "no .cmt files"},
 )
 
@@ -25,8 +24,8 @@ def _message_checks():
         expect_equal("the reason a stub declares wins", unavailable_message(_RECORDED, "zanuda", "ocaml", {"windows_arm64": "no wheel"}), "not supported on windows_arm64. Reason: no wheel"),
         expect_equal("the reason of the tool wins over its language", unavailable_message(_RECORDED, "zanuda", "ocaml"), "not supported on windows_arm64. Reason: no .cmt files"),
         expect_equal("a tool with no reason gives the one of its language", unavailable_message(_RECORDED, "odoc", "ocaml"), "not supported on windows_arm64. Reason: no OCaml"),
-        expect_equal("a reason declared for another platform is not used", unavailable_message(_RECORDED, "odoc", reasons = {"macos_x86_64": "no wheel"}), "not supported on windows_arm64. Reason: not qualified"),
-        expect_equal("a platform that is no host has no name to give", unavailable_message(struct(langs = {}, platform = "", platform_reason = "", tools = {}), "odoc"), "unavailable on this execution platform"),
+        expect_equal("a reason declared for another platform is not used", unavailable_message(_RECORDED, "odoc", reasons = {"linux_x86_64": "no wheel"}), "not supported on windows_arm64"),
+        expect_equal("a platform that is no host has no name to give", unavailable_message(struct(langs = {}, platform = "", tools = {}), "odoc"), "unavailable on this execution platform"),
         expect_equal(
             "every python tool gives a reason on each host it has no bundle for",
             [

@@ -57,7 +57,8 @@ pub fn outdated(
         };
         let url = format!("{base}/modules/{name}/metadata.json");
         let body = fetch.get(&url);
-        match body.and_then(|text| Ok((newest(&text, prereleases)?, repo(&text)))) {
+        let listed = prereleases || current.contains('-');
+        match body.and_then(|text| Ok((newest(&text, listed)?, repo(&text)))) {
             Ok((latest, repo)) => {
                 if compare_module_versions(&current, &latest) == Ordering::Less {
                     let prerelease = latest.contains('-');
@@ -188,6 +189,17 @@ mod tests {
         });
         assert_eq!(found.candidates[0].latest, "2.0.0-rc1");
         assert!(found.candidates[0].prerelease);
+    }
+
+    #[test]
+    fn a_module_pinned_at_a_prerelease_follows_prereleases() {
+        let found = run(
+            "bazel_dep(name = \"rules_x\", version = \"2.0.0-rc0\")\n",
+            r#"{"versions":["2.0.0-rc0","2.0.0-rc1"]}"#,
+        );
+        assert_eq!(found.candidates[0].latest, "2.0.0-rc1");
+        assert!(found.candidates[0].prerelease);
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]

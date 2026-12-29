@@ -100,6 +100,7 @@ SCRIPTING_CASES = [
     split_case("phpcs", "lint", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "Generic.PHP.LowerCaseConstant", config = "default"),
     split_case("phpcs", "lint", "php", "dirty", "//php/tests/conformance:lint_dirty", "php/tests/conformance/src/Conformance/LintDirty.php", "Generic.PHP.LowerCaseConstant", config = "default"),
     split_case("prettier", "format", "php", "php_unformatted", "//php/tests/conformance:format_dirty", "php/tests/conformance/src/Conformance/FormatDirty.php", "file is not formatted", config = "default"),
+    split_case("prettier", "format", "php", "php_new_parentheses_clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "file is not formatted", config = "default"),
     split_case("biome", "format", "javascript", "clean", "//javascript/tests/conformance:conformance", "javascript/tests/conformance/greet.js", "file is not formatted", config = "default"),
     split_case("biome", "format", "javascript", "unformatted", "//javascript/tests/conformance:format_dirty", "javascript/tests/conformance/format_dirty.js", "file is not formatted", config = "default"),
     split_case("perltidy", "format", "perl", "clean", "//perl/tests/conformance:conformance", "perl/tests/conformance/lib/Greet.pm", "file is not formatted", config = "default"),

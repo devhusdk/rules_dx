@@ -17,7 +17,6 @@ DxRecordedReasonsInfo = provider(
     fields = {
         "langs": "Language name to its reason.",
         "platform": "The platform name, or empty on a platform that is no host.",
-        "platform_reason": "The reason that covers the whole platform, or empty.",
         "tools": "Tool name to its reason.",
     },
 )
@@ -27,7 +26,7 @@ def unavailable_message(recorded, tool, lang = "", reasons = {}):
     platform = recorded.platform
     if not platform:
         return "unavailable on this execution platform"
-    reason = reasons.get(platform) or recorded.tools.get(tool) or recorded.langs.get(lang) or recorded.platform_reason
+    reason = reasons.get(platform) or recorded.tools.get(tool) or recorded.langs.get(lang)
     return "not supported on " + platform + (". Reason: " + reason if reason else "")
 
 def _dx_unavailable_tool_impl(ctx):

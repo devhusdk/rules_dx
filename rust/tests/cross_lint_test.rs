@@ -70,20 +70,18 @@ mod tests {
         }
     }
 
-    const EVERY_HOST: [&str; 6] = [
+    const EVERY_HOST: [&str; 5] = [
         "linux_arm64",
         "linux_x86_64",
         "macos_arm64",
-        "macos_x86_64",
         "windows_arm64",
         "windows_x86_64",
     ];
 
-    const EVERY_HOST_CLEAN: [&str; 6] = [
+    const EVERY_HOST_CLEAN: [&str; 5] = [
         "linux_arm64: no findings",
         "linux_x86_64: no findings",
         "macos_arm64: no findings",
-        "macos_x86_64: no findings",
         "windows_arm64: no findings",
         "windows_x86_64: no findings",
     ];
@@ -99,7 +97,6 @@ mod tests {
                     "linux_arm64: clippy::len_zero: 1 finding(s)",
                     "linux_x86_64: no findings",
                     "macos_arm64: no findings",
-                    "macos_x86_64: no findings",
                     "windows_arm64: no findings",
                     "windows_x86_64: no findings",
                 ]
@@ -118,7 +115,6 @@ mod tests {
                     "linux_arm64: no findings",
                     "linux_x86_64: no findings",
                     "macos_arm64: clippy::needless_return: 1 finding(s)",
-                    "macos_x86_64: clippy::needless_return: 1 finding(s)",
                     "windows_arm64: clippy::len_zero: 1 finding(s)",
                     "windows_x86_64: clippy::len_zero: 1 finding(s)",
                 ]
@@ -132,14 +128,13 @@ mod tests {
             run("DX_NOT_WINDOWS_ENV"),
             outcome(
                 0,
-                &["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64"],
+                &["linux_arm64", "linux_x86_64", "macos_arm64"],
                 &[
                     "windows_arm64: not linted, the target is incompatible with this host",
                     "windows_x86_64: not linted, the target is incompatible with this host",
                     "linux_arm64: no findings",
                     "linux_x86_64: no findings",
                     "macos_arm64: no findings",
-                    "macos_x86_64: no findings",
                 ]
             )
         );

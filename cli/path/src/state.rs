@@ -29,7 +29,6 @@ pub const FUZZ: &str = "fuzz";
 pub const BENCH: &str = "bench";
 pub const ADVISORY: &str = "advisory";
 pub const LAUNCHER: &str = "launcher";
-pub const REMOTE_CACHE_RC: &str = "remote_cache.bazelrc";
 pub const IDE: &str = "ide";
 pub const IDE_LANGUAGES: &str = "ide/languages";
 pub const PROFILE: &str = "profile";
@@ -82,7 +81,7 @@ pub const CLEAN_ENTRIES: [&str; 20] = [
     OVERRIDE_STAT_CACHES,
 ];
 
-pub const USER_ENTRIES: [&str; 6] = [ADVISORY, BENCH, FUZZ, LAUNCHER, REMOTE_CACHE_RC, TIMINGS];
+pub const USER_ENTRIES: [&str; 5] = [ADVISORY, BENCH, FUZZ, LAUNCHER, TIMINGS];
 
 #[must_use]
 #[inline]

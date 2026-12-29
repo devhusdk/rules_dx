@@ -1,0 +1,27 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_test")
+load("//gazelle:languages.bzl", "GAZELLE_LANGUAGES")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+go_test(
+    name = "invariants_test",
+    size = "large",
+    srcs = ["invariants_test.go"],
+    data = ["//gazelle:gazelle_without_coverage"] + [
+        "//gazelle/%s:generation_testdata" % language
+        for language in GAZELLE_LANGUAGES
+    ],
+    env = {"GAZELLE": "$(rlocationpath //gazelle:gazelle_without_coverage)"},
+    tags = ["no-coverage"],
+    deps = [
+        "@com_github_bazelbuild_buildtools//build",
+        "@rules_go//go/runfiles",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

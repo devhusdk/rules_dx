@@ -12,7 +12,6 @@ PLATFORMS = {
     "aarch64-apple-darwin": struct(os = "macos", cpu = "aarch64"),
     "aarch64-pc-windows-msvc": struct(os = "windows", cpu = "aarch64"),
     "aarch64-unknown-linux-gnu": struct(os = "linux", cpu = "aarch64"),
-    "x86_64-apple-darwin": struct(os = "macos", cpu = "x86_64"),
     "x86_64-pc-windows-msvc": struct(os = "windows", cpu = "x86_64"),
     "x86_64-unknown-linux-gnu": struct(os = "linux", cpu = "x86_64"),
 }

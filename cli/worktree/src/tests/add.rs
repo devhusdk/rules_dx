@@ -1708,7 +1708,7 @@ fn reuse_keeps_user_data_under_dx_local() {
 #[test]
 fn reuse_keeps_local_settings_and_timings() {
     assert_reuse_keeps([
-        Leftover::Local(state::REMOTE_CACHE_RC),
+        Leftover::Local(state::BENCH),
         Leftover::Local(state::LAUNCHER),
         Leftover::Local(state::TIMINGS),
     ]);
@@ -2208,11 +2208,8 @@ fn a_gone_holders_slot_with_user_work_is_never_reset_or_trashed() {
         file
     }
     type LeaveWork = fn(&Path) -> PathBuf;
-    let cases: [(&str, LeaveWork); 3] = [
+    let cases: [(&str, LeaveWork); 2] = [
         ("fuzz", |slot| user_entry(slot, "fuzz/pkg/target/crash-1")),
-        ("remote cache rc", |slot| {
-            user_entry(slot, state::REMOTE_CACHE_RC)
-        }),
         ("unpushed", |slot| {
             commit_in(slot, "work.txt");
             slot.join("work.txt")

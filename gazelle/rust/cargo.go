@@ -322,7 +322,6 @@ type cfgTarget struct {
 var cfgTargets = []cfgTarget{
 	{"x86_64-unknown-linux-gnu", "linux", "unix", "x86_64", "gnu", "unknown", "64"},
 	{"aarch64-unknown-linux-gnu", "linux", "unix", "aarch64", "gnu", "unknown", "64"},
-	{"x86_64-apple-darwin", "macos", "unix", "x86_64", "", "apple", "64"},
 	{"aarch64-apple-darwin", "macos", "unix", "aarch64", "", "apple", "64"},
 	{"x86_64-pc-windows-msvc", "windows", "windows", "x86_64", "msvc", "pc", "64"},
 	{"aarch64-pc-windows-msvc", "windows", "windows", "aarch64", "msvc", "pc", "64"},

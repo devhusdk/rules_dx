@@ -58,6 +58,8 @@ func TestImportedFilesLooksInThePublicFolderForRootImports(t *testing.T) {
 		"site/src/App.js":       "import a from '/logo.svg'\nimport b from '/both.svg'\nimport c from '/local.svg'\nimport d from '/shared.svg'\n",
 		"loose/public/logo.svg": "<svg/>",
 		"loose/App.js":          "import a from '/logo.svg'\n",
+		"site/public/icons.svg": "<svg/>",
+		"site/src/Icon.vue":     `<template><svg><use href="/icons.svg#docs"></use></svg></template>`,
 	} {
 		file := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -70,8 +72,9 @@ func TestImportedFilesLooksInThePublicFolderForRootImports(t *testing.T) {
 	c := &config.Config{RepoRoot: root, Exts: map[string]any{}}
 
 	for script, want := range map[string][]string{
-		"site/src/App.js": {"site/public/both.svg", "site/local.svg", "site/public/logo.svg", "shared.svg"},
-		"loose/App.js":    nil,
+		"site/src/App.js":   {"site/public/both.svg", "site/local.svg", "site/public/logo.svg", "shared.svg"},
+		"loose/App.js":      nil,
+		"site/src/Icon.vue": {"site/public/icons.svg"},
 	} {
 		got, err := ImportedFiles(c, nil, script)
 		if err != nil {

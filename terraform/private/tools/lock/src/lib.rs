@@ -13,10 +13,9 @@ use dx_semver::Version;
 
 pub const HOST: &str = "registry.terraform.io";
 
-const PLATFORMS: [(&str, &str, &str); 6] = [
+const PLATFORMS: [(&str, &str, &str); 5] = [
     ("linux", "amd64", "linux_x86_64"),
     ("linux", "arm64", "linux_arm64"),
-    ("darwin", "amd64", "macos_x86_64"),
     ("darwin", "arm64", "macos_arm64"),
     ("windows", "amd64", "windows_x86_64"),
     ("windows", "arm64", "windows_arm64"),

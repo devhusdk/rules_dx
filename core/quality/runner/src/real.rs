@@ -480,7 +480,7 @@ mod tests {
                     .iter()
                     .map(|entry| {
                         let unsupported = entry.get("unsupported").and_then(|u| u.as_object());
-                        dx_platforms::SUPPORTED_PLATFORMS
+                        dx_platforms::HOST_PLATFORMS
                             .iter()
                             .copied()
                             .filter(|p| unsupported.is_some_and(|u| u.contains_key(*p)))

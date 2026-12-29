@@ -42,7 +42,7 @@ func scriptTestMove(c *config.Config, file string) string {
 			break
 		}
 	}
-	target := stem + scriptTestSuffix + ext
+	target := FreeTarget(c, file, stem+scriptTestSuffix+ext)
 	move := "git mv " + file + " " + target
 	if snapshot := snapshotOf(file); IsFile(c, snapshot) {
 		move += " && git mv " + snapshot + " " + snapshotOf(target)

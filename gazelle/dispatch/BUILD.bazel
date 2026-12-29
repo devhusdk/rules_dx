@@ -2,7 +2,7 @@ load("@gazelle//:def.bzl", "gazelle_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//cli/prebuilt:msvc_binary.bzl", "dx_msvc_binary")
-load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//gazelle:languages.bzl", "GAZELLE_LANGUAGES", "gazelle_languages_test_source")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -56,11 +56,6 @@ genquery(
 )
 
 language_generation_test(name = "generation_test")
-
-second_run_test(
-    name = "second_run_test",
-    testdata = ":generation_testdata",
-)
 
 gazelle_languages_test_source(name = "all_languages_test_go")
 

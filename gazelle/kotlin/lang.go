@@ -48,6 +48,7 @@ func NewLanguage() language.Language {
 		External:       "maven",
 		Resources:      true,
 		Processors:     true,
+		SourcePlugins:  common.ComposePlugins,
 		CompileDeps:    []string{"associates"},
 		Associates:     true,
 		Tests: &common.TestSpec{

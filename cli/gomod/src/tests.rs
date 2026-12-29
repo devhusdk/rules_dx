@@ -501,7 +501,19 @@ fn insert_require_lands_sorted_in_the_first_direct_block() {
         ),
         (
             "require example.com/a v1.0.0\n",
-            "require example.com/a v1.0.0\n\nrequire (\n\texample.com/new v1.2.3\n)\n",
+            "require (\n\texample.com/a v1.0.0\n\texample.com/new v1.2.3\n)\n",
+        ),
+        (
+            "require example.com/z v1.0.0 // pinned\r\n\r\ntool example.com/z\r\n",
+            "require (\r\n\texample.com/new v1.2.3\r\n\texample.com/z v1.0.0 // pinned\r\n)\r\n\r\ntool example.com/z\r\n",
+        ),
+        (
+            "require \"example.com/a\" v1.0.0",
+            "require (\n\t\"example.com/a\" v1.0.0\n\texample.com/new v1.2.3\n)\n",
+        ),
+        (
+            "require example.com/a v1.0.0 // indirect\n",
+            "require example.com/a v1.0.0 // indirect\n\nrequire (\n\texample.com/new v1.2.3\n)\n",
         ),
         (
             "require ()\n\nexclude (\n\texample.com/x v1.0.0\n)\n",
@@ -661,7 +673,10 @@ fn work_lists_the_folders_it_uses() {
 fn removing_a_requirement_leaves_no_empty_block() {
     let base = "module example.com/app\n\nrequire example.com/a v1.0.0\n";
     let added = insert_require(base, "example.com/b", "v1.0.0").expect("inserted");
-    assert_eq!(remove_require(&added, "example.com/b"), Ok(base.to_owned()));
+    assert_eq!(
+        remove_require(&added, "example.com/b"),
+        Ok("module example.com/app\n\nrequire (\n\texample.com/a v1.0.0\n)\n".to_owned())
+    );
     for (before, after) in [
         (
             "module m\n\nrequire (\n\texample.com/b v1.0.0\n)\n\nrequire example.com/a v1.0.0\n",

@@ -56,9 +56,9 @@ foreach ($phars ?: [] as $name) {
         throw new RuntimeException("cannot write " . $unchecked);
     }
     try {
-        $container = new PHPStan\DependencyInjection\ContainerFactory(
+        $container = (new PHPStan\DependencyInjection\ContainerFactory(
             dirname($work),
-        )->create($work . "/unchecked", [$config, $unchecked], []);
+        ))->create($work . "/unchecked", [$config, $unchecked], []);
     } catch (Exception) {
         return;
     }

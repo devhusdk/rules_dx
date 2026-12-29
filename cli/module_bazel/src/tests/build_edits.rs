@@ -60,6 +60,23 @@ csharp_test(
 }
 
 #[test]
+fn attributes_keep_the_line_endings_of_the_file() {
+    let text = BUILD.replace('\n', "\r\n");
+    let file = ModuleFile::parse_build(&text).expect("parses");
+    let written = file
+        .add_attributes(&[
+            added(3, "langversion", "\"9.0\""),
+            added(10, "nullable", "\"disable\""),
+        ])
+        .expect("edits");
+    assert_eq!(
+        written.matches("\r\n").count(),
+        written.matches('\n').count(),
+        "{written:?}"
+    );
+}
+
+#[test]
 fn an_attribute_needs_a_rule_to_stand_in() {
     let file = ModuleFile::parse_build(BUILD).expect("parses");
     let error = file

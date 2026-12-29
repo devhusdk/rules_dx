@@ -1,4 +1,4 @@
-use crate::list::{line_end, line_of, line_start, replace};
+use crate::list::{like_original, line_end, line_of, line_start, replace};
 use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New, keep_one_of};
 use core::ops::Range;
 use toml_edit::{Document, DocumentMut, Item, Key, TableLike, Value};
@@ -29,6 +29,7 @@ enum Shape {
 impl Format for CargoToml {
     #[inline]
     fn add(&self, text: &str, new: &New<'_>) -> Result<String, Error> {
+        sectioned(text)?;
         let mut doc = editable(text)?;
         let path = path_of(new.group)?;
         if new.group != WORKSPACE && doc.contains_key(WORKSPACE) && !doc.contains_key("package") {
@@ -40,7 +41,7 @@ impl Format for CargoToml {
             && table.contains_key(new.name)
         {
             set_version(table, new.name, new.requirement)?;
-            return Ok(doc.to_string());
+            return Ok(like_original(text, &doc.to_string()));
         }
         let mut item = doc.as_item_mut();
         for (depth, key) in path.iter().enumerate() {
@@ -62,7 +63,7 @@ impl Format for CargoToml {
         if keys.is_sorted() && !keys.is_empty() {
             table.sort_values();
         }
-        let out = doc.to_string();
+        let out = like_original(text, &doc.to_string());
         let mut parsed = editable(&out)?;
         let kept = table_mut(&mut parsed, &path)
             .and_then(|section| section.get(new.name))
@@ -85,6 +86,7 @@ impl Format for CargoToml {
 
     #[inline]
     fn read(&self, text: &str) -> Result<Manifest, Error> {
+        sectioned(text)?;
         let doc = parsed(text)?;
         let mut dependencies = Vec::new();
         for section in sections(&doc) {
@@ -127,6 +129,7 @@ impl Format for CargoToml {
 
     #[inline]
     fn remove(&self, text: &str, name: &str) -> Result<String, Error> {
+        sectioned(text)?;
         let doc = parsed(text)?;
         let mut lines = Vec::new();
         for section in sections(&doc) {
@@ -150,11 +153,17 @@ impl Format for CargoToml {
         if self.declares(&out, name)? {
             return Err(Error::new(format!("cannot remove {name:?} from its table")));
         }
+        if let Some(feature) = feature_naming(parsed(&out)?.as_table(), name) {
+            return Err(Error::new(format!(
+                "the feature {feature:?} still names {name:?}; remove it from [features] first"
+            )));
+        }
         Ok(out)
     }
 
     #[inline]
     fn set_requirement(&self, text: &str, name: &str, requirement: &str) -> Result<String, Error> {
+        sectioned(text)?;
         let mut doc = editable(text)?;
         let mut done = false;
         let mut refused = None;
@@ -170,7 +179,7 @@ impl Format for CargoToml {
             }
         }
         if done {
-            Ok(doc.to_string())
+            Ok(like_original(text, &doc.to_string()))
         } else {
             Err(refused.unwrap_or_else(|| Error::absent(name)))
         }
@@ -191,6 +200,33 @@ pub(crate) fn invalid(text: &str, error: &toml_edit::TomlError) -> Error {
 
 pub(crate) fn parsed(text: &str) -> Result<Document<&str>, Error> {
     Document::parse(text).map_err(|error| invalid(text, &error))
+}
+
+fn sectioned(text: &str) -> Result<(), Error> {
+    let doc = parsed(text)?;
+    for section in sections(&doc) {
+        let mut table: &dyn TableLike = doc.as_table();
+        for key in &section.path {
+            let Some(item) = table.get(key) else {
+                break;
+            };
+            if item.is_inline_table() {
+                let name = section.path.join(".");
+                let message = format!(
+                    "{key:?} is an inline table, which dx cannot edit; write a [{name}] section instead"
+                );
+                return Err(match item.span() {
+                    Some(span) => Error::at(line_of(text, span.start), message),
+                    None => Error::new(message),
+                });
+            }
+            let Some(next) = item.as_table_like() else {
+                break;
+            };
+            table = next;
+        }
+    }
+    Ok(())
 }
 
 fn path_of(group: &str) -> Result<Vec<String>, Error> {
@@ -231,6 +267,29 @@ fn sections(root: &toml_edit::Table) -> Vec<Section> {
         }));
     }
     found
+}
+
+fn feature_naming<'a>(root: &'a toml_edit::Table, name: &str) -> Option<&'a str> {
+    let features = root.get("features")?.as_table_like()?;
+    let is_feature = features.contains_key(name);
+    let names = |value: &Value| {
+        value.as_str().is_some_and(|value| {
+            let (target, is_member) = match value.split_once('/') {
+                Some((target, _)) => (target.trim_end_matches('?'), true),
+                None => (value, false),
+            };
+            target.strip_prefix("dep:") == Some(name)
+                || (target == name && (is_member || !is_feature))
+        })
+    };
+    features
+        .iter()
+        .find(|(_, values)| {
+            values
+                .as_array()
+                .is_some_and(|values| values.iter().any(names))
+        })
+        .map(|(feature, _)| feature)
 }
 
 fn set_version(table: &mut toml_edit::Table, name: &str, new: &str) -> Result<(), Error> {

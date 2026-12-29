@@ -221,6 +221,7 @@ test_suite(
         "//haskell/tests/fixtures/runtime:external_header_test",
         "//haskell/tests/fixtures/runtime:min_version_test",
         "//haskell/tests/fixtures/runtime:probe_test",
+        "//haskell/tests/fixtures/runtime:stamped_test",
     ],
 )
 

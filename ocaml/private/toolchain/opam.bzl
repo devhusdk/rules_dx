@@ -61,6 +61,15 @@ _BUILTIN_DUNE = {
     ),
 }
 
+# Why: ppx_deriving's only executable is its ocamlfind preprocessor, which needs findlib, a library dune does not build; rules_dx runs ppx rewriters through ocaml_ppx.
+_DUNE_OVERRIDES = {
+    "ppx_deriving": {"src/dune": ""},
+}
+
+def dune_overrides(name):
+    """Returns the dune files by path that rules_dx writes over those of a package."""
+    return {name + "/" + path: text for path, text in _DUNE_OVERRIDES.get(name, {}).items()}
+
 def with_builtin_dune(package):
     """Returns the lock entry of a package, with the dune file of rules_dx when it has none and rules_dx knows how dune builds it."""
     builtin = _BUILTIN_DUNE.get(package["name"])

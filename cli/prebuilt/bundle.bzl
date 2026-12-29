@@ -29,7 +29,7 @@ dx_bundle_tool = rule(
     attrs = dict({
         "main": attr.string(doc = "The script's path in the bundle, such as site-packages/yamllint_main.py.", mandatory = True),
         "srcs": attr.label_list(doc = "The bundle's files, from the root package of its archive repo.", allow_files = True, mandatory = True),
-        "_interpreter": attr.label(default = "//python:interpreter", allow_single_file = True),
-        "_interpreter_files": attr.label(default = "//python:interpreter_files"),
+        "_interpreter": attr.label(default = "//python:tool_interpreter", allow_single_file = True),
+        "_interpreter_files": attr.label(default = "//python:tool_interpreter_files"),
     }, **NATIVE_LAUNCHER_ATTRS),
 )

@@ -2,10 +2,10 @@
 
 load("@dx_lang_settings//:defs.bzl", "SETTINGS_OFF")
 load("@dx_lang_settings//:scala.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
-load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/quality/configs/clippy:flags.bzl", "CLIPPY_FLAGS")
 load(":config_flag.bzl", "config_flag_default")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
+load(":python_version.bzl", "PYTHON_VERSION")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 load(":tool_flag.bzl", "shipped_tool", "tool_flag_default")
 
@@ -85,7 +85,7 @@ LANG_CARRIED = {
         Label("@rules_go//go/private/rules:pure_attribute"): "on",
     },
     "python": {
-        Label("@rules_py//py/private/interpreter:python_version"): "3.13",
+        Label("@rules_py//py/private/interpreter:python_version"): _other_than(PYTHON_VERSION, ["3.12", "3.13"]),
         Label("@rules_py//uv/private/constraints/dep_group:baseline"): "dev",
         Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",
     },

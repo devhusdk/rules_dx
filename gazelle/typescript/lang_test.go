@@ -215,13 +215,26 @@ func TestGenerateImportedEntryKeepsLibrary(t *testing.T) {
 
 func TestGenerateEntryCompiledExtensions(t *testing.T) {
 	result := generateFixture(t, map[string]string{
-		"pkg/demo/main.mts": "export const x = 1;\n",
+		"pkg/demo/main.mts": "console.log(1);\n",
 	}, []string{"main.mts"})
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1", len(result.Gen))
 	}
 	if got := result.Gen[0].AttrString("main"); got != "main.mts" {
 		t.Errorf("binary main = %q, want main.mts", got)
+	}
+}
+
+func TestGenerateExportingEntryKeepsLibrary(t *testing.T) {
+	result := generateFixture(t, map[string]string{
+		"pkg/demo/main.ts": "export function show() {}\nshow();\n",
+	}, []string{"main.ts"})
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name()+" "+r.AttrString("library"))
+	}
+	if want := []string{binaryKind + " main_bin :main", libraryKind + " main "}; !slices.Equal(got, want) {
+		t.Errorf("generated %q, want %q", got, want)
 	}
 }
 
@@ -1359,5 +1372,32 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
 			}
 		})
+	}
+}
+
+func TestGenerateModulePackageSourcesDependOnTheirManifest(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "package.json", jestManifest)
+	fixture.Write(t, root, "libs/greet/package.json", "{\"type\": \"module\"}\n")
+	fixture.Write(t, root, "libs/greet/src/greet.ts", "export const greeting = 1;\n")
+	fixture.Write(t, root, "libs/plain/package.json", "{}\n")
+	fixture.Write(t, root, "libs/plain/src/plain.ts", "export const greeting = 1;\n")
+	specs := func(rel, src string) string {
+		result, l := generateAt(t, root, rel, src)
+		if len(l.Errors()) != 0 || len(result.Imports) != 1 {
+			t.Fatalf("errors = %q, imports = %v", l.Errors(), result.Imports)
+		}
+		var specs []string
+		for _, ref := range importRefs(result.Imports[0]) {
+			specs = append(specs, ref.Spec)
+		}
+		return strings.Join(specs, ",")
+	}
+	if got := specs("libs/greet/src", "greet.ts"); got != "./../package.json" {
+		t.Errorf("imports of a source in an ES module package = %q", got)
+	}
+	if got := specs("libs/plain/src", "plain.ts"); got != "" {
+		t.Errorf("imports of a source in a CommonJS package = %q", got)
 	}
 }

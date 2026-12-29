@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 
 package(default_testonly = True)
@@ -19,7 +19,29 @@ typescript_config(
     ignore_deprecations = "6.0",
 )
 
+typescript_library(
+    name = "unset",
+    testonly = True,
+    srcs = ["unset.ts"],
+    data = ["unset.css"],
+    isolated_typecheck = False,
+    tsconfig = ":unset_tsconfig",
+    visibility = ["//typescript/tests:__pkg__"],
+)
+
+typescript_config(
+    name = "unset_tsconfig",
+    testonly = True,
+    src = "unset.tsconfig.json",
+    ignore_deprecations = "6.0",
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["unset.css"],
 )

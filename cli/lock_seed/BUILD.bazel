@@ -1,0 +1,63 @@
+load("@dx_crates//dx_lock_seed:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_binary(
+    name = "lock_seed_gen",
+    srcs = ["src/bin/lock_seed_gen.rs"],
+    deps = all_crate_deps(normal = True),
+)
+
+rust_test(
+    name = "lock_seed_gen_test",
+    crate = ":lock_seed_gen",
+    deps = [
+        "@dx_crates//flate2",
+        "@dx_crates//serde_json",
+    ],
+)
+
+genrule(
+    name = "lock_seed",
+    srcs = ["//:MODULE.bazel.lock"],
+    outs = ["lock_seed.gz"],
+    cmd = "$(execpath :lock_seed_gen) < $< > $@",
+    tools = [":lock_seed_gen"],
+)
+
+rust_library(
+    name = "dx_lock_seed",
+    srcs = ["src/lib.rs"],
+    compile_data = [":lock_seed.gz"],
+    deps = [
+        "//cli/process:dx_process",
+        "@dx_crates//flate2",
+    ],
+)
+
+rust_test(
+    name = "dx_lock_seed_test",
+    crate = ":dx_lock_seed",
+    deps = [
+        "//cli/process:dx_process",
+        "//cli/test_scratch:dx_test_scratch",
+        "@dx_crates//flate2",
+        "@dx_crates//serde_json",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

@@ -77,7 +77,6 @@
 	"d/tests/fixtures/fuzz": 2,
 	"dart/tests/fixtures/fuzz": 1,
 	"deploy/private": 13,
-	"deploy/private/image_demo": 30,
 	"deploy/private/install": 1,
 	"deploy/private/native_probe/dx_native_probe": 9,
 	"deploy/private/oci_toolchains": 1,

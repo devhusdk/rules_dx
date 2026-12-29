@@ -1516,6 +1516,7 @@ func allowEmptyWhenGated(test *rule.Rule, root *FileFacts) {
 type crateDefaults struct {
 	edition     string
 	features    []string
+	testFeatures []string
 	version     string
 	description string
 }
@@ -1625,24 +1626,35 @@ func (d crateDefaults) setTestDescription(gen []*rule.Rule) {
 }
 
 func (d crateDefaults) setTestFeatures(file *rule.File, gen []*rule.Rule) {
-	if len(d.features) == 0 {
+	if len(d.testFeatures) == 0 {
 		return
 	}
+	extra := slices.DeleteFunc(slices.Clone(d.testFeatures), func(feature string) bool { return slices.Contains(d.features, feature) })
 	for _, t := range gen {
 		of := unitTestOf(t)
 		if of == "" || t.Attr("crate_features") != nil {
 			continue
 		}
 		d.setFeatures(t)
-		if file == nil {
-			continue
-		}
-		for _, crate := range file.Rules {
-			if features := crate.Attr("crate_features"); crate.Name() == of && features != nil {
-				t.SetAttr("crate_features", features)
+		if file != nil {
+			for _, crate := range file.Rules {
+				if features := crate.Attr("crate_features"); crate.Name() == of && features != nil {
+					t.SetAttr("crate_features", features)
+				}
 			}
 		}
+		addFeatures(t, extra)
 	}
+}
+
+func addFeatures(t *rule.Rule, extra []string) {
+	written := t.AttrStrings("crate_features")
+	if len(extra) == 0 || written == nil && t.Attr("crate_features") != nil {
+		return
+	}
+	features := slices.Concat(written, extra)
+	slices.Sort(features)
+	t.SetAttr("crate_features", slices.Compact(features))
 }
 
 func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, pkg string, selfContained bool) *rule.Rule {

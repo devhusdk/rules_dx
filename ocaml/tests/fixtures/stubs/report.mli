@@ -1,0 +1,1 @@
+val report : t -> int

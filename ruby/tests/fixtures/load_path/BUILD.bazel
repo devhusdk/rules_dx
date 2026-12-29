@@ -139,3 +139,23 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+filegroup(
+    name = "grouped_files",
+    srcs = ["grouped/lib/grouped.rb"],
+)
+
+ruby_binary(
+    name = "grouped",
+    srcs = [
+        "grouped/main.rb",
+        ":grouped_files",
+    ],
+    main = "grouped/main.rb",
+)
+
+dx_hello_output_test(
+    name = "grouped_output_test",
+    binary = ":grouped",
+    expected = "grouped",
+)

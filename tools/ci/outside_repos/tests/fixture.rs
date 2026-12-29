@@ -1,7 +1,11 @@
+use dx_process_core::lifecycle::ProcessTree;
 use dx_testing::{read_json, shell_script, write};
 use outside_repos::{Repo, Runner};
 use serde_json::{Value, json};
 use std::fs;
+use std::path::Path;
+use std::process::{Command, ExitStatus};
+use std::time::Duration;
 
 pub(crate) const BAZEL: &str = r#"if [ "$1" = query ]; then echo //:greeter; echo //:other; fi
 [ "$1" = info ] || exit 0
@@ -86,8 +90,27 @@ esac
             scratch: None,
             step_timeout: outside_repos::STEP_TIMEOUT,
             repo_timeout: outside_repos::REPO_TIMEOUT,
+            wait: outside_repos::wait_within,
+            settle: outside_repos::dump_grace,
         },
         _scratch: scratch,
+    }
+}
+
+pub(crate) fn until_hung(
+    tree: &mut ProcessTree,
+    step: &Command,
+    _limit: Duration,
+) -> Option<ExitStatus> {
+    let hung = Path::new(step.get_program()).with_file_name("hung");
+    loop {
+        if let Some(status) = tree.wait_within(Duration::from_millis(50)) {
+            return Some(status);
+        }
+        if hung.exists() {
+            fs::remove_file(&hung).expect("remove the marker");
+            return None;
+        }
     }
 }
 

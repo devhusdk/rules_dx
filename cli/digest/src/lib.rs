@@ -291,6 +291,13 @@ mod tests {
     use std::fs;
 
     #[test]
+    fn a_sha256_digest_needs_its_algorithm_prefix() {
+        let hex = "a".repeat(64);
+        assert!(is_sha256_digest(&format!("sha256:{hex}")));
+        assert!(!is_sha256_digest(&hex));
+    }
+
+    #[test]
     fn sha256sum_lines_match_host_format() {
         assert_eq!(
             sha256sum_line("abc", "dx-linux-x86_64"),

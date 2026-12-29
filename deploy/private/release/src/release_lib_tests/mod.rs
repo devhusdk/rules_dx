@@ -2,9 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 mod candidate;
-mod golden_renders;
 mod packages;
 mod release;
+mod renders;
 mod sbom_verify;
 mod signing;
 

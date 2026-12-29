@@ -90,11 +90,18 @@ mod tests {
     fn a_test_run_takes_the_same_build_flags_and_may_replace_the_analysis() {
         let tested = record(&[("DX_VERB", "test"), ("SCOPE", "--output=json //a:b")]);
         assert_eq!(tested.dx, ["test", "--output=json", "//a:b", "--"]);
-        assert!(tested.check.iter().any(|word| word == "--//config:cross_tests"));
-        assert!(!tested
-            .check
-            .iter()
-            .any(|word| word.starts_with("--allow_analysis_cache_discard")));
+        assert!(
+            tested
+                .check
+                .iter()
+                .any(|word| word == "--//config:cross_tests")
+        );
+        assert!(
+            !tested
+                .check
+                .iter()
+                .any(|word| word.starts_with("--allow_analysis_cache_discard"))
+        );
     }
 
     #[test]
@@ -232,7 +239,7 @@ mod tests {
         let dx = dir.path().join("dx");
         dx_testing::executable_script(
             &dx,
-            "#!/bin/sh\nsleep 30 &\ntrap 'kill $!; echo stopped > \"$DX_RECORD\"; exit 130' INT\nkill -INT \"$DX_STEP_PID\"\nwait\n",
+            "#!/bin/sh\nsleep 600 &\ntrap 'kill $!; echo stopped > \"$DX_RECORD\"; exit 130' INT\nkill -INT \"$DX_STEP_PID\"\nwait\n",
         );
         for watched in ["", dir.path().to_str().expect("utf-8 path")] {
             let record = dir.path().join("record");

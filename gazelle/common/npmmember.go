@@ -17,6 +17,16 @@ var (
 	npmMemberLanguages = []string{"javascript", "typescript"}
 )
 
+const NpmManifestKind = "javascript_manifest"
+
+func NpmManifestKindInfo() rule.KindInfo {
+	return rule.KindInfo{
+		MatchAttrs:     []string{"src"},
+		NonEmptyAttrs:  map[string]bool{"src": true},
+		MergeableAttrs: map[string]bool{"src": true},
+	}
+}
+
 func NpmPackageKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		NonEmptyAttrs:  map[string]bool{"srcs": true},

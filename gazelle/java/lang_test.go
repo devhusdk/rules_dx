@@ -78,6 +78,28 @@ func TestGenerateTestTarget(t *testing.T) {
 	}
 }
 
+func TestMainSourceSetNamesDoNotMakeTests(t *testing.T) {
+	for name, c := range map[string]struct {
+		pkg, body string
+		rules     int
+	}{
+		"main set helper":      {"src/main/java/demo", "public class FixtureTests {}\n", 1},
+		"platform set helper":  {"src/commonMain/java/demo", "public class FixtureTests {}\n", 1},
+		"main set with a case": {"src/main/java/demo", "import org.junit.Test;\npublic class FixtureTests { @Test public void runs() {} }\n", 2},
+		"outside a source set": {"src/demo/pkg", "public class FixtureTests {}\n", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result := fixture.GenerateAt(t, NewLanguage(), c.pkg, map[string]string{
+				c.pkg + "/Demo.java":         "public class Demo {}\n",
+				c.pkg + "/FixtureTests.java": c.body,
+			}, []string{"Demo.java", "FixtureTests.java"})
+			if len(result.Gen) != c.rules {
+				t.Fatalf("generated %d rules, want %d", len(result.Gen), c.rules)
+			}
+		})
+	}
+}
+
 func TestGenerateTestOnlyDir(t *testing.T) {
 	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
 		"src/test/java/pkg/demo/DemoTest.java": "public class DemoTest {}\n",

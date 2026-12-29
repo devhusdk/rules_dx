@@ -97,6 +97,26 @@ func TestGenerateTestOnlyDir(t *testing.T) {
 	}
 }
 
+func TestGenerateBenchmarkRule(t *testing.T) {
+	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
+		"src/test/java/pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",
+		"src/test/java/pkg/demo/SumBench.java": "package demo;\n\nimport org.openjdk.jmh.annotations.Benchmark;\nimport com.example.Widget;\n\npublic class SumBench {\n  @Benchmark\n  public int sum() { return 1; }\n}\n",
+	}, []string{"Demo.java", "SumBench.java"})
+	if len(result.Gen) != 2 {
+		t.Fatalf("generated %d rules, want the library and the benchmark", len(result.Gen))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.java" {
+		t.Errorf("library srcs = %q, want Demo.java", got)
+	}
+	bench := result.Gen[1]
+	if bench.Kind() != "java_bench" || bench.Name() != "sum_bench" || bench.Attr("test_class") != nil {
+		t.Fatalf("bench = %s(%s), want java_bench(sum_bench) without a test_class", bench.Kind(), bench.Name())
+	}
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "com.example.Widget" {
+		t.Errorf("bench imports = %+v, want only com.example.Widget", got.Names)
+	}
+}
+
 func TestGenerateTestImplicitJUnit(t *testing.T) {
 	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
 		"src/test/java/pkg/demo/DemoTest.java": "package demo;\n\nimport static org.junit.Assert.assertEquals;\nimport org.junit.Test;\nimport org.junit.jupiter.api.Assertions;\n\npublic class DemoTest {}\n",

@@ -44,7 +44,7 @@ type ClassLangSpec struct {
 	Associates     bool
 	DefaultImport  func(name string) string
 	SourceSets     SourceSetPicker
-	CommonSource   func(src string) bool
+	CommonSource   func(c *config.Config, dir, src string) bool
 	FileClass      func(stem string) string
 	Projects       *ProjectFolders
 	Dotnet         bool
@@ -195,7 +195,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				for _, r := range result.Gen {
 					switch {
 					case s.CommonSource != nil && r.Kind() == s.LibraryKind:
-						s.setCommonSources(r)
+						s.setCommonSources(args, r)
 					case tests == nil || r.Kind() != tests.Kind:
 					case !placedJVMTests(args, s.LanguageName, r, parseFile, rep):
 					case s.TestClass:
@@ -447,11 +447,11 @@ func placedJVMTests(args language.GenerateArgs, lang string, r *rule.Rule, parse
 	return placed
 }
 
-func (s ClassLangSpec) setCommonSources(r *rule.Rule) {
+func (s ClassLangSpec) setCommonSources(args language.GenerateArgs, r *rule.Rule) {
 	if s.CommonSource == nil {
 		return
 	}
-	if shared := slices.DeleteFunc(r.AttrStrings("srcs"), func(src string) bool { return !s.CommonSource(src) }); len(shared) > 0 {
+	if shared := slices.DeleteFunc(r.AttrStrings("srcs"), func(src string) bool { return !s.CommonSource(args.Config, args.Rel, src) }); len(shared) > 0 {
 		r.SetAttr(commonSourcesAttr, shared)
 	}
 }

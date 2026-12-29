@@ -7,9 +7,14 @@ kotlin_library(
     name = "platform",
     srcs = [
         "src/commonMain/kotlin/multiplatform/Platform.kt",
+        "src/jvmMain/kotlin/multiplatform/Level.jvm.kt",
         "src/jvmMain/kotlin/multiplatform/Platform.jvm.kt",
+        "src/zlibMain/kotlin/multiplatform/Level.kt",
     ],
-    common_srcs = ["src/commonMain/kotlin/multiplatform/Platform.kt"],
+    common_srcs = [
+        "src/commonMain/kotlin/multiplatform/Platform.kt",
+        "src/zlibMain/kotlin/multiplatform/Level.kt",
+    ],
 )
 
 kotlin_test(

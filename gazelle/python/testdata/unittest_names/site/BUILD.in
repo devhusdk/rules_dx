@@ -6,5 +6,4 @@ python_test(
     args = ["test"],
     main = "manage.py",
     runner = "plain",
-    deps = ["//site/accounts/tests"],
 )

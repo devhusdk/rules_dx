@@ -170,8 +170,9 @@ dx run //:manage_bin -- runserver
 ```
 
 `dx test` runs `manage.py test` as one test. Keep each app's tests in
-`<app>/tests/test_*.py`, with an `__init__.py` in `tests/`, add that package to
-the `deps` of `django_test`, and delete the `tests.py` that `startapp` writes.
+`<app>/tests/test_*.py`, with an `__init__.py` in `tests/`, and delete the
+`tests.py` that `startapp` writes. `dx generate` adds those test packages to the
+`deps` of `django_test`.
 Without a `django_test`, `dx generate` writes a pytest target per test file,
 which needs your settings; delete those when you add `django_test`.
 

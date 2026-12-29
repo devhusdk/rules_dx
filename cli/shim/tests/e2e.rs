@@ -426,6 +426,72 @@ mod tests {
     }
 
     #[test]
+    fn a_stale_generated_include_is_refreshed_by_a_dx_built_from_the_rules_dx_source() {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (bin, _) = Fixture::stub_bazel();
+        let source = dx_test_scratch::tempdir("dx-shim-");
+        write_spec(source.path(), SPEC);
+        fixture.place_built_dx();
+        fs::write(
+            root.join("MODULE.bazel"),
+            format!(
+                "{}local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../rules_dx\",\n)\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n",
+                module(VERSION)
+            ),
+        )
+        .expect("module");
+        let location = format!(
+            "{}/dx/launch/BUILD.bazel:1:1: alias rule @@rules_dx+//dx/launch:dx\n",
+            source.path().display()
+        );
+        let reply = |name: &str, text: &str| fs::write(bin.path().join(name), text).expect(name);
+        reply("bazel.exit", "0");
+        reply("bazel.query.stdout", &location);
+        reply(
+            "bazel.stdout",
+            &format!("{}\n", fixture.outputs.path().display()),
+        );
+        let run = |args: &[&str]| {
+            drop(fs::remove_file(bin.path().join("bazel.calls")));
+            let output = fixture.run_with_bazel(bin.path(), args);
+            dx_testing::assert_success(&output);
+            let calls = dx_testing::read(&bin.path().join("bazel.calls"));
+            let verbs = calls
+                .lines()
+                .map(|call| call.split('=').next().unwrap_or_default().to_owned())
+                .collect::<Vec<_>>();
+            (stdout(&output), verbs)
+        };
+
+        assert_eq!(run(&["generate", "--apply"]).1, ["build", "run"]);
+
+        reply("bazel.build.exit", "1");
+        assert_eq!(run(&["build", "//..."]).1, ["run"]);
+
+        let (out, verbs) = run(&["generate", "--apply"]);
+        assert_eq!(out, "shim=1\narg=[generate]\narg=[--apply]\n");
+        assert_eq!(
+            verbs,
+            ["build", "query", "--max_idle_secs", "--max_idle_secs"]
+        );
+
+        fs::write(
+            root.join("MODULE.bazel"),
+            format!(
+                "{}local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../rules_dx\",\n)\n",
+                module(VERSION)
+            ),
+        )
+        .expect("module without the include");
+        assert_eq!(run(&["generate", "--apply"]).1, ["run"]);
+        assert_eq!(
+            run(&["init", "--apply"]).1,
+            ["build", "query", "--max_idle_secs", "--max_idle_secs"]
+        );
+    }
+
+    #[test]
     fn the_rules_dx_repo_skips_bazel_only_while_inputs_and_binary_match_its_last_build() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();

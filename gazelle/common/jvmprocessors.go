@@ -138,10 +138,23 @@ func ComposePlugins(imports []string) []string {
 	return nil
 }
 
+func namesCompose(label string) bool { return strings.Contains(label, "compose") }
+
+func noticeComposeWithoutPlugin(args language.GenerateArgs, r *rule.Rule) {
+	buildFile := BuildFilePath(args.Config, args.Rel)
+	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+		"%s %q in %s imports Compose and lists its own plugins; add %s to plugins unless one of them is the Compose compiler plugin",
+		r.Kind(), r.Name(), buildFile, ComposePlugin,
+	)})
+}
+
 func addPlugins(args language.GenerateArgs, r *rule.Rule, test bool, fromSources []string) {
 	processors := processorPlugins(args.Config, args.Rel, test)
 	old := writtenRule(args, r)
 	if old != nil && old.Attr(pluginsAttr) != nil && !onlyProcessorPlugins(args.Config, args.Rel, old.Attr(pluginsAttr)) {
+		if slices.Contains(fromSources, ComposePlugin) && !slices.ContainsFunc(old.AttrStrings(pluginsAttr), namesCompose) {
+			noticeComposeWithoutPlugin(args, r)
+		}
 		fromSources = nil
 	}
 	labels := slices.Concat(processors, fromSources)

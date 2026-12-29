@@ -448,6 +448,21 @@ func TestComposeImportsAddCompilerPlugin(t *testing.T) {
 	)
 }
 
+func TestComposeImportsBesideOtherPluginsAreNoticed(t *testing.T) {
+	written := resolveCompose + `
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+kotlin_library(
+    name = "demo",
+    srcs = ["Screen.kt"],
+    plugins = ["//tools:serialization"],
+)
+`
+	fixture.RerunAt(t, NewLanguage, "pkg/src/main/kotlin/demo", written,
+		fixture.Step{Write: map[string]string{"Screen.kt": "package demo\n\nimport androidx.compose.runtime.Composable\n\nclass Screen\n"}, Want: map[string]string{"demo.plugins": `["//tools:serialization"]`}, Notices: []string{"kotlin_library \"demo\" in pkg/src/main/kotlin/demo/BUILD.bazel imports Compose and lists its own plugins; add @rules_dx//kotlin:compose to plugins unless one of them is the Compose compiler plugin"}},
+	)
+}
+
 func TestComposePluginLeavesHandwrittenPlugins(t *testing.T) {
 	written := resolveCompose + `
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")

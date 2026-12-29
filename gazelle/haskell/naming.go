@@ -30,6 +30,8 @@ func TestTargetName(src string) (string, error) {
 	return common.UnitTestName(name), nil
 }
 
+const bootSuffix = "-boot"
+
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }

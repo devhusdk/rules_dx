@@ -6,11 +6,11 @@ load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("@aspect_rules_ts//ts:defs.bzl", _TsConfigInfo = "TsConfigInfo", _ts_config = "ts_config", _ts_project = "ts_project")
 load("@bazel_lib//lib:paths.bzl", "relative_file")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
+load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_plain_list", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_quality_sources", "dx_split_output_kwargs", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_quality_sources", "dx_split_output_kwargs", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:coverage_sources.bzl", "library_coverage_info")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -85,7 +85,7 @@ def _is_declaration(src):
 
 def typescript_srcs_rejection(srcs, rule = "typescript_library"):
     """Returns the rejection for forbidden srcs of the named rule, or None."""
-    bad = [src for src in srcs or [] if _is_declaration(src)]
+    bad = [src for src in ([] if type(srcs) == "select" else srcs or []) if _is_declaration(src)]
     if bad:
         return (rule + " takes real sources only; declaration " +
                 "files are inert and must not be listed in srcs: " +
@@ -112,6 +112,11 @@ def _require_source_kinds(rule, srcs, declaration_srcs = None):
     for rejection in [typescript_srcs_rejection(srcs, rule), typescript_declaration_srcs_rejection(declaration_srcs, rule)]:
         if rejection != None:
             fail(rejection)
+
+def _require_project_srcs(rule, name, srcs, declaration_srcs = None):
+    dx_require_plain_list(rule, name, "srcs", srcs)
+    dx_require_plain_list(rule, name, "declaration_srcs", declaration_srcs)
+    _require_source_kinds(rule, srcs, declaration_srcs)
 
 def typescript_upstream_srcs(srcs, declaration_srcs):
     """Returns the combined upstream sources for real plus declaration inputs."""
@@ -227,7 +232,7 @@ def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibil
     empty_rejection = typescript_empty_library_rejection(srcs, declaration_srcs)
     if empty_rejection != None:
         fail(empty_rejection)
-    _require_source_kinds("typescript_library", srcs, declaration_srcs)
+    _require_project_srcs("typescript_library", name, srcs, declaration_srcs)
     upstream_srcs = typescript_upstream_srcs(srcs, declaration_srcs)
     options, kwargs = dx_split_output_kwargs(_OUTPUTS, kwargs)
     scoped = _dx_scoped_tsconfig(typescript_project_defaults(kwargs), upstream_srcs)
@@ -369,14 +374,14 @@ def typescript_binary_upstream_kwargs(project, entry, deps, data, kwargs):
     out = dx_binary_upstream_kwargs(kwargs, None)
     out.pop("aspect_hints", None)
     out["entry_point"] = ":" + typescript_compiled_entry(entry).lstrip(":")
-    out["data"] = [project] + list(deps or []) + list(data or [])
+    out["data"] = [project] + dx_list(deps) + dx_list(data)
     return out
 
 def typescript_binary_forward_kwargs(data, kwargs):
     """Returns the forwarder kwargs: args, env and env_inherit, with data so runfiles expansion resolves."""
     run_kwargs = dict(kwargs)
     if data != None:
-        run_kwargs["data"] = list(data)
+        run_kwargs["data"] = data
     return dx_binary_forward_kwargs(run_kwargs)
 
 def typescript_main(kind, name, main, srcs):
@@ -385,6 +390,7 @@ def typescript_main(kind, name, main, srcs):
 
 def typescript_binary(name, *, srcs = None, main = None, library = None, deps = None, data = None, tsconfig = None, extends = None, transpiler = None, declaration = None, isolated_typecheck = None, size = "small", visibility = None, **kwargs):
     """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main is name.ts, name.mts or name.cts, else the only src. With library, a typescript_library of this package, it compiles nothing and runs main as the library compiled it. tsconfig defaults to //:tsconfig; declaration and isolated typecheck are on by default. size is the size of the typecheck test."""
+    dx_require_plain_list("typescript_binary", name, "srcs", srcs)
     srcs = list(srcs or [])
     rejection = typescript_binary_kwargs_rejection(kwargs)
     if rejection != None:
@@ -400,7 +406,7 @@ def typescript_binary(name, *, srcs = None, main = None, library = None, deps = 
             "tsconfig": tsconfig,
         })
     else:
-        _require_source_kinds("typescript_binary", srcs)
+        _require_project_srcs("typescript_binary", name, srcs)
         entry = typescript_main("typescript_binary", name, main, srcs)
         rejection = typescript_binary_rejection(srcs, entry)
     if rejection != None:
@@ -434,7 +440,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, de
     """Declares the private ts_project for one TypeScript test or binary; size is the size of its typecheck test."""
     ts_kwargs = {}
     if deps != None:
-        ts_kwargs["deps"] = list(deps)
+        ts_kwargs["deps"] = deps
     ts_kwargs["tsconfig"] = tsconfig
     if extends != None:
         ts_kwargs["extends"] = extends
@@ -476,7 +482,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, de
 def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, extends = None, transpiler = None, declaration = None, isolated_typecheck = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest", for TypeScript sources. runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; tsconfig defaults to //:tsconfig; declaration and isolated typecheck are on by default. declaration_srcs holds declaration files, which dx checks too."""
     srcs = srcs or []
-    _require_source_kinds("typescript_test", srcs, declaration_srcs)
+    _require_project_srcs("typescript_test", name, srcs, declaration_srcs)
     runner_rejection = typescript_test_rejection(name, runner, node_modules, main, kwargs)
     if runner_rejection != None:
         fail(runner_rejection)
@@ -486,16 +492,16 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream = _js_test
         upstream_kwargs = {"entry_point": main}
     elif runner == "vitest":
-        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), [":" + name + "_ts_upstream"], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), list(deps or []) + list(data or []))
+        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), [":" + name + "_ts_upstream"], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), dx_list(deps) + dx_list(data))
         upstream = _js_test
         upstream_kwargs = vitest.attrs
         kwargs["env"] = vitest.env
-        data = list(data or []) + vitest.data
+        data = dx_list(data) + vitest.data
     else:
         upstream = _jest_test
         kwargs["config"] = javascript_jest_config(name, kwargs.get("config"), kwargs.get("tags"))
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
-    a = node_test_wrap_args(name, srcs, [":" + name + "_ts_upstream"] + list(deps or []) + list(data or []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
+    a = node_test_wrap_args(name, srcs, [":" + name + "_ts_upstream"] + dx_list(deps) + dx_list(data), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, checks = TYPESCRIPT_CHECKS, quality_srcs = typescript_upstream_srcs(srcs, declaration_srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
 
 def typescript_entry_rejection(rule, main):
@@ -522,18 +528,18 @@ def _entry_path(rule, main):
 
 def typescript_bench(name, *, srcs, main = None, node_modules = ROOT_NODE_MODULES, data = None, args = None, tags = None, **kwargs):
     """A typescript_test run by dx bench. `main`, by default name.ts, name.mts or name.cts in srcs, else the only src, exports a tinybench Bench as its default export; its results land in dx-bench.json. `node_modules` must link tinybench."""
-    _require_source_kinds("typescript_bench", srcs, kwargs.get("declaration_srcs"))
+    _require_project_srcs("typescript_bench", name, srcs, kwargs.get("declaration_srcs"))
     rejection = node_fixed_runner_rejection("typescript_bench", name, "node", node_modules, kwargs)
     if rejection != None:
         fail(rejection)
-    kwargs["deps"] = list(kwargs.pop("deps", None) or []) + [node_modules + "/tinybench"]
+    kwargs["deps"] = dx_list(kwargs.pop("deps", None)) + [node_modules + "/tinybench"]
     typescript_test(
         name = name,
         srcs = srcs,
         runner = "node",
         main = javascript_driver(name, "bench", tags),
-        data = list(data or []) + [node_modules],
-        args = [_entry_path("typescript_bench", typescript_main("typescript_bench", name, main, srcs))] + list(args or []),
+        data = dx_list(data) + [node_modules],
+        args = [_entry_path("typescript_bench", typescript_main("typescript_bench", name, main, srcs))] + dx_list(args),
         tags = merge_tags(tags, "dx-bench"),
         **with_default_size(kwargs),
     )
@@ -542,8 +548,8 @@ def typescript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
     """A Jazzer.js fuzz target plus a `<name>_run` runner for `dx fuzz`. `main`, by default name.ts, name.mts or name.cts in srcs, else the only src, exports `fuzz(data)`. `node_modules` must link @jazzer.js/core."""
     kwargs = dict(kwargs)
     dx_require_srcs("typescript_fuzz_test", name, srcs)
-    _require_source_kinds("typescript_fuzz_test", srcs, kwargs.get("declaration_srcs"))
-    fixed_args = [_entry_path("typescript_fuzz_test", typescript_main("typescript_fuzz_test", name, main, srcs))] + list(kwargs.pop("fixed_args", []))
+    _require_project_srcs("typescript_fuzz_test", name, srcs, kwargs.get("declaration_srcs"))
+    fixed_args = [_entry_path("typescript_fuzz_test", typescript_main("typescript_fuzz_test", name, main, srcs))] + dx_list(kwargs.pop("fixed_args", None))
     dx_fuzz_test(
         name,
         typescript_library,
@@ -553,7 +559,7 @@ def typescript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
         fuzz_rule = javascript_fuzz_binary,
         fuzz_kwargs = {
             "main": javascript_driver(name, "fuzz", tags),
-            "data": [":" + name + "_bin", node_modules] + list(data or []),
+            "data": [":" + name + "_bin", node_modules] + dx_list(data),
             "fixed_args": fixed_args,
         },
         **kwargs,
@@ -566,18 +572,18 @@ _playwright_test = node_test_forward_rule("typescript_playwright_test", TS_SOURC
 def typescript_playwright_test(name, *, srcs, config, node_modules = ROOT_NODE_MODULES, app = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs Playwright tests in a pinned headless Chromium; app is started by the config's webServer from DX_PLAYWRIGHT_APP."""
     _require_source_kinds("typescript_playwright_test", srcs)
-    kwargs["env"] = dict(kwargs.pop("env", None) or {})
-    env = kwargs["env"]
+    env = {}
     env["DX_PLAYWRIGHT_CONFIG"] = "$(rlocationpath %s)" % config
     env["DX_PLAYWRIGHT_MARKER"] = "$(rlocationpath %s)" % Label("@dx_playwright_chromium//:marker")
     env["DX_PLAYWRIGHT_CLOSURE_DIR"] = CLOSURE_DIR
     env["DX_PLAYWRIGHT_CHROMIUM_REVISION"] = CHROMIUM_REVISION
     env["DX_PLAYWRIGHT_VERSION"] = PLAYWRIGHT_VERSION
     kwargs["target_compatible_with"] = (kwargs.pop("target_compatible_with", None) or []) + playwright_compatible_with()
-    upstream_data = [config, Label("//typescript/private/playwright:chromium_env"), Label("//typescript/private/playwright:pins"), Label("//typescript/private/playwright:runfiles_links")] + _PLAYWRIGHT_BROWSER + [node_modules] + list(srcs) + list(data or [])
+    upstream_data = [config, Label("//typescript/private/playwright:chromium_env"), Label("//typescript/private/playwright:pins"), Label("//typescript/private/playwright:runfiles_links")] + _PLAYWRIGHT_BROWSER + [node_modules] + dx_list(srcs) + dx_list(data)
     if app != None:
         env["DX_PLAYWRIGHT_APP"] = "$(rlocationpath %s)" % app
         upstream_data.append(app)
+    kwargs["env"] = dx_dict(kwargs.pop("env", None)) | env
     upstream_kwargs = {
         "entry_point": Label("//typescript/private/playwright:runner"),
         "no_copy_to_bin": _PLAYWRIGHT_BROWSER,

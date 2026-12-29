@@ -38,7 +38,7 @@ directory, such as `nuget_legacy` for `legacy/`. Code uses the nearest file at o
 above it.
 
 `csharp_proto_library` needs `Google.Protobuf` in your packages and in `deps`.
-For gRPC, also list `Grpc.Core.Api` or a package that depends on it, such as
+Targets that depend on it get these `deps` too. For gRPC, also list `Grpc.Core.Api` or a package that depends on it, such as
 `Grpc.AspNetCore`. `dx generate` then sets `services`, and you get client and
 server classes.
 

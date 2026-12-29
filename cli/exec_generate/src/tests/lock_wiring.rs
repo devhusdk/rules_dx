@@ -113,12 +113,19 @@ pub(super) fn write_settled(harness: &Harness, path: &str, text: &str) {
     dx_test_scratch::write_settled(&harness.workspace, path, text).expect("write");
 }
 
+enum Change {
+    Write(&'static str, &'static str),
+    Remove(&'static str),
+    Link(&'static str),
+}
+
 #[test]
 fn a_clean_check_is_not_rerun_until_an_input_changes() {
     let harness = module_lock_workspace("generate-clean-stamp", "check", "{}\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");
     write_settled(&harness, "pkg/defs.bzl", "");
     write_settled(&harness, "pkg/a.py", "x = 1\n");
+    let linked = dx_test_scratch::tempdir("dx-generate-linked-");
     let launches = || harness.build_argv.borrow().len();
     let run = |label: &str| {
         let (code, out, err) = harness.run(&["generate"]);
@@ -149,6 +156,38 @@ fn a_clean_check_is_not_rerun_until_an_input_changes() {
             "{path}: the next check is skipped again"
         );
     }
+    for (label, change) in [
+        ("new source", Change::Write("pkg/b.py", "y = 1\n")),
+        ("deleted source", Change::Remove("pkg/a.py")),
+        ("linked directory", Change::Link("linked")),
+        (
+            "file below a linked directory",
+            Change::Write("linked/c.py", "z = 1\n"),
+        ),
+    ] {
+        let before = launches();
+        match change {
+            Change::Write(path, text) => write_settled(&harness, path, text),
+            Change::Remove(path) => {
+                fs::remove_file(harness.workspace.join(path)).expect("remove");
+            }
+            Change::Link(path) => {
+                dx_os_sys_core::fs::link_dir(linked.path(), &harness.workspace.join(path))
+                    .expect("link");
+            }
+        }
+        run(label);
+        assert!(launches() > before, "{label} reruns generate");
+        let settled = launches();
+        run(label);
+        assert_eq!(launches(), settled, "{label}: the next check is skipped");
+    }
+    let before = launches();
+    write_settled(&harness, "MODULE.bazel.lock", "{}\n\n");
+    let (code, out, err) = harness.run(&["generate"]);
+    assert_ne!(code, 0i32, "a lock edited by hand is stale: {out}{err}");
+    assert!(launches() > before, "MODULE.bazel.lock reruns generate");
+    write_settled(&harness, "MODULE.bazel.lock", "{}\n");
     let outside = dx_test_scratch::tempdir("dx-generate-outside-rc-");
     let rc = outside.path().join("extra.rc");
     dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=1\n").expect("rc");

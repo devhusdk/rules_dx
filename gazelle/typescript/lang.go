@@ -266,7 +266,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		deps = slices.DeleteFunc(deps, func(dep string) bool { return strings.TrimPrefix(dep, ":") == source })
 		cfg := newConfig()
-		if existing := common.ExistingRule(args.File, configKind, configName); existing != nil && existing.AttrString("src") != tsconfigFile {
+		if existing := common.ExistingRule(args.File, configKind, configName); existing != nil && existing.AttrString("src") != tsconfigFile &&
+			(common.KeptAttr(existing, "src") || !common.NewEntries(args, typescriptKinds).Gone(existing.AttrString("src"))) {
 			common.CarryAttr(args.File, cfg, "src")
 		}
 		if cfg.AttrString("src") == tsconfigFile {
@@ -615,6 +616,7 @@ func configGoes(args language.GenerateArgs) bool {
 	common.CarryAttr(args.File, want, "src")
 	common.CarryAttr(args.File, want, "deps")
 	common.CarryAttr(args.File, want, "types")
+	common.CarryAttr(args.File, want, "globals")
 	common.CarryAttr(args.File, want, "ignore_deprecations")
 	return common.SameAttrs(args.File, cfg, want)
 }

@@ -494,3 +494,16 @@ elixir_binary(name = "server", app = ":shop", env = {"PHX_SERVER": "true"}, runt
 		t.Errorf("removed = %v, want the app and its server", removed)
 	}
 }
+
+func TestDeletedTestFixtureLeavesNoStaleData(t *testing.T) {
+	fixture.RerunAt(t, NewLanguage, "apps/app", "",
+		fixture.Step{Write: map[string]string{
+			"mix.exs":                 "defmodule App.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :app, version: \"0.1.0\"]\nend\n",
+			"lib/app.ex":              "defmodule App do\nend\n",
+			"test/app_test.exs":       "defmodule AppTest do\n  use ExUnit.Case\nend\n",
+			"test/test_helper.exs":    "ExUnit.start()\n",
+			"test/fixtures/hello.txt": "hello\n",
+		}, Want: map[string]string{"app_test.data": `["test/fixtures/hello.txt"]`}},
+		fixture.Step{Remove: []string{"test/fixtures/hello.txt"}, Want: map[string]string{"app_test": TestKind, "app_test.data": ""}},
+	)
+}

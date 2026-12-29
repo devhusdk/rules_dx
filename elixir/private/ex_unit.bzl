@@ -66,7 +66,7 @@ def _ex_unit_test_impl(ctx):
     runfiles = launcher_runfiles.merge(ctx.runfiles(
         files = [ctx.file._driver, elixir.launch_root] + ctx.files.srcs + ctx.files.data + own_srcs,
         transitive_files = depset(transitive = [otp.tree, elixir.tree, erl_libs.files, config_files]),
-    )).merge_all([tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools])
+    )).merge_all([target[DefaultInfo].default_runfiles for target in ctx.attr.deps + ctx.attr.data + ctx.attr.tools])
     return [DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles)]
 
 ex_unit_test = rule(

@@ -1,8 +1,8 @@
 {
   "ecosystem": "ruby",
   "inputs": {
-    "Gemfile": "6d8d3869ca307f20467d96c73175b6b23bafa646c20e69650e7b93bc4c52aba1",
-    "Gemfile.lock": "5e7cc5c7ff665cbfc6031869f84bfa684d7301a844bf98ada382dcaa4a854c62"
+    "Gemfile": "b8565511df3fd435f6a0e54829e50258b562781ba62ec5b7d4c8c4b3ee6aff02",
+    "Gemfile.lock": "fc4c34c70c2471a9eedd0f903883815a62ded842b38d396cc6fa813a1e8ad13d"
   },
   "packages": [
     {
@@ -15,6 +15,9 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "gemfile": {}
+      },
       "name": "bundler",
       "provides": [
         "bundler"
@@ -47,6 +50,9 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "gemfile": {}
+      },
       "name": "minitest",
       "provides": [
         "hoe/minitest",
@@ -57,37 +63,37 @@
     {
       "archives": [
         {
-          "sha256": "a1c625f11948e6726eb082700283a8a3f4cf20b0548c0051c6104c56fedbe314",
+          "sha256": "f1ea68cd3287f8a49f39a088ac9e4bd0ef4e7f394c3d4a60dd4c7e44b0566964",
           "urls": [
-            "https://rubygems.org/gems/sqlite3-2.6.0.gem"
+            "https://rubygems.org/gems/sqlite3-2.10.2.gem"
           ]
         },
         {
           "platform": "linux_arm64",
-          "sha256": "febc29bd7037695779d6b482fac7f7add9af7b420a1c5120ccff79213415975e",
+          "sha256": "e9aea2c2b3476fc875dd8a89313a9a2862818519c0186bfb5b56d6f57bb08d98",
           "urls": [
-            "https://rubygems.org/gems/sqlite3-2.6.0-aarch64-linux-gnu.gem"
+            "https://rubygems.org/gems/sqlite3-2.10.2-aarch64-linux-gnu.gem"
           ]
         },
         {
           "platform": "linux_x86_64",
-          "sha256": "415a950be612b865152dd4529b16fdce2c8962ff9fa3f6b95adbfa7b8f54f2d0",
+          "sha256": "ca92731ab464df9cae503fa1a439a549e2724f6953c8c05a7769b59366e38f15",
           "urls": [
-            "https://rubygems.org/gems/sqlite3-2.6.0-x86_64-linux-gnu.gem"
+            "https://rubygems.org/gems/sqlite3-2.10.2-x86_64-linux-gnu.gem"
           ]
         },
         {
           "platform": "macos_arm64",
-          "sha256": "88a793bf0010339e85657e460ab3ad2c7e9ee5d0e468b9dea383ff1039380056",
+          "sha256": "5b0d235ea037e6dcd1b8387a19d73be571917db9f93044d35741cf933a21a37d",
           "urls": [
-            "https://rubygems.org/gems/sqlite3-2.6.0-arm64-darwin.gem"
+            "https://rubygems.org/gems/sqlite3-2.10.2-arm64-darwin.gem"
           ]
         },
         {
           "platform": "windows_x86_64",
-          "sha256": "9529415772dbb93f5c5a54213bbd92573fdc4b5f8e5d69fe5b21cbf0e2bea588",
+          "sha256": "7fe1bf1adfca4fffeaec27371e0a20c1162d9d985681ec9560971a44fc41d198",
           "urls": [
-            "https://rubygems.org/gems/sqlite3-2.6.0-x64-mingw-ucrt.gem"
+            "https://rubygems.org/gems/sqlite3-2.10.2-x64-mingw-ucrt.gem"
           ]
         }
       ],
@@ -103,13 +109,14 @@
           "linux_x86_64": {},
           "macos_arm64": {},
           "windows_x86_64": {}
-        }
+        },
+        "gemfile": {}
       },
       "name": "sqlite3",
       "provides": [
         "sqlite3"
       ],
-      "version": "2.6.0"
+      "version": "2.10.2"
     }
   ],
   "schema": 1

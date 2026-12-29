@@ -208,6 +208,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		addParentPackages(c, ix, r, from)
 	}
 	resolveMaturin(c, ix, r, from)
+	addStubDistributions(c, r, from)
 	setDepGroup(c, r, from)
 }
 
@@ -957,12 +958,38 @@ func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.Imp
 		return
 	}
 	expr := old.Attr("deps")
-	if len(r.AttrStrings("deps")) == 0 {
+	listed := common.ListedStrings(expr)
+	left := slices.DeleteFunc(slices.Clone(listed), func(dep string) bool { return lostItsSources(args.Config, args.Rel, dep) })
+	if len(r.AttrStrings("deps")) == 0 && len(left) == len(listed) {
 		r.SetAttr("deps", expr)
 		return
 	}
 	from := label.New(args.Config.RepoName, args.Rel, r.Name())
-	r.SetAttr("deps", common.UnionLabels(from, common.ListedStrings(expr), r.AttrStrings("deps")))
+	if deps := common.UnionLabels(from, left, r.AttrStrings("deps")); len(deps) > 0 {
+		r.SetAttr("deps", deps)
+	}
+}
+
+func lostItsSources(c *config.Config, rel, dep string) bool {
+	target, err := label.Parse(dep)
+	if err != nil {
+		return false
+	}
+	target = target.Abs(c.RepoName, rel)
+	if target.Repo != "" && target.Repo != c.RepoName {
+		return false
+	}
+	file := common.BuildFile(c, target.Pkg)
+	if file == nil {
+		return false
+	}
+	outputs := common.RuleOutputs(file.Rules...)
+	return slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		srcs := r.AttrStrings("srcs")
+		return r.Name() == target.Name && len(srcs) > 0 && !slices.ContainsFunc(srcs, func(src string) bool {
+			return path.Ext(src) != ".py" || strings.Contains(src, ":") || outputs[src] || common.IsFile(c, path.Join(target.Pkg, src))
+		})
+	})
 }
 
 var bareTestFunc = regexp.MustCompile(`(?m)^(?:async\s+)?def\s+test`)

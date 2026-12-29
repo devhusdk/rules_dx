@@ -92,7 +92,7 @@ def erlang_test_launcher(ctx, mode, flags, files, runfiles = []):
     merged = launcher_runfiles.merge(ctx.runfiles(
         files = [runner] + files,
         transitive_files = depset([otp.version_file], transitive = [otp.tree, libs.files]),
-    )).merge_all([tool[DefaultInfo].default_runfiles for tool in [ctx.attr.app] + ctx.attr.tools] + runfiles)
+    )).merge_all([target[DefaultInfo].default_runfiles for target in [ctx.attr.app] + ctx.attr.data + ctx.attr.tools] + runfiles)
     return DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = merged)
 
 ERLANG_TEST_ATTRS = dict(NATIVE_LAUNCHER_ATTRS, **{

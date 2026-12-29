@@ -13,8 +13,12 @@ Dir.glob("**/*", File::FNM_DOTMATCH, base: source).each do |name|
   FileUtils.mkdir_p(File.dirname(to))
   IO.copy_stream(from, to)
 end
+if defined?(RulesDxCoveragePaths)
+  RulesDxCoveragePaths.moved(app, source)
+  ENV["PARALLEL_WORKERS"] = "1"
+end
 Dir.chdir(app)
-if File.exist?("config/database.yml")
+if File.exist?("config/database.yml") && Dir["db/{,*_}{schema.rb,structure.sql}"].any?
   ARGV.replace(["db:test:prepare"])
   load File.expand_path("bin/rails")
   ARGV.clear

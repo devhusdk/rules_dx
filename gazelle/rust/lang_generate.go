@@ -709,7 +709,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	}
 	root := path.Join(args.Rel, manifest.build.path)
 	if common.Excluded(args.Config, root) {
-		if script := existingRuleForRoot(args.File, scriptKind, manifest.build.path); script != nil {
+		if script := existingRuleForRoot(args.File, scriptKind, manifest.build.path); script != nil && common.IsFile(args.Config, root) {
 			linkScript(result.Imports, script.Name())
 		}
 		return

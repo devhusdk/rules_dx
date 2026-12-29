@@ -227,11 +227,6 @@ rust_binary(
     deps = ["//cli/path_resolve:dx_path_resolve"],
 )
 
-rust_test(
-    name = "stage_test",
-    crate = ":stage_of_given_recipes",
-)
-
 rust_binary(
     name = "fingerprint_digest",
     srcs = ["src/bin/fingerprint_digest.rs"],

@@ -121,11 +121,19 @@ mod tests {
     fn a_runfiles_manifest_of_absolute_paths_does_not_change_a_fingerprint() {
         let dir = tempdir("fingerprint_runfiles");
         write_file(dir.path(), "tool.runfiles/bin/tool", "one");
-        write_file(dir.path(), "tool.runfiles/MANIFEST", "bin/tool /first/bin/tool");
+        write_file(
+            dir.path(),
+            "tool.runfiles/MANIFEST",
+            "bin/tool /first/bin/tool",
+        );
         let tree = format!("file {}", dir.path().join("tool.runfiles").display());
         let of = || fingerprint(&tree).expect("fingerprint");
         let before = of();
-        write_file(dir.path(), "tool.runfiles/MANIFEST", "bin/tool /second/bin/tool");
+        write_file(
+            dir.path(),
+            "tool.runfiles/MANIFEST",
+            "bin/tool /second/bin/tool",
+        );
         assert_eq!(before, of());
         write_file(dir.path(), "tool.runfiles/bin/tool", "two");
         assert_ne!(before, of());

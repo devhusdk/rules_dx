@@ -44,8 +44,8 @@ func WrittenServers(file *rule.File, kind string, written func(name, app string,
 	}
 	var servers []*rule.Rule
 	for _, r := range file.Rules {
-		app, local := strings.CutPrefix(r.AttrString("app"), ":")
-		if r.Kind() == kind && local && (r.Name() == serverName || r.Name() == app+"_"+serverName) {
+		app, local := LocalSource(file.Pkg, r.AttrString("app"))
+		if r.Kind() == kind && local && app != "" && (r.Name() == serverName || r.Name() == app+"_"+serverName) {
 			servers = append(servers, written(r.Name(), app, r))
 		}
 	}

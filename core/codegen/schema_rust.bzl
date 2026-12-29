@@ -140,6 +140,7 @@ def schema_rust_library(srcs_rule, runtimes, name, library, crate_name, deps, co
         library = library,
         codegen_path = codegen_path,
         tags = kwargs.get("tags"),
+        target_compatible_with = kwargs.get("target_compatible_with"),
         testonly = kwargs.get("testonly"),
         visibility = kwargs.get("visibility"),
     )

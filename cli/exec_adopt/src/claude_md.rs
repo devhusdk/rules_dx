@@ -118,7 +118,7 @@ fn write_to(workspace: &Path, link: Option<&Path>) -> io::Result<bool> {
     }
     out.push_str(IMPORT);
     out.push_str(eol);
-    dx_atomic_fs::write_atomic(&file, out.as_bytes())?;
+    dx_atomic_fs::write_user_file(&file, out.as_bytes())?;
     Ok(true)
 }
 

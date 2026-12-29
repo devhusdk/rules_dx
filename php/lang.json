@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "php",
 	"title": "PHP",
+	"test_layout": "under `tests/` or `test/`",
 	"family": "core",
 	"ecosystems": ["composer"],
 	"semver": false,

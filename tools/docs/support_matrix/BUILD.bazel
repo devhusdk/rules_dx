@@ -6,7 +6,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":facts.bzl", "support_matrix_facts")
 load(":facts_tests.bzl", "support_matrix_facts_tests")
-load(":languages.bzl", "support_matrix_inputs")
 
 package(default_visibility = VIS_TOOLS)
 
@@ -27,7 +26,7 @@ filegroup(
         ":facts",
         "//.github:workflows/ci.yml",
         "//tools/ci/input_validation:hosts.txt",
-    ] + glob(["row_tests/*.json"]) + support_matrix_inputs(),
+    ] + glob(["row_tests/*.json"]),
 )
 
 rust_library(

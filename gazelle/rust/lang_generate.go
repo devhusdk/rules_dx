@@ -328,7 +328,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			continue
 		}
 		used := importedCrates(imports, includeDev)
-		addMacroDeps(used, imports, manifest)
+		addMacroDeps(used, imports, manifest, includeDev)
 		if used[askamaCrate] {
 			if askamaErr := addAskamaTemplates(args.Config, args.Rel, r); askamaErr != nil {
 				l.fail(common.InPackage(args.Rel), "rust: %v", askamaErr)
@@ -381,7 +381,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
 			setInitialAttrs(args, t, defaults)
 			testUsed := importedCrates(imports, true)
-			addMacroDeps(testUsed, imports, manifest)
+			addMacroDeps(testUsed, imports, manifest, true)
 			dropListedCrates(testUsed, args.File, listed, manifest, owned)
 			if args.File != nil {
 				if old := matchingRule(args.File.Rules, t); old != nil {
@@ -743,6 +743,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	scriptDeps := *manifest
 	scriptDeps.normalDeps, scriptDeps.devDeps = manifest.buildDeps, nil
 	used := importedCrates(imports, true)
+	addMacroDeps(used, imports, &scriptDeps, false)
 	dropListedCrates(used, args.File, existingDeps(args, defaults, r), &scriptDeps, owned)
 	libNames := libNameImports(args.Config, &scriptDeps, used, false)
 	crateLabels := exactCrateLabels(&scriptDeps, false, used, libNames, hub, locked, false)
@@ -1514,10 +1515,11 @@ func allowEmptyWhenGated(test *rule.Rule, root *FileFacts) {
 }
 
 type crateDefaults struct {
-	edition     string
-	features    []string
-	version     string
-	description string
+	edition      string
+	features     []string
+	testFeatures []string
+	version      string
+	description  string
 }
 
 const (
@@ -1625,24 +1627,35 @@ func (d crateDefaults) setTestDescription(gen []*rule.Rule) {
 }
 
 func (d crateDefaults) setTestFeatures(file *rule.File, gen []*rule.Rule) {
-	if len(d.features) == 0 {
+	if len(d.testFeatures) == 0 {
 		return
 	}
+	extra := slices.DeleteFunc(slices.Clone(d.testFeatures), func(feature string) bool { return slices.Contains(d.features, feature) })
 	for _, t := range gen {
 		of := unitTestOf(t)
 		if of == "" || t.Attr("crate_features") != nil {
 			continue
 		}
 		d.setFeatures(t)
-		if file == nil {
-			continue
-		}
-		for _, crate := range file.Rules {
-			if features := crate.Attr("crate_features"); crate.Name() == of && features != nil {
-				t.SetAttr("crate_features", features)
+		if file != nil {
+			for _, crate := range file.Rules {
+				if features := crate.Attr("crate_features"); crate.Name() == of && features != nil {
+					t.SetAttr("crate_features", features)
+				}
 			}
 		}
+		addFeatures(t, extra)
 	}
+}
+
+func addFeatures(t *rule.Rule, extra []string) {
+	written := t.AttrStrings("crate_features")
+	if len(extra) == 0 || written == nil && t.Attr("crate_features") != nil {
+		return
+	}
+	features := slices.Concat(written, extra)
+	slices.Sort(features)
+	t.SetAttr("crate_features", slices.Compact(features))
 }
 
 func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, pkg string, selfContained bool) *rule.Rule {
@@ -2063,8 +2076,8 @@ func remainingRules(args language.GenerateArgs, files []string, defaults crateDe
 		if lacksCrate(existing, missing) {
 			return handwritten(existing)
 		}
-		crate, local := strings.CutPrefix(existing.AttrString("crate"), ":")
-		if existing.Attr("crate") != nil && !local {
+		crate, local := common.LocalSource(args.Rel, existing.AttrString("crate"))
+		if existing.Attr("crate") != nil && (!local || crate == "") {
 			return true
 		}
 		seen[existing.Name()] = true
@@ -2225,9 +2238,12 @@ func listedUnderLibName(name string, listed map[string]bool, manifest *cargoMani
 	return false
 }
 
-func addMacroDeps(used map[string]bool, imports targetImports, manifest *cargoManifest) {
+func addMacroDeps(used map[string]bool, imports targetImports, manifest *cargoManifest, includeDev bool) {
 	for _, name := range imports.macroRefs {
 		if dep, ok := manifest.normalDeps[name]; ok && dep.external {
+			used[name] = true
+		}
+		if dep, ok := manifest.devDeps[name]; includeDev && ok && dep.external {
 			used[name] = true
 		}
 	}
@@ -2365,7 +2381,7 @@ func hasUnitTestName(file *rule.File, r *rule.Rule) bool {
 		stem = strings.TrimSuffix(stem, "_unit")
 	}
 	names := []string{r.AttrString("crate_name")}
-	if crate, crateOK := strings.CutPrefix(cmp.Or(r.AttrString("crate"), r.AttrString("coverage_lib")), ":"); crateOK {
+	if crate, local := common.LocalSource(file.Pkg, cmp.Or(r.AttrString("crate"), r.AttrString("coverage_lib"))); local && crate != "" {
 		names = append(names, crate, common.BinaryName(crate))
 		for _, target := range file.Rules {
 			if target.Name() == crate {

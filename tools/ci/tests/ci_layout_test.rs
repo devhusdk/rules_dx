@@ -12,8 +12,6 @@ mod tests {
     const ROUND: &str = ".github/workflows/tested-merge-round.yml";
     const OFF: &str = "tools/ci/ci_workflow/off.json";
     const EXPECTED: &[&str] = &[
-        ".github/workflows/ci.yml:dx",
-        ".github/workflows/ci.yml:windows-without-symlinks",
         ".github/workflows/docs.yml:docs",
         ".github/workflows/prebuilt-pins.yml:attested",
     ];
@@ -35,7 +33,7 @@ mod tests {
     }
 
     #[test]
-    fn changes_run_only_the_check_the_docs_and_the_check_of_the_prebuilt_pins() {
+    fn changes_run_only_the_docs_and_the_check_of_the_prebuilt_pins() {
         let mut found = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             let triggers = ci_workflow::triggers(&path).expect("workflow has triggers");
@@ -109,13 +107,29 @@ mod tests {
     }
 
     #[test]
-    fn an_update_is_checked_on_the_hosts_of_every_change() {
-        let caller = ci_workflow::job(CI, "dx").expect("dx job");
-        let every_change: Value = serde_json::from_str(text_at(&caller, "/with/platforms"))
-            .expect("the platforms are a JSON list");
+    fn a_commit_counts_as_checked_by_the_aggregate_job_of_the_users_workflow() {
+        let ruleset_check = format!("dx / {}", {
+            let dx = ci_workflow::job(CI, "dx").expect("dx job");
+            let users = ci_workflow::called_workflow(&dx).expect("dx calls a workflow");
+            let aggregate = ci_workflow::job(users, "dx-ci").expect("dx-ci job");
+            text_at(&aggregate, "/name").to_owned()
+        });
+        let asked: Vec<String> = ci_workflow::steps(CI, "changed")
+            .expect("steps")
+            .iter()
+            .filter_map(|step| step.pointer("/env/DX_FULL_CHECK").and_then(Value::as_str))
+            .map(ToOwned::to_owned)
+            .collect();
+        assert_eq!(asked, [ruleset_check]);
+    }
+
+    #[test]
+    fn an_update_is_checked_on_every_host_the_users_workflow_can_start_on() {
+        let started = ci_workflow::triggers(CI).expect("the triggers");
+        let offered = started["workflow_dispatch"]["inputs"]["platform"]["options"].clone();
         let update = ci_workflow::job(ROUND, "check").expect("check job");
         let update_hosts = evaluate(text_at(&update, "/strategy/matrix/platform"), &[]);
-        assert_eq!(update_hosts, every_change);
+        assert_eq!(update_hosts, offered);
     }
 
     #[test]
@@ -662,18 +676,6 @@ mod tests {
     }
 
     #[test]
-    fn an_evidence_run_is_told_the_timeout_of_its_own_job() {
-        let evidence =
-            ci_workflow::job(".github/workflows/evidence.yml", "evidence").expect("evidence job");
-        let told: Vec<&str> = ci_workflow::steps_of(&evidence)
-            .iter()
-            .filter_map(|step| step.pointer("/env/DX_JOB_TIMEOUT_MINUTES"))
-            .filter_map(Value::as_str)
-            .collect();
-        assert_eq!(told, [text_at(&evidence, "/timeout-minutes")]);
-    }
-
-    #[test]
     fn only_a_fork_pull_request_reads_the_cache_without_writing_it() {
         for path in [
             ".github/workflows/reusable-consumer.yml",
@@ -1099,51 +1101,6 @@ mod tests {
             }
         }
         assert_eq!(missing, Vec::<String>::new());
-    }
-
-    #[test]
-    fn evidence_runs_share_a_group_only_through_the_key() {
-        let document =
-            ci_workflow::document(".github/workflows/evidence.yml").expect("evidence.yml parses");
-        let group = |key: &str, run: &str| {
-            interpolate(
-                text_at(&document, "/concurrency/group"),
-                &[
-                    ("github.ref", "refs/heads/feature"),
-                    ("github.run_id", run),
-                    ("inputs.concurrency_key", key),
-                ],
-            )
-        };
-        assert_eq!(group("key", "1"), group("key", "2"));
-        assert_ne!(group("key", "1"), group("other", "1"));
-        assert_ne!(group("", "1"), group("", "2"));
-    }
-
-    #[test]
-    fn evidence_with_symlinks_on_and_off_does_not_overwrite() {
-        let path = ".github/workflows/evidence.yml";
-        let seen = |symlinks: &str| -> Vec<String> {
-            ["pending", "finish"]
-                .map(|job| {
-                    let step = ci_workflow::steps(path, job)
-                        .expect("status steps")
-                        .pop()
-                        .expect("a status step");
-                    interpolate(
-                        text_at(&step, "/env/DX_STATUS_SUFFIX"),
-                        &[("inputs.windows_symlinks", symlinks)],
-                    )
-                })
-                .to_vec()
-        };
-        let on = seen("on");
-        let off = seen("off");
-        for (left, right) in on.iter().zip(&off) {
-            assert_ne!(left, right);
-        }
-        assert_eq!(on, ["", ""]);
-        assert_eq!(off[0], off[1]);
     }
 
     fn may_run_on_windows(job: &Value) -> bool {

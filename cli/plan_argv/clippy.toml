@@ -12,4 +12,4 @@ reason = "build dx Bazel argv with plan::bazel_argv so the shared settings stay 
 
 [[disallowed-methods]]
 path = "std::fs::write"
-reason = "use dx_atomic_fs::write_atomic or write_scratch"
+reason = "use dx_atomic_fs::write_dx_file or write_scratch"

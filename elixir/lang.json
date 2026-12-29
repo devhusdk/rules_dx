@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "elixir",
 	"title": "Elixir",
+	"test_layout": "`*_test.exs` under `test/`",
 	"family": "core",
 	"ecosystems": ["hex"],
 	"semver": false,

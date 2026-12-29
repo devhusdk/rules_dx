@@ -340,7 +340,10 @@ var writtenAttrs = map[string]attrCheck{
 	"node_options": onlyValue([]string{"--experimental-vm-modules"}),
 	"package_json": anyOf(onlyValue(RootPackageJSON), vitestSuffix("package_json")),
 	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
-	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
+	pluginsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return onlyProcessorPlugins(args.Config, args.Rel, value)
+	}, "java_library", "java_test", "kotlin_library", "kotlin_test"),
+	"platforms": anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
 	"resources": ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return IsOptionalGlob(value)
 	}, swiftKinds...),

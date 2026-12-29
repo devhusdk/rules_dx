@@ -353,14 +353,17 @@ func protoLabel(c *config.Config, pkg, name string) string {
 	return label.New(c.RepoName, pkg, name).String()
 }
 
-func wrappedLibrary(r *rule.Rule, f *rule.File) *rule.Rule {
+func wrappedLibrary(c *config.Config, r *rule.Rule, f *rule.File) *rule.Rule {
 	name := r.AttrString("proto")
 	for _, attr := range []string{"srcs", "deps"} {
 		if listed := r.AttrStrings(attr); name == "" && len(listed) == 1 {
 			name = listed[0]
 		}
 	}
-	name = strings.TrimPrefix(name, ":")
+	name, sibling := common.SiblingName(c, f.Pkg, name)
+	if !sibling {
+		return nil
+	}
 	if lib := common.ExistingRule(f, LibraryKind, name); lib != nil {
 		return lib
 	}
@@ -368,7 +371,7 @@ func wrappedLibrary(r *rule.Rule, f *rule.File) *rule.Rule {
 }
 
 func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	lib := wrappedLibrary(r, f)
+	lib := wrappedLibrary(c, r, f)
 	if lib == nil && r.Kind() != goKind {
 		return nil
 	}

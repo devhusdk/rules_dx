@@ -7,6 +7,7 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::thread;
 use std::time::Instant;
 
 use dx_module_bazel::local_rules_dx;
@@ -20,6 +21,7 @@ pub const STEP_TIMEOUT: Duration = Duration::from_secs(3600);
 
 pub const REPO_TIMEOUT: Duration = Duration::from_secs(18_000);
 
+const DUMP_GRACE: Duration = Duration::from_secs(3);
 const ALLOWANCE: &str = "    warnings_as_errors = False,";
 const BUILD: &[&str] = &["build", "--output=json"];
 const COMMIT_LENGTH: usize = 40;
@@ -40,6 +42,8 @@ pub struct Repo {
     pub expect_findings: Option<ExpectFindings>,
     #[serde(default)]
     pub user_steps: Vec<UserStep>,
+    #[serde(default)]
+    pub user_moves: Vec<UserMove>,
     #[serde(default)]
     pub accept_licenses: Vec<String>,
     #[serde(default)]
@@ -80,6 +84,20 @@ pub struct UserStep {
     pub path: String,
     pub line: String,
     pub reason: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UserMove {
+    pub from: String,
+    pub to: String,
+    pub reason: String,
+}
+
+impl UserMove {
+    fn command(&self) -> String {
+        format!("git mv {} {}", self.from, self.to)
+    }
 }
 
 impl Repo {
@@ -257,6 +275,13 @@ impl Event {
             .is_some_and(|fix| fix.path == step.path && fix.directive == step.line)
     }
 
+    fn asks_to_move(&self, step: &UserMove) -> bool {
+        let command = step.command();
+        self.message
+            .as_ref()
+            .is_some_and(|message| message.ends_with(&command))
+    }
+
     fn text(&self) -> String {
         let source = [&self.code, &self.tool]
             .into_iter()
@@ -292,7 +317,7 @@ enum Rule<'run> {
     Events,
     Tests(&'run [FailedTest]),
     Warnings,
-    UserSteps(&'run [UserStep]),
+    UserSteps(&'run Repo),
     Baseline(&'run [FailedTest]),
     Findings(&'run Judge<'run>),
 }
@@ -372,6 +397,7 @@ pub fn parse_list(text: &str) -> Result<Vec<Repo>, String> {
             .map(|expected| &expected.reason)
             .chain(repo.expect_failed_tests.iter().map(|test| &test.reason))
             .chain(repo.user_steps.iter().map(|step| &step.reason))
+            .chain(repo.user_moves.iter().map(|step| &step.reason))
             .chain(&repo.allow_warnings)
             .any(|reason| reason.trim().is_empty())
         {
@@ -590,7 +616,7 @@ impl Runner {
             self.use_checkout(workspace)?;
             if self.add_user_steps(repo, workspace, &mut steps)? {
                 save(&steps)?;
-                let args = if repo.user_steps.is_empty() {
+                let args = if repo.user_steps.is_empty() && repo.user_moves.is_empty() {
                     FIRST_RUN
                 } else {
                     LATER_RUN
@@ -743,17 +769,25 @@ impl Runner {
         workspace: &Workspace,
         steps: &mut Vec<StepResult>,
     ) -> Result<bool, String> {
-        let wanted = &repo.user_steps;
-        if wanted.is_empty() {
+        if repo.user_steps.is_empty() && repo.user_moves.is_empty() {
             return Ok(true);
         }
-        let rule = Rule::UserSteps(wanted);
+        let rule = Rule::UserSteps(repo);
         steps.push(self.generate(repo, workspace, Step::UserSteps, FIRST_RUN, &rule)?);
-        if not_asked(wanted, &self.events(repo, Step::UserSteps)?).is_some() {
+        if not_asked(repo, &self.events(repo, Step::UserSteps)?).is_some() {
             return Ok(false);
         }
-        for step in wanted {
+        for step in &repo.user_steps {
             add_line(&workspace.repo().join(&step.path), &step.line)?;
+        }
+        for moved in &repo.user_moves {
+            run_checked(
+                self.command("git", workspace)
+                    .args(["mv", "--", &moved.from, &moved.to]),
+                DEFAULT_TIMEOUT,
+            )
+            .map(drop)
+            .map_err(|error| format!("{}: {error}", moved.command()))?;
         }
         Ok(true)
     }
@@ -922,6 +956,9 @@ impl Runner {
         };
         let left = deadline.saturating_duration_since(Instant::now());
         let status = tree.wait_within(left.min(self.step_timeout));
+        if status.is_none() {
+            dump_bazel_servers(command, log)?;
+        }
         tree.kill();
         match status {
             Some(status) => {
@@ -958,8 +995,8 @@ impl Runner {
                 return Ok(Some(format!("an event is unreadable ({status}): {error}")));
             }
         };
-        if let Rule::UserSteps(steps) = rule {
-            return Ok(other_than_asked(steps, &events, status));
+        if let Rule::UserSteps(repo) = rule {
+            return Ok(other_than_asked(repo, &events, status));
         }
         if matches!(rule, Rule::Warnings) {
             return Ok(cut_off(&events, status));
@@ -1239,28 +1276,96 @@ fn other_failed_tests(
         })
 }
 
-fn other_than_asked(steps: &[UserStep], events: &[Event], status: ExitStatus) -> Option<String> {
+fn dump_bazel_servers(command: &Command, log: &Log) -> Result<(), String> {
+    let Some(home) = command
+        .get_envs()
+        .find_map(|(key, value)| value.filter(|_| key == "HOME"))
+    else {
+        return Ok(());
+    };
+    let mut servers = Vec::new();
+    for user in subdirectories(&Path::new(home).join(".cache/bazel"))? {
+        for base in subdirectories(&user)? {
+            let server = base.join("server");
+            match fs::read_to_string(server.join("server.pid.txt")) {
+                Ok(pid) => servers.push((pid.trim().to_owned(), base, server)),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("read {}: {error}", server.display())),
+            }
+        }
+    }
+    for (pid, ..) in &servers {
+        let mut kill = Command::new("kill");
+        let _configured: &mut Command = kill.args(["-QUIT", pid]);
+        drop(run_checked(&mut kill, DEFAULT_TIMEOUT));
+    }
+    if !servers.is_empty() {
+        thread::sleep(DUMP_GRACE);
+    }
+    for (pid, base, server) in &servers {
+        for file in [server.join("jvm.out"), base.join("java.log")] {
+            let Some(name) = file.file_name().and_then(OsStr::to_str) else {
+                continue;
+            };
+            let kept = log.stdout.with_extension(format!("{pid}.{name}"));
+            match fs::copy(&file, &kept) {
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("copy {}: {error}", file.display())),
+            }
+        }
+    }
+    Ok(())
+}
+
+fn subdirectories(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("list {}: {error}", dir.display())),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|error| format!("list {}: {error}", dir.display()))?
+            .path();
+        if path.is_dir() {
+            found.push(path);
+        }
+    }
+    Ok(found)
+}
+
+fn other_than_asked(repo: &Repo, events: &[Event], status: ExitStatus) -> Option<String> {
     let other = events
         .iter()
         .filter(|event| event.is_failure())
-        .find(|event| !steps.iter().any(|step| event.asks_for(step)))
+        .find(|event| {
+            !repo.user_steps.iter().any(|step| event.asks_for(step))
+                && !repo.user_moves.iter().any(|step| event.asks_to_move(step))
+        })
         .map(Event::text)
         .or_else(|| cut_off(events, status))
         .or_else(|| unwired(events));
-    let Some(missing) = not_asked(steps, events) else {
+    let Some(missing) = not_asked(repo, events) else {
         return other;
     };
     Some(other.map_or_else(|| missing.clone(), |cause| format!("{missing}; {cause}")))
 }
 
-fn not_asked(steps: &[UserStep], events: &[Event]) -> Option<String> {
-    let step = steps
+fn not_asked(repo: &Repo, events: &[Event]) -> Option<String> {
+    let line = repo
+        .user_steps
         .iter()
-        .find(|step| !events.iter().any(|event| event.asks_for(step)))?;
-    Some(format!(
-        "dx does not ask for the user step \"{}\" in {}",
-        step.line, step.path
-    ))
+        .find(|step| !events.iter().any(|event| event.asks_for(step)))
+        .map(|step| format!("\"{}\" in {}", step.line, step.path));
+    let missing = line.or_else(|| {
+        repo.user_moves
+            .iter()
+            .find(|step| !events.iter().any(|event| event.asks_to_move(step)))
+            .map(|step| format!("\"{}\"", step.command()))
+    })?;
+    Some(format!("dx does not ask for the user step {missing}"))
 }
 
 fn incomplete(events: &[Event]) -> Option<String> {

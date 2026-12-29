@@ -135,8 +135,12 @@ def cuda_target_compatible_with(target_compatible_with):
     """Returns the target constraints of a dx CUDA target."""
     return (target_compatible_with or []) + CUDA_COMPATIBLE_WITH
 
+def _is_header(src):
+    path = src.name if type(src) == "Label" else src
+    return any([path.endswith(extension) for extension in _CUDA_HDRS])
+
 def cuda_split_srcs(srcs):
-    """Splits sources into the nvcc part and the host C/C++ part."""
+    """Splits sources into the nvcc part and the host C/C++ part; private headers are in both."""
     device = []
     host = []
     for src in srcs or []:
@@ -145,6 +149,8 @@ def cuda_split_srcs(srcs):
             device.append(src)
         else:
             host.append(src)
+    if device:
+        device = device + [src for src in host if _is_header(src)]
     return device, host
 
 _OUTPUTS = {"docs": cc_library_docs}
@@ -227,6 +233,8 @@ def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, h
         deps = deps,
         defines = kwargs.get("defines", []),
         local_defines = kwargs.get("local_defines", []),
+        includes = kwargs.get("includes", []),
+        features = kwargs.get("features", []),
         copts = cuda_copts or [],
         warnings_as_errors = kwargs.get("warnings_as_errors", None),
         tags = dx_public_tags(name, library_tags if library_tags != None else tags),

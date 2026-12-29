@@ -1,6 +1,8 @@
 use std::env;
 
+use dx_http::credential_helper::CredentialHelpers;
 use dx_http::{Client, Settings};
+use dx_process_core::CREDENTIAL_HELPERS_ENV;
 
 use crate::{Download, Error, Fetch};
 
@@ -26,7 +28,13 @@ impl HttpFetch {
     pub fn new() -> Self {
         Self::over(
             Client::for_downloads(Settings::default(), None)
-                .and_then(|client| client.with_netrc(|name| env::var(name).ok())),
+                .and_then(|client| client.with_netrc(|name| env::var(name).ok()))
+                .map(|client| {
+                    let helpers = env::var(CREDENTIAL_HELPERS_ENV)
+                        .ok()
+                        .and_then(|text| CredentialHelpers::decode(&text));
+                    client.with_credential_helpers(helpers)
+                }),
         )
     }
 

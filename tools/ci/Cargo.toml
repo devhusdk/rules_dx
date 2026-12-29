@@ -41,10 +41,6 @@ name = "docs_scope_test"
 path = "tests/docs_scope_test.rs"
 
 [[test]]
-name = "evidence_workflow_test"
-path = "tests/evidence_workflow_test.rs"
-
-[[test]]
 name = "input_validation_test"
 path = "tests/input_validation_test.rs"
 
@@ -79,6 +75,10 @@ path = "tests/ci_layout_test.rs"
 [[test]]
 name = "disk_watch_test"
 path = "tests/disk_watch_test.rs"
+
+[[test]]
+name = "unchecked_commit_test"
+path = "tests/unchecked_commit_test.rs"
 
 [[test]]
 name = "memory_budget_test"

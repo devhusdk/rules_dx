@@ -28,6 +28,7 @@ use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
 use dx_process::{Runner, redact_url_credentials};
 use dx_process_core::owned_dir::OwnedDir;
+use dx_process_core::state_loss;
 use dx_update::backend;
 use serde_json::Value;
 use std::env;
@@ -508,7 +509,7 @@ impl Done {
         self.wrote.truncate(wrote);
         let restored = placed.undo(root).and_then(|()| {
             module.map_or(Ok(()), |before| {
-                dx_atomic_fs::write_through(&path, &before)
+                dx_atomic_fs::write_user_file(&path, &before)
                     .map_err(|error| format!("could not restore {MODULE_BAZEL}: {error}"))
             })
         });
@@ -566,7 +567,7 @@ impl Done {
                 .map_err(|error| failed(error.to_string()))
         };
         let write = |text: &str| {
-            dx_atomic_fs::write_through(&path, text.as_bytes())
+            dx_atomic_fs::write_user_file(&path, text.as_bytes())
                 .map_err(|error| failed(error.to_string()))
         };
         let mut module = edited(Ok(before.clone()))?;
@@ -621,7 +622,7 @@ impl Done {
             return Ok(());
         }
         let module = ModuleFile::parse(&text).map_err(|error| failed(error.to_string()))?;
-        dx_atomic_fs::write_through(&path, module.source().as_bytes())
+        dx_atomic_fs::write_user_file(&path, module.source().as_bytes())
             .map_err(|error| failed(error.to_string()))?;
         self.wrote_modules();
         Ok(())
@@ -664,7 +665,7 @@ impl Done {
             }
         }
         if module.source() != before {
-            dx_atomic_fs::write_through(&path, module.source().as_bytes())
+            dx_atomic_fs::write_user_file(&path, module.source().as_bytes())
                 .map_err(|error| failed(error.to_string()))?;
             self.wrote_modules();
         }
@@ -681,7 +682,7 @@ impl Done {
             self.wrote_modules();
         }
         for lock in planned.unwritten_locks {
-            dx_atomic_fs::write_atomic(&root.join(&lock), b"")
+            dx_atomic_fs::write_user_file(&root.join(&lock), b"")
                 .map_err(|error| format!("{lock}: {error}"))?;
             self.wrote.push((lock, FileWrite::Create));
         }
@@ -706,7 +707,8 @@ impl Done {
         let Some(text) = with_lines(before.as_deref().unwrap_or_default(), lines) else {
             return Ok(());
         };
-        dx_atomic_fs::write_through(&path, text.as_bytes()).map_err(failed)?;
+        dx_atomic_fs::write_user_file(&path, text.as_bytes()).map_err(failed)?;
+        state_loss::expect_rc_change(before.as_deref().unwrap_or_default(), &text);
         let kind = before.map_or(FileWrite::Create, |_| FileWrite::Modify);
         if !self.wrote.iter().any(|(wrote, _)| wrote == BAZELRC) {
             self.wrote.push((BAZELRC.to_owned(), kind));
@@ -771,7 +773,7 @@ impl Done {
             }
             path.parent()
                 .map_or(Ok(()), fs::create_dir_all)
-                .and_then(|()| dx_atomic_fs::write_atomic(&path, text.as_bytes()))
+                .and_then(|()| dx_atomic_fs::write_user_file(&path, text.as_bytes()))
                 .map_err(|error| format!("{rel}: {error}"))?;
             placed.created.push(rel.clone());
             self.wrote.push((rel, FileWrite::Create));
@@ -947,6 +949,7 @@ mod tests {
     use dx_module_bazel::ModuleFile;
     use dx_plan::resolve::{QueryResult, QueryRunner};
     use dx_process::{ChildStatus, Runner};
+    use dx_process_core::state_loss;
     use dx_test_scratch::{TempDir, tempdir, write};
     use std::fs;
     use std::io;
@@ -1508,6 +1511,32 @@ mod tests {
         let again = import_as(adapter, root, &["init", "--apply"], &hubs);
         assert_eq!(again.0, 0i32, "{}", again.2);
         assert_eq!(fs::read_to_string(root.join(".bazelrc")).unwrap(), want);
+    }
+
+    #[test]
+    fn a_flag_an_import_adds_to_bazelrc_may_discard_the_analysis_cache() {
+        let dir = tempdir("dx-import-rc-flag-");
+        let root = dir.path();
+        write(root, "dune-project", "old\n").unwrap();
+        let hubs = [hub("*.opam", &["dune-project"], "//ocaml:import")];
+        let adapter = Adapter {
+            extra_only: true,
+            bazelrc: &["common --@rules_dx//imported:flag=//:value"],
+            ..Adapter::default()
+        };
+        let (code, _, err) = import_as(adapter, root, &["init", "--apply"], &hubs);
+        assert_eq!(code, 0i32, "{err}");
+        state_loss::observe(
+            ["bazel", "cquery", "//:a"].into_iter().map(std::ffi::OsStr::new),
+            b"WARNING: Build option --@@rules_dx+//imported:flag has changed, discarding analysis cache.\n",
+        );
+        let lost = state_loss::recorded();
+        assert!(
+            !lost
+                .iter()
+                .any(|loss| loss.event.detail.contains("imported:flag")),
+            "{lost:?}"
+        );
     }
 
     #[test]

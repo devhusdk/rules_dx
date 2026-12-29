@@ -337,6 +337,7 @@ pub struct Invocation {
     pub folder: String,
     pub group: Option<String>,
     pub here: bool,
+    pub scoped_here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
     pub jobs: Option<u16>,
@@ -719,6 +720,7 @@ pub fn apply_here(
     next.targets.truncate(at);
     next.targets.push(scope);
     next.here = false;
+    next.scoped_here = true;
     Ok(next)
 }
 
@@ -835,6 +837,7 @@ mod tests {
             accept_license: Vec::new(),
             to: None,
             here: true,
+            scoped_here: false,
             plan_only: false,
             serve: false,
             port: None,
@@ -1110,6 +1113,7 @@ mod tests {
             apply_here(&invocation_for(Command::Lint, &[]), workspace, subdir).expect("resolves");
         assert!(!resolved.here);
         assert_eq!(resolved.targets, vec!["cli/cli".to_owned()]);
+        assert!(resolved.scoped_here);
 
         let resolved_second =
             apply_here(&invocation_for(Command::Lint, &[]), workspace, root).expect("resolves");

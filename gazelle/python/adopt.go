@@ -31,7 +31,7 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 			}
 			var out common.SourceImports
 			var refs []common.ImportRef
-			var names []string
+			var names, described []string
 			inLibrary := common.InSiblingLibrary(args, owners, r, "deps", libraryKind)
 			for _, file := range files {
 				if !common.HasExt(file.Name, SupportedExts) {
@@ -39,6 +39,7 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 					continue
 				}
 				names = append(names, file.Name)
+				described = append(described, strings.TrimSuffix(file.Name, "i"))
 				module, pkg := ParseModule(file.Content), packageOf(file.Name, pkgDotted)
 				found, err := importRefs(module.Imports, pkg)
 				mentioned, mentionErr := importRefs(module.Mentioned, pkg)
@@ -60,8 +61,14 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 					refs = append(refs, found...)
 				}
 			}
-			out.Mentioned = append(out.Mentioned, localModules(names, pkgDotted)...)
+			out.Mentioned = append(out.Mentioned, localModules(described, pkgDotted)...)
 			refs = dropLocalRefs(refs, names, pkgDotted)
+			if isDjangoTest(args.File, r) {
+				modules, modulesErr := djangoTestModules(args, pkgDotted)
+				discovered, refsErr := importRefs(modules, "")
+				out.Partial = out.Partial || modulesErr != nil || refsErr != nil
+				refs = append(refs, discovered...)
+			}
 			if runner := r.AttrString("runner"); r.Kind() == testKind && (r.Attr("runner") == nil || runner == "pytest") {
 				refs = append(refs, pytestRefs...)
 			}

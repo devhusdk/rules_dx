@@ -1,4 +1,5 @@
 Upstream: periareon/rules_julia#84
+Why: every system image action reserved 10240 MB, which limits how many run at once
 diff -ruN a/julia/private/standalone.bzl b/julia/private/standalone.bzl
 --- a/julia/private/standalone.bzl
 +++ b/julia/private/standalone.bzl

@@ -678,6 +678,7 @@ single_version_override(
         "//patches:rules_java/jdk25_without_jmods.patch",
         "//patches:rules_java/ijar_path_mapping.patch",
         "//patches:rules_java/cc_toolchain_when_needed.patch",
+        "//patches:rules_java/header_compilation_lombok.patch",
     ],
     version = "10.0.0",
 )
@@ -4806,7 +4807,7 @@ _portable_git(
 )
 
 nested_bazel = use_extension("//tools/testing:extensions.bzl", "nested_bazel", dev_dependency = True)
-use_repo(nested_bazel, "nested_bazel_darwin_arm64", "nested_bazel_darwin_x86_64", "nested_bazel_linux_arm64", "nested_bazel_linux_x86_64", "nested_bazel_windows_arm64", "nested_bazel_windows_x86_64")
+use_repo(nested_bazel, "nested_bazel_linux_arm64", "nested_bazel_linux_x86_64", "nested_bazel_windows_arm64", "nested_bazel_windows_x86_64")
 
 _fixture_repo(
     name = "shared_consumer",

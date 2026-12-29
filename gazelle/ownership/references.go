@@ -51,7 +51,7 @@ func (f family) referenced(args language.GenerateArgs, r *rule.Rule, files []com
 	return common.ImportSet{Names: slices.Sorted(maps.Keys(found)), Optional: true}
 }
 
-func adoptReferences(args language.GenerateArgs, rep common.Reporter, families []family) {
+func adoptReferences(args language.GenerateArgs, rep common.Reporter, families []family, also func(*rule.Rule, []common.SourceFile)) {
 	for _, f := range families {
 		if f.references == nil {
 			continue
@@ -59,6 +59,9 @@ func adoptReferences(args language.GenerateArgs, rep common.Reporter, families [
 		rep.Adopt(common.Adoption{
 			Kinds: map[string]rule.KindInfo{f.kind: referencedKinds()[f.kind]},
 			Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
+				if also != nil {
+					also(r, files)
+				}
 				return common.SourceImports{Imports: f.referenced(args, r, files), Partial: true}
 			},
 		})

@@ -10,7 +10,7 @@ load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "ON_DEMAND_LANGS", "RUST_GUARD_LANGS", "TOOLCHAIN_LIBRARY_LANGS", "UNPLANNABLE_CONSUMERS", "WITHOUT_CC_LANGS", "consumer_fixture_tests")
+load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "FETCH_GUARDS", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "ON_DEMAND_LANGS", "RUST_GUARD_LANGS", "TOOLCHAIN_LIBRARY_LANGS", "WITHOUT_CC_LANGS", "consumer_fixture_tests")
 
 rust_test(
     name = "runner",
@@ -400,10 +400,6 @@ nested_bazel_test(
     for lang in CONSUMER_LANGS
 ]
 
-FETCH_GUARD_LANGS = [lang for lang in CONSUMER_LANGS if lang not in UNPLANNABLE_CONSUMERS]
-
-FETCH_GUARD_GROUPS = 18
-
 FETCH_GUARD_DATA = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + [
     "fetch_exceptions.txt",
 ]
@@ -414,30 +410,28 @@ FETCH_GUARD_ENV = {var: value for var, value in PREBUILT_GUARD_ENV.items() if va
 
 [
     nested_bazel_test(
-        name = "fetch_guard_%d_test" % group,
-        # Why: on a runner with a slow network, one language downloads for over 200 s, and a group checks several.
-        timeout = "long",
+        name = "_".join(langs) + "_fetch_guard_test",
         srcs = ["tests/fetch_guard_test.rs"],
         crate_name = "fetch_guard_test",
         crate_root = "tests/fetch_guard_test.rs",
         data = FETCH_GUARD_DATA + [
             "generated/%s_fetch_guard_consumer.json" % lang
-            for lang in FETCH_GUARD_LANGS[group::FETCH_GUARD_GROUPS]
+            for lang in langs
         ],
         env = FETCH_GUARD_ENV | {
             "DX_GUARD_CONSUMERS": " ".join([
                 "$(rlocationpath generated/%s_fetch_guard_consumer.json)" % lang
-                for lang in FETCH_GUARD_LANGS[group::FETCH_GUARD_GROUPS]
+                for lang in langs
             ]),
             "DX_FETCH_CEILINGS": " ".join([
-                "%s=%d" % (lang, FETCH_CEILINGS[lang])
-                for lang in FETCH_GUARD_LANGS[group::FETCH_GUARD_GROUPS]
+                lang + "=" + str(FETCH_CEILINGS[lang])
+                for lang in langs
                 if lang in FETCH_CEILINGS
             ]),
         },
         deps = PREBUILT_GUARD_DEPS,
     )
-    for group in range(FETCH_GUARD_GROUPS)
+    for langs in FETCH_GUARDS
 ]
 
 nested_bazel_test(

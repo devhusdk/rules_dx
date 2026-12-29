@@ -11,15 +11,15 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 ## Harness
 
 - `nested_bazel_test` in `//tools/testing/hermetic:defs.bzl` is the only way to declare a nested test. It sets the tags, the size, the timeout and the environment.
-- One test target starts one server. Its cases share the server and run on one thread.
+- One test target starts one server. Its cases share it and run on one thread.
 - Cases that need the same consumer use `shared_case`, which writes and generates it once.
-- A case that checks what a command fetches calls `empty_output_base` when an earlier case used the server. Only the warm JVM is left.
-- Bazel is `//tools/testing:nested_bazel_bin`, the binary pinned by sha256 for the `.bazelversion` release. The harness starts it from runfiles through `//tools/testing:nested_bazel_shim`, never through bazelisk or `PATH`.
-- No output base outlives its test binary. The test shuts its server down at exit, a reaper stops the server if the test dies, and a starting test deletes the output user roots that no running test holds.
+- When several cases check what a command fetches, each calls `empty_output_base` before its first command.
+- Bazel is `//tools/testing:nested_bazel_bin`, the binary pinned by sha256 for the `.bazelversion` release. The harness starts it through `//tools/testing:nested_bazel_shim`, never through bazelisk or `PATH`.
+- No output base outlives its test binary. The test shuts its server down at exit, a reaper stops it if the test dies, and a starting test deletes the output user roots that no running test holds.
 
 ## Environment
 
-- The test sets `PATH=/dx_no_path` and inherits two host variables, `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE`, so pnpm and uv trust the registry certificates behind a TLS proxy.
+- The test sets `PATH=/dx_no_path` and inherits `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE`, so pnpm and uv trust the registry certificates behind a TLS proxy.
 - `HOME` and every workspace are under `TEST_TMPDIR`. With a shared root on Linux and macOS, the output user root is `<shared>/out/<hash>`. Otherwise it is under `TEST_TMPDIR`.
 - The nested Bazel reads the rc file that the harness writes and `remote.bazelrc` in the shared root. It reads no home, system or workspace rc, but takes the `javax.net.ssl` flags of `/etc/bazel.bazelrc`.
 - Nested actions run with `--spawn_strategy=local`. The test sandbox is the boundary.
@@ -35,10 +35,10 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads, and Bazel's idle collectors collect the disk cache and what a dead server left behind.
 - One test at a time collects, at most once in 5 minutes, under a lock on `.collected`.
 - A collection empties leftover trash, then deletes at most 1 GB and 256 entries from each cache, or one larger entry.
-- It keeps entries used within 3 hours, or within 15 minutes when the disk has less free than the root's limit, and repositories that a command leases or the output base of a running test links to. If it cannot read those, it stops.
+- It keeps entries used within 3 hours, or 15 minutes when the disk has less free than the root's limit, and repositories that a command leases or the output base of a running test links to. If it cannot read those, it stops.
 - It moves a few repositories at a time to Bazel's trash under Bazel's lock, for which it waits at most 10 seconds in total.
 - It deletes only the file of a download, without a lock.
-- In CI the root starts empty, so only the low disk rule collects in a job shorter than 3 hours.
+- CI starts with an empty root, so only the low disk rule collects in a job under 3 hours.
 
 ## Remote cache
 
@@ -57,22 +57,22 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## Inputs
 
-- The result is cached. The inputs are the pinned Bazel, the shim, `module_srcs` and the fixture.
+- The result is cached. Its inputs are Bazel, the shim, `module_srcs` and the fixture.
 - A nested test that compiles no rules_dx file takes `module_srcs` filtered by `analysis_srcs`, so an edit of a README or a script leaves it cached.
 - `tools/testing/analysis_srcs.bzl` lists the names and extensions that the filter keeps. Every other file becomes a symlink to an empty placeholder, so globs still match. A file that a repository rule reads must be on that list. The guards fail when a repository records the placeholder as an input, and when no file of their tree is a placeholder.
 
 ## Tags and size
 
 - The tag and network rules of `docs/design/tests.md` apply.
-- `dx test` skips the `network-consumer` tag unless `--test_tag_filters=` is empty. CI sets that on every run, so pull requests run the nested tests.
-- A nested test is `size = "large"` with `timeout = "moderate"`, or `"long"` for the prebuilt and fetch guards.
-- A nested test that runs past 60 seconds cold is split or converted.
+- `dx test` skips the `network-consumer` tag unless `--test_tag_filters=` is empty. CI sets that on every run.
+- A nested test is `size = "large"` with `timeout = "moderate"`, or `"long"` for the prebuilt guard.
+- A nested test that runs past 60 seconds cold is split or converted. A fetch guard may run longer, because a split adds a server.
 
 ## End-to-end tests
 
-- The `e2e` consumer tests in `//tools/ci` run `dx generate --apply` and `dx check` in the `e2e` workspace. They may run past 60 seconds, set `timeout = "long"` or be `enormous`.
-- Their consumer gets the `dx` that the outer build compiled as its `dx_prebuilt` asset, so the nested build never compiles `dx`.
-- `e2e_generate_test` compiles Gazelle from source in the consumer, as `dx generate` does without a release. The other tests get the Gazelle of the outer build as an asset. `e2e_source_test` compiles the quality tools from source.
+- The `e2e` consumer tests in `//tools/ci` run `dx generate --apply` and `dx check` in the `e2e` workspace. They may run past 60 seconds, be `"long"` or `enormous`.
+- Their consumer gets the outer build's `dx` as its `dx_prebuilt` asset.
+- `e2e_generate_test` compiles Gazelle from source in the consumer, as `dx generate` does without a release. The others get the outer build's Gazelle as an asset. `e2e_source_test` compiles the quality tools from source.
 - `e2e_prebuilt_test` also gets the tools of a version release that its `dx check` runs, `E2E_RELEASE_TOOLS` in `tools/ci/BUILD.bazel`, as assets. Every other tool source in its `rules_dx` is a placeholder, so a tool that the check compiles fails the test.
-- The `file://` URL of an asset is the real path of the file outside the test sandbox, so it is the same on every run.
+- The `file://` URL of an asset is the file's real path outside the test sandbox, the same on every run.
 - `e2e_upgrade_test` analyses the source `@rules_dx//cli/cli:dx` in a bare consumer with `bazel build --nobuild`. That catches the fetch, analysis and repository mapping errors of a consumer without release pins.

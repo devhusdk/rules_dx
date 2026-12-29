@@ -556,17 +556,13 @@ struct Checked {
 
 fn foreign_fetches(var: &str, prepare: impl Fn(&Case)) -> Checked {
     let mut done = Checked::default();
-    for (turn, key) in dx_testing::env_text(var).split_whitespace().enumerate() {
+    for key in dx_testing::env_text(var).split_whitespace() {
         let guard = guard_consumer(&dx_testing::read_runfiles(key))
             .unwrap_or_else(|error| panic!("{key}: {error}"));
         let langs = guard.langs.join(" ");
         let checked = panic::catch_unwind(AssertUnwindSafe(|| {
-            if turn > 0 {
-                let rules =
-                    dx_testing::rules_dx_runfiles().unwrap_or_else(|error| panic!("{error}"));
-                dx_nested_core::empty_output_base(&rules);
-            }
             let guarded = guarded_consumer(guard);
+            guarded.case.empty_output_base();
             prepare(&guarded.case);
             (foreign_repos(&guarded), guarded.case.servers())
         }));
@@ -621,7 +617,7 @@ fn foreign_repos(guarded: &Guarded) -> Vec<String> {
         Vec::new()
     };
     problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
-    problems.extend(over_ceiling(lang, &all));
+    problems.extend(over_ceiling(&fetch_ceilings(), lang, &all));
     problems.extend(
         manifest_langs(rules)
             .iter()
@@ -989,11 +985,14 @@ fn check_targets(case: &Case, flag: Option<&str>, pattern: &str) -> Vec<String> 
     checks
 }
 
-fn over_ceiling(lang: &str, fetched: &BTreeSet<String>) -> Option<String> {
-    let ceilings = match std::env::var("DX_FETCH_CEILINGS") {
-        Err(std::env::VarError::NotPresent) => return None,
+fn fetch_ceilings() -> String {
+    match std::env::var("DX_FETCH_CEILINGS") {
+        Err(std::env::VarError::NotPresent) => String::new(),
         value => value.expect("DX_FETCH_CEILINGS"),
-    };
+    }
+}
+
+fn over_ceiling(ceilings: &str, lang: &str, fetched: &BTreeSet<String>) -> Option<String> {
     let (_, ceiling) = ceilings
         .split_whitespace()
         .map(|entry| {
@@ -1389,6 +1388,17 @@ fn target_keys(registry: &str, names: &str) -> BTreeMap<String, Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fetch_ceiling_binds_only_its_own_language() {
+        let fetched = BTreeSet::from(["first".to_owned(), "second".to_owned()]);
+        let ceilings = "java=1 scala=2";
+        let problem = over_ceiling(ceilings, "java", &fetched).expect("java is over its ceiling");
+        assert!(problem.contains("first\nsecond"), "{problem}");
+        assert_eq!(over_ceiling(ceilings, "scala", &fetched), None);
+        assert_eq!(over_ceiling(ceilings, "typescript", &fetched), None);
+        assert_eq!(over_ceiling("", "java", &fetched), None);
+    }
 
     #[test]
     fn asset_tags_go_to_the_hub_that_serves_the_tool() {

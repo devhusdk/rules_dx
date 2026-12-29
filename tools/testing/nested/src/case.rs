@@ -95,6 +95,24 @@ impl Case {
         case
     }
 
+    #[track_caller]
+    #[inline]
+    pub fn empty_output_base(&self) {
+        let info = self.succeeded(&["info", "output_base"]);
+        let output_base = Path::new(info.stdout.trim());
+        let _cleaned = self.succeeded(&["clean"]);
+        dx_tool_sys::fs::remove_tree(&output_base.join("external"))
+            .unwrap_or_else(|error| panic!("{error}"));
+        // Why: Bazel keeps extension results in this file and, once it is written, in the server. With a directory in its place it keeps none.
+        let lock = output_base.join("MODULE.bazel.lock");
+        fs::create_dir_all(&lock).unwrap_or_else(|error| {
+            panic!(
+                "{}: {error}, so a command ran before the first reset",
+                lock.display()
+            )
+        });
+    }
+
     #[must_use]
     #[inline]
     pub fn files(&self) -> Vec<(PathBuf, Vec<u8>)> {
@@ -232,6 +250,18 @@ impl Case {
         drop(guard);
     }
 
+    #[track_caller]
+    fn succeeded(&self, args: &[&str]) -> Run {
+        let run = self.bazel(args);
+        assert!(
+            run.status.success(),
+            "bazel {}: {}",
+            args.join(" "),
+            run.combined()
+        );
+        run
+    }
+
     #[must_use]
     #[inline]
     pub fn user_root(&self) -> PathBuf {
@@ -280,39 +310,6 @@ impl Deref for Case {
 #[inline]
 pub fn case(name: &str) -> Case {
     enter_case(name, false).0
-}
-
-#[track_caller]
-#[inline]
-pub fn empty_output_base(rules: &Path) {
-    let bare = case("empty output base");
-    bare.write("MODULE.bazel", "");
-    let preset = dx_preset::render(dx_preset::DEFAULT_REPO);
-    // Why: Bazel restarts its server when the startup options differ from those of the consumers.
-    let startup: Vec<&str> = preset
-        .lines()
-        .filter(|line| line.starts_with("startup"))
-        .collect();
-    bare.write(".bazelrc", &startup.join("\n"));
-    seed_rules_dx_lock(bare.root(), rules);
-    // Why: the output base keeps extension results, and only a command whose modules do not use an extension drops its result.
-    let _mapping = succeeded(&bare, &["mod", "dump_repo_mapping", ""]);
-    let output_base = succeeded(&bare, &["info", "output_base"]);
-    let _cleaned = succeeded(&bare, &["clean"]);
-    dx_tool_sys::fs::remove_tree(&Path::new(output_base.stdout.trim()).join("external"))
-        .unwrap_or_else(|error| panic!("{error}"));
-}
-
-#[track_caller]
-fn succeeded(case: &Case, args: &[&str]) -> Run {
-    let run = case.bazel(args);
-    assert!(
-        run.status.success(),
-        "bazel {}: {}",
-        args.join(" "),
-        run.combined()
-    );
-    run
 }
 
 #[must_use]

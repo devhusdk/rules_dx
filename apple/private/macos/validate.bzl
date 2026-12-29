@@ -1,20 +1,14 @@
 """Checks for macOS application declarations."""
 
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_errors")
-load("//core:cells.bzl", "compat_cases", "unsupported")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//core:cells.bzl", "compat_cases")
+load("//core/modules:platforms.bzl", "PLATFORMS")
 
 visibility(["//apple/tests"])
 
 MACOS_ARCHES = ["arm64"]
 
 MACOS_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:macos_arm64")], "apple"))
-
-MACOS_SELECTION_COMPATIBLE_WITH = select({
-    Label("//core/env:" + platform): unsupported("apple")
-    for platform in HOST_PLATFORMS
-    if PLATFORMS[platform]["os"] == "macos" and not PLATFORMS[platform]["supported"]
-} | {"//conditions:default": []})
 
 def macos_target(names):
     """Returns names when they hold one platform a macOS app can move to, else [], which leaves the error to the selection target."""

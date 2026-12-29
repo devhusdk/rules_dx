@@ -677,7 +677,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	for _, src := range sources {
 		if file := path.Join(args.Rel, src); namedLikeTest(file) && misnamedIn(args.Dir, src, file) {
-			rep.Fail(common.InPackage(args.Rel), "python: %s holds tests, and test files are tests/test_*.py: %s", file, testMove(file, projectDir(args.Config, args.Rel)))
+			rep.Fail(common.InPackage(args.Rel), "python: %s holds tests, and test files are tests/test_*.py: %s", file, testMove(args.Config, file, projectDir(args.Config, args.Rel)))
 		}
 		test, kind := tests[src], sourceKind(src)
 		if leftAlone(src, kind) {

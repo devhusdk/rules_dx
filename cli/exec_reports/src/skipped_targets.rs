@@ -4,8 +4,7 @@ use dx_exec_core::common::emit_built;
 use dx_output::{NoticeEvent, OutputMode, SkippedTargets, skipped_event};
 use dx_plan::plan::host_platform_key;
 use dx_platform_names::PLATFORM_LABEL_PREFIXES;
-use dx_platforms::UNSUPPORTED_HOSTS;
-use dx_unsupported::{HUB_TOOLS, LANGUAGES, LIMITS, Reasons, Subject};
+use dx_unsupported::{LANGUAGES, LIMITS, Reasons, Subject};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{BufReader, Write};
@@ -53,7 +52,7 @@ fn ungrouped_package(detail: &str) -> Option<&str> {
 
 #[inline]
 pub fn skip_subjects() -> impl Iterator<Item = &'static Subject> {
-    LANGUAGES.iter().chain(HUB_TOOLS).chain(LIMITS)
+    LANGUAGES.iter().chain(LIMITS)
 }
 
 #[inline]
@@ -92,9 +91,7 @@ fn subject_reason(message: &str, host: &str) -> Option<String> {
         .into_iter()
         .flatten()
         .find_map(|(name, row)| {
-            reason_on(subject.reasons, row)
-                .or_else(|| reason_on(&UNSUPPORTED_HOSTS, row))
-                .map(|reason| not_supported(title, name, reason))
+            reason_on(subject.reasons, row).map(|reason| not_supported(title, name, reason))
         })
         .or_else(|| {
             Some(match target {
@@ -392,18 +389,6 @@ mod tests {
                     unsupported_reason(&requested(language, &label), "macos_arm64").unwrap();
                 assert!(shown.starts_with(&expected), "{shown}");
             }
-        }
-    }
-
-    #[test]
-    fn a_host_no_language_supports_says_why() {
-        for (host, reason) in UNSUPPORTED_HOSTS {
-            assert_eq!(
-                unsupported_reason(&requested("cc", "@@platforms//host:host"), host),
-                Some(format!(
-                    "C and C++ is not supported on {host}. Reason: {reason}"
-                ))
-            );
         }
     }
 

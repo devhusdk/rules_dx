@@ -4,7 +4,7 @@ use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
 
-use dx_platforms::SUPPORTED_PLATFORMS;
+use dx_platforms::HOST_PLATFORMS;
 
 fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
@@ -20,7 +20,7 @@ fn title_of(name: &str) -> String {
 }
 
 fn manifest(name: &str, title: &str) -> String {
-    let platforms = SUPPORTED_PLATFORMS
+    let platforms = HOST_PLATFORMS
         .iter()
         .map(|platform| format!("\t\t\"{platform}\""))
         .collect::<Vec<_>>()

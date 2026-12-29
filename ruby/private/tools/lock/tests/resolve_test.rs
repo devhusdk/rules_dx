@@ -1107,7 +1107,6 @@ mod tests {
                 ("linux_arm64", "checker-static-1.0.0-aarch64-linux.gem"),
                 ("linux_x86_64", "checker-static-1.0.0-x86_64-linux.gem"),
                 ("macos_arm64", "checker-static-1.0.0-universal-darwin.gem"),
-                ("macos_x86_64", "checker-static-1.0.0-universal-darwin.gem"),
             ]
         );
         let state = fs::read_to_string(dir.path().join("Gemfile.lock")).expect("state");

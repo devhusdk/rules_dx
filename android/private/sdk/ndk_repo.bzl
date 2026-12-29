@@ -11,7 +11,6 @@ NDK_TRIPLES = ["aarch64-linux-android", "x86_64-linux-android"]
 NDK_RUNTIME_LIBS = {
     "linux_x86_64": ["lib/libxml2.so.2"],
     "macos_arm64": ["lib/libc++.dylib", "lib/libxml2.2.dylib"],
-    "macos_x86_64": ["lib/libc++.dylib", "lib/libxml2.2.dylib"],
     "windows_arm64": ["bin/libwinpthread-1.dll", "bin/libxml2.dll"],
     "windows_x86_64": ["bin/libwinpthread-1.dll", "bin/libxml2.dll"],
 }

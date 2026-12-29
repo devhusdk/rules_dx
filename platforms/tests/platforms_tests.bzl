@@ -10,7 +10,7 @@ load("//core/quality:families/core.bzl", "real_lint_aspect")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//platforms:defs.bzl", "platform_select")
 load("//platforms/private:min_os.bzl", "min_os_below", "min_os_error", "min_os_kwargs")
-load("//platforms/private:names.bzl", "PLATFORMS", "full_name", "host_name", "platforms_error")
+load("//platforms/private:names.bzl", "PLATFORMS", "full_name", "host_error", "host_name", "platforms_error")
 load("//platforms/private:select.bzl", "os_label", "resolve")
 load("//platforms/private:target.bzl", "move_error", "platforms_kwargs")
 load(":linted_library.bzl", "linted_library")
@@ -28,7 +28,9 @@ def names_unit_tests(name, size):
             expect_equal("linux amd64 host", host_name("Linux", "amd64"), "linux_x86_64"),
             expect_equal("linux aarch64 host", host_name("linux", "aarch64"), "linux_arm64"),
             expect_equal("macos arm host", host_name("Mac OS X", "aarch64"), "macos_arm64"),
-            expect_equal("macos intel host", host_name("Mac OS X", "x86_64"), "macos_x86_64"),
+            expect_equal("macos intel host has no name", host_name("Mac OS X", "x86_64"), ""),
+            expect_equal("macos intel host is refused", host_error("Mac OS X", "x86_64"), "rules_dx does not support Intel Macs (macos_x86_64). On Apple silicon, run the arm64 build of Bazel, not one under Rosetta."),
+            expect_equal("other hosts are not refused", [host_error("Mac OS X", "aarch64"), host_error("Linux", "amd64"), host_error("freebsd", "amd64")], ["", "", ""]),
             expect_equal("windows host", host_name("Windows 11", "amd64"), "windows_x86_64"),
             expect_equal("windows arm host", host_name("Windows 11", "aarch64"), "windows_arm64"),
             expect_equal("unknown host", host_name("freebsd", "amd64"), ""),
@@ -130,7 +132,7 @@ def move_analysis_tests(name, size):
     """Builds wrappers with a platforms list and reads the platform_select value of their upstream."""
     own = str(Label("//tools/platforms:linux_riscv64"))
     cases = [
-        ("listed_name", ["windows_x86_64", "macos_arm64", "macos_x86_64", "linux_arm64", "linux_x86_64", "windows_arm64"], _SELECT, "host"),
+        ("listed_name", ["windows_x86_64", "macos_arm64", "linux_arm64", "linux_x86_64", "windows_arm64"], _SELECT, "host"),
         ("os_only", ["linux", "macos", "windows"], _SELECT, "host"),
         ("own", [own], {"default": "host", "linux": "own", "linux_arm64": "host", "linux_x86_64": "host"}, "own"),
         ("stay", None, _SELECT, "host"),

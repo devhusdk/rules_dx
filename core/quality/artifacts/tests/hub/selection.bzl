@@ -1,10 +1,9 @@
 """Selection tests for standalone tool artifact repositories."""
 
 load("@dx_pins_data//:quality_pins_data.bzl", "quality_data")
-load("//core:cells.bzl", "unsupported")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "EMULATED_TOOLS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS", "UNAVAILABLE_TARGET", "UNSUPPORTED_TOOLS")
-load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "resolved_entries", "unsupported_platforms")
+load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "EMULATED_TOOLS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS", "UNAVAILABLE_TARGET")
+load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "resolved_entries")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
@@ -33,14 +32,11 @@ _SPARSE = {
     _FIXTURE_TOOL: {
         "linux_x86_64": _FIXTURE_REPOS["linux_x86_64"],
         "macos_arm64": _FIXTURE_REPOS["macos_arm64"],
-        "macos_x86_64": "dx_hub_fixture_taplo_macos_x86_64",
         "windows_x86_64": _FIXTURE_REPOS["windows_x86_64"],
     },
 }
 
 _COMPLETE = {_FIXTURE_TOOL: dict(_FIXTURE_REPOS)}
-
-_HOSTS = {_FIXTURE_TOOL: dict(_FIXTURE_REPOS, macos_x86_64 = "dx_hub_fixture_taplo_macos_x86_64")}
 
 _NATIVE = {_FIXTURE_TOOL: dict(_FIXTURE_REPOS, windows_arm64 = _FIXTURE_REPOS["linux_arm64"])}
 
@@ -70,19 +66,16 @@ def _unit_checks():
     sample_platform = sample["os"] + "_" + sample["cpu"]
     checks = [
         expect_equal("the platform table is the supported set", TOOL_PLATFORMS, ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"]),
-        expect_equal("the selectable platforms are the supported set plus intel macos and windows arm64", ARTIFACT_PLATFORMS, TOOL_PLATFORMS + ["macos_x86_64", "windows_arm64"]),
-        expect_equal("a sparse map keeps the platforms it declares", ordered_platforms(_SPARSE[_FIXTURE_TOOL]), ["linux_x86_64", "macos_arm64", "windows_x86_64", "macos_x86_64"]),
+        expect_equal("the selectable platforms are the supported set plus windows arm64", ARTIFACT_PLATFORMS, TOOL_PLATFORMS + ["windows_arm64"]),
+        expect_equal("a sparse map keeps the platforms it declares", ordered_platforms(_SPARSE[_FIXTURE_TOOL]), ["linux_x86_64", "macos_arm64", "windows_x86_64"]),
         expect_equal("a sparse map names the repository of every platform it declares", branch_labels(_SPARSE[_FIXTURE_TOOL]), {
             ":linux_x86_64": "@dx_hub_fixture_taplo_linux_x86_64//:tool",
             ":macos_arm64": "@dx_hub_fixture_taplo_macos_arm64//:tool",
             ":windows_x86_64": "@dx_hub_fixture_taplo_windows_x86_64//:tool",
-            ":macos_x86_64": "@dx_hub_fixture_taplo_macos_x86_64//:tool",
         }),
         expect_false("a sparse map selects no repository for the platform it lacks", '":linux_arm64": "@' in sparse_rendered),
-        expect_contains("a sparse map selects its unqualified platform", sparse_rendered, '":macos_x86_64": "@dx_hub_fixture_taplo_macos_x86_64//:tool",'),
-        expect_false("a complete map selects nothing outside the qualified set", '":macos_x86_64": "@' in hub_build(_COMPLETE, _CONSTRAINT_LABELS)),
-        expect_equal("a sparse map diagnostic names the tool and the platforms it has", no_match_error(_SPARSE[_FIXTURE_TOOL], _FIXTURE_TOOL), "rules_dx: no taplo artifact for this execution platform; want one of linux_x86_64, macos_arm64, windows_x86_64, macos_x86_64."),
-        expect_equal("the execution fixture resolves every selectable platform", [p for p in ARTIFACT_PLATFORMS if p not in resolved_entries(_HOSTS[_FIXTURE_TOOL])], []),
+        expect_equal("a sparse map diagnostic names the tool and the platforms it has", no_match_error(_SPARSE[_FIXTURE_TOOL], _FIXTURE_TOOL), "rules_dx: no taplo artifact for this execution platform; want one of linux_x86_64, macos_arm64, windows_x86_64."),
+        expect_equal("the execution fixture resolves every selectable platform", [p for p in ARTIFACT_PLATFORMS if p not in resolved_entries(_COMPLETE[_FIXTURE_TOOL])], []),
         expect_equal("a sparse map is a valid repository map", artifact_map_errors(_SPARSE), []),
         expect_equal("a complete map keeps every supported platform", ordered_platforms(_COMPLETE[_FIXTURE_TOOL]), TOOL_PLATFORMS),
         expect_equal("a complete map names the repository of every platform", branch_labels(_COMPLETE[_FIXTURE_TOOL]), {
@@ -101,13 +94,13 @@ def _unit_checks():
         expect_equal("the released artifacts carry valid metadata", artifact_metadata_errors(_TOOL_ARTIFACTS), []),
         expect_equal("the released tool map is valid", artifact_map_errors(released), []),
         expect_equal("one repository cannot serve two platforms", artifact_map_errors({"taplo": {"linux_x86_64": "dx_a", "macos_arm64": "dx_a"}}), ["repository 'dx_a' is selected by both 'taplo/linux_x86_64' and 'taplo/macos_arm64'"]),
-        expect_equal("an unsupported platform key is rejected", artifact_map_errors({"taplo": {"solaris_x86_64": "dx_a"}}), ["tool 'taplo' names unsupported platform 'solaris_x86_64'; want one of linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, macos_x86_64, windows_arm64"]),
+        expect_equal("an unsupported platform key is rejected", artifact_map_errors({"taplo": {"solaris_x86_64": "dx_a"}}), ["tool 'taplo' names unsupported platform 'solaris_x86_64'; want one of linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64"]),
         expect_equal("a platform without a repository is rejected", artifact_map_errors({"taplo": {"macos_arm64": ""}}), ["tool 'taplo' platform 'macos_arm64' has no repository name"]),
         expect_equal("a tool without a platform map is rejected", artifact_map_errors({"taplo": ["dx_a"]}), ["tool 'taplo' maps platforms to a list, want an object keyed by platform"]),
         expect_equal("a tool without an artifact is rejected", artifact_map_errors({"taplo": {}}), ["tool 'taplo' has no artifact for any platform"]),
         expect_equal("an artifact without metadata is rejected", artifact_metadata_errors([dict(sample, executable_sha256 = "")]), ["artifact '" + sample_tool + "' is missing executable_sha256"]),
         expect_equal("an artifact without an archive format is rejected", artifact_metadata_errors([dict(sample, archive = {})]), ["artifact '" + sample_tool + "' is missing archive.format"]),
-        expect_equal("an artifact on an unsupported platform is rejected", artifact_metadata_errors([dict(sample, os = "solaris")]), ["artifact '" + sample_tool + "' names unsupported platform 'solaris_" + sample["cpu"] + "'; want one of linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, macos_x86_64, windows_arm64"]),
+        expect_equal("an artifact on an unsupported platform is rejected", artifact_metadata_errors([dict(sample, os = "solaris")]), ["artifact '" + sample_tool + "' names unsupported platform 'solaris_" + sample["cpu"] + "'; want one of linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64"]),
         expect_equal("two artifacts for one platform are rejected", artifact_metadata_errors([sample, dict(sample, url = "https://example.invalid/other")]), ["artifact '" + sample_tool + "/" + sample_platform + "' is declared twice: '" + sample["url"] + "' and 'https://example.invalid/other'"]),
     ]
     checks.append(expect_contains("the rendered hub declares the unavailable target for partial tools", rendered, 'name = "%s",' % UNAVAILABLE_TARGET))
@@ -119,18 +112,6 @@ def _unit_checks():
     for platform in ARTIFACT_PLATFORMS:
         checks.append(expect_contains("the rendered hub declares the " + platform + " config_setting", rendered, '    name = "%s",' % platform))
     checks.append(expect_equal("every rules_dx host is a selectable platform", [p for p in HOST_PLATFORMS if p not in ARTIFACT_PLATFORMS], []))
-    checks.append(expect_false("a hub without unsupported tools renders no unsupported target", 'name = "dx_unsupported' in sparse_rendered))
-    for platform in sorted(UNSUPPORTED_TOOLS.keys()):
-        tools = UNSUPPORTED_TOOLS[platform]
-        checks.append(expect_equal("the " + platform + " unsupported inventory is sorted", tools.keys(), sorted(tools.keys())))
-        for tool in tools:
-            checks.append(expect_true(tool + " names why it is unsupported on " + platform, bool(tools[tool].strip())))
-            checks.append(expect_true(tool + " is released, so marking it unsupported on " + platform + " is meaningful", tool in released))
-            checks.append(expect_false(tool + " is unsupported on " + platform + " so it resolves no artifact there", tool in released and platform in resolved_entries(released[tool])))
-            checks.append(expect_false(tool + " is unsupported on " + platform + " so it is not partial", tool in PARTIAL_TOOL_PLATFORMS))
-            tool_hub = hub_build({tool: released.get(tool, {})}, _CONSTRAINT_LABELS)
-            checks.append(expect_contains(tool + " routes " + platform + " to its unsupported target", tool_hub, '        ":%s": ":dx_unsupported_%s",' % (platform, tool)))
-            checks.append(expect_contains(tool + " has an unsupported target that names the tool", tool_hub, 'filegroup(\n    name = "dx_unsupported_%s",\n    target_compatible_with = %s,\n)' % (tool, repr(unsupported("tool_" + tool)))))
     emulated = EMULATED_TOOLS["windows_arm64"]
     checks.append(expect_equal("the emulated windows_arm64 inventory is sorted", emulated, sorted(emulated)))
     for tool in sorted(released.keys()):
@@ -144,7 +125,7 @@ def _unit_checks():
         platforms = ordered_platforms(released[tool])
         checks.append(expect_equal(tool + " keeps one branch per supported platform", [platform for platform in platforms if platform in TOOL_PLATFORMS], PARTIAL_TOOL_PLATFORMS.get(tool, TOOL_PLATFORMS)))
         if tool not in PARTIAL_TOOL_PLATFORMS:
-            checks.append(expect_equal(tool + " resolves on every selectable platform it is not marked unsupported on", [p for p in ARTIFACT_PLATFORMS if p not in resolved_entries(released[tool]) and p not in unsupported_platforms(tool)], []))
+            checks.append(expect_equal(tool + " resolves on every selectable platform", [p for p in ARTIFACT_PLATFORMS if p not in resolved_entries(released[tool])], []))
         checks.append(expect_equal(tool + " keeps the repository of every platform", branch_labels(released[tool]), _platform_branches(tool, platforms)))
         if tool in PARTIAL_TOOL_PLATFORMS:
             checks.append(expect_contains(tool + " renders the unavailable default branch", rendered, '"//conditions:default": ":%s",' % UNAVAILABLE_TARGET))
@@ -321,7 +302,7 @@ def hub_selection_tests(name):
                 platform_target = _platform_label(platform),
             )
             subjects.append(":" + probe)
-    _selection_fixture("host", _HOSTS)
+    _selection_fixture("host", _COMPLETE)
     hub_exec_middle(
         name = "exec_middle",
         tool = ":host_" + _FIXTURE_TOOL,
@@ -329,7 +310,7 @@ def hub_selection_tests(name):
     hub_exec_probe(
         name = "complete_" + _FIXTURE_TOOL + "_exec_windows",
         control = ":host_" + _FIXTURE_TOOL,
-        expected = "@" + _HOSTS[_FIXTURE_TOOL]["windows_x86_64"] + "//:tool",
+        expected = "@" + _COMPLETE[_FIXTURE_TOOL]["windows_x86_64"] + "//:tool",
         middle = ":exec_middle",
         platform = "windows_x86_64",
         platform_target = _platform_label("windows_x86_64"),

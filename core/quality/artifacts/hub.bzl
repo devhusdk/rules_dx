@@ -1,6 +1,6 @@
 """Explicit platform-keyed tool repository selection."""
 
-load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS", "SUPPORTED_PLATFORMS")
+load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS")
 
 visibility(["//core/...", "//deploy/..."])
 
@@ -9,7 +9,7 @@ def _x86_64_first(platform):
     return (PLATFORMS[platform]["os"], 0 if PLATFORMS[platform]["cpu"] == "x86_64" else 1)
 
 TOOL_PLATFORMS = sorted(
-    [platform for platform in SUPPORTED_PLATFORMS if platform not in EMULATED_BY],
+    [platform for platform in HOST_PLATFORMS if platform not in EMULATED_BY],
     key = _x86_64_first,
 )
 
@@ -54,10 +54,3 @@ PARTIAL_TOOL_PLATFORMS = {
 
 UNAVAILABLE_TARGET = "dx_unavailable"
 
-UNSUPPORTED_TOOLS = {
-    "macos_x86_64": {
-        "cargo_deny": "upstream releases only aarch64-apple-darwin for macOS",
-        "latexindent": "upstream releases one arm64 latexindent-macos binary",
-        "pkl": "upstream releases only pkl-macos-aarch64 for macOS",
-    },
-}

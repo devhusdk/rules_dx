@@ -76,10 +76,10 @@ def _checks():
     visibility = ["//visibility:public"],
 )
 """),
-        expect_equal("target hub", pins_hub("t", ["macos_x86_64"], "//t:type", "target"), """toolchain(
-    name = "t__macos_x86_64",
-    target_compatible_with = ["@platforms//os:osx", "@platforms//cpu:x86_64"],
-    toolchain = "@t__macos_x86_64//:toolchain",
+        expect_equal("target hub", pins_hub("t", ["macos_arm64"], "//t:type", "target"), """toolchain(
+    name = "t__macos_arm64",
+    target_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64"],
+    toolchain = "@t__macos_arm64//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
 )

@@ -10,6 +10,7 @@ load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests", "starlark_test", "target_test")
+load("//ruby:defs.bzl", "ruby_binary", "ruby_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
 visibility("private")
@@ -302,6 +303,53 @@ def _no_platform_check_impl(ctx):
 _jruby_no_platform_check_test = platform_analysistest(_no_platform_check_impl, config_settings = _for_platform(Label("//ruby/tests:linux_ppc64le")))
 _rbconfig_no_platform_check_test = platform_analysistest(_no_platform_check_impl, config_settings = _for_platform(Label("//ruby/tests:linux_s390x")))
 
+def _gem_install_check_impl(ctx):
+    env = analysistest.begin(ctx)
+    script = single_action(env, "TemplateExpand")
+    if script:
+        command = script.substitutions["{check}"]
+        asserts.true(env, "/check_platform.rb" in command and command.endswith("\"riscv64 Linux\""), "the gem install for riscv64 does not check for extensions of another platform: " + command)
+    return analysistest.end(env)
+
+_gem_install_check_test = platform_analysistest(_gem_install_check_impl, config_settings = _for_platform(Label("//tools/platforms:linux_riscv64")))
+
+_windows_gem_install_test = failure_test_rule(config_settings = _for_platform(Label("//tools/platforms:windows_x86_64")))
+
+def ruby_gem_platform_tests(name, size):
+    """Asserts gem installs check the extensions of another CPU, and fail between Windows and another system."""
+    write_file(
+        name = name + "_gem_file",
+        out = name + "-1.0.0.gem",
+        tags = ["manual"],
+    )
+    rb_gem_install(
+        name = name + "_gem",
+        testonly = True,
+        gem = name + "_gem_file",
+        tags = ["manual"],
+    )
+    rb_bundle_install(
+        name = name + "_bundle",
+        testonly = True,
+        gemfile = "//ruby/private/deps:Gemfile",
+        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
+        gems = [],
+        tags = ["manual"],
+    )
+    _gem_install_check_test(
+        name = name + "_check_test",
+        size = size,
+        target_under_test = name + "_gem",
+    )
+    for kind in ["gem", "bundle"]:
+        _windows_gem_install_test(
+            name = "%s_windows_%s_test" % (name, kind),
+            size = size,
+            expected_failure_substring = "but the build is for x86_64 Windows. Gems do not install between Windows and another system.",
+            target_compatible_with = on_windows(["@platforms//:incompatible"], []),
+            target_under_test = "%s_%s" % (name, kind),
+        )
+
 def ruby_gem_compiler_tests(name, size, **kwargs):
     """Asserts a build for another CPU compiles native gems for the Ruby that installs them, and then looks for them, except with JRuby and --target-rbconfig."""
     _fake_ruby(
@@ -416,3 +464,35 @@ def ruby_crlf_tests(name, size):
         mode = "execution",
         file_line_endings = {"@rules_ruby//ruby/private/binary:binary.cmd.tpl": "crlf"},
     )
+
+def _target_interpreter_impl(ctx):
+    env = analysistest.begin(ctx)
+    files = analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list()
+    interpreters = [file.path for file in files if file.path.endswith("/dist/bin/ruby")]
+    asserts.equals(env, 1, len(interpreters), "the runfiles hold these interpreters: %s" % interpreters)
+    for path in interpreters:
+        asserts.true(env, "arm64_linux/" in path, "not the interpreter of the target platform: " + path)
+    return analysistest.end(env)
+
+_target_interpreter_test = platform_analysistest(_target_interpreter_impl, config_settings = _for_platform(Label("//tools/platforms:linux_arm64")))
+
+def ruby_target_interpreter_tests(name, size):
+    """Asserts a program built for another platform carries the Ruby of that platform."""
+    write_file(
+        name = name + "_main",
+        out = name + "_main.rb",
+        content = ["# frozen_string_literal: true", ""],
+        tags = ["manual"],
+    )
+    for kind, rule in [("binary", ruby_binary), ("test", ruby_test)]:
+        rule(
+            name = "%s_%s_subject" % (name, kind),
+            srcs = [name + "_main.rb"],
+            main = name + "_main.rb",
+            tags = ["manual"],
+        )
+        _target_interpreter_test(
+            name = "%s_%s_test" % (name, kind),
+            target_under_test = "%s_%s_subject" % (name, kind),
+            size = size,
+        )

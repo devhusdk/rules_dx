@@ -26,14 +26,19 @@ function installed(from) {
 	};
 }
 
-function mismatch(pinned, found) {
-	if (found.revision === pinned.revision) {
+function revision(marker) {
+	const folder = path.basename(path.dirname(marker));
+	return folder.slice(folder.lastIndexOf("-") + 1);
+}
+
+function mismatch(downloaded, found) {
+	if (found.revision === downloaded) {
 		return null;
 	}
 	return (
-		`typescript_playwright_test pins Chromium headless shell revision ${pinned.revision}, ` +
+		`this build has Chromium headless shell revision ${downloaded}, ` +
 		`but the installed @playwright/test ${found.version} needs revision ${found.revision}; ` +
-		`install @playwright/test ${pinned.version}`
+		'add playwright.from_lock(lock = "//:pnpm-lock.yaml") for the lock that installs it to MODULE.bazel'
 	);
 }
 
@@ -53,4 +58,4 @@ function unpinned(report) {
 	);
 }
 
-module.exports = { installed, mismatch, unpinned };
+module.exports = { installed, mismatch, revision, unpinned };

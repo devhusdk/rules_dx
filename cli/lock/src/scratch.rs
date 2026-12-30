@@ -30,6 +30,8 @@ const RESOLVER_NETWORK: [&str; 3] = ["ALL_PROXY", "JAVA_TOOL_OPTIONS", "all_prox
 
 const RUNFILES: [&str; 2] = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE"];
 
+const MACHINE_DIRS: [&str; 3] = ["ProgramData", "ProgramFiles", "ProgramFiles(x86)"];
+
 #[derive(Debug)]
 pub struct Scratch {
     root: OwnedDir,
@@ -67,6 +69,24 @@ impl Scratch {
         {
             let shell = Path::new(&root).join("System32").join("cmd.exe");
             let _kept = configured.env("SystemRoot", root).env("ComSpec", shell);
+        }
+        command
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn msvc_command<P>(&self, program: P) -> Command
+    where
+        P: AsRef<OsStr>,
+    {
+        let mut command = self.command(program);
+        if cfg!(windows) {
+            for variable in MACHINE_DIRS {
+                let _kept = match env::var_os(variable) {
+                    Some(value) => command.env(variable, value),
+                    None => command.env_remove(variable),
+                };
+            }
         }
         command
     }

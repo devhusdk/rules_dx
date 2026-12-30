@@ -470,7 +470,7 @@ function declareSources(root, generated) {
 					isInside(root, file) &&
 					!file.includes(`${path.sep}node_modules${path.sep}`)
 				) {
-					program.emit(source, (emitted, content) => {
+					const write = (emitted, content) => {
 						const target = isGenerated(generated, emitted)
 							? emitted
 							: path.join(
@@ -479,7 +479,8 @@ function declareSources(root, generated) {
 									path.relative(root, emitted),
 								);
 						ts.sys.writeFile(target, content);
-					});
+					};
+					program.emit(source, write, undefined, true, undefined, true);
 				}
 			}
 		};

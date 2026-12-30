@@ -1,6 +1,7 @@
 use crate::Failure;
 use crate::delegated::{Upstream, clippy};
 use alloc::collections::{BTreeMap, BTreeSet};
+use quality_adapter::PlacementText;
 use quality_finding::common::FileFinding;
 use quality_finding::{ColumnEncoding, FixApplicability, Suggestion, TextPosition};
 
@@ -93,9 +94,14 @@ impl ClippyFixes {
 
     pub(crate) fn remaining(&self, mut findings: Vec<FileFinding>) -> Vec<FileFinding> {
         findings.retain(|found| !self.applied.contains(&clippy_key(found)));
+        let moves: BTreeMap<&str, Moves<'_>> = self
+            .spliced
+            .iter()
+            .map(|(path, spliced)| (path.as_str(), Moves::new(spliced)))
+            .collect();
         for found in &mut findings {
-            if let Some(spliced) = self.spliced.get(&found.file) {
-                spliced.rebase(found);
+            if let Some(moved) = moves.get(found.file.as_str()) {
+                moved.rebase(found);
             }
         }
         findings
@@ -111,7 +117,21 @@ fn clippy_key(found: &FileFinding) -> AppliedClippy {
     )
 }
 
-impl Spliced {
+struct Moves<'a> {
+    after_lines: Vec<usize>,
+    before: Option<PlacementText<'a>>,
+    spliced: &'a Spliced,
+}
+
+impl<'a> Moves<'a> {
+    fn new(spliced: &'a Spliced) -> Self {
+        Self {
+            after_lines: line_starts(&spliced.after),
+            before: PlacementText::new(&spliced.before).ok(),
+            spliced,
+        }
+    }
+
     fn rebase(&self, found: &mut FileFinding) {
         let FileFinding { file, finding } = found;
         let encoding = finding.encoding;
@@ -130,12 +150,23 @@ impl Spliced {
     }
 
     fn moved(&self, position: TextPosition, edge: Edge, encoding: ColumnEncoding) -> TextPosition {
-        quality_adapter::line_col_to_byte(&self.before, position.line, position.column, encoding)
+        self.before
+            .as_ref()
+            .and_then(|before| before.line_col_to_byte(position.line, position.column, encoding))
             .and_then(|old| usize::try_from(old).ok())
-            .and_then(|old| position_at(&self.after, self.moved_byte(old, edge), encoding))
+            .and_then(|old| {
+                position_at(
+                    &self.spliced.after,
+                    &self.after_lines,
+                    self.spliced.moved_byte(old, edge),
+                    encoding,
+                )
+            })
             .unwrap_or(position)
     }
+}
 
+impl Spliced {
     fn moved_byte(&self, old: usize, edge: Edge) -> usize {
         let (mut old_cursor, mut new_cursor) = (0, 0);
         for edit in &self.edits {
@@ -158,11 +189,23 @@ impl Spliced {
     }
 }
 
-fn position_at(text: &str, byte: usize, encoding: ColumnEncoding) -> Option<TextPosition> {
+fn line_starts(text: &str) -> Vec<usize> {
+    core::iter::once(0)
+        .chain(text.match_indices('\n').map(|(newline, _)| newline + 1))
+        .collect()
+}
+
+fn position_at(
+    text: &str,
+    lines: &[usize],
+    byte: usize,
+    encoding: ColumnEncoding,
+) -> Option<TextPosition> {
     let head = text.get(..byte)?;
-    let line_start = head.rfind('\n').map_or(0, |newline| newline + 1);
+    let line = lines.partition_point(|&start| start <= byte);
+    let line_start = *lines.get(line.checked_sub(1)?)?;
     Some(TextPosition {
-        line: head.bytes().filter(|&each| each == b'\n').count() as u64 + 1,
+        line: line as u64,
         column: quality_adapter::column_width(head.get(line_start..)?, encoding) + 1,
     })
 }

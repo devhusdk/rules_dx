@@ -18,9 +18,10 @@ Every package needs a `.url` and `.hash`: use `https` archives (`.tar.gz`,
 on GitHub, GitLab, Codeberg or sr.ht. `zig fetch --save <url>` writes both (dx has
 no such command). A wrong `.hash` is reported with the right one.
 
-dx does not run a package's `build.zig`, so a package that generates modules there
-does not compile. Path dependencies are skipped: use the `zig_library` in that
-directory.
+dx does not run a package's `build.zig`. It reads the `b.addOptions()` constants
+there, so those modules work. A package that generates other modules does not
+compile. Path dependencies are
+skipped: use the `zig_library` in that directory.
 
 ### Writing targets
 

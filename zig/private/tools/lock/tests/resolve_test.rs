@@ -9,7 +9,6 @@ mod tests {
     use dx_lock_testing::{FixtureFetch, NoFetch};
     use lzma_rust2::{CheckType, XzOptions, XzWriter};
     use ruzstd as _;
-    use serde_json as _;
     use zig_lock::Zig;
 
     const MINI: &str = "https://example.com/mini-1.tar.gz";
@@ -381,6 +380,38 @@ mod tests {
         assert_eq!(outcome, Ok(Outcome::Written));
         let lock = fs::read_to_string(dir.path().join("zig.lock.json")).expect("lock");
         assert!(lock.contains("\"zig_main\": \"two-words.zig\""), "{lock}");
+    }
+
+    #[test]
+    fn a_build_script_gives_the_package_its_options() {
+        let url = "https://example.com/socket-1.zip";
+        let hash = "N-V-__8AAPsAAABP3s9weIYZ50vezqemcdwPMW2cPsjjp9DL";
+        let script = "pub fn build(b: *std.Build) void {
+    const socket = b.addModule(\"socket\", .{ .root_source_file = b.path(\"socket.zig\") });
+    const options = b.addOptions();
+    options.addOption(bool, \"blocking\", false);
+    socket.addOptions(\"build\", options);
+}
+";
+        let archives = Replaced(vec![(
+            url,
+            zip(&[("top/socket.zig", ""), ("top/build.zig", script)]),
+        )]);
+        let manifest = format!(
+            ".{{ .name = .app, .version = \"1.0.0\", .fingerprint = 0x601e9fb80badcafe, .paths = .{{\"\"}}, .dependencies = .{{ .socket = .{{ .url = \"{url}\", .hash = \"{hash}\" }} }} }}"
+        );
+        let dir = set(&manifest);
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let spec = Spec::from(hub);
+        let outcome =
+            dx_lock_testing::lock(&spec, dir.path(), &Zig::new(&spec, &archives), &NoFetch);
+        assert_eq!(outcome, Ok(Outcome::Written));
+        let lock = fs::read_to_string(dir.path().join("zig.lock.json")).expect("lock");
+        let lock: serde_json::Value = serde_json::from_str(&lock).expect("json");
+        assert_eq!(
+            lock["packages"][0]["extra"]["zig_build_options"],
+            serde_json::json!({"build": ["blocking: bool = false"]})
+        );
     }
 
     fn lock_with(manifest: &str, archives: &dyn Download) -> Result<Outcome, Error> {

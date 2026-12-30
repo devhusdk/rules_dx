@@ -170,6 +170,7 @@ fn members_of(
         | Ecosystem::Cargo
         | Ecosystem::Composer
         | Ecosystem::Cpan
+        | Ecosystem::Deno
         | Ecosystem::Dub
         | Ecosystem::Fpm
         | Ecosystem::Go

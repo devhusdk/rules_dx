@@ -78,6 +78,7 @@ extend-exclude = [
   "composer.lock.json",
   "cpan.lock.json",
   "cpanfile.snapshot",
+  "deno.lock",
   "dub.lock.json",
   "dub.selections.json",
   "fpm.lock.json",

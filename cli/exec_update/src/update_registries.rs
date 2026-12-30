@@ -39,6 +39,7 @@ impl Registries<'_> {
             Ecosystem::Uv => pypi::latest_stable(name, pypi::DEFAULT_BASE, fetch),
             Ecosystem::Ansible
             | Ecosystem::Apt
+            | Ecosystem::Deno
             | Ecosystem::Bicep
             | Ecosystem::Terraform
             | Ecosystem::Dub

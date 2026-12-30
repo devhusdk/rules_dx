@@ -6,6 +6,7 @@ use crate::audit_locks::AuditTarget;
 use crate::audit_locks::LockPaths;
 use crate::audit_locks::bazel_inputs_for_configured;
 use crate::audit_locks::check_is_current;
+use crate::audit_locks::jsr_packages;
 use crate::audit_locks::lock_texts_for_configured;
 use crate::audit_locks::package_ref;
 use crate::audit_locks::parse_locked_for_configured;
@@ -88,6 +89,7 @@ pub(crate) struct SecurityInputs<'input> {
 }
 
 struct Assessable {
+    jsr: usize,
     advisories: Rc<[Advisory]>,
     exception_set: String,
     label: String,
@@ -269,6 +271,8 @@ fn collect_target(
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     };
+    let jsr = jsr_packages(set.ecosystem, &texts)
+        .map_err(|error| (error.code(), DxError::from(&error)))?;
     let advisories = known.load(&family, &label).map_err(fail)?;
     let source = advisory::source_base();
     let yanked = advisory_live::load_yanked(
@@ -283,6 +287,7 @@ fn collect_target(
     Ok(Assessable {
         advisories,
         exception_set: set.ecosystem.name().to_owned(),
+        jsr,
         label,
         lock_paths,
         mirrored,
@@ -376,6 +381,7 @@ fn collect_upstream(
     Ok(Assessable {
         advisories: Rc::from(found.advisories),
         exception_set: ecosystem.to_owned(),
+        jsr: 0,
         label,
         lock_paths,
         mirrored: Vec::new(),
@@ -533,6 +539,7 @@ fn assess_target(
         Ok(assessable) => assessable,
     };
     let Assessable {
+        jsr,
         label,
         packages,
         lock_paths,
@@ -542,6 +549,9 @@ fn assess_target(
         yanked,
     } = assessable;
     acc.mirrored.append(&mut mirrored);
+    if jsr > 0 {
+        acc.unchecked.add_packages("jsr", jsr);
+    }
     let (findings, unassessed) = vuln::match_packages(&packages, advisories.iter().chain(&yanked));
     acc.candidates
         .extend(findings.iter().map(|finding| VulnCandidate {

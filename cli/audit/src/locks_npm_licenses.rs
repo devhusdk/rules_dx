@@ -15,8 +15,15 @@ const NPMJS: &str = "https://registry.npmjs.org";
 
 pub type RegistryManifests<'fetch> = dyn Fn(&[String]) -> Vec<Option<Vec<u8>>> + 'fetch;
 
+#[derive(Clone, Copy, Debug)]
+pub enum NpmFormat {
+    Deno,
+    Pnpm,
+}
+
 #[derive(Debug)]
 pub struct NpmLock {
+    pub format: NpmFormat,
     pub registries: Vec<NpmRegistry>,
     pub text: String,
 }
@@ -75,11 +82,11 @@ fn cached_license(caches: &[PathBuf], integrity: &str) -> Option<String> {
 pub fn npm_packages_with_text(locks: &[NpmLock], caches: &[PathBuf]) -> BTreeSet<(String, String)> {
     locked(locks)
         .into_iter()
-        .filter(|(_, (package, _))| {
-            package
-                .resolution
-                .get("integrity")
-                .and_then(|integrity| cache_key(integrity))
+        .filter(|(_, resolved)| {
+            resolved
+                .integrity
+                .as_deref()
+                .and_then(cache_key)
                 .is_some_and(|(algorithm, checksum)| {
                     has_cached_license_file(
                         caches,
@@ -92,20 +99,51 @@ pub fn npm_packages_with_text(locks: &[NpmLock], caches: &[PathBuf]) -> BTreeSet
         .collect()
 }
 
-type Locked<'lock> = BTreeMap<(String, String), (pnpm::Package, &'lock [NpmRegistry])>;
+struct Resolved<'lock> {
+    integrity: Option<String>,
+    registries: &'lock [NpmRegistry],
+    registry_named: bool,
+}
+
+type Locked<'lock> = BTreeMap<(String, String), Resolved<'lock>>;
+
+fn resolutions(lock: &NpmLock) -> Vec<((String, String), Resolved<'_>)> {
+    let registries = lock.registries.as_slice();
+    match lock.format {
+        NpmFormat::Deno => crate::locks::read_deno_lock(&lock.text)
+            .map(|found| found.npm)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|package| {
+                let resolved = Resolved {
+                    integrity: package.integrity,
+                    registries,
+                    registry_named: package.tarball.is_none(),
+                };
+                ((package.name, package.version), resolved)
+            })
+            .collect(),
+        NpmFormat::Pnpm => crate::locks::pnpm_packages(&lock.text)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|package: pnpm::Package| {
+                let resolved = Resolved {
+                    integrity: package.resolution.get("integrity").cloned(),
+                    registries,
+                    registry_named: package.is_from_registry()
+                        && !package.resolution.contains_key("tarball"),
+                };
+                let version = package.version.unwrap_or_default();
+                ((package.name, version), resolved)
+            })
+            .collect(),
+    }
+}
 
 fn locked(locks: &[NpmLock]) -> Locked<'_> {
     let mut packages = Locked::new();
-    for lock in locks {
-        let Ok(found) = crate::locks::pnpm_packages(&lock.text) else {
-            continue;
-        };
-        for package in found {
-            let version = package.version.clone().unwrap_or_default();
-            let _first = packages
-                .entry((package.name.clone(), version))
-                .or_insert((package, &lock.registries));
-        }
+    for (key, resolved) in locks.iter().flat_map(resolutions) {
+        let _first = packages.entry(key).or_insert(resolved);
     }
     packages
 }
@@ -138,23 +176,21 @@ pub fn fill_npm_licenses(
         .iter_mut()
         .filter(|entry| entry.license == "UNKNOWN")
     {
-        let Some((package, registries)) =
-            packages.get(&(entry.name.clone(), entry.version.clone()))
-        else {
+        let Some(resolved) = packages.get(&(entry.name.clone(), entry.version.clone())) else {
             continue;
         };
-        if let Some(license) = package
-            .resolution
-            .get("integrity")
+        if let Some(license) = resolved
+            .integrity
+            .as_deref()
             .and_then(|integrity| cached_license(caches, integrity))
         {
             entry.license = license;
             continue;
         }
-        if !package.is_from_registry() || package.resolution.contains_key("tarball") {
+        if !resolved.registry_named {
             continue;
         }
-        let address = manifest_address(registries, &entry.name, &entry.version);
+        let address = manifest_address(resolved.registries, &entry.name, &entry.version);
         remote.push((entry, address));
     }
     fill_from_registry(remote, manifests, declared_license)

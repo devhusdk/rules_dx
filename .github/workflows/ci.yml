@@ -161,8 +161,9 @@ jobs:
       - name: llvm repo
         if: always()
         run: |
-          for r in "$(bazel info output_base)"/external/*llvm-toolchain-minimal-windows-*/; do
-            echo "$r"; ls "$r/bin" | wc -l; du -shL "$r/bin"
-            fsutil hardlink list "$(cygpath -w "$r/bin/llvm.exe")" | wc -l
-            "$r/bin/clang.exe" --version
+          base="$(cygpath -u "$(bazel info output_base)")"
+          echo "$base"; ls "$base/external" | grep -i llvm || true
+          find "$base/external/" -maxdepth 3 -name llvm.exe -path '*bin*' 2>/dev/null | while read -r tool; do
+            r="$(dirname "$tool")"; echo "$r"; ls "$r" | wc -l; du -shL "$r"
+            fsutil hardlink list "$(cygpath -w "$tool")" | wc -l
           done

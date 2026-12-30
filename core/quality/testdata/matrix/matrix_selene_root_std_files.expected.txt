@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING selene undefined_variable matrix/selene_std.lua 19 26 fixable=false "`missing` is not defined"
-terminal 1
-terminal WARNING selene undefined_variable matrix/selene_std.lua 19 26 fixable=false "`missing` is not defined"
 replacements 0

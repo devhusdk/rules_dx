@@ -10,10 +10,4 @@ initial ERROR hlint Avoid restricted module matrix/hlint_banned_strict.hs 116 14
 initial ERROR hlint Avoid restricted function matrix/hlint_banned_strict.hs 174 178 fixable=false "Avoid restricted function: found `head`, perhaps remove it"
 initial ERROR hlint Avoid restricted function matrix/hlint_banned_strict.hs 216 224 fixable=false "Avoid restricted function: found `fromJust`, perhaps remove it"
 initial ERROR hlint Avoid restricted function matrix/hlint_banned_strict.hs 254 259 fixable=false "Avoid restricted function: found `trace`, perhaps remove it"
-terminal 5
-terminal ERROR hlint Avoid restricted flags matrix/hlint_banned_strict.hs 0 42 fixable=false "Avoid restricted flags: found `{-# OPTIONS_GHC -w -fdefer-type-errors #-}`, perhaps remove it"
-terminal ERROR hlint Avoid restricted module matrix/hlint_banned_strict.hs 116 142 fixable=false "Avoid restricted module: found `import Debug.Trace ( trace )`, perhaps remove it"
-terminal ERROR hlint Avoid restricted function matrix/hlint_banned_strict.hs 174 178 fixable=false "Avoid restricted function: found `head`, perhaps remove it"
-terminal ERROR hlint Avoid restricted function matrix/hlint_banned_strict.hs 216 224 fixable=false "Avoid restricted function: found `fromJust`, perhaps remove it"
-terminal ERROR hlint Avoid restricted function matrix/hlint_banned_strict.hs 254 259 fixable=false "Avoid restricted function: found `trace`, perhaps remove it"
 replacements 0

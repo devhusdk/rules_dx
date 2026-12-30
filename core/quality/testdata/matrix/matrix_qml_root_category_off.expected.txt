@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING qmllint assignment-in-condition matrix/qmllint_root.qml 76 76 fixable=false "Assignment in condition: did you mean to use \"===\" or \"==\" instead of \"=\"?"
-terminal 1
-terminal WARNING qmllint assignment-in-condition matrix/qmllint_root.qml 76 76 fixable=false "Assignment in condition: did you mean to use \"===\" or \"==\" instead of \"=\"?"
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING eslint vue/multi-word-component-names core/quality/testdata/eslint_shipped/components/index.vue 0 0 fixable=false "Component name \"index\" should always be multi-word."
-terminal 1
-terminal WARNING eslint vue/multi-word-component-names core/quality/testdata/eslint_shipped/components/index.vue 0 0 fixable=false "Component name \"index\" should always be multi-word."
 replacements 0

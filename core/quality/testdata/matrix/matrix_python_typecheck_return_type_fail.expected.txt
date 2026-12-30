@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR ty invalid-return-type matrix/invalid_return_type.py 55 55 fixable=false "Return type does not match returned value: expected `int`, found `Literal[\"text\"]`"
-terminal 1
-terminal ERROR ty invalid-return-type matrix/invalid_return_type.py 55 55 fixable=false "Return type does not match returned value: expected `int`, found `Literal[\"text\"]`"
 replacements 0

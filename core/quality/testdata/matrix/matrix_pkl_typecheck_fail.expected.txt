@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR pkl - matrix/pkl_tc_bad.pkl 9 9 fixable=false "Expected value of type `Int`, but got type `String`. Value: \"three\""
-terminal 1
-terminal ERROR pkl - matrix/pkl_tc_bad.pkl 9 9 fixable=false "Expected value of type `Int`, but got type `String`. Value: \"three\""
 replacements 0

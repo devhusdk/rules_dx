@@ -524,6 +524,22 @@ fn display(path: &Path) -> String {
 
 #[must_use]
 #[inline]
+pub fn fold_terminal(text: &str) -> String {
+    let rows = |prefix: &str| -> Vec<&str> {
+        text.lines()
+            .filter_map(|line| line.strip_prefix(prefix))
+            .collect()
+    };
+    if rows("initial ") != rows("terminal ") {
+        return text.to_owned();
+    }
+    text.split_inclusive('\n')
+        .filter(|line| !line.starts_with("terminal "))
+        .collect()
+}
+
+#[must_use]
+#[inline]
 pub fn drop_messages(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
@@ -980,9 +996,13 @@ fn run() -> Result<(), HarnessError> {
         return Ok(());
     }
     if manifest_ref.drop_messages {
-        return compare_golden(&plan, &name, drop_messages(&actual).as_bytes());
+        return compare_golden(
+            &plan,
+            &name,
+            fold_terminal(&drop_messages(&actual)).as_bytes(),
+        );
     }
-    compare_golden(&plan, &name, &printer_out.stdout)
+    compare_golden(&plan, &name, fold_terminal(&actual).as_bytes())
 }
 
 #[inline]
@@ -1405,6 +1425,31 @@ mod tests {
         format!(
             "producer //core/quality/testdata:matrix_probe\ncapability FORMAT\nstages {stages}\nstage rustfmt classes=rust sources=matrix/dirty.rs\ncompleted_rounds 1\nconvergence STABLE\ninitial 0\nterminal 0\nreplacements 0\n"
         )
+    }
+
+    #[test]
+    fn terminal_findings_are_printed_only_when_they_differ_from_the_initial_ones() {
+        let cases = [
+            (
+                "initial 1\ninitial a\nterminal 1\nterminal a\nreplacements 0\n",
+                "initial 1\ninitial a\nreplacements 0\n",
+            ),
+            (
+                "initial 0\nterminal 0\nreplacements 0\n",
+                "initial 0\nreplacements 0\n",
+            ),
+            (
+                "initial 1\ninitial a\nterminal 0\nreplacements 1\n",
+                "initial 1\ninitial a\nterminal 0\nreplacements 1\n",
+            ),
+            (
+                "initial 1\ninitial a\nterminal 1\nterminal b\nreplacements 0\n",
+                "initial 1\ninitial a\nterminal 1\nterminal b\nreplacements 0\n",
+            ),
+        ];
+        for (printed, folded) in cases {
+            assert_eq!(fold_terminal(printed), folded, "{printed}");
+        }
     }
 
     #[test]

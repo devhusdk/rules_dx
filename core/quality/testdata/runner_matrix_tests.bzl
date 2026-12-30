@@ -51,7 +51,7 @@ def _clean_report(producer, capability, stages):
     return "\n".join(
         ["producer " + producer, "capability " + capability.upper(), "stages %d" % len(stages)] +
         ["stage %s classes=%s sources=%s" % (s["tool"], ",".join(s["classes"]), ",".join(s["sources"])) for s in stages] +
-        ["completed_rounds 1", "convergence STABLE", "initial 0", "terminal 0", "replacements 0", ""],
+        ["completed_rounds 1", "convergence STABLE", "initial 0", "replacements 0", ""],
     )
 
 def _scratch_rel(f):

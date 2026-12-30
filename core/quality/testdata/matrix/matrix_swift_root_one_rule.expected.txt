@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING swift_lint NeverForceUnwrap matrix/swift_root_lint.swift 85 85 fixable=false "do not force unwrap 'value'"
-terminal 1
-terminal WARNING swift_lint NeverForceUnwrap matrix/swift_root_lint.swift 85 85 fixable=false "do not force unwrap 'value'"
 replacements 0

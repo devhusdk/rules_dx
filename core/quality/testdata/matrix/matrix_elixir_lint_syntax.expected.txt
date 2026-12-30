@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING credo credo/syntax matrix/credo_broken.ex 69 69 fixable=false "syntax error before: '*'"
-terminal 1
-terminal WARNING credo credo/syntax matrix/credo_broken.ex 69 69 fixable=false "syntax error before: '*'"
 replacements 0

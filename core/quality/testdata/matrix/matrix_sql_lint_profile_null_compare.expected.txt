@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING sqlfluff CV05 matrix/sql_profile_null/a.sql 24 25 fixable=false "Comparisons with NULL should use \"IS\" or \"IS NOT\"."
-terminal 1
-terminal WARNING sqlfluff CV05 matrix/sql_profile_null/a.sql 24 25 fixable=false "Comparisons with NULL should use \"IS\" or \"IS NOT\"."
 replacements 0

@@ -8,8 +8,4 @@ initial 3
 initial WARNING sqlfluff LT09 matrix/sql_dirty/a.sql 0 10 fixable=false "Select targets should be on a new line unless there is only one select target."
 initial WARNING sqlfluff LT01 matrix/sql_dirty/a.sql 9 10 fixable=false "Expected single whitespace between comma ',' and naked identifier."
 initial WARNING sqlfluff LT01 matrix/sql_dirty/a.sql 15 17 fixable=false "Expected only single space before naked identifier. Found '  '."
-terminal 3
-terminal WARNING sqlfluff LT09 matrix/sql_dirty/a.sql 0 10 fixable=false "Select targets should be on a new line unless there is only one select target."
-terminal WARNING sqlfluff LT01 matrix/sql_dirty/a.sql 9 10 fixable=false "Expected single whitespace between comma ',' and naked identifier."
-terminal WARNING sqlfluff LT01 matrix/sql_dirty/a.sql 15 17 fixable=false "Expected only single space before naked identifier. Found '  '."
 replacements 0

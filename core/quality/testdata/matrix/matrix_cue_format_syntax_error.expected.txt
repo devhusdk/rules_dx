@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR cue - matrix/cue_broken.cue 24 24 fixable=false "expected '}', found 'EOF'"
-terminal 1
-terminal ERROR cue - matrix/cue_broken.cue 24 24 fixable=false "expected '}', found 'EOF'"
 replacements 0

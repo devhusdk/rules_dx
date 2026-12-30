@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR prettier - core/quality/testdata/real_broken.svelte 56 56 fixable=false "element_unclosed: `<div>` was left open"
-terminal 1
-terminal ERROR prettier - core/quality/testdata/real_broken.svelte 56 56 fixable=false "element_unclosed: `<div>` was left open"
 replacements 0

@@ -8,8 +8,4 @@ initial 3
 initial WARNING pmd AvoidCatchingGenericException core/quality/testdata/profiles/java/Strict.java 577 597 fixable=false "Avoid catching NullPointerException in try-catch block"
 initial WARNING pmd UseLocaleWithCaseConversions core/quality/testdata/profiles/java/Strict.java 827 845 fixable=false "When doing a String.toLowerCase()/toUpperCase() call, use a Locale"
 initial WARNING pmd UnnecessaryCaseChange core/quality/testdata/profiles/java/Strict.java 827 860 fixable=false "Using equalsIgnoreCase() is cleaner than using toUpperCase/toLowerCase().equals()."
-terminal 3
-terminal WARNING pmd AvoidCatchingGenericException core/quality/testdata/profiles/java/Strict.java 577 597 fixable=false "Avoid catching NullPointerException in try-catch block"
-terminal WARNING pmd UseLocaleWithCaseConversions core/quality/testdata/profiles/java/Strict.java 827 845 fixable=false "When doing a String.toLowerCase()/toUpperCase() call, use a Locale"
-terminal WARNING pmd UnnecessaryCaseChange core/quality/testdata/profiles/java/Strict.java 827 860 fixable=false "Using equalsIgnoreCase() is cleaner than using toUpperCase/toLowerCase().equals()."
 replacements 0

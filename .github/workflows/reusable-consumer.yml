@@ -111,7 +111,7 @@ jobs:
           bazelrc: startup --experimental_remote_repo_contents_cache
       - &remote-cache-helper
         name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
       - name: Validate workflow inputs
         id: validate
         env:
@@ -234,7 +234,7 @@ jobs:
       - &free-disk-report
         name: Wait for the macOS disk cleanup
         if: ${{ runner.os == 'macOS' }}
-        uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/free-disk-report@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
@@ -337,13 +337,13 @@ jobs:
           exit "$failed"
       - name: Report the Linux disk cleanup without failing the checks
         if: ${{ !cancelled() && runner.os == 'Linux' }}
-        uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/free-disk-report@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
         with:
           on-failure: warning
       - name: Check the upload holds no secret
         id: scan-lint
         if: ${{ always() && env.DX_LINK_CHECK_ONLINE == 'true' }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
         with:
           path: ${{ runner.temp }}/dx-reports/lint
       - name: Upload the lint reports
@@ -357,7 +357,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-check
         if: ${{ always() && contains(needs.validate.outputs.checks, '"id":"check"') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
         with:
           path: ${{ runner.temp }}/dx-reports/check
       - name: Upload the check reports
@@ -371,7 +371,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-build
         if: ${{ always() && contains(needs.validate.outputs.checks, '"id":"build"') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
         with:
           path: ${{ runner.temp }}/dx-reports/build
       - name: Upload the build reports
@@ -385,7 +385,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-coverage
         if: ${{ always() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
         with:
           path: ${{ runner.temp }}/dx-reports/coverage
       - name: Upload the coverage reports
@@ -415,7 +415,7 @@ jobs:
         name: Check the Bazel profiles hold no secret
         id: scan-profiles
         if: ${{ always() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
         with:
           path: ${{ runner.temp }}/dx-profiles
       - name: Upload the Bazel profiles
@@ -665,7 +665,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-corpus
         if: ${{ success() && github.ref == format('refs/heads/{0}', steps.corpus.outputs.branch) }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
         with:
           path: .cache/dx/fuzz
       - name: Upload the fuzz corpus
@@ -680,7 +680,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-crashes
         if: ${{ failure() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
         with:
           path: .cache/dx/fuzz
       - name: Upload the crashes
@@ -759,7 +759,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-bench
         if: ${{ github.event_name == 'push' }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@0821adbc85c7fe2605b789049a48ba0831c26b28  # main
         with:
           path: .cache/dx/bench/last.json
       - name: Upload the results

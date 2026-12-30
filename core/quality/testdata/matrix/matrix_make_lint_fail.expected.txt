@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING checkmake uniquetargets matrix/make_dirty/Makefile 28 28 fixable=false "Target \"all\" defined multiple times (lines 2 and 4)."
-terminal 1
-terminal WARNING checkmake uniquetargets matrix/make_dirty/Makefile 28 28 fixable=false "Target \"all\" defined multiple times (lines 2 and 4)."
 replacements 0

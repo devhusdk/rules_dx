@@ -881,6 +881,8 @@ fn path_dir_puts_the_directory_of_a_runfile_first_on_the_path() {
     );
 }
 
+const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+
 #[test]
 fn a_test_gets_its_scripts_as_files_and_keeps_every_other_link() {
     use crate::own_tree::{enter, symlink};
@@ -894,6 +896,7 @@ fn a_test_gets_its_scripts_as_files_and_keeps_every_other_link() {
     let checkout = dir("checkout");
     let tree = dir("x.runfiles");
     let tmp = dir("tmp");
+    let mut links = true;
     for (repo, name) in [
         ("_main", "test"),
         ("_main", "sourced.sh"),
@@ -901,11 +904,12 @@ fn a_test_gets_its_scripts_as_files_and_keeps_every_other_link() {
         ("other+", "program"),
     ] {
         fs::write(checkout.join(name), name).unwrap();
-        symlink(
-            &checkout.join(name),
-            &dir(&format!("x.runfiles/{repo}")).join(name),
-        )
-        .unwrap();
+        let runfile = dir(&format!("x.runfiles/{repo}")).join(name);
+        if let Err(error) = symlink(&checkout.join(name), &runfile) {
+            assert_eq!(error.raw_os_error(), Some(ERROR_PRIVILEGE_NOT_HELD));
+            links = false;
+            let _bytes = fs::copy(checkout.join(name), &runfile).unwrap();
+        }
     }
     let resolver = Resolver::for_tree(&tree).unwrap();
     let copies = ["_main/test".to_owned()];
@@ -922,6 +926,13 @@ fn a_test_gets_its_scripts_as_files_and_keeps_every_other_link() {
         |extra, test_tree: &Path| enter(&resolver, &copies, &variables(extra, test_tree)).unwrap();
     assert!(run("BUILD_WORKSPACE_DIRECTORY", &tree).is_none());
     assert!(run("", &checkout).is_none());
+    if !links {
+        assert!(
+            run("", &tree).is_none(),
+            "a tree of copies is used as it is"
+        );
+        return;
+    }
 
     let first = run("", &tree).unwrap();
     let real = |key: &str| first.resolver.lookup(key).unwrap().canonicalize().unwrap();

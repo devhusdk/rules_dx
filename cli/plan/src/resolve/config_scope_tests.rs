@@ -18,6 +18,7 @@ enum Node {
     Generated,
     Rule(&'static str, Vec<String>),
     Source,
+    Group,
 }
 
 fn record(
@@ -72,7 +73,11 @@ impl GraphQuery {
                 rule("alias", &["//app:bin.rs", "//app:nested"]),
             ),
             ("//app:nested", rule("filegroup", &["//app:deep.txt"])),
-            ("//app:gen", rule("genrule", &["//app:gen.in"])),
+            (
+                "//app:gen",
+                rule("genrule", &["//app:gen.in", "//app:visible"]),
+            ),
+            ("//app:visible", Node::Group),
             ("//app:gen.out", Node::Generated),
             (
                 "//shared:files",
@@ -117,13 +122,34 @@ impl GraphQuery {
     fn answer(&self, expression: &str) -> String {
         let nodes = self.nodes.borrow();
         let broken = self.broken.borrow();
-        let named = expression
+        let (listed, looks_ahead) = match expression.strip_prefix("let p = set(") {
+            Some(rest) => (rest.split(')').next().unwrap_or_default(), true),
+            None => (expression, false),
+        };
+        let mut named: BTreeMap<&str, &Node> = listed
             .split('"')
             .skip(1)
             .step_by(2)
             .flat_map(|scope| expand(&nodes, scope))
-            .filter(|(label, _)| !broken.contains(*label));
+            .collect();
+        if looks_ahead {
+            let mut pending: Vec<&Node> = named.values().copied().collect();
+            while let Some(held) = pending.pop() {
+                let Node::Rule(_, inputs) = held else {
+                    continue;
+                };
+                for input in inputs {
+                    if let Some((name, found)) = nodes.get_key_value(input)
+                        && named.insert(name, found).is_none()
+                    {
+                        pending.push(found);
+                    }
+                }
+            }
+        }
+        named.retain(|label, _| !broken.contains(*label));
         let lines: Vec<String> = named
+            .into_iter()
             .map(|(label, node)| match node {
                 Node::Rule(class, inputs) => record(label, class, inputs, &Vec::new()),
                 Node::Attributed(class, attributes) => {
@@ -139,6 +165,9 @@ impl GraphQuery {
                 }
                 Node::Generated => {
                     serde_json::json!({"type": "GENERATED_FILE", "generatedFile": {"name": label}})
+                }
+                Node::Group => {
+                    serde_json::json!({"type": "PACKAGE_GROUP", "packageGroup": {"name": label}})
                 }
             })
             .map(|record| record.to_string())
@@ -771,7 +800,8 @@ fn patterns_and_labels_are_walked_together_and_known_apart() {
     let graph = GraphQuery::new();
     let tree = strings(&["//app/..."]);
     let fresh = widened(&tree, root, &graph);
-    let rounds = graph.take_runs().len();
+    let walked = |runs: &[String]| runs.iter().filter(|run| !run.starts_with("kind(")).count();
+    let rounds = walked(&graph.take_runs());
     for labels in [
         ["//other:lib", "//shared:files"],
         ["//app:gen", "//app:gen.in"],
@@ -781,7 +811,7 @@ fn patterns_and_labels_are_walked_together_and_known_apart() {
         let mut memo = ScopedSources::default();
         let together = widen(&mut memo, &mixed, root, &graph);
         let runs = graph.take_runs();
-        assert!(runs.len() <= rounds, "{runs:?}");
+        assert!(walked(&runs) <= rounds, "{runs:?}");
         let apart = widened(&strings(&labels), root, &graph);
         drop(graph.take_runs());
         let files = |widened: &Widened| -> BTreeSet<String> {
@@ -1065,4 +1095,21 @@ fn a_folder_scope_knows_the_files_its_targets_place_also_on_a_second_lookup() {
         &graph,
     );
     assert_eq!(named.placed, None);
+}
+
+#[test]
+fn levels_the_lookahead_already_holds_are_not_queried_again() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    let scope = strings(&["//app:lib"]);
+    let found = widened(&scope, root, &graph);
+    let runs = graph.take_runs();
+    let listed = runs.iter().filter(|run| run.starts_with("set(")).count();
+    assert_eq!(listed, 1, "only the scope itself is listed alone: {runs:?}");
+    let files = found.owned_files.expect("every input resolved");
+    assert!(
+        files.contains(&"shared/b.json".to_owned()),
+        "a source two filegroups down is owned: {files:?}"
+    );
 }

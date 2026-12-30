@@ -13,6 +13,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:coverage_sources.bzl", "library_coverage_info")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "SCHEMAS_ATTRS")
 load("//core/testing:providers.bzl", "display_label")
+load("//javascript/private:browser.bzl", "browser_test")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:jest.bzl", "javascript_jest_config")
 load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_EXTS", "JS_SOURCE_SPECS", "TS_SOURCE_SPECS")
@@ -193,13 +194,13 @@ _javascript_test = node_test_forward_rule("javascript_*", JS_SOURCE_EXTS, JS_SOU
 
 javascript_forward_test = _javascript_test
 
-def javascript_test_rejection(name, runner, node_modules, main, kwargs):
+def javascript_test_rejection(name, runner, node_modules, main, kwargs, browser = False):
     """Returns the rejection for bad javascript_test arguments, or None."""
-    return node_test_runner_rejection("javascript_test", name, runner, node_modules, main, kwargs)
+    return node_test_runner_rejection("javascript_test", name, runner, node_modules, main, kwargs, browser)
 
-def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
-    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest". runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; main is linted unless it is an external label."""
-    rejection = javascript_test_rejection(name, runner, node_modules, main, kwargs)
+def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, package_json = None, visibility = None, env_inherit = None, browser = False, **kwargs):
+    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest". runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; main is linted unless it is an external label. With vitest, browser adds the pinned Chromium for browser mode."""
+    rejection = javascript_test_rejection(name, runner, node_modules, main, kwargs, browser)
     if rejection != None:
         fail(rejection)
     inputs = node_test_inputs(runner, node_modules, package_json)
@@ -209,7 +210,7 @@ def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream_kwargs = {"entry_point": main}
     elif runner == "vitest":
         dx_require_plain_list("javascript_test", name, "srcs", srcs)
-        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), srcs or [], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), dx_list(srcs) + dx_list(data))
+        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), srcs or [], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), dx_list(srcs) + dx_list(data), browser_test() if browser else None)
         upstream = _js_test
         upstream_kwargs = vitest.attrs
         kwargs["env"] = vitest.env

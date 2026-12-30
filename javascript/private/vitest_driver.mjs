@@ -569,6 +569,23 @@ if (covered) {
 }
 process.chdir(testRoot);
 process.env.CI ??= "true";
+function setUpBrowser() {
+	if (!process.env.DX_PLAYWRIGHT_MARKER) {
+		return;
+	}
+	const load = createRequire(import.meta.url);
+	const browser = load("./browser_env.cjs");
+	const { added, rejection } = browser.browserEnv(process.env, testRoot);
+	if (rejection) {
+		stop(rejection);
+	}
+	Object.assign(process.env, added);
+	if (added.DX_PLAYWRIGHT_CLOSURE) {
+		load(browser.CHROMIUM_ENV);
+	}
+}
+
+setUpBrowser();
 const vitestNode = resolvePackage(testRoot, "vitest/node");
 const { parseCLI, startVitest } = await import(pathToFileURL(vitestNode).href);
 const chosen = selected(await testFiles());

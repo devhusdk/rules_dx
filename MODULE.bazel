@@ -5305,6 +5305,10 @@ use_repo(
     "dx_playwright_firefox_linux_arm64",
     "dx_playwright_firefox_linux_x86_64",
     "dx_playwright_firefox_windows_x86_64",
+    "dx_playwright_webkit",
+    "dx_playwright_webkit_linux_arm64",
+    "dx_playwright_webkit_linux_x86_64",
+    "dx_playwright_webkit_windows_x86_64",
 )
 
 _hub_fixture_repo = use_repo_rule("//core/quality/artifacts/tests/hub:repos.bzl", "hub_fixture_repo")

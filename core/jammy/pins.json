@@ -9,6 +9,83 @@
         "pool": "main/g/gcc-12",
         "sha256": "b62d6be1745da92da6c7f553f4b839f0da71fa1cd5e30621772e690e30e154e9"
       },
+      "libabsl20210324": {
+        "copyright": "usr/share/doc/libabsl20210324/copyright",
+        "deb": "libabsl20210324_0~20210324.2-2ubuntu0.3_arm64.deb",
+        "libraries": {
+          "libabsl_bad_any_cast_impl.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_bad_any_cast_impl.so.20210324",
+          "libabsl_bad_optional_access.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_bad_optional_access.so.20210324",
+          "libabsl_bad_variant_access.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_bad_variant_access.so.20210324",
+          "libabsl_base.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_base.so.20210324",
+          "libabsl_city.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_city.so.20210324",
+          "libabsl_civil_time.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_civil_time.so.20210324",
+          "libabsl_cord.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_cord.so.20210324",
+          "libabsl_debugging_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_debugging_internal.so.20210324",
+          "libabsl_demangle_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_demangle_internal.so.20210324",
+          "libabsl_examine_stack.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_examine_stack.so.20210324",
+          "libabsl_exponential_biased.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_exponential_biased.so.20210324",
+          "libabsl_failure_signal_handler.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_failure_signal_handler.so.20210324",
+          "libabsl_flags_commandlineflag.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_commandlineflag.so.20210324",
+          "libabsl_flags_commandlineflag_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_commandlineflag_internal.so.20210324",
+          "libabsl_flags_config.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_config.so.20210324",
+          "libabsl_flags_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_internal.so.20210324",
+          "libabsl_flags_marshalling.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_marshalling.so.20210324",
+          "libabsl_flags_parse.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_parse.so.20210324",
+          "libabsl_flags_private_handle_accessor.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_private_handle_accessor.so.20210324",
+          "libabsl_flags_program_name.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_program_name.so.20210324",
+          "libabsl_flags_reflection.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_reflection.so.20210324",
+          "libabsl_flags_usage.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_usage.so.20210324",
+          "libabsl_flags_usage_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_flags_usage_internal.so.20210324",
+          "libabsl_graphcycles_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_graphcycles_internal.so.20210324",
+          "libabsl_hash.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_hash.so.20210324",
+          "libabsl_hashtablez_sampler.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_hashtablez_sampler.so.20210324",
+          "libabsl_int128.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_int128.so.20210324",
+          "libabsl_leak_check.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_leak_check.so.20210324",
+          "libabsl_leak_check_disable.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_leak_check_disable.so.20210324",
+          "libabsl_log_severity.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_log_severity.so.20210324",
+          "libabsl_malloc_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_malloc_internal.so.20210324",
+          "libabsl_periodic_sampler.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_periodic_sampler.so.20210324",
+          "libabsl_random_distributions.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_distributions.so.20210324",
+          "libabsl_random_internal_distribution_test_util.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_internal_distribution_test_util.so.20210324",
+          "libabsl_random_internal_platform.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_internal_platform.so.20210324",
+          "libabsl_random_internal_pool_urbg.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_internal_pool_urbg.so.20210324",
+          "libabsl_random_internal_randen.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_internal_randen.so.20210324",
+          "libabsl_random_internal_randen_hwaes.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_internal_randen_hwaes.so.20210324",
+          "libabsl_random_internal_randen_hwaes_impl.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_internal_randen_hwaes_impl.so.20210324",
+          "libabsl_random_internal_randen_slow.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_internal_randen_slow.so.20210324",
+          "libabsl_random_internal_seed_material.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_internal_seed_material.so.20210324",
+          "libabsl_random_seed_gen_exception.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_seed_gen_exception.so.20210324",
+          "libabsl_random_seed_sequences.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_random_seed_sequences.so.20210324",
+          "libabsl_raw_hash_set.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_raw_hash_set.so.20210324",
+          "libabsl_raw_logging_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_raw_logging_internal.so.20210324",
+          "libabsl_scoped_set_env.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_scoped_set_env.so.20210324",
+          "libabsl_spinlock_wait.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_spinlock_wait.so.20210324",
+          "libabsl_stacktrace.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_stacktrace.so.20210324",
+          "libabsl_status.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_status.so.20210324",
+          "libabsl_statusor.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_statusor.so.20210324",
+          "libabsl_str_format_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_str_format_internal.so.20210324",
+          "libabsl_strerror.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_strerror.so.20210324",
+          "libabsl_strings.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_strings.so.20210324",
+          "libabsl_strings_internal.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_strings_internal.so.20210324",
+          "libabsl_symbolize.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_symbolize.so.20210324",
+          "libabsl_synchronization.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_synchronization.so.20210324",
+          "libabsl_throw_delegate.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_throw_delegate.so.20210324",
+          "libabsl_time.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_time.so.20210324",
+          "libabsl_time_zone.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_time_zone.so.20210324",
+          "libabsl_wyhash.so.20210324": "usr/lib/aarch64-linux-gnu/libabsl_wyhash.so.20210324"
+        },
+        "pool": "main/a/abseil",
+        "sha256": "df7df774607062b0bddff798cfbe0cf342d61fbdf66b25f7846d42d50bc7a589"
+      },
+      "libaom3": {
+        "copyright": "usr/share/doc/libaom3/copyright",
+        "deb": "libaom3_3.3.0-1ubuntu0.1_arm64.deb",
+        "libraries": {
+          "libaom.so.3": "usr/lib/aarch64-linux-gnu/libaom.so.3"
+        },
+        "pool": "universe/a/aom",
+        "sha256": "c77d622057a70d608dca8179ce8ce75b9e2af28e139f99d6137b7ec747fb28a2"
+      },
       "libasound2": {
         "copyright": "usr/share/doc/libasound2/copyright",
         "deb": "libasound2_1.2.6.1-1ubuntu1.4_arm64.deb",
@@ -45,6 +122,15 @@
         "pool": "main/a/at-spi2-core",
         "sha256": "aa0a5a64d6afde3b22053d80a4c450121d18bb2b0b94a41af3584d81081c51f2"
       },
+      "libavif13": {
+        "copyright": "usr/share/doc/libavif13/copyright",
+        "deb": "libavif13_0.9.3-3_arm64.deb",
+        "libraries": {
+          "libavif.so.13": "usr/lib/aarch64-linux-gnu/libavif.so.13"
+        },
+        "pool": "universe/liba/libavif",
+        "sha256": "d6862b83aa4af426677af21bcdf46a897a80f2a2ae8f44994dc2e5ec1d431adb"
+      },
       "libblkid1": {
         "copyright": "usr/share/doc/libblkid1/copyright",
         "deb": "libblkid1_2.37.2-4ubuntu3.6_arm64.deb",
@@ -73,6 +159,15 @@
         },
         "pool": "main/libb/libbsd",
         "sha256": "19703bfe6fde9a161e42f5107451a46cc182a62dd0621a55d06aec7dc372991d"
+      },
+      "libbz2-1.0": {
+        "copyright": "usr/share/doc/libbz2-1.0/copyright",
+        "deb": "libbz2-1.0_1.0.8-5ubuntu0.1_arm64.deb",
+        "libraries": {
+          "libbz2.so.1.0": "lib/aarch64-linux-gnu/libbz2.so.1.0"
+        },
+        "pool": "main/b/bzip2",
+        "sha256": "facd10a2446b6c75a95fcbaedf2303126ac2f669413f423dabda41047539f8a9"
       },
       "libcairo-gobject2": {
         "copyright": "usr/share/doc/libcairo-gobject2/copyright",
@@ -110,6 +205,15 @@
         "pool": "main/libd/libdatrie",
         "sha256": "e39534ea64ed96a814aaac778341e06aeaa8a4096afc5e19544f6c3c59d18003"
       },
+      "libdav1d5": {
+        "copyright": "usr/share/doc/libdav1d5/copyright",
+        "deb": "libdav1d5_0.9.2-1ubuntu0.1_arm64.deb",
+        "libraries": {
+          "libdav1d.so.5": "usr/lib/aarch64-linux-gnu/libdav1d.so.5"
+        },
+        "pool": "universe/d/dav1d",
+        "sha256": "3f1457cf99638cb8331e25f611069ced030a4bb07e9e9d32f515ada7d8d8db9c"
+      },
       "libdbus-1-3": {
         "copyright": "usr/share/doc/libdbus-1-3/copyright",
         "deb": "libdbus-1-3_1.12.20-2ubuntu4.3_arm64.deb",
@@ -128,6 +232,33 @@
         "pool": "main/d/dbus-glib",
         "sha256": "0f93ddb07213ba6d3396f405900494e201dc171db3231564e092193c854761fc"
       },
+      "libdrm-amdgpu1": {
+        "copyright": "usr/share/doc/libdrm-amdgpu1/copyright",
+        "deb": "libdrm-amdgpu1_2.4.113-2~ubuntu0.22.04.1_arm64.deb",
+        "libraries": {
+          "libdrm_amdgpu.so.1": "usr/lib/aarch64-linux-gnu/libdrm_amdgpu.so.1"
+        },
+        "pool": "main/libd/libdrm",
+        "sha256": "4f744c730bf25f73019026a8e6e64294d65d52cbfe5b6a7b9bdde9b0f65a8a24"
+      },
+      "libdrm-nouveau2": {
+        "copyright": "usr/share/doc/libdrm-nouveau2/copyright",
+        "deb": "libdrm-nouveau2_2.4.113-2~ubuntu0.22.04.1_arm64.deb",
+        "libraries": {
+          "libdrm_nouveau.so.2": "usr/lib/aarch64-linux-gnu/libdrm_nouveau.so.2"
+        },
+        "pool": "main/libd/libdrm",
+        "sha256": "58874586a1b66d0dfb8db4cbeda58edb220049f7cc929a82f1634fd3a60058c4"
+      },
+      "libdrm-radeon1": {
+        "copyright": "usr/share/doc/libdrm-radeon1/copyright",
+        "deb": "libdrm-radeon1_2.4.113-2~ubuntu0.22.04.1_arm64.deb",
+        "libraries": {
+          "libdrm_radeon.so.1": "usr/lib/aarch64-linux-gnu/libdrm_radeon.so.1"
+        },
+        "pool": "main/libd/libdrm",
+        "sha256": "56d06234dc4de2767a489a403c1963a6081e4cf74868bf05aaee2b828e9950a1"
+      },
       "libdrm2": {
         "copyright": "usr/share/doc/libdrm2/copyright",
         "deb": "libdrm2_2.4.113-2~ubuntu0.22.04.1_arm64.deb",
@@ -137,6 +268,60 @@
         "pool": "main/libd/libdrm",
         "sha256": "d61b3eb23638adaed392ae6f48cf9f6ec997d089baecc357663b196c578777b8"
       },
+      "libdw1": {
+        "copyright": "usr/share/doc/libdw1/copyright",
+        "deb": "libdw1_0.186-1ubuntu0.2_arm64.deb",
+        "libraries": {
+          "libdw.so.1": "usr/lib/aarch64-linux-gnu/libdw.so.1"
+        },
+        "pool": "main/e/elfutils",
+        "sha256": "8c103bd5f1d8850d0ad14357c9fce400391802724dd3657bb992693431b182fa"
+      },
+      "libedit2": {
+        "copyright": "usr/share/doc/libedit2/copyright",
+        "deb": "libedit2_3.1-20210910-1build1_arm64.deb",
+        "libraries": {
+          "libedit.so.2": "usr/lib/aarch64-linux-gnu/libedit.so.2"
+        },
+        "pool": "main/libe/libedit",
+        "sha256": "7445804608b7feef2484dd217203574323c49f2a6530d92b78bd65a2e5ab4657"
+      },
+      "libegl-mesa0": {
+        "copyright": "usr/share/doc/libegl-mesa0/copyright",
+        "deb": "libegl-mesa0_23.2.1-1ubuntu3.1~22.04.4_arm64.deb",
+        "libraries": {
+          "libEGL_mesa.so.0": "usr/lib/aarch64-linux-gnu/libEGL_mesa.so.0"
+        },
+        "pool": "main/m/mesa",
+        "sha256": "4c10060733a2005ccbe39a1b1eb00db93e79167f90c85aa57486e84b97aa5148"
+      },
+      "libegl1": {
+        "copyright": "usr/share/doc/libegl1/copyright",
+        "deb": "libegl1_1.4.0-1_arm64.deb",
+        "libraries": {
+          "libEGL.so.1": "usr/lib/aarch64-linux-gnu/libEGL.so.1"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "13227c1e594d4e6457831f3ef4eb2dff2614dc65e4622f69f2de0105d0acce54"
+      },
+      "libelf1": {
+        "copyright": "usr/share/doc/libelf1/copyright",
+        "deb": "libelf1_0.186-1ubuntu0.2_arm64.deb",
+        "libraries": {
+          "libelf.so.1": "usr/lib/aarch64-linux-gnu/libelf.so.1"
+        },
+        "pool": "main/e/elfutils",
+        "sha256": "7737eeb3e598007f39e7623fd6c3181706723eb0f85a79ac94d70c31a1ddd78b"
+      },
+      "libenchant-2-2": {
+        "copyright": "usr/share/doc/libenchant-2-2/copyright",
+        "deb": "libenchant-2-2_2.3.2-1ubuntu2_arm64.deb",
+        "libraries": {
+          "libenchant-2.so.2": "usr/lib/aarch64-linux-gnu/libenchant-2.so.2"
+        },
+        "pool": "main/e/enchant-2",
+        "sha256": "137de4cc192a01426ab5af06be2b30bbd65d07331edc61ce9edb60fe44e38b01"
+      },
       "libepoxy0": {
         "copyright": "usr/share/doc/libepoxy0/copyright",
         "deb": "libepoxy0_1.5.10-1_arm64.deb",
@@ -145,6 +330,24 @@
         },
         "pool": "main/libe/libepoxy",
         "sha256": "eb9c207a8fb36deda101ebcaec18218cd041549170a6f03904c50d17f4f726ba"
+      },
+      "libevdev2": {
+        "copyright": "usr/share/doc/libevdev2/copyright",
+        "deb": "libevdev2_1.12.1+dfsg-1_arm64.deb",
+        "libraries": {
+          "libevdev.so.2": "usr/lib/aarch64-linux-gnu/libevdev.so.2"
+        },
+        "pool": "main/libe/libevdev",
+        "sha256": "414f53a017094f7d68b4ed78e68f16fe9e6f27299d00e214e26f20c3c8cb1a29"
+      },
+      "libevent-2.1-7": {
+        "copyright": "usr/share/doc/libevent-2.1-7/copyright",
+        "deb": "libevent-2.1-7_2.1.12-stable-1ubuntu0.3_arm64.deb",
+        "libraries": {
+          "libevent-2.1.so.7": "usr/lib/aarch64-linux-gnu/libevent-2.1.so.7"
+        },
+        "pool": "main/libe/libevent",
+        "sha256": "32ed454fa8c6b2d592aa6f530c6b1937c786da2ad3c1d404fa1e3b58f92d3c44"
       },
       "libexpat1": {
         "copyright": "usr/share/doc/libexpat1/copyright",
@@ -191,6 +394,15 @@
         "pool": "main/f/fribidi",
         "sha256": "4a907f0dce32ca68434762906fba65affad120a3710a553192e0ed8eca6f6553"
       },
+      "libgav1-0": {
+        "copyright": "usr/share/doc/libgav1-0/copyright",
+        "deb": "libgav1-0_0.17.0-1build1_arm64.deb",
+        "libraries": {
+          "libgav1.so.0": "usr/lib/aarch64-linux-gnu/libgav1.so.0"
+        },
+        "pool": "universe/libg/libgav1",
+        "sha256": "cbb63078bc72b766f8c2344842b66fe73edb51751cdb0d433e754f0232aa78c8"
+      },
       "libgbm1": {
         "copyright": "usr/share/doc/libgbm1/copyright",
         "deb": "libgbm1_23.2.1-1ubuntu3.1~22.04.4_arm64.deb",
@@ -228,6 +440,42 @@
         "pool": "main/g/gdk-pixbuf",
         "sha256": "d32a1107119873abb35713ff0b4205d62008afdb226586e35c14974b80b8e908"
       },
+      "libgl1": {
+        "copyright": "usr/share/doc/libgl1/copyright",
+        "deb": "libgl1_1.4.0-1_arm64.deb",
+        "libraries": {
+          "libGL.so.1": "usr/lib/aarch64-linux-gnu/libGL.so.1"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "0f83135812ad3d5eeaedaf341909a544bfd751e82aaf6364d72b1441609a0b1e"
+      },
+      "libgl1-mesa-dri": {
+        "copyright": "usr/share/doc/libgl1-mesa-dri/copyright",
+        "deb": "libgl1-mesa-dri_23.2.1-1ubuntu3.1~22.04.4_arm64.deb",
+        "libraries": {
+          "swrast_dri.so": "usr/lib/aarch64-linux-gnu/dri/swrast_dri.so"
+        },
+        "pool": "main/m/mesa",
+        "sha256": "adc1c4da41f5b5cb21b2dcdccecefeed985cffda1e59d7fe5d8d94b53ad53925"
+      },
+      "libglapi-mesa": {
+        "copyright": "usr/share/doc/libglapi-mesa/copyright",
+        "deb": "libglapi-mesa_23.2.1-1ubuntu3.1~22.04.4_arm64.deb",
+        "libraries": {
+          "libglapi.so.0": "usr/lib/aarch64-linux-gnu/libglapi.so.0"
+        },
+        "pool": "main/m/mesa",
+        "sha256": "2ea6bc4ca291bae3be4f04fcd59869dd30239b990f4b3234583be24fe40d0268"
+      },
+      "libgles2": {
+        "copyright": "usr/share/doc/libgles2/copyright",
+        "deb": "libgles2_1.4.0-1_arm64.deb",
+        "libraries": {
+          "libGLESv2.so.2": "usr/lib/aarch64-linux-gnu/libGLESv2.so.2"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "9bf9ad9dbaa08ffb84bd3af8f128b218590820d939f49bd5ab8de7e242c99677"
+      },
       "libglib2.0-0": {
         "copyright": "usr/share/doc/libglib2.0-0/copyright",
         "deb": "libglib2.0-0_2.72.4-0ubuntu2.11_arm64.deb",
@@ -239,6 +487,24 @@
         },
         "pool": "main/g/glib2.0",
         "sha256": "dd637fc85cc9d9c0b268925761edc5602ef2e0c0639e36aab4971771e4c4951f"
+      },
+      "libglvnd0": {
+        "copyright": "usr/share/doc/libglvnd0/copyright",
+        "deb": "libglvnd0_1.4.0-1_arm64.deb",
+        "libraries": {
+          "libGLdispatch.so.0": "usr/lib/aarch64-linux-gnu/libGLdispatch.so.0"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "47e4a53b0b3bbf007e2e4e7efb481ec4db4d127914b0d355550092549911a99d"
+      },
+      "libglx0": {
+        "copyright": "usr/share/doc/libglx0/copyright",
+        "deb": "libglx0_1.4.0-1_arm64.deb",
+        "libraries": {
+          "libGLX.so.0": "usr/lib/aarch64-linux-gnu/libGLX.so.0"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "8309cfbd85a511768035c6641c13120c57cb918845e9f31174691c95b24cd003"
       },
       "libgpg-error0": {
         "copyright": "usr/share/doc/libgpg-error0/copyright",
@@ -258,6 +524,70 @@
         "pool": "main/g/graphite2",
         "sha256": "14184a218add1289c15be63ac6cb505cbb71db5ccd1ddff35ecc8114413228d8"
       },
+      "libgstreamer-gl1.0-0": {
+        "copyright": "usr/share/doc/libgstreamer-gl1.0-0/copyright",
+        "deb": "libgstreamer-gl1.0-0_1.20.1-1ubuntu0.11_arm64.deb",
+        "libraries": {
+          "libgstgl-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstgl-1.0.so.0"
+        },
+        "pool": "main/g/gst-plugins-base1.0",
+        "sha256": "f7bfa418d9a395ce1cd68135b7df2ea756cf8fe32e3663660fb6fdd7b32848a4"
+      },
+      "libgstreamer-plugins-bad1.0-0": {
+        "copyright": "usr/share/doc/libgstreamer-plugins-bad1.0-0/copyright",
+        "deb": "libgstreamer-plugins-bad1.0-0_1.20.3-0ubuntu1.1_arm64.deb",
+        "libraries": {
+          "libgstadaptivedemux-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstadaptivedemux-1.0.so.0",
+          "libgstbadaudio-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstbadaudio-1.0.so.0",
+          "libgstcodecparsers-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstcodecparsers-1.0.so.0",
+          "libgstcodecs-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstcodecs-1.0.so.0",
+          "libgstinsertbin-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstinsertbin-1.0.so.0",
+          "libgstisoff-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstisoff-1.0.so.0",
+          "libgstmpegts-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstmpegts-1.0.so.0",
+          "libgstplay-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstplay-1.0.so.0",
+          "libgstplayer-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstplayer-1.0.so.0",
+          "libgstsctp-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstsctp-1.0.so.0",
+          "libgsttranscoder-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgsttranscoder-1.0.so.0",
+          "libgsturidownloader-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgsturidownloader-1.0.so.0",
+          "libgstva-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstva-1.0.so.0",
+          "libgstwayland-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstwayland-1.0.so.0",
+          "libgstwebrtc-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstwebrtc-1.0.so.0"
+        },
+        "pool": "universe/g/gst-plugins-bad1.0",
+        "sha256": "e6bd2d97989f80f0a93d57adb779a410ec4636847b21ab9344fd2eafff1e5595"
+      },
+      "libgstreamer-plugins-base1.0-0": {
+        "copyright": "usr/share/doc/libgstreamer-plugins-base1.0-0/copyright",
+        "deb": "libgstreamer-plugins-base1.0-0_1.20.1-1ubuntu0.11_arm64.deb",
+        "libraries": {
+          "libgstallocators-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstallocators-1.0.so.0",
+          "libgstapp-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstapp-1.0.so.0",
+          "libgstaudio-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstaudio-1.0.so.0",
+          "libgstfft-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstfft-1.0.so.0",
+          "libgstpbutils-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstpbutils-1.0.so.0",
+          "libgstriff-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstriff-1.0.so.0",
+          "libgstrtp-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstrtp-1.0.so.0",
+          "libgstrtsp-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstrtsp-1.0.so.0",
+          "libgstsdp-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstsdp-1.0.so.0",
+          "libgsttag-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgsttag-1.0.so.0",
+          "libgstvideo-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstvideo-1.0.so.0"
+        },
+        "pool": "main/g/gst-plugins-base1.0",
+        "sha256": "ef4a9934c595b14ed1cd6d6879c08fe4b1638ebf8a3580b13e1e739fea26ad62"
+      },
+      "libgstreamer1.0-0": {
+        "copyright": "usr/share/doc/libgstreamer1.0-0/copyright",
+        "deb": "libgstreamer1.0-0_1.20.3-0ubuntu1.3_arm64.deb",
+        "libraries": {
+          "libgstbase-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstbase-1.0.so.0",
+          "libgstcheck-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstcheck-1.0.so.0",
+          "libgstcontroller-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstcontroller-1.0.so.0",
+          "libgstnet-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstnet-1.0.so.0",
+          "libgstreamer-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgstreamer-1.0.so.0"
+        },
+        "pool": "main/g/gstreamer1.0",
+        "sha256": "36a6f51b8688c07b0e741850aaa72e1a14768982ba2def603fb6699db7b0bd7f"
+      },
       "libgtk-3-0": {
         "copyright": "usr/share/doc/libgtk-3-0/copyright",
         "deb": "libgtk-3-0_3.24.33-1ubuntu2.2_arm64.deb",
@@ -268,6 +598,24 @@
         "pool": "main/g/gtk+3.0",
         "sha256": "d27e8eba931dcbe29054739f5a50561aa415af205569ad94cca817639d23bd87"
       },
+      "libgudev-1.0-0": {
+        "copyright": "usr/share/doc/libgudev-1.0-0/copyright",
+        "deb": "libgudev-1.0-0_237-2build1_arm64.deb",
+        "libraries": {
+          "libgudev-1.0.so.0": "usr/lib/aarch64-linux-gnu/libgudev-1.0.so.0"
+        },
+        "pool": "main/libg/libgudev",
+        "sha256": "39576ebe79b90cfecf048fd5a3e983d0509e011630f5af6904516b0a69aa4372"
+      },
+      "libharfbuzz-icu0": {
+        "copyright": "usr/share/doc/libharfbuzz-icu0/copyright",
+        "deb": "libharfbuzz-icu0_2.7.4-1ubuntu3.2_arm64.deb",
+        "libraries": {
+          "libharfbuzz-icu.so.0": "usr/lib/aarch64-linux-gnu/libharfbuzz-icu.so.0"
+        },
+        "pool": "main/h/harfbuzz",
+        "sha256": "3ca90117a3d5f33626ba4ab9108beb84551d0aa09dc25a3d1d1bd05de8e709d3"
+      },
       "libharfbuzz0b": {
         "copyright": "usr/share/doc/libharfbuzz0b/copyright",
         "deb": "libharfbuzz0b_2.7.4-1ubuntu3.2_arm64.deb",
@@ -277,6 +625,38 @@
         "pool": "main/h/harfbuzz",
         "sha256": "7f4117fe9697ec1f8010c72aed15c5afa6e9e8e29504f0a73bc0eb7d7df4366a"
       },
+      "libhyphen0": {
+        "copyright": "usr/share/doc/libhyphen0/copyright",
+        "deb": "libhyphen0_2.8.8-7build2_arm64.deb",
+        "libraries": {
+          "libhyphen.so.0": "usr/lib/aarch64-linux-gnu/libhyphen.so.0"
+        },
+        "pool": "main/h/hyphen",
+        "sha256": "f3a36d8b80cc67627a9cedf41ade28c6bf35d20d88edf98ab4990a53cb8d5d9f"
+      },
+      "libicu70": {
+        "copyright": "usr/share/doc/libicu70/copyright",
+        "deb": "libicu70_70.1-2ubuntu1.2_arm64.deb",
+        "libraries": {
+          "libicudata.so.70": "usr/lib/aarch64-linux-gnu/libicudata.so.70",
+          "libicui18n.so.70": "usr/lib/aarch64-linux-gnu/libicui18n.so.70",
+          "libicuio.so.70": "usr/lib/aarch64-linux-gnu/libicuio.so.70",
+          "libicutest.so.70": "usr/lib/aarch64-linux-gnu/libicutest.so.70",
+          "libicutu.so.70": "usr/lib/aarch64-linux-gnu/libicutu.so.70",
+          "libicuuc.so.70": "usr/lib/aarch64-linux-gnu/libicuuc.so.70"
+        },
+        "pool": "main/i/icu",
+        "sha256": "0d7f17d58a2e0fcb22b6f1983dc1a53826e5a06f79580c95a2d8736020478224"
+      },
+      "libidn2-0": {
+        "copyright": "usr/share/doc/libidn2-0/copyright",
+        "deb": "libidn2-0_2.3.2-2build1_arm64.deb",
+        "libraries": {
+          "libidn2.so.0": "usr/lib/aarch64-linux-gnu/libidn2.so.0"
+        },
+        "pool": "main/libi/libidn2",
+        "sha256": "aeb29cc8deedc0710a97e44088ef0271dfe1197e77c0a0fc0c5602e14aeb938f"
+      },
       "libjpeg-turbo8": {
         "copyright": "usr/share/doc/libjpeg-turbo8/copyright",
         "deb": "libjpeg-turbo8_2.1.2-0ubuntu1_arm64.deb",
@@ -285,6 +665,24 @@
         },
         "pool": "main/libj/libjpeg-turbo",
         "sha256": "1c47447261097e6a2105f4ae6f0bf2c7b1e8c6b8209c8ea40286c69c20f43818"
+      },
+      "liblcms2-2": {
+        "copyright": "usr/share/doc/liblcms2-2/copyright",
+        "deb": "liblcms2-2_2.12~rc1-2ubuntu0.1_arm64.deb",
+        "libraries": {
+          "liblcms2.so.2": "usr/lib/aarch64-linux-gnu/liblcms2.so.2"
+        },
+        "pool": "main/l/lcms2",
+        "sha256": "60313ec48dd212491128a0969459273af250251edb4571a67f2497fa9eacf13c"
+      },
+      "libllvm15": {
+        "copyright": "usr/share/doc/libllvm15/copyright",
+        "deb": "libllvm15_15.0.7-0ubuntu0.22.04.3_arm64.deb",
+        "libraries": {
+          "libLLVM-15.so.1": "usr/lib/aarch64-linux-gnu/libLLVM-15.so.1"
+        },
+        "pool": "main/l/llvm-toolchain-15",
+        "sha256": "7b456828d193cac7a328234181fae6499cbc960927f26aa58241e555089c2e73"
       },
       "liblz4-1": {
         "copyright": "usr/share/doc/liblz4-1/copyright",
@@ -304,6 +702,15 @@
         "pool": "main/x/xz-utils",
         "sha256": "e98ef4ff8c23c34fd2fd13a341d69fd1240a0af790682c3afb93dac6c87d995a"
       },
+      "libmanette-0.2-0": {
+        "copyright": "usr/share/doc/libmanette-0.2-0/copyright",
+        "deb": "libmanette-0.2-0_0.2.6-3build1_arm64.deb",
+        "libraries": {
+          "libmanette-0.2.so.0": "usr/lib/aarch64-linux-gnu/libmanette-0.2.so.0"
+        },
+        "pool": "main/libm/libmanette",
+        "sha256": "cf00034f01edbd2f063db5e74d436364e17758c1b10e1585a8fd23d178062bc0"
+      },
       "libmd0": {
         "copyright": "usr/share/doc/libmd0/copyright",
         "deb": "libmd0_1.0.4-1build1_arm64.deb",
@@ -321,6 +728,15 @@
         },
         "pool": "main/u/util-linux",
         "sha256": "a0a733b6fe171af62dc034eebe439ba680a108ae23e518c637e7adfe42236c01"
+      },
+      "libnghttp2-14": {
+        "copyright": "usr/share/doc/libnghttp2-14/copyright",
+        "deb": "libnghttp2-14_1.43.0-1ubuntu0.5_arm64.deb",
+        "libraries": {
+          "libnghttp2.so.14": "usr/lib/aarch64-linux-gnu/libnghttp2.so.14"
+        },
+        "pool": "main/n/nghttp2",
+        "sha256": "6e65feb56ed6046e4fb4d7b70f4e0ab9b818af194debf5ba96d4b682147c1762"
       },
       "libnspr4": {
         "copyright": "usr/share/doc/libnspr4/copyright",
@@ -347,6 +763,34 @@
         },
         "pool": "main/n/nss",
         "sha256": "f4909fc604b3556e1f70e0a108d6589a59212abfad78290d80a8e36fa1a105a3"
+      },
+      "libopengl0": {
+        "copyright": "usr/share/doc/libopengl0/copyright",
+        "deb": "libopengl0_1.4.0-1_arm64.deb",
+        "libraries": {
+          "libOpenGL.so.0": "usr/lib/aarch64-linux-gnu/libOpenGL.so.0"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "559907bc5c4d84eabff55b4965b39281fd3091fb4c45c4bb2901e4e8f1b0a012"
+      },
+      "libopus0": {
+        "copyright": "usr/share/doc/libopus0/copyright",
+        "deb": "libopus0_1.3.1-0.1build2_arm64.deb",
+        "libraries": {
+          "libopus.so.0": "usr/lib/aarch64-linux-gnu/libopus.so.0"
+        },
+        "pool": "main/o/opus",
+        "sha256": "9a18b90e6757e53a1e84e1ca2328c38fb00563eb93db324e1f84ae39b74d545f"
+      },
+      "liborc-0.4-0": {
+        "copyright": "usr/share/doc/liborc-0.4-0/copyright",
+        "deb": "liborc-0.4-0_0.4.32-2ubuntu0.1_arm64.deb",
+        "libraries": {
+          "liborc-0.4.so.0": "usr/lib/aarch64-linux-gnu/liborc-0.4.so.0",
+          "liborc-test-0.4.so.0": "usr/lib/aarch64-linux-gnu/liborc-test-0.4.so.0"
+        },
+        "pool": "main/o/orc",
+        "sha256": "84ecef0058f2f4b42b4b7a85cf2db4964ce039966b598fe16ea68fedaa959229"
       },
       "libpango-1.0-0": {
         "copyright": "usr/share/doc/libpango-1.0-0/copyright",
@@ -411,6 +855,15 @@
         "pool": "main/libp/libpng1.6",
         "sha256": "67f20e8081e52ff3eb67932cb56f476132d48f43db8dd7faf04004b54c17ef4a"
       },
+      "libpsl5": {
+        "copyright": "usr/share/doc/libpsl5/copyright",
+        "deb": "libpsl5_0.21.0-1.2build2_arm64.deb",
+        "libraries": {
+          "libpsl.so.5": "usr/lib/aarch64-linux-gnu/libpsl.so.5"
+        },
+        "pool": "main/libp/libpsl",
+        "sha256": "8439cc8b11a848f91746c27b76bf55d0426d07fa4146e4bc3bc2d3e74ed7ab9e"
+      },
       "libselinux1": {
         "copyright": "usr/share/doc/libselinux1/copyright",
         "deb": "libselinux1_3.3-1build2_arm64.deb",
@@ -419,6 +872,15 @@
         },
         "pool": "main/libs/libselinux",
         "sha256": "3a0726b2174a40fa28e74712867aa6e40d3d725543e8f668af9e9e59a28c817c"
+      },
+      "libsensors5": {
+        "copyright": "usr/share/doc/libsensors5/copyright",
+        "deb": "libsensors5_3.6.0-7ubuntu1_arm64.deb",
+        "libraries": {
+          "libsensors.so.5": "usr/lib/aarch64-linux-gnu/libsensors.so.5"
+        },
+        "pool": "main/l/lm-sensors",
+        "sha256": "a5f33b8b3c71f6120ac0e05bc0d28fea6bab9deedc5810aaaae2d7572d133ca6"
       },
       "libsqlite3-0": {
         "copyright": "usr/share/doc/libsqlite3-0/copyright",
@@ -486,6 +948,27 @@
         "pool": "main/s/systemd",
         "sha256": "23f6d546ce43012ddc5b24bf9428fd74be20e161f90058287af612f590e82731"
       },
+      "libunistring2": {
+        "copyright": "usr/share/doc/libunistring2/copyright",
+        "deb": "libunistring2_1.0-1_arm64.deb",
+        "libraries": {
+          "libunistring.so.2": "usr/lib/aarch64-linux-gnu/libunistring.so.2"
+        },
+        "pool": "main/libu/libunistring",
+        "sha256": "59e4af5c1fac70d1fbc19f3c732331ace8449f1f7112887e7b56b8370bd8942b"
+      },
+      "libunwind8": {
+        "copyright": "usr/share/doc/libunwind8/copyright",
+        "deb": "libunwind8_1.3.2-2build2.1_arm64.deb",
+        "libraries": {
+          "libunwind-aarch64.so.8": "usr/lib/aarch64-linux-gnu/libunwind-aarch64.so.8",
+          "libunwind-coredump.so.0": "usr/lib/aarch64-linux-gnu/libunwind-coredump.so.0",
+          "libunwind-ptrace.so.0": "usr/lib/aarch64-linux-gnu/libunwind-ptrace.so.0",
+          "libunwind.so.8": "usr/lib/aarch64-linux-gnu/libunwind.so.8"
+        },
+        "pool": "main/libu/libunwind",
+        "sha256": "5e8e4a3139c8329d5536a08bf26a56c741dc2e41a3f25c318ad46afe35dc68b6"
+      },
       "libuuid1": {
         "copyright": "usr/share/doc/libuuid1/copyright",
         "deb": "libuuid1_2.37.2-4ubuntu3.6_arm64.deb",
@@ -494,6 +977,24 @@
         },
         "pool": "main/u/util-linux",
         "sha256": "2478ccd8df956d8e5cf087bff1471bcd9991838be9c7999e5737d092034c492d"
+      },
+      "libva-drm2": {
+        "copyright": "usr/share/doc/libva-drm2/copyright",
+        "deb": "libva-drm2_2.14.0-1_arm64.deb",
+        "libraries": {
+          "libva-drm.so.2": "usr/lib/aarch64-linux-gnu/libva-drm.so.2"
+        },
+        "pool": "universe/libv/libva",
+        "sha256": "9d86246564dd917409a8337f6ad6faa5afa5b0e5a335c711130988ce3cd1f5f7"
+      },
+      "libva2": {
+        "copyright": "usr/share/doc/libva2/copyright",
+        "deb": "libva2_2.14.0-1_arm64.deb",
+        "libraries": {
+          "libva.so.2": "usr/lib/aarch64-linux-gnu/libva.so.2"
+        },
+        "pool": "universe/libv/libva",
+        "sha256": "ff91c37fd6a3904504a7047e4d45da7bc9dcaa9052dd05987f13c3f42d9909cc"
       },
       "libwayland-client0": {
         "copyright": "usr/share/doc/libwayland-client0/copyright",
@@ -531,6 +1032,33 @@
         "pool": "main/w/wayland",
         "sha256": "fb81c068a3b98ca012a21a71c1b031e5d16c5a8423cb112ac86aec8eef556d49"
       },
+      "libwebp7": {
+        "copyright": "usr/share/doc/libwebp7/copyright",
+        "deb": "libwebp7_1.2.2-2ubuntu0.22.04.2_arm64.deb",
+        "libraries": {
+          "libwebp.so.7": "usr/lib/aarch64-linux-gnu/libwebp.so.7"
+        },
+        "pool": "main/libw/libwebp",
+        "sha256": "c5fcf65ad8dc5feea5b5f8416a9c09b0fe4c02260bf9883986fd2ef9aaac83c6"
+      },
+      "libwebpdemux2": {
+        "copyright": "usr/share/doc/libwebpdemux2/copyright",
+        "deb": "libwebpdemux2_1.2.2-2ubuntu0.22.04.2_arm64.deb",
+        "libraries": {
+          "libwebpdemux.so.2": "usr/lib/aarch64-linux-gnu/libwebpdemux.so.2"
+        },
+        "pool": "main/libw/libwebp",
+        "sha256": "973978aa73520fb878fd2f37af52c99899a597996e5f67dc4a96602a064163d3"
+      },
+      "libwebpmux3": {
+        "copyright": "usr/share/doc/libwebpmux3/copyright",
+        "deb": "libwebpmux3_1.2.2-2ubuntu0.22.04.2_arm64.deb",
+        "libraries": {
+          "libwebpmux.so.3": "usr/lib/aarch64-linux-gnu/libwebpmux.so.3"
+        },
+        "pool": "main/libw/libwebp",
+        "sha256": "bc4635e586c5ba014eb27ce43114676a30f1cce7ded601c4419e10e16cf97328"
+      },
       "libx11-6": {
         "copyright": "usr/share/doc/libx11-6/copyright",
         "deb": "libx11-6_1.7.5-1ubuntu0.4_arm64.deb",
@@ -558,6 +1086,33 @@
         "pool": "main/libx/libxau",
         "sha256": "077ac2db5df32b02e68e3d4de0b4cc11e0114bf2ee8a94866a437757d1722d92"
       },
+      "libxcb-dri2-0": {
+        "copyright": "usr/share/doc/libxcb-dri2-0/copyright",
+        "deb": "libxcb-dri2-0_1.14-3ubuntu3_arm64.deb",
+        "libraries": {
+          "libxcb-dri2.so.0": "usr/lib/aarch64-linux-gnu/libxcb-dri2.so.0"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "47f669db8ff659addb4ff96b3470bb103e7ad013f659aeb48da30e3c54306acf"
+      },
+      "libxcb-dri3-0": {
+        "copyright": "usr/share/doc/libxcb-dri3-0/copyright",
+        "deb": "libxcb-dri3-0_1.14-3ubuntu3_arm64.deb",
+        "libraries": {
+          "libxcb-dri3.so.0": "usr/lib/aarch64-linux-gnu/libxcb-dri3.so.0"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "872c8372eaf8a1cd7673b2e30362bccc59ae2fe9fa5b1efbad38efcf11aa57d0"
+      },
+      "libxcb-present0": {
+        "copyright": "usr/share/doc/libxcb-present0/copyright",
+        "deb": "libxcb-present0_1.14-3ubuntu3_arm64.deb",
+        "libraries": {
+          "libxcb-present.so.0": "usr/lib/aarch64-linux-gnu/libxcb-present.so.0"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "eaeac63858e3ad249b2a6a17c18cc06f3431758c2f98c5224dd9597e943060e6"
+      },
       "libxcb-randr0": {
         "copyright": "usr/share/doc/libxcb-randr0/copyright",
         "deb": "libxcb-randr0_1.14-3ubuntu3_arm64.deb",
@@ -584,6 +1139,24 @@
         },
         "pool": "main/libx/libxcb",
         "sha256": "53129da6a73a040b970305e81fb63ca1ed71b14a556e5847d41086136d5331ad"
+      },
+      "libxcb-sync1": {
+        "copyright": "usr/share/doc/libxcb-sync1/copyright",
+        "deb": "libxcb-sync1_1.14-3ubuntu3_arm64.deb",
+        "libraries": {
+          "libxcb-sync.so.1": "usr/lib/aarch64-linux-gnu/libxcb-sync.so.1"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "f16f8ed885c63cbd6ae21f6156881839e68c85910053f8d7626d3d83c2777c13"
+      },
+      "libxcb-xfixes0": {
+        "copyright": "usr/share/doc/libxcb-xfixes0/copyright",
+        "deb": "libxcb-xfixes0_1.14-3ubuntu3_arm64.deb",
+        "libraries": {
+          "libxcb-xfixes.so.0": "usr/lib/aarch64-linux-gnu/libxcb-xfixes.so.0"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "fa03b31ea7ca41e084175b49901c0e1f0126b1d1d0d1e5e6a76c543e13e31802"
       },
       "libxcb1": {
         "copyright": "usr/share/doc/libxcb1/copyright",
@@ -675,6 +1248,15 @@
         "pool": "main/libx/libxkbcommon",
         "sha256": "451be798e301077cde9d34afe00886e6c77699b1734985c2191a7a4ba783911d"
       },
+      "libxml2": {
+        "copyright": "usr/share/doc/libxml2/copyright",
+        "deb": "libxml2_2.9.13+dfsg-1ubuntu0.14_arm64.deb",
+        "libraries": {
+          "libxml2.so.2": "usr/lib/aarch64-linux-gnu/libxml2.so.2"
+        },
+        "pool": "main/libx/libxml2",
+        "sha256": "1e85b731baabd51331d70a6392c652bc39fa2c231ff784555bd6a61631009387"
+      },
       "libxrandr2": {
         "copyright": "usr/share/doc/libxrandr2/copyright",
         "deb": "libxrandr2_1.5.2-1build1_arm64.deb",
@@ -693,6 +1275,25 @@
         "pool": "main/libx/libxrender",
         "sha256": "228f7b81f254648b975c474de1cf18b1ddc916135b20c3bc36d34636ed7a67a4"
       },
+      "libxshmfence1": {
+        "copyright": "usr/share/doc/libxshmfence1/copyright",
+        "deb": "libxshmfence1_1.3-1build4_arm64.deb",
+        "libraries": {
+          "libxshmfence.so.1": "usr/lib/aarch64-linux-gnu/libxshmfence.so.1"
+        },
+        "pool": "main/libx/libxshmfence",
+        "sha256": "a953c2b9b47da73a5c85a3c5be68f5873d5ff2dbf33e4f426cad68a5279ff7fa"
+      },
+      "libxslt1.1": {
+        "copyright": "usr/share/doc/libxslt1.1/copyright",
+        "deb": "libxslt1.1_1.1.34-4ubuntu0.22.04.5_arm64.deb",
+        "libraries": {
+          "libexslt.so.0": "usr/lib/aarch64-linux-gnu/libexslt.so.0",
+          "libxslt.so.1": "usr/lib/aarch64-linux-gnu/libxslt.so.1"
+        },
+        "pool": "main/libx/libxslt",
+        "sha256": "dd533b9980918ca64531254ccbdfd5efc492bbef37c70f0b5559b3b8f306b626"
+      },
       "libxtst6": {
         "copyright": "usr/share/doc/libxtst6/copyright",
         "deb": "libxtst6_1.2.3-1ubuntu0.22.04.1_arm64.deb",
@@ -701,6 +1302,15 @@
         },
         "pool": "main/libx/libxtst",
         "sha256": "f8cfeb2f6f092fbccc2fdbf37c2989e32f5028e7619c8648beb1437af2100f07"
+      },
+      "libyuv0": {
+        "copyright": "usr/share/doc/libyuv0/copyright",
+        "deb": "libyuv0_0.0~git20220104.b91df1a-2_arm64.deb",
+        "libraries": {
+          "libyuv.so.0": "usr/lib/aarch64-linux-gnu/libyuv.so.0"
+        },
+        "pool": "universe/liby/libyuv",
+        "sha256": "2612344204e440f2a91dff0527bb0d74faf2e8ca712663a59d1aadd62b5458fa"
       },
       "libzstd1": {
         "copyright": "usr/share/doc/libzstd1/copyright",
@@ -731,6 +1341,83 @@
         "pool": "main/g/gcc-12",
         "sha256": "9635868a03bc5bf8bd575f0b4563ea2e1203a2e325c30cfe8abe6eef1c9dcd7a"
       },
+      "libabsl20210324": {
+        "copyright": "usr/share/doc/libabsl20210324/copyright",
+        "deb": "libabsl20210324_0~20210324.2-2ubuntu0.3_amd64.deb",
+        "libraries": {
+          "libabsl_bad_any_cast_impl.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_bad_any_cast_impl.so.20210324",
+          "libabsl_bad_optional_access.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_bad_optional_access.so.20210324",
+          "libabsl_bad_variant_access.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_bad_variant_access.so.20210324",
+          "libabsl_base.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_base.so.20210324",
+          "libabsl_city.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_city.so.20210324",
+          "libabsl_civil_time.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_civil_time.so.20210324",
+          "libabsl_cord.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_cord.so.20210324",
+          "libabsl_debugging_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_debugging_internal.so.20210324",
+          "libabsl_demangle_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_demangle_internal.so.20210324",
+          "libabsl_examine_stack.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_examine_stack.so.20210324",
+          "libabsl_exponential_biased.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_exponential_biased.so.20210324",
+          "libabsl_failure_signal_handler.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_failure_signal_handler.so.20210324",
+          "libabsl_flags_commandlineflag.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_commandlineflag.so.20210324",
+          "libabsl_flags_commandlineflag_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_commandlineflag_internal.so.20210324",
+          "libabsl_flags_config.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_config.so.20210324",
+          "libabsl_flags_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_internal.so.20210324",
+          "libabsl_flags_marshalling.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_marshalling.so.20210324",
+          "libabsl_flags_parse.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_parse.so.20210324",
+          "libabsl_flags_private_handle_accessor.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_private_handle_accessor.so.20210324",
+          "libabsl_flags_program_name.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_program_name.so.20210324",
+          "libabsl_flags_reflection.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_reflection.so.20210324",
+          "libabsl_flags_usage.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_usage.so.20210324",
+          "libabsl_flags_usage_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_flags_usage_internal.so.20210324",
+          "libabsl_graphcycles_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_graphcycles_internal.so.20210324",
+          "libabsl_hash.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_hash.so.20210324",
+          "libabsl_hashtablez_sampler.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_hashtablez_sampler.so.20210324",
+          "libabsl_int128.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_int128.so.20210324",
+          "libabsl_leak_check.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_leak_check.so.20210324",
+          "libabsl_leak_check_disable.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_leak_check_disable.so.20210324",
+          "libabsl_log_severity.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_log_severity.so.20210324",
+          "libabsl_malloc_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_malloc_internal.so.20210324",
+          "libabsl_periodic_sampler.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_periodic_sampler.so.20210324",
+          "libabsl_random_distributions.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_distributions.so.20210324",
+          "libabsl_random_internal_distribution_test_util.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_internal_distribution_test_util.so.20210324",
+          "libabsl_random_internal_platform.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_internal_platform.so.20210324",
+          "libabsl_random_internal_pool_urbg.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_internal_pool_urbg.so.20210324",
+          "libabsl_random_internal_randen.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_internal_randen.so.20210324",
+          "libabsl_random_internal_randen_hwaes.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_internal_randen_hwaes.so.20210324",
+          "libabsl_random_internal_randen_hwaes_impl.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_internal_randen_hwaes_impl.so.20210324",
+          "libabsl_random_internal_randen_slow.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_internal_randen_slow.so.20210324",
+          "libabsl_random_internal_seed_material.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_internal_seed_material.so.20210324",
+          "libabsl_random_seed_gen_exception.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_seed_gen_exception.so.20210324",
+          "libabsl_random_seed_sequences.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_random_seed_sequences.so.20210324",
+          "libabsl_raw_hash_set.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_raw_hash_set.so.20210324",
+          "libabsl_raw_logging_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_raw_logging_internal.so.20210324",
+          "libabsl_scoped_set_env.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_scoped_set_env.so.20210324",
+          "libabsl_spinlock_wait.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_spinlock_wait.so.20210324",
+          "libabsl_stacktrace.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_stacktrace.so.20210324",
+          "libabsl_status.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_status.so.20210324",
+          "libabsl_statusor.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_statusor.so.20210324",
+          "libabsl_str_format_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_str_format_internal.so.20210324",
+          "libabsl_strerror.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_strerror.so.20210324",
+          "libabsl_strings.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_strings.so.20210324",
+          "libabsl_strings_internal.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_strings_internal.so.20210324",
+          "libabsl_symbolize.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_symbolize.so.20210324",
+          "libabsl_synchronization.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_synchronization.so.20210324",
+          "libabsl_throw_delegate.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_throw_delegate.so.20210324",
+          "libabsl_time.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_time.so.20210324",
+          "libabsl_time_zone.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_time_zone.so.20210324",
+          "libabsl_wyhash.so.20210324": "usr/lib/x86_64-linux-gnu/libabsl_wyhash.so.20210324"
+        },
+        "pool": "main/a/abseil",
+        "sha256": "9558ca84c9c6dee6bcbc66af235f9225d4c5c2668eb529fe177b6c69534c3bb2"
+      },
+      "libaom3": {
+        "copyright": "usr/share/doc/libaom3/copyright",
+        "deb": "libaom3_3.3.0-1ubuntu0.1_amd64.deb",
+        "libraries": {
+          "libaom.so.3": "usr/lib/x86_64-linux-gnu/libaom.so.3"
+        },
+        "pool": "universe/a/aom",
+        "sha256": "e3b7e5438218e5fe9f85327dc95c2a39d10dcf6289344a75c3c5833ae14e7462"
+      },
       "libasound2": {
         "copyright": "usr/share/doc/libasound2/copyright",
         "deb": "libasound2_1.2.6.1-1ubuntu1.4_amd64.deb",
@@ -758,6 +1445,15 @@
         "pool": "main/a/atk1.0",
         "sha256": "598b522b64a20c9a3ea44fa816b539976c39d41bf2bccd104fed49954638f0f9"
       },
+      "libatomic1": {
+        "deb": "libatomic1_12.3.0-1ubuntu1~22.04.5_amd64.deb",
+        "libraries": {
+          "libatomic.so.1": "usr/lib/x86_64-linux-gnu/libatomic.so.1"
+        },
+        "pool": "main/g/gcc-12",
+        "sha256": "fc9bf713bea6a2bf6c7a5e9a1b7bdd3c40e2089eb88ad45cd3178a8ce8560272",
+        "copyright": null
+      },
       "libatspi2.0-0": {
         "copyright": "usr/share/doc/libatspi2.0-0/copyright",
         "deb": "libatspi2.0-0_2.44.0-3_amd64.deb",
@@ -766,6 +1462,15 @@
         },
         "pool": "main/a/at-spi2-core",
         "sha256": "93b243e9d8fb3de9ba78251cf3dec2c6b66836ea7329ae4026981ce8dda62de4"
+      },
+      "libavif13": {
+        "copyright": "usr/share/doc/libavif13/copyright",
+        "deb": "libavif13_0.9.3-3_amd64.deb",
+        "libraries": {
+          "libavif.so.13": "usr/lib/x86_64-linux-gnu/libavif.so.13"
+        },
+        "pool": "universe/liba/libavif",
+        "sha256": "c7b6af0c598ed4a7cad6ded2e759205014359bc67b5b08031c94e0ec22749f43"
       },
       "libblkid1": {
         "copyright": "usr/share/doc/libblkid1/copyright",
@@ -795,6 +1500,15 @@
         },
         "pool": "main/libb/libbsd",
         "sha256": "09367acdf59f28ffb71ba7bc36c516cff03b2765930cf9be7bb7ea7273e4c312"
+      },
+      "libbz2-1.0": {
+        "copyright": "usr/share/doc/libbz2-1.0/copyright",
+        "deb": "libbz2-1.0_1.0.8-5ubuntu0.1_amd64.deb",
+        "libraries": {
+          "libbz2.so.1.0": "lib/x86_64-linux-gnu/libbz2.so.1.0"
+        },
+        "pool": "main/b/bzip2",
+        "sha256": "2fd35bb1ac601fa1bf35da2fa08dba3541766ca791927342b5efcb18ef17aecb"
       },
       "libcairo-gobject2": {
         "copyright": "usr/share/doc/libcairo-gobject2/copyright",
@@ -832,6 +1546,15 @@
         "pool": "main/libd/libdatrie",
         "sha256": "7203107da01abcaf8f88db41e4ccc949285e20326edacdfe59ebb321a16026a0"
       },
+      "libdav1d5": {
+        "copyright": "usr/share/doc/libdav1d5/copyright",
+        "deb": "libdav1d5_0.9.2-1ubuntu0.1_amd64.deb",
+        "libraries": {
+          "libdav1d.so.5": "usr/lib/x86_64-linux-gnu/libdav1d.so.5"
+        },
+        "pool": "universe/d/dav1d",
+        "sha256": "8b6f76c2a254e828f6dfaff5c85e844eae5635b4a0f0ba632559bbb3ab9b42c8"
+      },
       "libdbus-1-3": {
         "copyright": "usr/share/doc/libdbus-1-3/copyright",
         "deb": "libdbus-1-3_1.12.20-2ubuntu4.3_amd64.deb",
@@ -850,6 +1573,42 @@
         "pool": "main/d/dbus-glib",
         "sha256": "eac07c361f81d846d877c606a98736137ecd04a36c33fdf53baa45693cea3f95"
       },
+      "libdrm-amdgpu1": {
+        "copyright": "usr/share/doc/libdrm-amdgpu1/copyright",
+        "deb": "libdrm-amdgpu1_2.4.113-2~ubuntu0.22.04.1_amd64.deb",
+        "libraries": {
+          "libdrm_amdgpu.so.1": "usr/lib/x86_64-linux-gnu/libdrm_amdgpu.so.1"
+        },
+        "pool": "main/libd/libdrm",
+        "sha256": "a284d1d55956ed2f5f1ece4e2df9104ff87052a6c27a8150574c30c757ecd4b8"
+      },
+      "libdrm-intel1": {
+        "copyright": "usr/share/doc/libdrm-intel1/copyright",
+        "deb": "libdrm-intel1_2.4.113-2~ubuntu0.22.04.1_amd64.deb",
+        "libraries": {
+          "libdrm_intel.so.1": "usr/lib/x86_64-linux-gnu/libdrm_intel.so.1"
+        },
+        "pool": "main/libd/libdrm",
+        "sha256": "465de8142e166a59d0c0d6857cd23b76d04ab2680b37fcd16cf4d2ce631f8f92"
+      },
+      "libdrm-nouveau2": {
+        "copyright": "usr/share/doc/libdrm-nouveau2/copyright",
+        "deb": "libdrm-nouveau2_2.4.113-2~ubuntu0.22.04.1_amd64.deb",
+        "libraries": {
+          "libdrm_nouveau.so.2": "usr/lib/x86_64-linux-gnu/libdrm_nouveau.so.2"
+        },
+        "pool": "main/libd/libdrm",
+        "sha256": "75ce233c7120443a15ab3e71829f7bf63258e6d2a025df366f54027d1d3e8d0c"
+      },
+      "libdrm-radeon1": {
+        "copyright": "usr/share/doc/libdrm-radeon1/copyright",
+        "deb": "libdrm-radeon1_2.4.113-2~ubuntu0.22.04.1_amd64.deb",
+        "libraries": {
+          "libdrm_radeon.so.1": "usr/lib/x86_64-linux-gnu/libdrm_radeon.so.1"
+        },
+        "pool": "main/libd/libdrm",
+        "sha256": "579b0d2ccc7800309277fabe517b71a4160b7f26c4745db8e0df25f80576aef7"
+      },
       "libdrm2": {
         "copyright": "usr/share/doc/libdrm2/copyright",
         "deb": "libdrm2_2.4.113-2~ubuntu0.22.04.1_amd64.deb",
@@ -859,6 +1618,60 @@
         "pool": "main/libd/libdrm",
         "sha256": "555925f1caedfd98d89bae3bc11b4fe3401c2c4817dbbafcab25e1144582e946"
       },
+      "libdw1": {
+        "copyright": "usr/share/doc/libdw1/copyright",
+        "deb": "libdw1_0.186-1ubuntu0.2_amd64.deb",
+        "libraries": {
+          "libdw.so.1": "usr/lib/x86_64-linux-gnu/libdw.so.1"
+        },
+        "pool": "main/e/elfutils",
+        "sha256": "f8607056e6932e506450af97b13066330b77c5a4e8f6b3d7cda53f011d31eac8"
+      },
+      "libedit2": {
+        "copyright": "usr/share/doc/libedit2/copyright",
+        "deb": "libedit2_3.1-20210910-1build1_amd64.deb",
+        "libraries": {
+          "libedit.so.2": "usr/lib/x86_64-linux-gnu/libedit.so.2"
+        },
+        "pool": "main/libe/libedit",
+        "sha256": "fb8783bdf0a59aaabf4e9b29192170f6cc17aa2eb94bc672c15add37ff39525b"
+      },
+      "libegl-mesa0": {
+        "copyright": "usr/share/doc/libegl-mesa0/copyright",
+        "deb": "libegl-mesa0_23.2.1-1ubuntu3.1~22.04.4_amd64.deb",
+        "libraries": {
+          "libEGL_mesa.so.0": "usr/lib/x86_64-linux-gnu/libEGL_mesa.so.0"
+        },
+        "pool": "main/m/mesa",
+        "sha256": "a65cb297871d6f99e61765f8afea72b1fd8a04f4e5b7c00e53b1ceb398f9488e"
+      },
+      "libegl1": {
+        "copyright": "usr/share/doc/libegl1/copyright",
+        "deb": "libegl1_1.4.0-1_amd64.deb",
+        "libraries": {
+          "libEGL.so.1": "usr/lib/x86_64-linux-gnu/libEGL.so.1"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "4a35c0e925e15a076e7ce11d7c76f8ecb16615fc347c2c09afa4c205a7ca8ec4"
+      },
+      "libelf1": {
+        "copyright": "usr/share/doc/libelf1/copyright",
+        "deb": "libelf1_0.186-1ubuntu0.2_amd64.deb",
+        "libraries": {
+          "libelf.so.1": "usr/lib/x86_64-linux-gnu/libelf.so.1"
+        },
+        "pool": "main/e/elfutils",
+        "sha256": "8a6e04ce4a2749b3c0938cb95064ffdf330bfeef62c8a69ba5a2391e7d1127e6"
+      },
+      "libenchant-2-2": {
+        "copyright": "usr/share/doc/libenchant-2-2/copyright",
+        "deb": "libenchant-2-2_2.3.2-1ubuntu2_amd64.deb",
+        "libraries": {
+          "libenchant-2.so.2": "usr/lib/x86_64-linux-gnu/libenchant-2.so.2"
+        },
+        "pool": "main/e/enchant-2",
+        "sha256": "0f5fccac14c38708b2ce95bb105552c7186c30b3f09fdc2f21ee2257906e0a80"
+      },
       "libepoxy0": {
         "copyright": "usr/share/doc/libepoxy0/copyright",
         "deb": "libepoxy0_1.5.10-1_amd64.deb",
@@ -867,6 +1680,24 @@
         },
         "pool": "main/libe/libepoxy",
         "sha256": "b074cde6aa853be14ec11148794bfeb2f55db41a9abdc0c99f18db97bb99e47b"
+      },
+      "libevdev2": {
+        "copyright": "usr/share/doc/libevdev2/copyright",
+        "deb": "libevdev2_1.12.1+dfsg-1_amd64.deb",
+        "libraries": {
+          "libevdev.so.2": "usr/lib/x86_64-linux-gnu/libevdev.so.2"
+        },
+        "pool": "main/libe/libevdev",
+        "sha256": "78895bf7fc3506bcf2e8aca1f2c777075c00365d2a7934033352b90d5447b86d"
+      },
+      "libevent-2.1-7": {
+        "copyright": "usr/share/doc/libevent-2.1-7/copyright",
+        "deb": "libevent-2.1-7_2.1.12-stable-1ubuntu0.3_amd64.deb",
+        "libraries": {
+          "libevent-2.1.so.7": "usr/lib/x86_64-linux-gnu/libevent-2.1.so.7"
+        },
+        "pool": "main/libe/libevent",
+        "sha256": "9caf67cf671fe535d3a708c50c4db6bdf701daae2973ed793a1f7c4f5d4cb5c5"
       },
       "libexpat1": {
         "copyright": "usr/share/doc/libexpat1/copyright",
@@ -913,6 +1744,15 @@
         "pool": "main/f/fribidi",
         "sha256": "75d7d833d35a0eef11501c542bd31c0b52fc937be0fcc08384674455439223a1"
       },
+      "libgav1-0": {
+        "copyright": "usr/share/doc/libgav1-0/copyright",
+        "deb": "libgav1-0_0.17.0-1build1_amd64.deb",
+        "libraries": {
+          "libgav1.so.0": "usr/lib/x86_64-linux-gnu/libgav1.so.0"
+        },
+        "pool": "universe/libg/libgav1",
+        "sha256": "000319b8be18170aa1cc7c3c61c163a851f57fbf3ef4308776b656e968ebe928"
+      },
       "libgbm1": {
         "copyright": "usr/share/doc/libgbm1/copyright",
         "deb": "libgbm1_23.2.1-1ubuntu3.1~22.04.4_amd64.deb",
@@ -950,6 +1790,42 @@
         "pool": "main/g/gdk-pixbuf",
         "sha256": "03b597793b3b8fc02256c6ae0eaff4801db5c1011a5f0d51db11712cdd52dd56"
       },
+      "libgl1": {
+        "copyright": "usr/share/doc/libgl1/copyright",
+        "deb": "libgl1_1.4.0-1_amd64.deb",
+        "libraries": {
+          "libGL.so.1": "usr/lib/x86_64-linux-gnu/libGL.so.1"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "4fb2bbff94bb1a59bbdb40041e7a8ab58db2a003a151f4055357af03f0b78666"
+      },
+      "libgl1-mesa-dri": {
+        "copyright": "usr/share/doc/libgl1-mesa-dri/copyright",
+        "deb": "libgl1-mesa-dri_23.2.1-1ubuntu3.1~22.04.4_amd64.deb",
+        "libraries": {
+          "swrast_dri.so": "usr/lib/x86_64-linux-gnu/dri/swrast_dri.so"
+        },
+        "pool": "main/m/mesa",
+        "sha256": "aaa8e52dcfad9c6875cd36207086bba2ab2d95903e83df6ce584053c11fbeb16"
+      },
+      "libglapi-mesa": {
+        "copyright": "usr/share/doc/libglapi-mesa/copyright",
+        "deb": "libglapi-mesa_23.2.1-1ubuntu3.1~22.04.4_amd64.deb",
+        "libraries": {
+          "libglapi.so.0": "usr/lib/x86_64-linux-gnu/libglapi.so.0"
+        },
+        "pool": "main/m/mesa",
+        "sha256": "bb9b515ea17ca816f878501d3b862c4bdfc3501482f96c9bbd8263bb402bc498"
+      },
+      "libgles2": {
+        "copyright": "usr/share/doc/libgles2/copyright",
+        "deb": "libgles2_1.4.0-1_amd64.deb",
+        "libraries": {
+          "libGLESv2.so.2": "usr/lib/x86_64-linux-gnu/libGLESv2.so.2"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "d69a414b91f420531e813b08a8b48e594312b29a3b666aa584f221ec19b07346"
+      },
       "libglib2.0-0": {
         "copyright": "usr/share/doc/libglib2.0-0/copyright",
         "deb": "libglib2.0-0_2.72.4-0ubuntu2.11_amd64.deb",
@@ -961,6 +1837,24 @@
         },
         "pool": "main/g/glib2.0",
         "sha256": "78352d59576a9d6113163a53e51dc4d521315e50f983817eac54eaf2f20fd018"
+      },
+      "libglvnd0": {
+        "copyright": "usr/share/doc/libglvnd0/copyright",
+        "deb": "libglvnd0_1.4.0-1_amd64.deb",
+        "libraries": {
+          "libGLdispatch.so.0": "usr/lib/x86_64-linux-gnu/libGLdispatch.so.0"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "6956d8be93b160b439a043141a061adfd54561d877423a956ace84d2fb3bfb4e"
+      },
+      "libglx0": {
+        "copyright": "usr/share/doc/libglx0/copyright",
+        "deb": "libglx0_1.4.0-1_amd64.deb",
+        "libraries": {
+          "libGLX.so.0": "usr/lib/x86_64-linux-gnu/libGLX.so.0"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "950068e8a3ad3905058d21a8c870c37989e48c0a537a7c57231c277af19f5395"
       },
       "libgpg-error0": {
         "copyright": "usr/share/doc/libgpg-error0/copyright",
@@ -980,6 +1874,70 @@
         "pool": "main/g/graphite2",
         "sha256": "fefc2bc510b80a7a2a8570352be4f0bf9e2d36d122d2c8316cfa008103a2a7e5"
       },
+      "libgstreamer-gl1.0-0": {
+        "copyright": "usr/share/doc/libgstreamer-gl1.0-0/copyright",
+        "deb": "libgstreamer-gl1.0-0_1.20.1-1ubuntu0.11_amd64.deb",
+        "libraries": {
+          "libgstgl-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstgl-1.0.so.0"
+        },
+        "pool": "main/g/gst-plugins-base1.0",
+        "sha256": "be25ee6e98e52ec5634e9588382b438cf3a505dc0aad1f1a35f19d3dd9d931d1"
+      },
+      "libgstreamer-plugins-bad1.0-0": {
+        "copyright": "usr/share/doc/libgstreamer-plugins-bad1.0-0/copyright",
+        "deb": "libgstreamer-plugins-bad1.0-0_1.20.3-0ubuntu1.1_amd64.deb",
+        "libraries": {
+          "libgstadaptivedemux-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstadaptivedemux-1.0.so.0",
+          "libgstbadaudio-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstbadaudio-1.0.so.0",
+          "libgstcodecparsers-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstcodecparsers-1.0.so.0",
+          "libgstcodecs-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstcodecs-1.0.so.0",
+          "libgstinsertbin-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstinsertbin-1.0.so.0",
+          "libgstisoff-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstisoff-1.0.so.0",
+          "libgstmpegts-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstmpegts-1.0.so.0",
+          "libgstplay-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstplay-1.0.so.0",
+          "libgstplayer-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstplayer-1.0.so.0",
+          "libgstsctp-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstsctp-1.0.so.0",
+          "libgsttranscoder-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgsttranscoder-1.0.so.0",
+          "libgsturidownloader-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgsturidownloader-1.0.so.0",
+          "libgstva-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstva-1.0.so.0",
+          "libgstwayland-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstwayland-1.0.so.0",
+          "libgstwebrtc-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstwebrtc-1.0.so.0"
+        },
+        "pool": "universe/g/gst-plugins-bad1.0",
+        "sha256": "2b463d51548419517e5356f3893faea386e4f40fb91af2eb0ae86e444d36b5dd"
+      },
+      "libgstreamer-plugins-base1.0-0": {
+        "copyright": "usr/share/doc/libgstreamer-plugins-base1.0-0/copyright",
+        "deb": "libgstreamer-plugins-base1.0-0_1.20.1-1ubuntu0.11_amd64.deb",
+        "libraries": {
+          "libgstallocators-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstallocators-1.0.so.0",
+          "libgstapp-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstapp-1.0.so.0",
+          "libgstaudio-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstaudio-1.0.so.0",
+          "libgstfft-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstfft-1.0.so.0",
+          "libgstpbutils-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstpbutils-1.0.so.0",
+          "libgstriff-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstriff-1.0.so.0",
+          "libgstrtp-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstrtp-1.0.so.0",
+          "libgstrtsp-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstrtsp-1.0.so.0",
+          "libgstsdp-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstsdp-1.0.so.0",
+          "libgsttag-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgsttag-1.0.so.0",
+          "libgstvideo-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstvideo-1.0.so.0"
+        },
+        "pool": "main/g/gst-plugins-base1.0",
+        "sha256": "c305a9376d0c0342ff3241f45acf28de5f2d80b3792329fc8b99d8d531f82498"
+      },
+      "libgstreamer1.0-0": {
+        "copyright": "usr/share/doc/libgstreamer1.0-0/copyright",
+        "deb": "libgstreamer1.0-0_1.20.3-0ubuntu1.3_amd64.deb",
+        "libraries": {
+          "libgstbase-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstbase-1.0.so.0",
+          "libgstcheck-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstcheck-1.0.so.0",
+          "libgstcontroller-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstcontroller-1.0.so.0",
+          "libgstnet-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstnet-1.0.so.0",
+          "libgstreamer-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgstreamer-1.0.so.0"
+        },
+        "pool": "main/g/gstreamer1.0",
+        "sha256": "8a9d5c0d0980c37ea6839e8653c9e3c6d2193155ea3b89b479fc4d4ec9613b98"
+      },
       "libgtk-3-0": {
         "copyright": "usr/share/doc/libgtk-3-0/copyright",
         "deb": "libgtk-3-0_3.24.33-1ubuntu2.2_amd64.deb",
@@ -990,6 +1948,24 @@
         "pool": "main/g/gtk+3.0",
         "sha256": "b22a6e211b0e79aeaf467773a6689abf96c3a524446528c8b54c80b5e165fe4a"
       },
+      "libgudev-1.0-0": {
+        "copyright": "usr/share/doc/libgudev-1.0-0/copyright",
+        "deb": "libgudev-1.0-0_237-2build1_amd64.deb",
+        "libraries": {
+          "libgudev-1.0.so.0": "usr/lib/x86_64-linux-gnu/libgudev-1.0.so.0"
+        },
+        "pool": "main/libg/libgudev",
+        "sha256": "a6683b34922bbf31c93e4903eb796d357ea0909b212a453f2c361c2919f108d8"
+      },
+      "libharfbuzz-icu0": {
+        "copyright": "usr/share/doc/libharfbuzz-icu0/copyright",
+        "deb": "libharfbuzz-icu0_2.7.4-1ubuntu3.2_amd64.deb",
+        "libraries": {
+          "libharfbuzz-icu.so.0": "usr/lib/x86_64-linux-gnu/libharfbuzz-icu.so.0"
+        },
+        "pool": "main/h/harfbuzz",
+        "sha256": "3092733c4b6df2f280551f694b5390f944fa4fced15392e54526d8611c6d5ab3"
+      },
       "libharfbuzz0b": {
         "copyright": "usr/share/doc/libharfbuzz0b/copyright",
         "deb": "libharfbuzz0b_2.7.4-1ubuntu3.2_amd64.deb",
@@ -999,6 +1975,38 @@
         "pool": "main/h/harfbuzz",
         "sha256": "e895a3c842c60296549d09c2ffafb4098b853e501e28dc8de710b90357007616"
       },
+      "libhyphen0": {
+        "copyright": "usr/share/doc/libhyphen0/copyright",
+        "deb": "libhyphen0_2.8.8-7build2_amd64.deb",
+        "libraries": {
+          "libhyphen.so.0": "usr/lib/x86_64-linux-gnu/libhyphen.so.0"
+        },
+        "pool": "main/h/hyphen",
+        "sha256": "28bc160238de45de1edb301f303503ebf6a4c1f74282146038d8a0ba102bf478"
+      },
+      "libicu70": {
+        "copyright": "usr/share/doc/libicu70/copyright",
+        "deb": "libicu70_70.1-2ubuntu1.2_amd64.deb",
+        "libraries": {
+          "libicudata.so.70": "usr/lib/x86_64-linux-gnu/libicudata.so.70",
+          "libicui18n.so.70": "usr/lib/x86_64-linux-gnu/libicui18n.so.70",
+          "libicuio.so.70": "usr/lib/x86_64-linux-gnu/libicuio.so.70",
+          "libicutest.so.70": "usr/lib/x86_64-linux-gnu/libicutest.so.70",
+          "libicutu.so.70": "usr/lib/x86_64-linux-gnu/libicutu.so.70",
+          "libicuuc.so.70": "usr/lib/x86_64-linux-gnu/libicuuc.so.70"
+        },
+        "pool": "main/i/icu",
+        "sha256": "32669b090f1451b81f79b41995889f9c8e4594debacb081e2f08d6b0d01357c0"
+      },
+      "libidn2-0": {
+        "copyright": "usr/share/doc/libidn2-0/copyright",
+        "deb": "libidn2-0_2.3.2-2build1_amd64.deb",
+        "libraries": {
+          "libidn2.so.0": "usr/lib/x86_64-linux-gnu/libidn2.so.0"
+        },
+        "pool": "main/libi/libidn2",
+        "sha256": "bc935e1871aa4a75d3f4ff549af32b7316aecfbea2200d85055878767b8398c8"
+      },
       "libjpeg-turbo8": {
         "copyright": "usr/share/doc/libjpeg-turbo8/copyright",
         "deb": "libjpeg-turbo8_2.1.2-0ubuntu1_amd64.deb",
@@ -1007,6 +2015,24 @@
         },
         "pool": "main/libj/libjpeg-turbo",
         "sha256": "bb9538fa94f06bf6b7907105439f0a0a30e3ec27030832820a6c2cc2dc6578a8"
+      },
+      "liblcms2-2": {
+        "copyright": "usr/share/doc/liblcms2-2/copyright",
+        "deb": "liblcms2-2_2.12~rc1-2ubuntu0.1_amd64.deb",
+        "libraries": {
+          "liblcms2.so.2": "usr/lib/x86_64-linux-gnu/liblcms2.so.2"
+        },
+        "pool": "main/l/lcms2",
+        "sha256": "4e74357c16f3b8a833dafab18aaadef6bfe5bda17730fa8afa2e85c24025a7d5"
+      },
+      "libllvm15": {
+        "copyright": "usr/share/doc/libllvm15/copyright",
+        "deb": "libllvm15_15.0.7-0ubuntu0.22.04.3_amd64.deb",
+        "libraries": {
+          "libLLVM-15.so.1": "usr/lib/x86_64-linux-gnu/libLLVM-15.so.1"
+        },
+        "pool": "main/l/llvm-toolchain-15",
+        "sha256": "96798f618e4071f7fa684037bd0bb88f15b4e8f2c80cbb64267aa39fe8a8a5ec"
       },
       "liblz4-1": {
         "copyright": "usr/share/doc/liblz4-1/copyright",
@@ -1026,6 +2052,15 @@
         "pool": "main/x/xz-utils",
         "sha256": "a88fca7506963c443c42a578db6c35424336ae28abcdaa60c89f06d30aeb625b"
       },
+      "libmanette-0.2-0": {
+        "copyright": "usr/share/doc/libmanette-0.2-0/copyright",
+        "deb": "libmanette-0.2-0_0.2.6-3build1_amd64.deb",
+        "libraries": {
+          "libmanette-0.2.so.0": "usr/lib/x86_64-linux-gnu/libmanette-0.2.so.0"
+        },
+        "pool": "main/libm/libmanette",
+        "sha256": "be748db6a053825c7bb20a0272f2b2db6c46595073b91e7c792d63813bfeb00d"
+      },
       "libmd0": {
         "copyright": "usr/share/doc/libmd0/copyright",
         "deb": "libmd0_1.0.4-1build1_amd64.deb",
@@ -1043,6 +2078,15 @@
         },
         "pool": "main/u/util-linux",
         "sha256": "9f69b37420731477105d94c6bf2139437be04bef7c46ba7ffcaf3741e301bdba"
+      },
+      "libnghttp2-14": {
+        "copyright": "usr/share/doc/libnghttp2-14/copyright",
+        "deb": "libnghttp2-14_1.43.0-1ubuntu0.5_amd64.deb",
+        "libraries": {
+          "libnghttp2.so.14": "usr/lib/x86_64-linux-gnu/libnghttp2.so.14"
+        },
+        "pool": "main/n/nghttp2",
+        "sha256": "90f65947b8212c312e1b3e89602ec4821cce1ea549cab153204c8ef5e7083d26"
       },
       "libnspr4": {
         "copyright": "usr/share/doc/libnspr4/copyright",
@@ -1070,6 +2114,34 @@
         "pool": "main/n/nss",
         "sha256": "75f3879ab9969a930b5bf4b9229345d57e2ebe310ad8ce58c9d91393d823b236"
       },
+      "libopengl0": {
+        "copyright": "usr/share/doc/libopengl0/copyright",
+        "deb": "libopengl0_1.4.0-1_amd64.deb",
+        "libraries": {
+          "libOpenGL.so.0": "usr/lib/x86_64-linux-gnu/libOpenGL.so.0"
+        },
+        "pool": "main/libg/libglvnd",
+        "sha256": "486473b82c475d8137d2a061adb22fbcd1d681936e9d85a3ca7f8b4b83e2ccde"
+      },
+      "libopus0": {
+        "copyright": "usr/share/doc/libopus0/copyright",
+        "deb": "libopus0_1.3.1-0.1build2_amd64.deb",
+        "libraries": {
+          "libopus.so.0": "usr/lib/x86_64-linux-gnu/libopus.so.0"
+        },
+        "pool": "main/o/opus",
+        "sha256": "73225bff2be1b5ef888d00d680f44741e67a096932bd0854db8da7d5488603b5"
+      },
+      "liborc-0.4-0": {
+        "copyright": "usr/share/doc/liborc-0.4-0/copyright",
+        "deb": "liborc-0.4-0_0.4.32-2ubuntu0.1_amd64.deb",
+        "libraries": {
+          "liborc-0.4.so.0": "usr/lib/x86_64-linux-gnu/liborc-0.4.so.0",
+          "liborc-test-0.4.so.0": "usr/lib/x86_64-linux-gnu/liborc-test-0.4.so.0"
+        },
+        "pool": "main/o/orc",
+        "sha256": "aa00082a0d8552193f2390288bf51e6d47b516a0795137caaa690a3f04fb66f2"
+      },
       "libpango-1.0-0": {
         "copyright": "usr/share/doc/libpango-1.0-0/copyright",
         "deb": "libpango-1.0-0_1.50.6+ds-2ubuntu1.1_amd64.deb",
@@ -1096,6 +2168,15 @@
         },
         "pool": "main/p/pango1.0",
         "sha256": "393fd99987d8f791b37712fdc83b49707ca4ae48badcf57f34fd4ed7305827ab"
+      },
+      "libpciaccess0": {
+        "copyright": "usr/share/doc/libpciaccess0/copyright",
+        "deb": "libpciaccess0_0.16-3_amd64.deb",
+        "libraries": {
+          "libpciaccess.so.0": "usr/lib/x86_64-linux-gnu/libpciaccess.so.0"
+        },
+        "pool": "main/libp/libpciaccess",
+        "sha256": "0f3c826d6cd56b7b46550d952709b8ede9f2636b98698da40a2054768ebdcffc"
       },
       "libpcre2-8-0": {
         "copyright": "usr/share/doc/libpcre2-8-0/copyright",
@@ -1133,6 +2214,15 @@
         "pool": "main/libp/libpng1.6",
         "sha256": "f0e18c46205e6b1bf9eb20ed97037c128f03cf27c1ff818f442a9cc173f8a002"
       },
+      "libpsl5": {
+        "copyright": "usr/share/doc/libpsl5/copyright",
+        "deb": "libpsl5_0.21.0-1.2build2_amd64.deb",
+        "libraries": {
+          "libpsl.so.5": "usr/lib/x86_64-linux-gnu/libpsl.so.5"
+        },
+        "pool": "main/libp/libpsl",
+        "sha256": "cd29dee0eac2bdf3f944f47b3926993827dc6b3710251df76006fab2fd09f7e1"
+      },
       "libselinux1": {
         "copyright": "usr/share/doc/libselinux1/copyright",
         "deb": "libselinux1_3.3-1build2_amd64.deb",
@@ -1141,6 +2231,15 @@
         },
         "pool": "main/libs/libselinux",
         "sha256": "b96c6b40ee2388bd51341cb11c0f1d5bcca29b9180b6e3a77a06b881f2913f7e"
+      },
+      "libsensors5": {
+        "copyright": "usr/share/doc/libsensors5/copyright",
+        "deb": "libsensors5_3.6.0-7ubuntu1_amd64.deb",
+        "libraries": {
+          "libsensors.so.5": "usr/lib/x86_64-linux-gnu/libsensors.so.5"
+        },
+        "pool": "main/l/lm-sensors",
+        "sha256": "8059077962c3109ac789dd16dcd0e68fdfce9e398cded0881803d677963f8d5f"
       },
       "libsqlite3-0": {
         "copyright": "usr/share/doc/libsqlite3-0/copyright",
@@ -1208,6 +2307,27 @@
         "pool": "main/s/systemd",
         "sha256": "e6bf821bc82eb05ba44692242a4da43b34b65ce137c0c4a46986bb122a4624ef"
       },
+      "libunistring2": {
+        "copyright": "usr/share/doc/libunistring2/copyright",
+        "deb": "libunistring2_1.0-1_amd64.deb",
+        "libraries": {
+          "libunistring.so.2": "usr/lib/x86_64-linux-gnu/libunistring.so.2"
+        },
+        "pool": "main/libu/libunistring",
+        "sha256": "988fb59de6a0a313844277e8a6e45d3dc16f5ea75a603a46b16b936426f0ac65"
+      },
+      "libunwind8": {
+        "copyright": "usr/share/doc/libunwind8/copyright",
+        "deb": "libunwind8_1.3.2-2build2.1_amd64.deb",
+        "libraries": {
+          "libunwind-coredump.so.0": "usr/lib/x86_64-linux-gnu/libunwind-coredump.so.0",
+          "libunwind-ptrace.so.0": "usr/lib/x86_64-linux-gnu/libunwind-ptrace.so.0",
+          "libunwind-x86_64.so.8": "usr/lib/x86_64-linux-gnu/libunwind-x86_64.so.8",
+          "libunwind.so.8": "usr/lib/x86_64-linux-gnu/libunwind.so.8"
+        },
+        "pool": "main/libu/libunwind",
+        "sha256": "781e3eb86986ab93e8b4866fc571fdec780c3d9a8b56b490e9c2f10fb90978ce"
+      },
       "libuuid1": {
         "copyright": "usr/share/doc/libuuid1/copyright",
         "deb": "libuuid1_2.37.2-4ubuntu3.6_amd64.deb",
@@ -1216,6 +2336,24 @@
         },
         "pool": "main/u/util-linux",
         "sha256": "97eaa1090c2e7ddaad55d58f9d0d7907d64b70f89228405d68a7ce7d56a89d67"
+      },
+      "libva-drm2": {
+        "copyright": "usr/share/doc/libva-drm2/copyright",
+        "deb": "libva-drm2_2.14.0-1_amd64.deb",
+        "libraries": {
+          "libva-drm.so.2": "usr/lib/x86_64-linux-gnu/libva-drm.so.2"
+        },
+        "pool": "universe/libv/libva",
+        "sha256": "c409075cc49011919d364cd20a729d02a212fb86fbd617146b47e2243e5ec318"
+      },
+      "libva2": {
+        "copyright": "usr/share/doc/libva2/copyright",
+        "deb": "libva2_2.14.0-1_amd64.deb",
+        "libraries": {
+          "libva.so.2": "usr/lib/x86_64-linux-gnu/libva.so.2"
+        },
+        "pool": "universe/libv/libva",
+        "sha256": "30da2b3d7c066137116cb0c69c68d2709e6352bea0706ae54fadb89af24463fb"
       },
       "libwayland-client0": {
         "copyright": "usr/share/doc/libwayland-client0/copyright",
@@ -1253,6 +2391,33 @@
         "pool": "main/w/wayland",
         "sha256": "b5d514dc17edac6b93ba2476d90806337ca4afcc914952a7e78af2e5cd0c4a7b"
       },
+      "libwebp7": {
+        "copyright": "usr/share/doc/libwebp7/copyright",
+        "deb": "libwebp7_1.2.2-2ubuntu0.22.04.2_amd64.deb",
+        "libraries": {
+          "libwebp.so.7": "usr/lib/x86_64-linux-gnu/libwebp.so.7"
+        },
+        "pool": "main/libw/libwebp",
+        "sha256": "c24f4ed7a866aef76652027f07376f00e5e83f308b1f2c4faa1ee6ae8b7f2cfc"
+      },
+      "libwebpdemux2": {
+        "copyright": "usr/share/doc/libwebpdemux2/copyright",
+        "deb": "libwebpdemux2_1.2.2-2ubuntu0.22.04.2_amd64.deb",
+        "libraries": {
+          "libwebpdemux.so.2": "usr/lib/x86_64-linux-gnu/libwebpdemux.so.2"
+        },
+        "pool": "main/libw/libwebp",
+        "sha256": "04f7631370f23050030c3180b1f6694a7d8008173d84a23a78ab8c8582a3a795"
+      },
+      "libwebpmux3": {
+        "copyright": "usr/share/doc/libwebpmux3/copyright",
+        "deb": "libwebpmux3_1.2.2-2ubuntu0.22.04.2_amd64.deb",
+        "libraries": {
+          "libwebpmux.so.3": "usr/lib/x86_64-linux-gnu/libwebpmux.so.3"
+        },
+        "pool": "main/libw/libwebp",
+        "sha256": "9c1cbe1c06be96e91f104d48ac37058ecbc5503bea3e51bd0eb0e6da6462f140"
+      },
       "libx11-6": {
         "copyright": "usr/share/doc/libx11-6/copyright",
         "deb": "libx11-6_1.7.5-1ubuntu0.4_amd64.deb",
@@ -1280,6 +2445,33 @@
         "pool": "main/libx/libxau",
         "sha256": "551fa4101394af894f5f401285eeca9756da94bb31ecb08ed36a549ec580cd10"
       },
+      "libxcb-dri2-0": {
+        "copyright": "usr/share/doc/libxcb-dri2-0/copyright",
+        "deb": "libxcb-dri2-0_1.14-3ubuntu3_amd64.deb",
+        "libraries": {
+          "libxcb-dri2.so.0": "usr/lib/x86_64-linux-gnu/libxcb-dri2.so.0"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "b407841216a9d36d2f688bc108ff23fca9daeccc763844eb532c4ec3b46379d9"
+      },
+      "libxcb-dri3-0": {
+        "copyright": "usr/share/doc/libxcb-dri3-0/copyright",
+        "deb": "libxcb-dri3-0_1.14-3ubuntu3_amd64.deb",
+        "libraries": {
+          "libxcb-dri3.so.0": "usr/lib/x86_64-linux-gnu/libxcb-dri3.so.0"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "88f306f8421abb5e0a70057925405b98162e6ade8fa2e9cdf67f798012e39b7f"
+      },
+      "libxcb-present0": {
+        "copyright": "usr/share/doc/libxcb-present0/copyright",
+        "deb": "libxcb-present0_1.14-3ubuntu3_amd64.deb",
+        "libraries": {
+          "libxcb-present.so.0": "usr/lib/x86_64-linux-gnu/libxcb-present.so.0"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "8039b58072834435f37269416597ca5f09231acad134a9658f3a2ea0386a162c"
+      },
       "libxcb-randr0": {
         "copyright": "usr/share/doc/libxcb-randr0/copyright",
         "deb": "libxcb-randr0_1.14-3ubuntu3_amd64.deb",
@@ -1306,6 +2498,24 @@
         },
         "pool": "main/libx/libxcb",
         "sha256": "6d86c9ea2666276c862e64e8a1daa6cb1dd3e4da5ad9165eeb2507311c8a09bd"
+      },
+      "libxcb-sync1": {
+        "copyright": "usr/share/doc/libxcb-sync1/copyright",
+        "deb": "libxcb-sync1_1.14-3ubuntu3_amd64.deb",
+        "libraries": {
+          "libxcb-sync.so.1": "usr/lib/x86_64-linux-gnu/libxcb-sync.so.1"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "81281149575a3e2cfee5629150bd5a7e52b2c16ed0d6c86b96108b520ab154b8"
+      },
+      "libxcb-xfixes0": {
+        "copyright": "usr/share/doc/libxcb-xfixes0/copyright",
+        "deb": "libxcb-xfixes0_1.14-3ubuntu3_amd64.deb",
+        "libraries": {
+          "libxcb-xfixes.so.0": "usr/lib/x86_64-linux-gnu/libxcb-xfixes.so.0"
+        },
+        "pool": "main/libx/libxcb",
+        "sha256": "c5fdfad628e4ccdc663fcb391d72a2510a8788dc680c070c76cea3e501791756"
       },
       "libxcb1": {
         "copyright": "usr/share/doc/libxcb1/copyright",
@@ -1397,6 +2607,15 @@
         "pool": "main/libx/libxkbcommon",
         "sha256": "a0470edb237d52b71ad41f755c043164abed01423585ed5ea19525b3baaf84f7"
       },
+      "libxml2": {
+        "copyright": "usr/share/doc/libxml2/copyright",
+        "deb": "libxml2_2.9.13+dfsg-1ubuntu0.14_amd64.deb",
+        "libraries": {
+          "libxml2.so.2": "usr/lib/x86_64-linux-gnu/libxml2.so.2"
+        },
+        "pool": "main/libx/libxml2",
+        "sha256": "16e395b2c52d6ab232053468febc69f0876956ec2fae357a941a2a8dab36574f"
+      },
       "libxrandr2": {
         "copyright": "usr/share/doc/libxrandr2/copyright",
         "deb": "libxrandr2_1.5.2-1build1_amd64.deb",
@@ -1415,6 +2634,25 @@
         "pool": "main/libx/libxrender",
         "sha256": "ce28aa1271c0c7cfd8e86c73b38a4e9d5267f146679498baa1f8a2b0afaae6ab"
       },
+      "libxshmfence1": {
+        "copyright": "usr/share/doc/libxshmfence1/copyright",
+        "deb": "libxshmfence1_1.3-1build4_amd64.deb",
+        "libraries": {
+          "libxshmfence.so.1": "usr/lib/x86_64-linux-gnu/libxshmfence.so.1"
+        },
+        "pool": "main/libx/libxshmfence",
+        "sha256": "d51ed6fc3932038ebfa0e59065184c715e27ea2cd910cf0a300cfe24cffd744c"
+      },
+      "libxslt1.1": {
+        "copyright": "usr/share/doc/libxslt1.1/copyright",
+        "deb": "libxslt1.1_1.1.34-4ubuntu0.22.04.5_amd64.deb",
+        "libraries": {
+          "libexslt.so.0": "usr/lib/x86_64-linux-gnu/libexslt.so.0",
+          "libxslt.so.1": "usr/lib/x86_64-linux-gnu/libxslt.so.1"
+        },
+        "pool": "main/libx/libxslt",
+        "sha256": "5e50bc83e9365942cf63272d8a45ce71170aaf4a1a4e3c4b30f591f6194d77ef"
+      },
       "libxtst6": {
         "copyright": "usr/share/doc/libxtst6/copyright",
         "deb": "libxtst6_1.2.3-1ubuntu0.22.04.1_amd64.deb",
@@ -1423,6 +2661,15 @@
         },
         "pool": "main/libx/libxtst",
         "sha256": "1cda20d06d364fbe534755cfbe60e387fcecac537e7ab5b8c7a9e83bffd911f8"
+      },
+      "libyuv0": {
+        "copyright": "usr/share/doc/libyuv0/copyright",
+        "deb": "libyuv0_0.0~git20220104.b91df1a-2_amd64.deb",
+        "libraries": {
+          "libyuv.so.0": "usr/lib/x86_64-linux-gnu/libyuv.so.0"
+        },
+        "pool": "universe/liby/libyuv",
+        "sha256": "db4c34e67ab9d2f745f5f1934bc23f7db5d0a1d31910cf58f9695a3078a997b7"
       },
       "libzstd1": {
         "copyright": "usr/share/doc/libzstd1/copyright",

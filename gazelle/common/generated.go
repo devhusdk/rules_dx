@@ -245,6 +245,28 @@ func onlyValue(want any) attrCheck {
 	return func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool { return SameExpr(value, expr) }
 }
 
+func sortedSubsetOf(all []string) attrCheck {
+	return func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		list, ok := value.(*build.ListExpr)
+		if !ok {
+			return false
+		}
+		next := 0
+		for _, item := range list.List {
+			text, isText := item.(*build.StringExpr)
+			if !isText {
+				return false
+			}
+			at := slices.Index(all[next:], text.Value)
+			if at < 0 {
+				return false
+			}
+			next += at + 1
+		}
+		return len(list.List) > 0
+	}
+}
+
 func textValue(match func(args language.GenerateArgs, r *rule.Rule, value string) bool) attrCheck {
 	return func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
 		text, ok := value.(*build.StringExpr)
@@ -340,7 +362,7 @@ var writtenAttrs = map[string]attrCheck{
 		return runsOwnSpec(ExprSources(args.File, r.Attr("srcs")), r.AttrStrings("args")) && SameExpr(value, rule.ExprFromValue(r.AttrStrings("args")))
 	}, "ruby_test"),
 	"aspect_hints":     func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
-	"browsers":         ofKinds(anyOf(onlyValue([]string{"chromium"}), onlyValue([]string{"firefox"}), onlyValue(vitestEngines)), "javascript_test", "typescript_test"),
+	"browsers":         ofKinds(sortedSubsetOf(vitestEngines), "javascript_test", "typescript_test"),
 	"bundle_id":        anyValue,
 	"compile_data":     ofKinds(anyValue, rustCrateKinds...),
 	"copied_resources": ofKinds(anyValue, swiftKinds...),

@@ -28,6 +28,7 @@ const project = (packages) => {
 				browserVersion: "1.2",
 			},
 			{ name: "firefox", revision: "9" },
+			{ name: "webkit", revision: "11" },
 		],
 	});
 	return root;
@@ -59,7 +60,7 @@ for (const { packages, name, version } of cases) {
 		name,
 		version,
 		browserVersion: "1.2",
-		revisions: { chromium: "7", firefox: "9" },
+		revisions: { chromium: "7", firefox: "9", webkit: "11" },
 	});
 }
 assert.throws(
@@ -73,10 +74,11 @@ assert.deepEqual(marked("chromium_headless_shell-7"), {
 	revision: "7",
 });
 assert.deepEqual(marked("firefox-9"), { engine: "firefox", revision: "9" });
+assert.deepEqual(marked("webkit-11"), { engine: "webkit", revision: "11" });
 const found = {
 	name: "@vitest/browser-playwright",
 	version: "4.0.0",
-	revisions: { chromium: "7", firefox: "9" },
+	revisions: { chromium: "7", firefox: "9", webkit: "11" },
 };
 assert.equal(mismatch({ engine: "chromium", revision: "7" }, found), null);
 assert.equal(mismatch({ engine: "firefox", revision: "9" }, found), null);

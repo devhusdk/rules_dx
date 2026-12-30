@@ -14,6 +14,7 @@ const pinned = {
 	revisions: {
 		chromium: process.env.DX_PLAYWRIGHT_CHROMIUM_REVISION,
 		firefox: process.env.DX_PLAYWRIGHT_FIREFOX_REVISION,
+		webkit: process.env.DX_PLAYWRIGHT_WEBKIT_REVISION,
 	},
 	version: process.env.DX_PLAYWRIGHT_VERSION,
 };

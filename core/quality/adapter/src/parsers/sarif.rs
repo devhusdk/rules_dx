@@ -125,12 +125,12 @@ fn parse_reference(tool: &'static str, base: &Url, text: &str) -> Result<Url, Pa
     Ok(url)
 }
 
-pub(super) fn file_url_path(url: &Url) -> Result<String, dx_path_core::UriError> {
+pub(super) fn file_url_path(url: &Url) -> Result<String, dx_uri::UriError> {
     match url.host_str() {
         None | Some("") if url.query().is_none() && url.fragment().is_none() => {
             Ok(uri_path(url.path()))
         }
-        _ => dx_path_core::uri_to_path(url.as_str())
+        _ => dx_uri::uri_to_path(url.as_str())
             .map(|path| path.to_string_lossy().replace(MAIN_SEPARATOR, "/")),
     }
 }

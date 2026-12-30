@@ -14,7 +14,7 @@ rust_library(
     ],
     crate_name = "lsp_check",
     deps = [
-        "//cli/path_core:dx_path_core",
+        "//cli/uri:dx_uri",
         "@dx_crates//serde_json",
     ],
 )
@@ -62,9 +62,9 @@ rust_test(
     data = [":fake_server"],
     env = {"DX_FAKE_LSP_SERVER": "$(rlocationpath :fake_server)"},
     deps = [
-        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
+        "//cli/uri:dx_uri",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],

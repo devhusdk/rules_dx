@@ -1,4 +1,4 @@
-Upstream: held (prettier/plugin-php)
+Upstream: prettier/plugin-php#2567, held (prettier/plugin-php)
 Why: A shebang line is inline text to the parser, so the line break after `<?php` was lost and a file with several statements gained a blank line at its end.
 
 --- src/parser.mjs

@@ -1,4 +1,4 @@
-Upstream: held (grpc/grpc)
+Upstream: grpc/grpc#43933, grpc/grpc#43964, held (grpc/grpc)
 Why: clang-cl warned about the ANSI WSASocketA, a variable nothing reads and a mutex it could not follow. No socket passes a protocol struct, so WSASocketW does the same
 diff --git a/src/core/lib/event_engine/windows/grpc_polled_fd_windows.cc b/src/core/lib/event_engine/windows/grpc_polled_fd_windows.cc
 --- a/src/core/lib/event_engine/windows/grpc_polled_fd_windows.cc

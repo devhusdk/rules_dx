@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#238, bazelbuild/rules_rust#4687
 Why: rustc gets the deployment target of the C++ toolchain for a crate that it does not link too, so the objects of a `rust_library` have the same minimum OS version as the C++ objects and the binary around them. Without it they get the default version of rustc
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl

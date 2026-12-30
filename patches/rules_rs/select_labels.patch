@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rs)
+Upstream: hermeticbuild/rules_rs#469, held (hermeticbuild/rules_rs)
 Why: `all_crate_deps` calls `select()` in the user's package, so the platform keys it takes from the crate hub have to be canonical labels; an apparent `@rules_rs` or `@rules_rust` label fails there when the user's module has no `bazel_dep` on rules_rs
 --- a/rs/private/select_utils.bzl
 +++ b/rs/private/select_utils.bzl

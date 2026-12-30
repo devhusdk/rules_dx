@@ -191,6 +191,23 @@ fn issues(listed: &[Value], pending: &[u64]) -> Result<Users, String> {
     Ok(named)
 }
 
+pub(crate) fn unpublished(prebuilt: &Value) -> Result<Users, String> {
+    let mut named = Users::new();
+    let Some(listed) = prebuilt.get("unpublished") else {
+        return Ok(named);
+    };
+    let by_tool: BTreeMap<String, BTreeMap<String, u64>> =
+        serde_json::from_value(listed.clone())
+            .map_err(|error| format!("prebuilt.json unpublished: {error}"))?;
+    for (tool, by_platform) in by_tool {
+        for (platform, issue) in by_platform {
+            let user = format!("the unpublished prebuilt {tool} {platform}");
+            let _: bool = named.entry(issue).or_default().insert(user);
+        }
+    }
+    Ok(named)
+}
+
 pub(crate) fn closed_issues(github: &GitHub, named: Users) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     for (issue, users) in named {

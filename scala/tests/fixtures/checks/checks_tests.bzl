@@ -6,7 +6,7 @@ load("//scala:defs.bzl", "scala_bench", "scala_binary", "scala_fuzz_test", "scal
 visibility(["//scala/tests/fixtures/checks"])
 
 _SHARDS = {"format": ["scala"], "lint": ["scala", "text"], "typecheck": ["scala"]}
-_WITH_JAVA_SHARDS = {"format": ["jvm", "scala"], "lint": ["jvm", "scala", "text"], "typecheck": ["scala"]}
+_WITH_JAVA_SHARDS = {"format": ["jvm", "scala"], "lint": ["bytecode", "jvm", "scala", "text"], "typecheck": ["scala"]}
 _SCALATEST = [
     "@maven//:org_scalactic_scalactic_2_13",
     "@maven//:org_scalatest_scalatest_compatible",

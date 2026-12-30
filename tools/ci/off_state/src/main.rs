@@ -15,8 +15,7 @@ mod state;
 
 const OWN_WORKFLOW: &str = ".github/workflows/switched-off.yml";
 
-const USAGE: &str =
-    "usage: off_state_bin PENDING_ISSUES OFF_JSON PLATFORMS_JSON WORKFLOW... -- LANG_JSON...";
+const USAGE: &str = "usage: off_state_bin PENDING_ISSUES OFF_JSON PLATFORMS_JSON PREBUILT_JSON WORKFLOW... -- LANG_JSON...";
 
 fn main() -> ExitCode {
     let problems = run().unwrap_or_else(|error| vec![error]);
@@ -41,7 +40,7 @@ fn read(path: &str) -> Result<String, String> {
 fn run() -> Result<Vec<String>, String> {
     let args: Vec<String> = env::args().skip(1).collect();
     let mut lists = args.split(|arg| arg == "--");
-    let (Some([pending, off, platforms, workflows @ ..]), Some(manifests), None) =
+    let (Some([pending, off, platforms, prebuilt, workflows @ ..]), Some(manifests), None) =
         (lists.next(), lists.next(), lists.next())
     else {
         return Err(USAGE.to_owned());
@@ -63,6 +62,7 @@ fn run() -> Result<Vec<String>, String> {
         .map(|path| json(path))
         .collect::<Result<Vec<_>, String>>()?;
     let claims = evidence::claims(&manifests, &json(platforms)?)?;
+    let unpublished = state::unpublished(&json(prebuilt)?)?;
     let pypi = Client::new(Settings::default()).map_err(|error| error.to_string())?;
     let token = env::var("GITHUB_TOKEN").ok();
     let github = GitHub::from_env(token, Path::new("."), Path::new("git"));
@@ -74,6 +74,7 @@ fn run() -> Result<Vec<String>, String> {
         OWN_WORKFLOW,
         Utc::now(),
     )?;
+    problems.extend(state::closed_issues(&github, unpublished)?);
     problems.extend(evidence::problems(&github, &pypi, evidence::PYPI, claims)?);
     Ok(problems)
 }

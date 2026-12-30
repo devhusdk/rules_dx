@@ -1,5 +1,7 @@
 import path from "node:path";
-import ts from "typescript";
+import { loadTypeScript, serve } from "./tsc_serve.mjs";
+
+const ts = loadTypeScript(import.meta.url);
 
 const JAVASCRIPT = /\.[cm]?jsx?$/;
 const TYPESCRIPT = /(?<!\.d)\.(?:([cm]?)ts|tsx)$/;
@@ -262,7 +264,7 @@ function main(args) {
 		ts.sys.write(
 			text.replace(UNTYPED_JAVASCRIPT, `$&${UNTYPED_JAVASCRIPT_HINT}`),
 		);
-		process.exitCode = status;
+		return status;
 	};
 	const options = compiled?.getCompilerOptions();
 	if (
@@ -283,14 +285,14 @@ function main(args) {
 	if (errors.length > 0) {
 		const report = ts.createDiagnosticReporter(ts.sys, options.pretty);
 		ts.sortAndDeduplicateDiagnostics(errors).forEach(report);
-		process.exitCode = status;
-		return;
+		return status;
 	}
 	if (!options.noEmit) {
 		for (const file of new Set(unnamed.map((diagnostic) => diagnostic.file))) {
 			writeDeclarations(compiled, file);
 		}
 	}
+	return 0;
 }
 
-main(process.argv.slice(2));
+await serve(main);

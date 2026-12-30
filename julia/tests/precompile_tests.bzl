@@ -1,6 +1,9 @@
 """Test rules for the precompile step and the JuliaInfo of Julia libraries."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:failure_test.bzl", "failure_test_rule")
+load("//core:platform_analysistest.bzl", "platform_actions_test")
+load("//core:platform_key.bzl", "except_on")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH", "JuliaInfo")
 
 visibility(["//julia/tests", "//julia/tests/fixtures/hello"])
@@ -81,6 +84,45 @@ def julia_forwarded_info_test(name, target, package):
         package = package,
         target_compatible_with = JULIA_COMPATIBLE_WITH,
     )
+
+def _not_precompiled(env, actions):
+    asserts.false(env, "JuliaPrecompile" in [action.mnemonic for action in actions], "a library is precompiled for another platform than the one that runs Julia")
+
+def _for_platform(platform):
+    return {"//command_line_option:platforms": [str(Label("//tools/platforms:" + platform))]}
+
+_not_precompiled_linux_arm64_test = platform_actions_test(_not_precompiled, config_settings = _for_platform("linux_arm64"))
+_not_precompiled_linux_x86_64_test = platform_actions_test(_not_precompiled, config_settings = _for_platform("linux_x86_64"))
+_no_image_linux_arm64_test = failure_test_rule(_for_platform("linux_arm64"))
+_no_image_linux_x86_64_test = failure_test_rule(_for_platform("linux_x86_64"))
+
+_CROSS_TESTS = {
+    "linux_arm64": (_not_precompiled_linux_arm64_test, _no_image_linux_arm64_test),
+    "linux_x86_64": (_not_precompiled_linux_x86_64_test, _no_image_linux_x86_64_test),
+}
+
+def julia_cross_build_tests(name, library, standalone):
+    """Asserts that on every host but the target platform's, library has no JuliaPrecompile action and the system image of standalone fails analysis."""
+    tests = []
+    for platform, (not_precompiled_test, no_image_test) in _CROSS_TESTS.items():
+        shared = {
+            "size": "small",
+            "target_compatible_with": except_on([Label("//core/platforms:" + platform)]) + JULIA_COMPATIBLE_WITH,
+            "testonly": True,
+        }
+        not_precompiled_test(
+            name = "{}_library_{}".format(name, platform),
+            target_under_test = library,
+            **shared,
+        )
+        no_image_test(
+            name = "{}_image_{}".format(name, platform),
+            expected_failure_substring = "the execution platform cannot run it",
+            target_under_test = standalone,
+            **shared,
+        )
+        tests += ["{}_{}_{}".format(name, kind, platform) for kind in ["library", "image"]]
+    native.test_suite(name = name, tests = tests)
 
 def _julia_depots_impl(ctx):
     return [DefaultInfo(files = ctx.attr.library[JuliaInfo].depots)]

@@ -1,6 +1,8 @@
-use super::{AdvisoryLoadError, load_advisories, refresh};
+use super::{AdvisoryLoadError, FamilyAdvisories, load_advisories, refresh};
 use crate::advisory;
 use crate::advisory_fetch::{Reply, reply};
+use alloc::rc::Rc;
+use alloc::sync::Arc;
 use core::cell::RefCell;
 use dx_error::{DxError, ErrorKind};
 use std::fs;
@@ -40,6 +42,45 @@ fn every_online_load_asks_the_source_and_offline_reads_the_disk() {
         matches!(refused, AdvisoryLoadError::Fetch { .. }),
         "{refused}"
     );
+}
+
+#[test]
+fn sets_of_one_family_share_one_load() {
+    let temp = dx_test_scratch::tempdir("dx-advisory-live-");
+    let (workspace, upstream) = (temp.path().join("ws"), temp.path().join("mirror"));
+    let source = advisory::advisory_source("npm").expect("npm source");
+    mirror(&upstream, &source, &osv_zip());
+    let base = advisory::file_url(&upstream).expect("file url");
+    let mut known = FamilyAdvisories::new(&workspace, false, Some(base));
+    let first = known.load("npm", "web").expect("fetched");
+    fs::remove_dir_all(&upstream).expect("drop mirror");
+    let second = known.load("npm-tools", "tools").expect("shared");
+    assert!(Rc::ptr_eq(&first, &second), "{second:?}");
+    let other = known.load("cargo", "crates").expect_err("its own source");
+    assert!(
+        matches!(&other, AdvisoryLoadError::Fetch { set, .. } if set == "crates"),
+        "{other}"
+    );
+}
+
+#[test]
+fn a_shared_failure_names_each_set() {
+    let temp = dx_test_scratch::tempdir("dx-advisory-live-");
+    let mut offline = FamilyAdvisories::new(temp.path(), true, None);
+    let missing = ["web", "tools"].map(|set| offline.load("npm", set).expect_err(set).to_string());
+    let path = advisory::cache_path(temp.path(), "npm.json");
+    dx_testing::write(&path, "{");
+    let late = offline.load("npm", "late").expect_err("one answer per run");
+    assert!(
+        matches!(late, AdvisoryLoadError::OfflineRequired { .. }),
+        "{late}"
+    );
+    let mut rerun = FamilyAdvisories::new(temp.path(), true, None);
+    let broken = ["web", "tools"].map(|set| rerun.load("npm", set).expect_err(set).to_string());
+    for [web, tools] in [missing, broken] {
+        assert!(web.contains(" for web: "), "{web}");
+        assert_eq!(web.replace(" for web: ", " for tools: "), tools);
+    }
 }
 
 #[test]
@@ -84,7 +125,7 @@ fn a_load_error_keeps_the_kind_of_its_cause() {
     let set = || "cargo".to_owned();
     let read = |kind: io::ErrorKind| AdvisoryLoadError::Read {
         rel: "cargo.json".to_owned(),
-        error: io::Error::from(kind),
+        error: Arc::new(io::Error::from(kind)),
     };
     let cases = [
         (read(io::ErrorKind::PermissionDenied), ErrorKind::Infra),

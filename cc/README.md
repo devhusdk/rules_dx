@@ -268,8 +268,8 @@ changes it.
 ## Tests
 
 `dx generate` writes a `cc_test` for `<name>_test.cpp`. It also does for
-`test_<name>.cpp`, `test.cpp`, `tests.cpp`, `<name>_tests.cpp`, `<name>Test.cpp`
-and `<name>Tests.cpp` when they have a `main` or include GoogleTest, Catch2 or
+`test_<name>.cpp`, `test.cpp`, `tests.cpp`, `<name>_tests.cpp`, `<name>-test.cpp`,
+`<name>-tests.cpp`, `<name>Test.cpp` and `<name>Tests.cpp` when they have a `main` or include GoogleTest, Catch2 or
 doctest.
 
 A GoogleTest binary with no test case fails. A program without GoogleTest passes

@@ -13,7 +13,7 @@ const MANIFEST_BYTES: u64 = 1 << 20;
 
 const NPMJS: &str = "https://registry.npmjs.org";
 
-pub type RegistryManifest<'fetch> = dyn Fn(&str) -> Option<Vec<u8>> + 'fetch;
+pub type RegistryManifests<'fetch> = dyn Fn(&[String]) -> Vec<Option<Vec<u8>>> + 'fetch;
 
 #[derive(Debug)]
 pub struct NpmLock {
@@ -130,10 +130,10 @@ pub fn fill_npm_licenses(
     licensed: &mut [LicensedPackage],
     locks: &[NpmLock],
     caches: &[PathBuf],
-    manifest: Option<&RegistryManifest<'_>>,
+    manifests: Option<&RegistryManifests<'_>>,
 ) -> Vec<String> {
     let packages = locked(locks);
-    let mut unread = BTreeSet::new();
+    let mut remote = Vec::new();
     for entry in licensed
         .iter_mut()
         .filter(|entry| entry.license == "UNKNOWN")
@@ -154,13 +154,24 @@ pub fn fill_npm_licenses(
         if !package.is_from_registry() || package.resolution.contains_key("tarball") {
             continue;
         }
-        let Some(manifest) = manifest else {
-            let _new = unread.insert(format!("{}@{}", entry.name, entry.version));
-            continue;
-        };
-        match manifest(&manifest_address(registries, &entry.name, &entry.version)) {
+        let address = manifest_address(registries, &entry.name, &entry.version);
+        remote.push((entry, address));
+    }
+    fill_from_registry(remote, manifests, declared_license)
+}
+
+pub(crate) fn fill_from_registry(
+    remote: Vec<(&mut LicensedPackage, String)>,
+    manifests: Option<&RegistryManifests<'_>>,
+    license_of: impl Fn(&[u8]) -> Option<String>,
+) -> Vec<String> {
+    let (entries, addresses): (Vec<_>, Vec<_>) = remote.into_iter().unzip();
+    let bodies = manifests.map_or_else(|| vec![None; addresses.len()], |fetch| fetch(&addresses));
+    let mut unread = BTreeSet::new();
+    for (entry, body) in entries.into_iter().zip(bodies) {
+        match body {
             Some(body) => {
-                if let Some(license) = declared_license(&body) {
+                if let Some(license) = license_of(&body) {
                     entry.license = license;
                 }
             }

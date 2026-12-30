@@ -49,6 +49,7 @@ type packageTargets struct {
 	roots    map[string]manifestTarget
 	computed []manifestTarget
 	mode     string
+	name     string
 	err      error
 }
 
@@ -90,6 +91,7 @@ func targetsAbove(c *config.Config, rel string) (string, packageTargets, bool) {
 		declared := ParseManifest(content)
 		targets := locateTargets(c, dir, declared)
 		targets.mode = languageMode(content, len(declared) > 0)
+		targets.name = packageName(content)
 		return targets
 	}), true
 }
@@ -234,6 +236,18 @@ func manifestTokens(s string) []manifestToken {
 }
 
 func (t manifestToken) is(text string) bool { return !t.quoted && t.text == text }
+
+func packageName(content []byte) string {
+	tokens := manifestTokens(string(content))
+	for i := 0; i+1 < len(tokens); i++ {
+		if tokens[i].is("Package") && tokens[i+1].is("(") {
+			arguments, _ := callArguments(tokens, i+2)
+			name, _ := literalText(arguments["name"])
+			return name
+		}
+	}
+	return ""
+}
 
 func ParseManifest(content []byte) []manifestTarget {
 	tokens := manifestTokens(string(content))

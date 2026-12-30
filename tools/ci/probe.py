@@ -61,26 +61,30 @@ def diff(tag, x, y):
         print("   %x-%x\n      %s\n      %s" % (s, e, ctx(x, s), ctx(y, s)))
 
 cd = os.getcwd()
-DET = "-Xcompiler=/experimental:deterministic"
 O2 = "bazel-out/probe-other-longer/bin/x"
+prof = [os.path.join(os.path.dirname(a["arguments"][0]), "nvcc.profile") for a in acts.values()][0]
+text = open(prof).read()
+D = "/experimental:deterministic "
+VARIANTS = {
+    "abs-env": 'CL += ' + D + '/pathmap:' + cd + '\\$(DX_CFG)=bazel-out\\cfg /pathmap:' + cd + '=.\n',
+    "back": 'CL += ' + D + '"/pathmap:$(_HERE_)\\..\\..\\..\\..\\$(DX_CFG)=bazel-out\\cfg" "/pathmap:$(_HERE_)\\..\\..\\..\\..=."\n',
+    "back-cfg-only": 'CL += ' + D + '"/pathmap:$(_HERE_)\\..\\..\\..\\..\\$(DX_CFG)=bazel-out\\cfg"\n',
+    "fwd": 'CL += ' + D + '"/pathmap:$(_HERE_)/../../../../$(DX_CFG)=bazel-out\\cfg" "/pathmap:$(_HERE_)/../../../..=."\n',
+}
+os.chmod(prof, 0o666)
 for name, a in acts.items():
     print("######## " + name)
-    run("dryrun", a, ["--dryrun"], show=True)
-    diff("base twice", run("b", a), run("b", a))
-    diff("det twice", run("b", a, [DET]), run("b", a, [DET]))
-    T = "--objdir-as-tempdir"
-    diff("objdir twice", run("b", a, [T]), run("b", a, [T]))
-    diff("det+objdir twice", run("b", a, [DET, T]), run("b", a, [DET, T]))
-    diff("det+objdir other dir", run("b", a, [DET, T]), run("b", a, [DET, T], sub=O2))
-    for label, m in [
-        ("abs", lambda c: "-Xcompiler=/pathmap:%s\\bazel-out\\%s=bazel-out\\cfg" % (cd, c)),
-        ("rel", lambda c: "-Xcompiler=/pathmap:bazel-out\\%s=bazel-out\\cfg" % c),
-        ("cdvar", lambda c: "-Xcompiler=/pathmap:%%CD%%\\bazel-out\\%s=bazel-out\\cfg" % c),
-    ]:
-        diff("det+objdir+pathmap " + label, run(label, a, [DET, T, m("probe")]), run(label, a, [DET, T, m("probe-other-longer")], sub=O2))
-    ev = lambda c: {"CL": "/experimental:deterministic /pathmap:%s\\bazel-out\\%s=bazel-out\\cfg" % (cd, c)}
-    diff("CL env", run("CL", a, [T], env2=ev("probe")), run("CL", a, [T], env2=ev("probe-other-longer"), sub=O2))
-    bat = os.path.join(cd, "probe-cl", "cl.bat")
-    os.makedirs(os.path.dirname(bat), exist_ok=True)
-    open(bat, "w").write('@echo off\r\necho WRAPPED %*\r\ncl.exe %*\r\n')
-    run("ccbin bat", a, [T], ccbin="probe-cl/cl.bat", show=True)
+    for tag, line in VARIANTS.items():
+        open(prof, "w", newline="\n").write(text + "\n" + line)
+        ev = lambda c: {"DX_CFG": "bazel-out\\" + c}
+        if name == "greet.obj":
+            env = dict(os.environ, **ev("probe"))
+            p = subprocess.run([os.path.abspath(a["arguments"][0]), "--dryrun", "-ccbin", "x", "-c", a["arguments"][a["arguments"].index("-c") + 1]], env=env, capture_output=True, text=True)
+            print("\n".join(x for x in (p.stdout + p.stderr).splitlines() if "$ CL=" in x))
+        x = run(tag, a, env2=ev("probe"))
+        y = run(tag, a, env2=ev("probe-other-longer"), sub=O2)
+        diff(tag, x, y)
+        if x:
+            low = x.lower()
+            print("   execroot in object:", low.count(cd.lower().encode()), "bazel-out/probe:", low.count(b"probe"))
+open(prof, "w", newline="\n").write(text)

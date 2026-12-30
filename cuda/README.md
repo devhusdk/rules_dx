@@ -107,6 +107,61 @@ Each run prints a `dx-gpu-facts:` line and writes `gpu_facts.json` to
 - `unavailable`: no GPU or driver, or a CUDA call failed.
 - `unsupported`: the device or driver is below the minimum.
 
+## Benchmarks
+
+`cuda_bench` measures kernels with [nvbench](https://github.com/NVIDIA/nvbench),
+NVIDIA's benchmark library. rules_dx brings nvbench, so you only write the
+benchmark:
+
+```cuda
+#include <nvbench/create.cuh>
+#include <nvbench/launch.cuh>
+#include <nvbench/main.cuh>
+#include <nvbench/state.cuh>
+
+__global__ void touch() {}
+
+void bench_touch(nvbench::state& state) {
+  state.exec([](nvbench::launch& launch) {
+    touch<<<1, 1, 0, launch.get_stream()>>>();
+  });
+}
+NVBENCH_BENCH(bench_touch);
+
+NVBENCH_MAIN
+```
+
+```python
+load("@rules_dx//cuda:defs.bzl", "cuda_bench")
+
+cuda_bench(
+    name = "touch_bench",
+    srcs = ["touch_bench.cu"],
+    gpu_archs = ["sm_120"],
+)
+```
+
+```sh
+dx bench //gpu:touch_bench -- \
+  --@rules_dx//cuda:gpu_compute_capability=12.0 \
+  --@rules_dx//cuda:gpu_driver=13.4 \
+  --local_resources=gpu=1
+```
+
+Put the two `gpu_` flags and `--local_resources` in `user.bazelrc`, as for
+[GPU tests](#gpu-tests), and `dx bench` alone is enough. Without them `dx bench`
+skips the benchmark. With them on a machine that has no usable GPU, it fails with
+`cudaErrorInsufficientDriver` or another CUDA error.
+
+`dx bench` reports the mean time of each measurement in nanoseconds, named
+`<benchmark>/<state>`. A state that nvbench skips because of an error fails the
+run. To put `NVBENCH_BENCH` in a `cuda_library` of its own, set
+`alwayslink = True` on it. GPU utilization sampling and hardware counters are
+not measured.
+
+`cuda_bench` has not run on a GPU yet. Its build is verified on Linux x86_64
+only, not on Linux ARM64 or Windows.
+
 ## Debug symbols
 
 `bazel build //pkg:app.debug_symbols` splits a `cuda_binary` from its debug

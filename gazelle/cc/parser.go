@@ -106,12 +106,23 @@ func (l lexed) usesModules() bool { return moduleDeclRe.Match(unconditional(l.co
 
 var benchmarkMainRe = regexp.MustCompile(`(?m)^[ \t]*BENCHMARK_MAIN[ \t]*\(`)
 
+var nvbenchMainRe = regexp.MustCompile(`(?m)^[ \t]*NVBENCH_MAIN\b`)
+
 func (l lexed) includesBenchmark() bool {
 	const header = "benchmark/benchmark.h"
 	return slices.Contains(l.quoted, header) || slices.Contains(l.systemPaths(), header)
 }
 
 func (l lexed) benchmarks() bool { return l.includesBenchmark() && l.runs() }
+
+func (l lexed) includesNvbench() bool {
+	nvbench := func(header string) bool { return strings.HasPrefix(header, "nvbench/") }
+	return slices.ContainsFunc(l.quoted, nvbench) || slices.ContainsFunc(l.systemPaths(), nvbench)
+}
+
+func (l lexed) nvbenchmarks() bool {
+	return l.includesNvbench() && (l.main || nvbenchMainRe.Match(unconditional(l.code)))
+}
 
 func (l lexed) runs() bool {
 	return l.main || l.includesBenchmark() && benchmarkMainRe.Match(unconditional(l.code))

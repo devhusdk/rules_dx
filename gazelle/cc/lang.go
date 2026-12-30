@@ -68,6 +68,7 @@ var ccKinds = map[string]rule.KindInfo{
 		ResolveAttrs: map[string]bool{"deps": true},
 	},
 	CudaBinaryKind: common.LibraryKindInfo(),
+	CudaBenchKind:  common.LibraryKindInfo(),
 	common.NodeAddonKind: {
 		NonEmptyAttrs:  map[string]bool{"srcs": true, "library": true},
 		MergeableAttrs: map[string]bool{"srcs": true, "deps": true},
@@ -94,7 +95,7 @@ func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Report
 	}
 }
 
-var leafKinds = map[string]bool{TestKind: true, BinaryKind: true, BenchKind: true, QtTestKind: true, QtBinaryKind: true, common.NodeAddonKind: true}
+var leafKinds = map[string]bool{TestKind: true, BinaryKind: true, BenchKind: true, CudaBenchKind: true, QtTestKind: true, QtBinaryKind: true, common.NodeAddonKind: true}
 
 var indexKinds = []string{CudaKind, QtLibraryKind, QtModuleKind, QtRustKind}
 
@@ -256,11 +257,12 @@ func NewLanguage() language.Language {
 		LibraryKind:  LibraryKind,
 		Kinds:        ccKinds,
 		DefsPackage:  "cc:defs.bzl",
-		ExtraKinds:   []string{CudaKind, CudaBinaryKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, BenchKind, QtBinaryKind, QtModuleKind, QtRustKind, common.NodeAddonKind},
+		ExtraKinds:   []string{CudaKind, CudaBinaryKind, CudaBenchKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, BenchKind, QtBinaryKind, QtModuleKind, QtRustKind, common.NodeAddonKind},
 		KindDefs: map[string]string{
 			common.NodeAddonKind: "@rules_dx//javascript:defs.bzl",
 			CudaKind:             "@rules_dx//cuda:defs.bzl",
 			CudaBinaryKind:       "@rules_dx//cuda:defs.bzl",
+			CudaBenchKind:        "@rules_dx//cuda:defs.bzl",
 			QtLibraryKind:        "@rules_dx//qt:defs.bzl",
 			QtTestKind:           "@rules_dx//qt:defs.bzl",
 			QtBinaryKind:         "@rules_dx//qt:defs.bzl",

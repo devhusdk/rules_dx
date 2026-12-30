@@ -1705,7 +1705,7 @@ fn collect_run(
                 let tag = format!("dx-link-{pid}-{nonce}");
                 let outcome =
                     link_check::run(&link_requests, &roots, temp_dir, &tag, &|job, output| {
-                        quality_runner_live::run_request(job, output, Some("link-check"))
+                        quality_live::run_request(job, output, Some("link-check"))
                             .map_err(|error| error.to_string())
                     });
                 for result in &outcome.results {

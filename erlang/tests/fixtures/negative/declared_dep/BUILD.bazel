@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
-load("@rules_dx//erlang/private:defs.bzl", "erlang_bytecode", "erlang_erlc_opts")
+load("@rules_dx//erlang/private:compile.bzl", erlang_erlc_opts = "erlc_opts")
+load("@rules_dx//erlang/private:defs.bzl", "erlang_bytecode")
 load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_test_erl_libs_test")
 load("//erlang/tests/fixtures/negative:negative_tests.bzl", "erlc_input_test", "erlc_warnings_as_errors_test")
 

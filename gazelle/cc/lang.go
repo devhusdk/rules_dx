@@ -35,6 +35,7 @@ func libraryKindInfo() rule.KindInfo {
 			"hdrs":      true,
 			"deps":      true,
 			textualHdrs: true,
+			extraInputs: true,
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	}
@@ -53,11 +54,11 @@ func qtLibraryKindInfo() rule.KindInfo {
 var ccKinds = map[string]rule.KindInfo{
 	LibraryKind:   libraryKindInfo(),
 	QtLibraryKind: qtLibraryKindInfo(),
-	TestKind:      common.LibraryKindInfo(),
-	QtTestKind:    common.LibraryKindInfo("modules", mocSrcs, mocHdrs),
-	BinaryKind:    common.LibraryKindInfo(),
-	BenchKind:     common.LibraryKindInfo(),
-	QtBinaryKind:  common.LibraryKindInfo("modules", mocSrcs),
+	TestKind:      common.LibraryKindInfo(extraInputs),
+	QtTestKind:    common.LibraryKindInfo("modules", mocSrcs, mocHdrs, extraInputs),
+	BinaryKind:    common.LibraryKindInfo(extraInputs),
+	BenchKind:     common.LibraryKindInfo(extraInputs),
+	QtBinaryKind:  common.LibraryKindInfo("modules", mocSrcs, extraInputs),
 	CudaKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
@@ -114,6 +115,7 @@ func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResu
 		args.RegularFiles, args.GenFiles, args.Subdirs = nil, nil, nil
 	}
 	result := l.SingleLang.GenerateRules(args)
+	exportIncluded(args, &result)
 	l.noteUndeclaredModules(args)
 	l.noteRemoved(args, result)
 	settleOwnHeaders(args, result, l)
@@ -121,7 +123,7 @@ func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResu
 }
 
 func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	return slices.Concat(l.headerImports(c, r, f), l.implementedHeaders(r, f), swiftModules(r, f), nodeAddonImports(r, f))
+	return slices.Concat(l.headerImports(c, r, f), l.implementedHeaders(c, r, f), swiftModules(r, f), nodeAddonImports(r, f))
 }
 
 func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
@@ -130,19 +132,27 @@ func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Remot
 		set.Names = l.providedIncludes(c, ix, set.Names)
 		raw = set
 	}
-	if set, ok := raw.(common.ImportSet); ok && leafKinds[r.Kind()] && r.Attr("dynamic_deps") == nil {
-		set.Projects = slices.Clip(set.Projects)
-		for _, library := range l.implementations(c, ix, set.Names, from) {
-			if !slices.Contains(set.Projects, library) {
-				set.Projects = append(set.Projects, library)
+	var mainIncludes []string
+	if set, ok := raw.(common.ImportSet); ok && r.PrivateAttr(needsMainKey) != nil && !common.DependsOn(r, "deps", hasMain) {
+		matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: testMainName, Imp: from.Pkg}, languageName)
+		if len(matches) == 1 {
+			library := matches[0].Label
+			mainIncludes = l.sourceIncludes[label.New("", library.Pkg, library.Name)]
+			set.Projects = append(slices.Clip(set.Projects), library.Rel(from.Repo, from.Pkg).String())
+		} else {
+			for _, include := range set.Names {
+				if library, found := declaredProvider(c, headerMains(), include); found && !slices.Contains(set.Projects, library) {
+					set.Projects = append(slices.Clip(set.Projects), library)
+				}
 			}
 		}
 		raw = set
 	}
-	if set, ok := raw.(common.ImportSet); ok && r.PrivateAttr(needsMainKey) != nil && !common.DependsOn(r, "deps", hasMain) {
-		for _, include := range set.Names {
-			if library, found := declaredProvider(c, headerMains(), include); found && !slices.Contains(set.Projects, library) {
-				set.Projects = append(slices.Clip(set.Projects), library)
+	if set, ok := raw.(common.ImportSet); ok && leafKinds[r.Kind()] && r.Attr("dynamic_deps") == nil {
+		set.Projects = slices.Clip(set.Projects)
+		for _, library := range l.implementations(c, ix, slices.Concat(set.Names, mainIncludes), from) {
+			if !slices.Contains(set.Projects, library) {
+				set.Projects = append(set.Projects, library)
 			}
 		}
 		raw = set
@@ -554,7 +564,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, scanErr)
 	}
 	dropGoneIncludeRoots(args)
-	args.RegularFiles = withoutModuleSources(args, parsed, rep)
+	args.RegularFiles = withoutUnbuildableSources(args, parsed, rep)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -562,10 +572,13 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		IsHeader:     func(name string) bool { return IsHeader(name) && !IsTestSource(name) },
 		IsMainFile:   IsSource,
 		DirName:      DirTargetName,
-		DefinesMain:  func(content []byte) bool { return parsed.get(content).runs() },
-		MainRule:     BinaryKind,
+		DefinesMain: func(content []byte) bool {
+			file := parsed.get(content)
+			return file.runs() && (len(qt.mains) == 0 || !file.drivesTests())
+		},
+		MainRule: BinaryKind,
 		ParseImports: func(content []byte) []string {
-			_, imports := expandTextual(args, parsed, content)
+			_, imports, _ := expandTextual(args, parsed, content)
 			return qt.withoutOutputs(imports)
 		},
 		Mentions: func(content []byte) []string { return parsed.get(content).systemPaths() },
@@ -578,6 +591,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			}
 			setIncludeRoot(args, rep, r)
 			setTextualHeaders(args, r, parsed, contents)
+			setCompilerInputs(args, r, parsed, contents)
 			if usesQt(parsed, contents) || common.ExistingRule(args.File, QtLibraryKind, r.Name()) != nil {
 				r.SetKind(QtLibraryKind)
 				qt.setMocSources(args, r)
@@ -606,7 +620,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 						r.SetKind(QtBinaryKind)
 					}
 				}
-				addTextualSources(args, r, parsed, content)
+				addIncludedSources(args, r, parsed, content)
 				setListed(args, r, sourcesField, r.AttrStrings(sourcesField), common.NewEntries(args, ccKinds).Gone)
 				if r.Kind() != QtBinaryKind {
 					return nil
@@ -624,7 +638,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 					r.SetPrivateAttr(needsMainKey, true)
 				}
 				if err == nil {
-					addTextualSources(args, r, parsed, content)
+					addIncludedSources(args, r, parsed, content)
 				}
 				if err == nil && r.Kind() == QtTestKind {
 					qt.setMocSources(args, r)
@@ -646,7 +660,7 @@ func init() {
 	common.RegisterProjectFolders(sourceRoots)
 }
 
-func withoutModuleSources(args language.GenerateArgs, parsed lexCache, rep common.Reporter) []string {
+func withoutUnbuildableSources(args language.GenerateArgs, parsed lexCache, rep common.Reporter) []string {
 	owners := common.FileOwners(args, ccKinds)
 	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool {
 		if !IsSource(name) || len(owners.Of(name)) > 0 {
@@ -657,10 +671,16 @@ func withoutModuleSources(args language.GenerateArgs, parsed lexCache, rep commo
 			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 			return false
 		}
-		if !parsed.get(content).usesModules() {
+		reason := ""
+		switch file := parsed.get(content); {
+		case file.usesModules():
+			reason = "it declares or imports a C++20 module, and rules_dx does not build C++ modules yet"
+		case file.neverCompiles():
+			reason = "every preprocessor branch in it is an #error, so it is a configure probe"
+		default:
 			return false
 		}
-		common.NoticeSkippedFile(path.Join(args.Rel, name), "is in no target: it declares or imports a C++20 module, and rules_dx does not build C++ modules yet")
+		common.NoticeSkippedFile(path.Join(args.Rel, name), "is in no target: "+reason)
 		return true
 	})
 }

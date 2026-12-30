@@ -33,6 +33,7 @@ func TestDotnetTestRunner(t *testing.T) {
 		{name: "NUnit", packages: "NUnit NUnitLite", imports: "NUnit.Framework", want: "nunit", wantImport: "NUnitLite"},
 		{name: "NUnit without its runner package", packages: "NUnit", imports: "NUnit.Framework"},
 		{name: "xunit v3", packages: "xunit.v3 xunit.runner.utility", imports: "Xunit", want: "xunit", wantImport: "xunit.v3"},
+		{name: "xunit v3 through an MTP package", packages: "xunit.v3.mtp-v2 xunit.v3.runner.inproc.console", imports: "Xunit", want: "xunit", wantImport: "xunit.v3.runner.inproc.console"},
 		{name: "xunit v2", packages: "xunit.assert xunit.runner.utility", imports: "Xunit.Abstractions", want: "xunit_v2", wantImport: "xunit.runner.utility"},
 		{name: "xunit v2 without its runner package", packages: "xunit.assert", imports: "Xunit"},
 		{name: "only one of two frameworks can run", packages: "NUnit xunit.runner.utility", imports: "NUnit.Framework Xunit", want: "xunit_v2", wantImport: "xunit.runner.utility"},

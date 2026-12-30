@@ -3,7 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:defs.bzl", "json_library")
-load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//elixir/private:kwargs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

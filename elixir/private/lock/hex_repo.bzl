@@ -13,6 +13,11 @@ _DEFS = {
     "erlang": str(Label("//erlang/private:defs.bzl")),
 }
 
+_KWARGS = {
+    "elixir": str(Label("//elixir/private:kwargs.bzl")),
+    "erlang": str(Label("//erlang/private:kwargs.bzl")),
+}
+
 _ELIXIR_DATA = '    data = glob(["**"], exclude = %s, allow_empty = True),' % json.encode(["BUILD.bazel", "priv/**"] + ELIXIR_SOURCE_GLOBS)
 
 def _nif_lines(nif):
@@ -36,7 +41,8 @@ def build_file(package, lang = "elixir", nif = None):
     name = package["name"]
     apps = [entry.removeprefix(_APP) for entry in package.get("provides", []) if entry.startswith(_APP)]
     return "\n".join([
-        'load("%s", "%s_COMPATIBLE_WITH", "%s_app")' % (_DEFS[lang], lang.upper(), lang),
+        'load("%s", "%s_app")' % (_DEFS[lang], lang),
+        'load("%s", "%s_COMPATIBLE_WITH")' % (_KWARGS[lang], lang.upper()),
         "",
     ] + _nif_lines(nif) + [
         "%s_app(" % lang,

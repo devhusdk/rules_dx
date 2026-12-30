@@ -645,13 +645,42 @@ pub(super) fn read_or_record<T>(
     }
 }
 
+fn cut_short(result: &TestResultRecord, bytes: &[u8]) -> Option<JunitCase> {
+    let status = result.status.as_deref()?;
+    if !matches!(status, "FAILED" | "TIMEOUT") || !bytes.iter().all(u8::is_ascii_whitespace) {
+        return None;
+    }
+    Some(JunitCase {
+        attempt: result.attempt.saturating_sub(1),
+        classname: Some(result.label.clone()),
+        configuration: None,
+        error: Some(JunitMessage {
+            message: Some(status.to_lowercase()),
+            text: format!("the test ended with {status} before it wrote test.xml"),
+        }),
+        failure: None,
+        file: None,
+        line: None,
+        name: result.label.clone(),
+        run: 0,
+        shard: result.shard.saturating_sub(1),
+        skipped: None,
+        system_err: None,
+        system_out: None,
+        time: 0.0,
+    })
+}
+
 pub(super) fn parse_cases(
     result: &TestResultRecord,
     bytes: &[u8],
 ) -> Result<Vec<JunitCase>, ReportError> {
     let shard = result.shard.saturating_sub(1);
     let attempt = result.attempt.saturating_sub(1);
-    let mut cases = parse_test_xml(bytes, shard, attempt)?;
+    let mut cases = match cut_short(result, bytes) {
+        Some(case) => vec![case],
+        None => parse_test_xml(bytes, shard, attempt)?,
+    };
     for case in &mut cases {
         case.run = result.run.saturating_sub(1);
         case.configuration.clone_from(&result.configuration);

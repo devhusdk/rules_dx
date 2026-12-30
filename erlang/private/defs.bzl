@@ -13,35 +13,23 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
-load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
+load("//erlang/private:providers.bzl", "BeamInfo", "ErlangAppInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps")
 load("//erlang/private/quality:checks.bzl", "ERLANG_CHECKS", "ERLANG_SOURCE_SPECS")
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
 load("//tools/docs/beam:aspect.bzl", "BEAM_DOCS_ATTRS", "beam_library_docs")
 load(":app.bzl", _erlang_app = "erlang_app", _erlang_test_app = "erlang_test_app")
-load(":binary.bzl", _erlang_binary = "erlang_binary")
 load(":compile.bzl", "DEFAULT_TEST_ERLC_OPTS", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts", _module_name = "module_name")
 load(":ct.bzl", _ct_test = "ct_test")
 load(":escript.bzl", _escript_archive = "escript_archive")
 load(":eunit.bzl", _eunit_test = "eunit_test")
-load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_priv", "release_priv_path", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
+load(":kwargs.bzl", "ERLANG_COMPATIBLE_WITH", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_priv", "release_priv_path")
 load(":launch.bzl", "escript_image_lines", "otp_launch_descriptor")
-load(":xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 
 visibility("public")
 
 _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
 
 _EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
-
-ERLANG_COMPATIBLE_WITH = _ERLANG_COMPATIBLE_WITH
-
-ErlangAppInfo = _ErlangAppInfo
-
-erlang_erlc_opts = _erlc_opts
-
-erlang_xrl_yrl = _erlang_xrl_yrl
-
-erlang_binary = _erlang_binary
 
 ERLANG_SOURCE_GLOBS = ["src/**/*.erl", "src/**/*.hrl", "include/**/*.hrl"]
 
@@ -53,10 +41,10 @@ _erlang_app_forward = dx_library_forward_rule(
     _ERLANG,
     dx_forward_spec(
         extra_providers = beam_providers,
-        provides = [_ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        provides = [ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         extra_attrs = BEAM_DOCS_ATTRS | NIFS_ATTR,
-        required_providers = [(_ErlangAppInfo, "ErlangAppInfo")],
-        upstream_providers = [[_ErlangAppInfo]],
+        required_providers = [(ErlangAppInfo, "ErlangAppInfo")],
+        upstream_providers = [[ErlangAppInfo]],
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -102,8 +90,8 @@ def _check_escript_without_nifs(ctx):
     """Fails when an app bundled into the escript ships a native library."""
     offenders = []
     for app in ctx.attr.apps + flat_deps(ctx.attr.apps):
-        name = app[_ErlangAppInfo].app_name
-        paths = [f.short_path for f in app[_ErlangAppInfo].priv]
+        name = app[ErlangAppInfo].app_name
+        paths = [f.short_path for f in app[ErlangAppInfo].priv]
         if ErlangNifInfo in app:
             paths += [f.short_path for f in app[ErlangNifInfo].libraries.to_list()]
         for path in sorted(depset(native_priv_files(paths)).to_list()):
@@ -146,7 +134,7 @@ _escript_binary = rule(
     attrs = dict({
         "srcs": attr.label_list(allow_files = _EXTS, doc = "Direct Erlang sources owned by this binary."),
         "upstream": attr.label(executable = True, cfg = "target", mandatory = True, doc = "The escript archive."),
-        "apps": attr.label_list(providers = [_ErlangAppInfo], doc = "The apps bundled into the archive; none may ship a NIF."),
+        "apps": attr.label_list(providers = [ErlangAppInfo], doc = "The apps bundled into the archive; none may ship a NIF."),
     }, **(NATIVE_LAUNCHER_ATTRS | dx_forward_data_attr() | dx_run_env_attrs() | PLATFORMS_ATTRS)),
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     toolchains = [_RUNTIME_TOOLCHAIN_TYPE],
@@ -198,7 +186,7 @@ _erlang_forward_test = dx_executable_forward_rule(
         toolchains = dx_native_coverage_toolchains(),
         extra_attrs = dx_lcov_merger_attr() | dx_native_coverage_attrs() | {"apps": attr.label_list(
             doc = "Erlang app targets whose sources feed test coverage.",
-            providers = [_ErlangAppInfo],
+            providers = [ErlangAppInfo],
         )},
         coverage_providers = _erlang_test_coverage,
         coverage_tools = dx_native_coverage_tools(),
@@ -388,7 +376,7 @@ def _package_path(label):
 def _erlang_release_impl(ctx):
     apps = []
     for app in ctx.attr.apps + flat_deps(ctx.attr.apps):
-        if app[_ErlangAppInfo].app_name not in [a[_ErlangAppInfo].app_name for a in apps]:
+        if app[ErlangAppInfo].app_name not in [a[ErlangAppInfo].app_name for a in apps]:
             apps.append(app)
     out = ctx.actions.declare_directory(ctx.label.name)
     inputs = []
@@ -396,7 +384,7 @@ def _erlang_release_impl(ctx):
     args.add("release_tree")
     args.add(out.path)
     for app in apps:
-        info = app[_ErlangAppInfo]
+        info = app[ErlangAppInfo]
         base = "lib/" + info.app_name
         args.add_all(["--dir", base + "/ebin", "--dir", base + "/priv"])
         for f in info.beam:
@@ -429,7 +417,7 @@ erlang_release = rule(
     attrs = {
         "apps": attr.label_list(
             mandatory = True,
-            providers = [_ErlangAppInfo],
+            providers = [ErlangAppInfo],
             doc = "erlang_app targets to include, with their dependencies.",
         ),
         "_release_tree": attr.label(default = Label("@dx_prebuilt//dx:release_tree"), executable = True, cfg = "exec"),
@@ -589,7 +577,7 @@ def erlang_ct_test(name, *, srcs, app, visibility = None, **kwargs):
 
 _erlang_benchmark_lib = dx_private_dep_rule(
     Label("//erlang/private/bench:dx_bench"),
-    [_ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
+    [ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
     "Provides the dx_bench app erlang_bench loads.",
 )
 

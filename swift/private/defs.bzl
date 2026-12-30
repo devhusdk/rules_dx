@@ -5,9 +5,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_swift//swift:providers.bzl", "SwiftBinaryInfo", "SwiftInfo", "SwiftSymbolGraphInfo")
 load("@rules_swift//swift:swift_binary.bzl", _swift_binary = "swift_binary")
-load("@rules_swift//swift:swift_interop_hint.bzl", _swift_interop_hint = "swift_interop_hint")
 load("@rules_swift//swift:swift_library.bzl", _swift_library = "swift_library")
-load("@rules_swift//swift:swift_library_group.bzl", _swift_library_group = "swift_library_group")
 load("@rules_swift//swift:swift_symbol_graph_aspect.bzl", "swift_symbol_graph_aspect")
 load("@rules_swift//swift:swift_test.bzl", _swift_test = "swift_test")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_msvc_libfuzzer_linkopts")
@@ -30,9 +28,6 @@ load("//swift/private/quality:checks.bzl", "SWIFT_CHECKS", "swift_library_checks
 load("//tools/docs/swift:aspect.bzl", "SWIFT_DOCS_ATTRS", "swift_library_docs")
 
 visibility(["//swift", "//swift/private/lock", "//swift/tests"])
-
-swift_interop_hint = _swift_interop_hint
-swift_library_group = _swift_library_group
 
 def _swift_upstream_platforms(attr, current):
     """Returns the current platform when the user listed it by label, else the Swift one for its cpu."""

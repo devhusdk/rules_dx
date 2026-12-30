@@ -27,6 +27,7 @@ type BinarySpec struct {
 	Generated         func(attr string, value build.Expr) bool
 	Imports           func(src string, parsed ParsedSource) []string
 	Drops             func(binary, src string) bool
+	Companion         func(src string) bool
 	Derived           func(c *config.Config, dep label.Label) bool
 	Make              func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
 }
@@ -76,7 +77,12 @@ func (b BinarySpec) source(file *rule.File, r *rule.Rule, globals map[string]Par
 	if b.MainAttr {
 		return namedSource(r, r.AttrString("main"))
 	}
-	return binarySource(file, r, globals)
+	if b.Companion == nil {
+		return binarySource(file, r, globals)
+	}
+	main := rule.NewRule(r.Kind(), r.Name())
+	main.SetAttr("srcs", slices.DeleteFunc(withoutGlobals(ruleSources(file, r), globals), b.Companion))
+	return binarySource(file, main, nil)
 }
 
 func (b BinarySpec) staysInLibrary(src string, parsed ParsedSource) bool {

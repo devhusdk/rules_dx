@@ -1776,7 +1776,10 @@ dx_pins.archive(
     build = "//java/private:pmd_core.BUILD.bazel",
     files = {"LICENSE": "@dx_pmd_license//file:LICENSE"},
     license = "BSD-4-Clause",
-    patches = ["//patches:pmd/lone_surrogates.patch"],
+    patches = [
+        "//patches:pmd/lone_surrogates.patch",
+        "//patches:pmd/ruleset_cache.patch",
+    ],
     pins = "//java:pins.json",
 )
 dx_pins.archive(

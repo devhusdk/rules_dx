@@ -204,11 +204,11 @@
 		},
 		"pmd_patch": {
 			"fingerprint": {
-				"any": "45f35442dea23d510cd840f67c8f9725d65e12a41d751c4f96a4ae5979a1fae2"
+				"any": "57c8e48777319aeaf2f487a6f26253dfbbf486d3926d883525f91d312c46919b"
 			},
-			"release": "prebuilt-pmd_patch-1416ad598402",
+			"release": "prebuilt-pmd_patch-a85c2871a17b",
 			"sha256": {
-				"any": "b83d620a5c199724e33d21bcc1103f20699fde420c59a0d430459e1910e5bb1c"
+				"any": "37299aa63482f85c29129086791dceba013859677a98233ad1c2d1f03f7b1d04"
 			}
 		},
 		"portable_ruby": {

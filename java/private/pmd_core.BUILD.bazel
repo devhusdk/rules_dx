@@ -8,7 +8,10 @@ exports_files(["META-INF/maven/net.sourceforge.pmd/pmd-core/pom.properties"])
 
 java_library(
     name = "pmd",
-    srcs = ["net/sourceforge/pmd/lang/rule/xpath/internal/DomainConversion.java"],
+    srcs = [
+        "net/sourceforge/pmd/lang/rule/RuleSetLoader.java",
+        "net/sourceforge/pmd/lang/rule/xpath/internal/DomainConversion.java",
+    ],
     deps = [":pmd_api"],
 )
 
@@ -18,6 +21,8 @@ java_library(
     exports = [
         "@dx_pmd//:net_sf_saxon_Saxon_HE",
         "@dx_pmd//:net_sourceforge_pmd_pmd_core",
+        "@dx_pmd//:org_apache_commons_commons_lang3",
         "@dx_pmd//:org_checkerframework_checker_qual",
+        "@dx_pmd//:org_slf4j_slf4j_api",
     ],
 )

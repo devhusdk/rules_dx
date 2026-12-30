@@ -2715,6 +2715,7 @@ dx_pins.archive(
         "//patches:julia/host_independent_printable.patch",
         "//patches:julia/ordered_type_cache.patch",
         "//patches:julia/windows_default_visibility.patch",
+        "//patches:julia/windows_rounding_modes.patch",
     ],
     pins = "//julia:pins.json",
 )

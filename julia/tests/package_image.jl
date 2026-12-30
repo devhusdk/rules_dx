@@ -160,10 +160,10 @@ const PACKAGES = Dict(
     """,
 )
 
-include(ENV["DX_RULES_JULIA_COMMON"])
-fixed_image_name!()
-
-root, package, increment = ARGS
+common, root, package, increment = ARGS
+load(path) = Base.invokelatest(Base.include, @__MODULE__, path)
+load(common)
+Base.invokelatest(Base.invokelatest(getglobal, @__MODULE__, :fixed_image_name!))
 write(joinpath(root, "$package.jl"), PACKAGES[package])
 depot = joinpath(root, "depot")
 rm(depot; force = true, recursive = true)

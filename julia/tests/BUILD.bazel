@@ -232,16 +232,33 @@ starlark_test(
                 ]
                 for downloaded in [
                     {
-                        "julia_codegen_windows": ["windows_aarch64", "windows_x86_64"],
-                        "julia_internal_windows": ["windows_aarch64", "windows_x86_64"],
+                        "julia_codegen_windows": [
+                            "windows_aarch64",
+                            "windows_x86_64",
+                        ],
+                        "julia_internal_windows": [
+                            "windows_aarch64",
+                            "windows_x86_64",
+                        ],
                     },
                     {
-                        "julia_codegen": ["windows_aarch64", "windows_x86_64"],
-                        "julia_internal": ["windows_aarch64", "windows_x86_64"],
+                        "julia_codegen": [
+                            "windows_aarch64",
+                            "windows_x86_64",
+                        ],
+                        "julia_internal": [
+                            "windows_aarch64",
+                            "windows_x86_64",
+                        ],
                     },
                 ]
             ],
-            [[], _SOURCE_EXEC, [], _SOURCE_EXEC],
+            [
+                [],
+                _SOURCE_EXEC,
+                [],
+                _SOURCE_EXEC,
+            ],
         ),
         expect_equal(
             "one library built from source needs a linux exec host",
@@ -310,6 +327,13 @@ julia_test(
     size = "small",
     srcs = ["nested_preserve_test.jl"],
     target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
+)
+
+julia_test(
+    name = "rounding_mode_test",
+    size = "small",
+    srcs = ["rounding_mode_test.jl"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
 )
 
 julia_entrypoint_depot_test(

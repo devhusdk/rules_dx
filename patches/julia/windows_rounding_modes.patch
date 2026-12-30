@@ -1,0 +1,62 @@
+Upstream: held (JuliaLang/julia)
+Why: current mingw-w64 links fegetround and fesetround statically with the UCRT rounding values, so passing the x87 values of the Windows system image left the rounding mode unchanged.
+--- a/src/jlapi.c
++++ b/src/jlapi.c
+@@ -27,17 +27,13 @@
+ #endif
+ 
+ #if defined(__MINGW32__) && !defined(_UCRT) && FE_TOWARDZERO != 0xc00
+-// Julia currently links msvcrt-os, whose MinGW fenv ABI uses the x87 control
+-// word values. Newer MinGW headers use the UCRT/MSVC-compatible values.
+-#pragma message "Using MSVCRT-compatible MinGW fenv ABI with UCRT/MSVC fenv.h rounding constants; redefining FE_* rounding constants."
+-#undef FE_TONEAREST
+-#undef FE_UPWARD
+-#undef FE_DOWNWARD
+-#undef FE_TOWARDZERO
+-#define FE_TONEAREST 0x000
+-#define FE_UPWARD 0x800
+-#define FE_DOWNWARD 0x400
+-#define FE_TOWARDZERO 0xc00
++// Newer MinGW headers and their static fegetround and fesetround use the
++// UCRT/MSVC values. A system image keeps the x87 control word values that
++// jl_get_fenv_consts returned when it was built, so keep those in the API and
++// convert them where the C library is called.
++#define JL_FE_ROUNDING_SHIFT 2
++#else
++#define JL_FE_ROUNDING_SHIFT 0
+ #endif
+ 
+ static void jl_resolve_sysimg_location(JL_IMAGE_SEARCH rel, const char* julia_bindir);
+@@ -907,9 +903,9 @@
+     ret[3] = FE_DIVBYZERO;
+     ret[4] = FE_INVALID;
+     ret[5] = FE_TONEAREST;
+-    ret[6] = FE_UPWARD;
+-    ret[7] = FE_DOWNWARD;
+-    ret[8] = FE_TOWARDZERO;
++    ret[6] = FE_UPWARD << JL_FE_ROUNDING_SHIFT;
++    ret[7] = FE_DOWNWARD << JL_FE_ROUNDING_SHIFT;
++    ret[8] = FE_TOWARDZERO << JL_FE_ROUNDING_SHIFT;
+ }
+ 
+ // TODO: Windows binaries currently load msvcrt which doesn't have these C99 functions.
+@@ -918,7 +914,7 @@
+ //       or figure out how to reexport the defs from libmingwex (see JuliaLang/julia#38466).
+ JL_DLLEXPORT int jl_get_fenv_rounding(void)
+ {
+-    return fegetround();
++    return fegetround() << JL_FE_ROUNDING_SHIFT;
+ }
+ 
+ /**
+@@ -930,7 +926,9 @@
+  */
+ JL_DLLEXPORT int jl_set_fenv_rounding(int i)
+ {
+-    return fesetround(i);
++    if (i & ((1 << JL_FE_ROUNDING_SHIFT) - 1))
++        return 1;
++    return fesetround(i >> JL_FE_ROUNDING_SHIFT);
+ }
+ 
+ static int exec_program(char *program)

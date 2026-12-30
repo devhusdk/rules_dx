@@ -17,12 +17,12 @@ mod tests {
             &[
                 "--startup-file=no",
                 &driver.to_string_lossy(),
+                &common.to_string_lossy(),
                 &root.to_string_lossy(),
                 package,
                 heap_target_increment,
             ],
             &[
-                ("DX_RULES_JULIA_COMMON", &common.to_string_lossy()),
                 ("DX_TICKS", ticks),
                 ("JULIA_CPU_TARGET", &cpu_target),
                 ("SOURCE_DATE_EPOCH", "0"),

@@ -6,7 +6,7 @@ load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_b
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "asset_pin", "consumer_build", "downloads_bzl", "dx_subcommand_build", "jvm_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
-load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARCHIVE", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
+load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARCHIVE", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "prebuilt_registry_lines", "registry_lines")
 
 visibility("private")
 
@@ -175,6 +175,8 @@ def _checks():
     all_pinned_strings = build_strings(all_pinned_build)
     return [
         expect_contains("the registry lists each tool, platform and asset", registry_lines(), "tree_sitter windows_arm64 dx-tree-sitter-windows-arm64.dll"),
+        expect_contains("a tool with its own host is built there", prebuilt_registry_lines(PREBUILT_TOOLS), "julia_internal_windows windows_x86_64 dx-julia-internal-windows-windows-x86_64.dll linux_x86_64"),
+        expect_contains("a tool without one is built on its own platform", prebuilt_registry_lines(PREBUILT_TOOLS), "tree_sitter windows_arm64 dx-tree-sitter-windows-arm64.dll windows_arm64"),
         expect_equal("a pinned library selects the downloaded file", _actual(tree_sitter_targets, "tree_sitter")[":native_windows_aarch64"], "@dx_tree_sitter_prebuilt_windows_aarch64//file:tree-sitter.dll"),
         expect_equal("a library gets no native_binary", _of_kind(tree_sitter_targets, "native_binary"), []),
         expect_false("a library-only hub loads no native_binary", _NATIVE_BINARY_BZL in _loads(tree_sitter_build)),

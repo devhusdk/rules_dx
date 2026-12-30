@@ -251,8 +251,8 @@ cc_binary(
     linkshared = True,
     target_compatible_with = _WINDOWS,
     deps = [
-        "@julia_src//:libjulia_internal_objects",
         ":windows_shipped_libs",
+        "@julia_src//:libjulia_internal_objects",
     ],
 )
 
@@ -262,9 +262,9 @@ cc_binary(
     linkshared = True,
     target_compatible_with = _WINDOWS,
     deps = [
-        "@julia_src//:libjulia_codegen_objects",
         ":windows_codegen_shipped_libs",
         ":windows_shipped_libs",
+        "@julia_src//:libjulia_codegen_objects",
     ],
 )
 

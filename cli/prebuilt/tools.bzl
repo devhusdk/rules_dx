@@ -108,6 +108,7 @@ DX_SUBCOMMANDS = {
     "archiver": "@rules_dx//deploy/private:archiver",
     "capnpc_rust_dx": "@rules_dx//capnproto/private/tools/capnpc_rust_dx:capnpc_rust_dx_subcommand",
     "capture": "@rules_dx//core/quality/capture:capture",
+    "cargo_run": "@rules_dx//rust/private/tools/cargo:cargo_run",
     "cloudflare_verify": "@rules_dx//deploy/private:cloudflare_verify",
     "codegen_shard_writer": "@rules_dx//cli/codegen_shard:codegen_shard_writer",
     "collect_native": "@rules_dx//tools/coverage/collect:collect_native",

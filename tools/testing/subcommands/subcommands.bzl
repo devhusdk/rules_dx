@@ -15,6 +15,7 @@ _STDERR = {
     "appimage_packer": "expected at least 10 arguments, got 1",
     "apple_ops": "usage: apple_ops",
     "archiver": "usage: archiver",
+    "cargo_run": "usage: cargo_run",
     "cloudflare_verify": "usage: cloudflare_verify",
     "collect_native": "dx coverage collector: ",
     "compile_check": "usage: LOG STATUS",

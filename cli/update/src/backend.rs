@@ -470,20 +470,13 @@ pub fn rustc_binary_label(repo: &str) -> String {
 
 #[must_use]
 #[inline]
-pub fn cargo_label(repo: &str) -> String {
-    format!("@{repo}//rust:cargo")
-}
-
-#[must_use]
-#[inline]
 pub fn cargo_run_argv(
     head: &dx_process::BazelHead,
-    repo: &str,
+    label: &str,
     manifest: &str,
     command: &[&str],
 ) -> Vec<String> {
-    let label = cargo_label(repo);
-    let mut args = vec![label.as_str(), "--"];
+    let mut args = vec![label, "--"];
     args.extend_from_slice(command);
     args.extend(["--manifest-path", manifest]);
     bazel(head, "run", &args)

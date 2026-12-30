@@ -1,5 +1,7 @@
 """Swift wrappers that build for Linux and macOS."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_swift//swift:providers.bzl", "SwiftBinaryInfo", "SwiftInfo", "SwiftSymbolGraphInfo")
 load("@rules_swift//swift:swift_binary.bzl", _swift_binary = "swift_binary")
@@ -36,19 +38,28 @@ def _swift_upstream_platforms(attr, current):
     """Returns the current platform when the user listed it by label, else the Swift one for its cpu."""
     return [str(p) for p in current if str(p) in getattr(attr, "platforms", [])] or attr.swift_platforms
 
-swift_platforms_transition = platforms_transition(platforms = _swift_upstream_platforms)
-
 _FUZZ = str(Label("//swift/private:fuzz_flag"))
+
+_SWIFT_BUILD = str(Label("//swift/private:swift_build_flag"))
+
+def _swift_build(_settings, _attr, _platforms):
+    return {_SWIFT_BUILD: True}
+
+swift_platforms_transition = platforms_transition(
+    _swift_build,
+    outputs = [_SWIFT_BUILD],
+    platforms = _swift_upstream_platforms,
+)
 
 def _swift_program_transition(fuzz):
     """Returns the transition of a program, which sets whether libFuzzer reads the coverage of the Swift modules it links."""
 
     def _fuzz(_settings, _attr, _platforms):
-        return {_FUZZ: fuzz}
+        return {_FUZZ: fuzz, _SWIFT_BUILD: True}
 
     return platforms_transition(
         _fuzz,
-        outputs = [_FUZZ],
+        outputs = [_FUZZ, _SWIFT_BUILD],
         platforms = _swift_upstream_platforms,
     )
 
@@ -75,7 +86,13 @@ _WARNINGS = ["-strict-memory-safety", "-Wwarning", "ExplicitSendable"]
 def _swift_library_providers(ctx, upstream):
     check_swift_module_names(ctx, upstream)
     graphs = upstream[SwiftSymbolGraphInfo].direct_symbol_graphs if SwiftSymbolGraphInfo in upstream else []
-    return [SwiftDocsInfo(graphs = graphs, srcs = [f for f in ctx.files.srcs if f.extension == "swift"])]
+
+    # Why: a Swift rule links the runtime through its toolchain, and a second copy of it crashes the program.
+    runtime = [] if ctx.attr._swift_build[BuildSettingInfo].value else [ctx.attr._swift_runtime[0][CcInfo]]
+    return [
+        cc_common.merge_cc_infos(cc_infos = [upstream[CcInfo]] + runtime),
+        SwiftDocsInfo(graphs = graphs, srcs = [f for f in ctx.files.srcs if f.extension == "swift"]),
+    ]
 
 _SWIFT = dx_language_spec(what = "swift_*", quality_specs = SWIFT_SOURCE_SPECS, allow_files = True)
 
@@ -85,9 +102,11 @@ _swift_library_forward = dx_library_forward_rule(
         provides = [SwiftInfo, CcInfo, DefaultInfo, QualitySourcesInfo, SwiftDocsInfo],
         extra_providers = _swift_library_providers,
         upstream_aspects = [swift_modules_aspect, swift_symbol_graph_aspect],
-        required_providers = [(SwiftInfo, "SwiftInfo"), (CcInfo, "CcInfo")],
+        required_providers = [(SwiftInfo, "SwiftInfo")],
         upstream_providers = [[SwiftInfo]],
         extra_attrs = SWIFT_PLATFORM_ATTRS | SWIFT_DOCS_ATTRS | {
+            "_swift_build": attr.label(default = Label("//swift/private:swift_build_flag")),
+            "_swift_runtime": attr.label(default = Label("//swift/private:static_runtime"), cfg = swift_platforms_transition),
             "hdrs": attr.label_list(
                 doc = "C and Objective-C headers of the module.",
                 allow_files = True,

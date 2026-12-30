@@ -1,1 +1,1 @@
-export default defineEventHandler(() => ({ ok: true }));
+export default defineEventHandler(() => ({ ok: true, text: greet().text }));

@@ -318,8 +318,9 @@ _runtime_files = rule(
     attrs = {
         "drop": attr.string_list(doc = "Path prefixes left out."),
         "include": attr.string_list(doc = "Paths kept; a trailing / keeps a directory."),
+        "platform": attr.label(doc = "Bazel platform of the image, which the toolchain targets are read for.", mandatory = True),
         "prefix": attr.string(doc = "Directory in the image.", mandatory = True),
-        "srcs": attr.label_list(doc = "Targets of the toolchain repository.", allow_files = True, mandatory = True),
+        "srcs": attr.label_list(doc = "Targets of the toolchain repository.", allow_files = True, cfg = platform_transition, mandatory = True),
         "strip_prefix": attr.string(doc = "Leading path removed before matching."),
     },
 )
@@ -592,6 +593,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 srcs = [str(Label(IMAGE_RUNTIMES[base][platform]))],
                 drop = layout.get("drop", []),
                 include = layout["include"],
+                platform = label,
                 prefix = "/opt/" + base,
                 strip_prefix = layout["strip"],
                 **propagated,

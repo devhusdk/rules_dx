@@ -32,6 +32,9 @@ load("//zig:defs.bzl", "zig_binary")
 
 package(default_visibility = ["//deploy/private:__pkg__"])
 
+# Why: the D, Haskell, Fortran, Swift and CUDA toolchains that compile for Linux run only on Linux.
+_LINUX_COMPILERS = ["@platforms//os:linux"]
+
 rust_binary(
     name = "hello_rs",
     srcs = ["hello.rs"],
@@ -85,7 +88,6 @@ oci_image_from_binary(
     name = "image_cc",
     base = "cc",
     binary = ":hello_cc",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 zig_binary(
@@ -101,7 +103,6 @@ oci_image_from_binary(
         ":hello_cc",
         ":hello_go",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -154,7 +155,6 @@ oci_image_from_binary(
     name = "image_dotnet",
     base = "dotnet",
     binary = ":hello_dotnet",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 csharp_library(
@@ -173,7 +173,6 @@ oci_image_from_binary(
     name = "image_dotnet_named",
     base = "dotnet",
     binary = ":hello_dotnet_named",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 csharp_binary(
@@ -187,7 +186,6 @@ oci_image_from_binary(
     base = "dotnet",
     binary = ":hello_aspnet",
     runtime = True,
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -195,7 +193,6 @@ oci_image_from_binary(
     base = "python",
     binary = ":hello_py",
     runtime = True,
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -203,7 +200,6 @@ oci_image_from_binary(
     base = "java",
     binary = ":hello_java",
     runtime = True,
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -211,7 +207,6 @@ oci_image_from_binary(
     base = "node",
     binary = ":hello_node",
     runtime = True,
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -219,7 +214,6 @@ oci_image_from_binary(
     base = "dotnet",
     binary = ":hello_dotnet",
     runtime = True,
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 lua_binary(
@@ -231,7 +225,6 @@ lua_binary(
 oci_image_from_binary(
     name = "image_lua",
     binary = ":hello_lua",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 php_binary(
@@ -245,19 +238,16 @@ oci_image_from_binary(
     name = "image_php",
     testonly = True,
     binary = ":hello_php",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
     name = "image_erlang",
     binary = "//deploy/private/image_demo/erlang_hello:hello_erlang",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
     name = "image_elixir",
     binary = "//deploy/private/image_demo/elixir_hello:hello_elixir",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 ruby_binary(
@@ -269,7 +259,6 @@ ruby_binary(
 oci_image_from_binary(
     name = "image_ruby",
     binary = ":hello_rb",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 perl_binary(
@@ -281,7 +270,6 @@ perl_binary(
 oci_image_from_binary(
     name = "image_perl",
     binary = ":hello_pl",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 check_results_tests(
@@ -324,7 +312,7 @@ haskell_binary(
 oci_image_from_binary(
     name = "image_haskell",
     binary = ":hello_hs",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 d_binary(
@@ -335,7 +323,7 @@ d_binary(
 oci_image_from_binary(
     name = "image_d",
     binary = ":hello_d",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 fortran_binary(
@@ -346,7 +334,7 @@ fortran_binary(
 oci_image_from_binary(
     name = "image_fortran",
     binary = ":hello_f90",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 fsharp_binary(
@@ -358,7 +346,6 @@ oci_image_from_binary(
     name = "image_fsharp",
     base = "dotnet",
     binary = ":hello_fs",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 dart_binary(
@@ -369,7 +356,6 @@ dart_binary(
 oci_image_from_binary(
     name = "image_dart",
     binary = ":hello_dart",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 kotlin_binary(
@@ -382,7 +368,6 @@ oci_image_from_binary(
     name = "image_kotlin",
     base = "java",
     binary = ":hello_kotlin",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 scala_binary(
@@ -395,7 +380,6 @@ oci_image_from_binary(
     name = "image_scala",
     base = "java",
     binary = ":hello_scala",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 ocaml_binary(
@@ -407,7 +391,6 @@ ocaml_binary(
 oci_image_from_binary(
     name = "image_ocaml",
     binary = ":hello_ml",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 swift_binary(
@@ -418,7 +401,7 @@ swift_binary(
 oci_image_from_binary(
     name = "image_swift",
     binary = ":hello_swift",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 typescript_binary(
@@ -436,7 +419,6 @@ oci_image_from_binary(
     name = "image_typescript",
     base = "node",
     binary = ":hello_ts",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 powershell_binary(
@@ -447,7 +429,6 @@ powershell_binary(
 oci_image_from_binary(
     name = "image_powershell",
     binary = ":hello_ps1",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 julia_binary(
@@ -459,7 +440,6 @@ julia_binary(
 oci_image_from_binary(
     name = "image_julia",
     binary = ":hello_jl",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -467,7 +447,6 @@ oci_image_from_binary(
     testonly = True,
     binary = "//julia/tests/fixtures/hello/app:hello_standalone",
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 qt_cc_binary(
@@ -478,14 +457,13 @@ qt_cc_binary(
 oci_image_from_binary(
     name = "image_qt",
     binary = ":hello_qt",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
     name = "image_cuda",
     testonly = True,
     binary = "//cuda/tests/fixtures/saxpy:saxpy_app",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 javascript_library(

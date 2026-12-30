@@ -16,13 +16,13 @@ gh workflow run release.yml --ref main -f dry_run=true
 
 The run summary says `published: **no**`. Fix what it reports.
 
-A release covers every host platform in `platforms/platforms.json`. To leave some out, name them, separated by commas:
+A release covers every host platform in `platforms/platforms.json` that has no `unreleased` reason. To leave more out, name them, separated by commas:
 
 ```sh
-gh workflow run release.yml --ref main -f dry_run=true -f exclude_platforms=macos_arm64
+gh workflow run release.yml --ref main -f dry_run=true -f exclude_platforms=windows_arm64
 ```
 
-No job runs for a platform you leave out, and the release has no `dx` binary, tool or checksum for it. Pass the same value in step 5. `release-consumer.yml` reads the platforms from the published release.
+No job runs for a platform that is left out, and the release has no `dx` binary, tool or checksum for it. Pass the same value in step 5. `release-consumer.yml` reads the platforms from the published release.
 
 ## 2. Bump the version
 

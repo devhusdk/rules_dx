@@ -139,6 +139,7 @@
 			"cpu": "arm64",
 			"owner": "core",
 			"host": true,
+			"unreleased": "macOS is switched off until the other platforms are fixed",
 			"rust": "aarch64-apple-darwin",
 			"c": "aarch64-apple-darwin",
 			"names": {

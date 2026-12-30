@@ -16,7 +16,8 @@ mod tests {
             } else {
                 let relative = path.strip_prefix(root).unwrap_or(&path);
                 let bytes = dx_testing::must(fs::read(&path), "read a runtime file");
-                let _previous = found.insert(dx_testing::path_text(relative), bytes);
+                let name = dx_testing::RootPath::new(&dx_testing::path_text(relative));
+                let _previous = found.insert(name.to_string(), bytes);
             }
         }
     }

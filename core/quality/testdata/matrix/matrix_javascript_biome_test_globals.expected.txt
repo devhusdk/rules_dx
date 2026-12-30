@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_javascript_biome_test_globals
+capability LINT
+stages 1
+stage biome classes=javascript sources=matrix/plain.js,matrix/sum.test.js,matrix/sum_test.js,matrix/time.js
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR biome lint/correctness/noUndeclaredVariables matrix/plain.js 21 32 fixable=false "The missingName variable is undeclared."
+terminal 1
+terminal ERROR biome lint/correctness/noUndeclaredVariables matrix/plain.js 21 32 fixable=false "The missingName variable is undeclared."
+replacements 0

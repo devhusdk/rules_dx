@@ -1,0 +1,11 @@
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+leaf = { path = "../leaf" }
+
+[dev-dependencies]
+base = { path = "../base", features = ["extra"] }
+mid = { path = "../mid" }

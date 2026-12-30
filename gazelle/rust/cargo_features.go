@@ -154,7 +154,7 @@ func (w *featureWorkspace) load() error {
 	return nil
 }
 
-func (w *featureWorkspace) unify() map[string]map[string]bool {
+func (w *featureWorkspace) unify(withDev bool) map[string]map[string]bool {
 	seeds := make(map[string][]string, len(w.members))
 	for rel := range w.members {
 		seeds[rel] = []string{"default"}
@@ -165,10 +165,11 @@ func (w *featureWorkspace) unify() map[string]map[string]bool {
 		for _, rel := range slices.Sorted(maps.Keys(w.members)) {
 			member := w.members[rel]
 			enabled[rel] = closeFeatures(member.featureTable, seeds[rel]...)
-			for _, dep := range member.builtDeps {
-				if member.optionalDeps[dep.key] && !enabled[rel][dep.key] && !enabled[rel]["dep:"+dep.key] {
-					continue
-				}
+			deps := member.activeDeps(enabled[rel])
+			if withDev {
+				deps = append(deps, member.devFeatureDeps...)
+			}
+			for _, dep := range deps {
 				target, ok := w.target(rel, dep)
 				if !ok || w.members[target] == nil {
 					continue
@@ -190,18 +191,52 @@ func (w *featureWorkspace) unify() map[string]map[string]bool {
 	return enabled
 }
 
+func (m *cargoManifest) activeDeps(enabled map[string]bool) []featureDep {
+	return slices.DeleteFunc(slices.Clone(m.builtDeps), func(dep featureDep) bool {
+		return m.optionalDeps[dep.key] && !enabled[dep.key] && !enabled["dep:"+dep.key]
+	})
+}
+
+func (w *featureWorkspace) changedByDev(built, tested map[string]map[string]bool) map[string]bool {
+	changed := make(map[string]bool)
+	for rel := range w.members {
+		changed[rel] = !maps.Equal(built[rel], tested[rel])
+	}
+	for spread := true; spread; {
+		spread = false
+		for rel, member := range w.members {
+			if changed[rel] {
+				continue
+			}
+			for _, dep := range member.activeDeps(tested[rel]) {
+				if target, ok := w.target(rel, dep); ok && changed[target] {
+					changed[rel], spread = true, true
+				}
+			}
+		}
+	}
+	return changed
+}
+
 func (l *rustLang) unifyFeatures(repoRoot, rel string, manifest *cargoManifest) error {
 	rootRel, root, err := l.resolveWorkspaceRoot(repoRoot, rel, manifest)
-	if err != nil || root == nil {
+	if err != nil {
 		return err
+	}
+	if root == nil {
+		manifest.devVariant = !slices.Equal(manifest.defaultCfgs, manifest.testCfgs)
+		return nil
 	}
 	w := &featureWorkspace{l: l, repoRoot: repoRoot, rootRel: rootRel, root: root, members: make(map[string]*cargoManifest)}
 	if loadErr := w.load(); loadErr != nil {
 		return loadErr
 	}
-	if enabled, ok := w.unify()[rel]; ok {
+	built := w.unify(false)
+	if enabled, ok := built[rel]; ok {
+		tested := w.unify(true)
 		manifest.defaultCfgs = manifest.declaredOf(enabled)
-		manifest.setTestCfgs(enabled)
+		manifest.testCfgs = manifest.declaredOf(tested[rel])
+		manifest.devVariant = w.changedByDev(built, tested)[rel]
 		manifest.markMissingFeatures(enabled)
 	}
 	return nil

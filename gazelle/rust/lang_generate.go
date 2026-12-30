@@ -221,6 +221,8 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		return language.GenerateResult{}
 	}
 	defaults := manifest.defaults()
+	written := args.File
+	args = common.WithoutRules(args, isDevVariant)
 	if manifest.virtual {
 		return l.finish(args, walked, defaults, language.GenerateResult{})
 	}
@@ -260,6 +262,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	libName := siblingLibName(args, lib, existsSet)
 	var leftOut []leftOutCrate
 	sources.parseAhead(builtRoots(args.Rel, manifest, existsSet), func(name string) bool { return existsSet[name] })
+	var libs []devLibrary
 	for _, target := range manifest.targets {
 		if target.excluded {
 			continue
@@ -369,6 +372,12 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, resultImports)
+		if manifest.devVariant && target.kind == libraryKind && isLibraryKind(r.Kind()) {
+			libNames := libNameImports(args.Config, manifest, pending, includeDev)
+			libs = append(libs, devLibrary{name: r.Name(), setCargo: func(v *rule.Rule) {
+				setCargoAttrs(v, manifest, includeDev, pending, libNames, owned, crateLabels != nil)
+			}})
+		}
 		if wantsUnitTest(args, target, r, tree) {
 			var testName string
 			switch target.kind {
@@ -379,7 +388,8 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			default:
 				testName = common.UnitTestName(target.crate())
 			}
-			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
+			selfContained := splitTests || manifest.devVariant && target.kind != libraryKind
+			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, selfContained)
 			setInitialAttrs(args, t, defaults)
 			testUsed := importedCrates(imports, true)
 			addMacroDeps(testUsed, imports, manifest, true)
@@ -393,7 +403,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			testLabels := exactCrateLabels(manifest, true, testUsed, testLibNames, hub.repo, locked, crateLabels != nil)
 			testPolicy := setCargoAttrs(t, manifest, true, testUsed, testLibNames, owned, testLabels != nil)
 			var testImports targetImports
-			if splitTests {
+			if selfContained {
 				testImports = localCargoImports(args.Config, manifest, imports, true)
 				if linksLib {
 					testImports.linkLib(lib, libName)
@@ -417,7 +427,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	if len(result.Gen) == 0 {
 		return l.finishCargo(args, walked, defaults, result, leftOut)
 	}
-	file := args.File
+	file := written
 	if file == nil {
 		file = rule.EmptyFile("", args.Rel)
 	}
@@ -430,6 +440,8 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	result = l.finishCargo(args, walked, defaults, result, leftOut)
 	dropStaleAliasesCall(file, result.Gen)
 	followManifest(file, result.Gen, manifest)
+	l.addDevVariants(args.Rel, &result, libs, manifest.testCfgs)
+	replaceDevVariantDeps(written, result)
 	use := crateDataUse(file, result.Gen, dropsCall)
 	if hub.problem != nil {
 		if len(use) > 0 || addsCrateLabels(file, result) {
@@ -1640,11 +1652,15 @@ func (d crateDefaults) setTestDescription(gen []*rule.Rule) {
 	}
 }
 
+func (d crateDefaults) devOnlyFeatures() []string {
+	return slices.DeleteFunc(slices.Clone(d.testFeatures), func(feature string) bool { return slices.Contains(d.features, feature) })
+}
+
 func (d crateDefaults) setTestFeatures(file *rule.File, gen []*rule.Rule) {
 	if len(d.testFeatures) == 0 {
 		return
 	}
-	extra := slices.DeleteFunc(slices.Clone(d.testFeatures), func(feature string) bool { return slices.Contains(d.features, feature) })
+	extra := d.devOnlyFeatures()
 	for _, t := range gen {
 		of := unitTestOf(t)
 		if of == "" || t.Attr("crate_features") != nil {

@@ -506,7 +506,7 @@ end
             };
             Some(Reply {
                 content_type,
-                body: fs::read(&file).unwrap_or_default(),
+                body: dx_testing::read_bytes(&file),
             })
         })
         .expect("start loopback server")

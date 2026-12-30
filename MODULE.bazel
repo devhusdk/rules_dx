@@ -2543,6 +2543,7 @@ dx_pins.archive(
         "//patches:rules_ruby/cross_compile_native_gems.patch",
         "//patches:rules_ruby/windows_arm64_pkg_config.patch",
         "//patches:rules_ruby/ruby_file_of_the_archive.patch",
+        "//patches:rules_ruby/windows_binary_in_runfiles.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -3964,6 +3965,7 @@ single_version_override(
         "//patches/rules_py:builtin_wheel_patch.patch",
         "//patches/rules_py:package_metadata.patch",
         "//patches/rules_py:mtree_no_readlink_on_windows.patch",
+        "//patches/rules_py:pex_without_symlinks.patch",
     ],
     version = "2.0.0-rc1",
 )

@@ -114,8 +114,7 @@ fn loads(platform: &str, minos: &str) -> String {
 }
 
 fn read(path: &str) -> Option<String> {
-    use std::fs;
-    fs::read_to_string(path).ok()
+    dx_testing::read_if_present(Path::new(path))
 }
 
 fn tool(cmd: &Cmd) -> Output {

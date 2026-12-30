@@ -885,3 +885,14 @@ fn the_fake_cache_serves_what_was_put_and_records_every_request() {
     );
     assert!(cache.take_requests().is_empty());
 }
+
+#[test]
+fn only_an_absent_file_reads_as_not_present() {
+    let scratch = dx_test_scratch::tempdir("dx-read-if-present-");
+    let path = scratch.path().join("file");
+    assert_eq!(crate::read_if_present(&path), None);
+    write(&path, "text");
+    assert_eq!(crate::read_if_present(&path), Some("text".to_owned()));
+    let folder = panic::catch_unwind(|| crate::read_if_present(scratch.path()));
+    drop(folder.unwrap_err());
+}

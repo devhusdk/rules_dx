@@ -14,11 +14,15 @@ def _add(entries, dest, src):
 
 def _entry(entry):
     dest, src = entry
+    if src.extension == "erl" and dest.endswith(".beam"):
+        return "--source={}".format(src.path)
     return "--entry={}={}".format(dest, src.path)
 
 def _escript_archive_impl(ctx):
     entries = {}
-    for f in ctx.files.srcs + ctx.files.hdrs + ctx.files.beam:
+    for f in ctx.files.srcs:
+        _add(entries, f.basename.removesuffix(".erl") + ".beam", f)
+    for f in ctx.files.hdrs + ctx.files.beam:
         _add(entries, f.basename, f)
     if ctx.attr.app:
         for dep in flat_deps([ctx.attr.app]):
@@ -49,11 +53,11 @@ def _escript_archive_impl(ctx):
 
 escript_archive = rule(
     implementation = _escript_archive_impl,
-    doc = "Writes one escript whose archive holds srcs, hdrs and beam at the top and each application under <app>/.",
+    doc = "Writes one escript whose archive holds hdrs, beam and the compiled srcs at the top and each application under <app>/.",
     executable = True,
     attrs = {
         "headers": attr.string_list(default = ["shebang", "comment"], doc = "escript:create/2 sections before the archive, as Erlang terms."),
-        "srcs": attr.label_list(allow_files = [".erl"], doc = "Erlang sources placed at the archive top."),
+        "srcs": attr.label_list(allow_files = [".erl"], doc = "Erlang sources compiled to the archive top."),
         "hdrs": attr.label_list(allow_files = [".hrl"], doc = "Headers placed at the archive top."),
         "beam": attr.label_list(allow_files = [".beam"], doc = "Compiled modules placed at the archive top."),
         "app": attr.label(providers = [ErlangAppInfo], doc = "The application packed with its deps as <app>/ebin, <app>/include and <app>/priv."),

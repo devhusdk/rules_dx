@@ -537,7 +537,8 @@ mod tests {
             &["prog".to_owned(), dx_testing::path_text(&dir.join("out"))],
         );
         let seen = |name: &str| {
-            fs::read_to_string(dir.join("bin").join(format!("{tool}.{name}"))).unwrap_or_default()
+            dx_testing::read_if_present(&dir.join("bin").join(format!("{tool}.{name}")))
+                .unwrap_or_default()
         };
         (
             code,

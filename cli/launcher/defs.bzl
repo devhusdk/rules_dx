@@ -20,6 +20,14 @@ DxLaunchInfo = provider(
     fields = {"descriptor": "File: the launch descriptor, which the launcher reads at native_launch_descriptor_path of its own path."},
 )
 
+ImageLaunchInfo = provider(
+    doc = "How an image starts a program whose own launcher needs more than the image holds.",
+    fields = {
+        "interpreter": "String: runfiles key of the program the image checks it can load.",
+        "lines": "List of String: the launch descriptor lines.",
+    },
+)
+
 def native_launch_descriptor_path(exe_path):
     """Returns the launcher descriptor path for `exe_path`."""
     return strip_exe(exe_path) + ".launch"

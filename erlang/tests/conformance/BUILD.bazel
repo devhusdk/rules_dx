@@ -4,7 +4,8 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tes
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_escript_archive", "erlang_test")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_bytecode")
+load("//erlang/private:defs.bzl", "erlang_bytecode")
+load("//erlang/private:kwargs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
 

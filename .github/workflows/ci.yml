@@ -158,3 +158,14 @@ jobs:
           DX_JOB_TIMEOUT_MINUTES: "360"
           SCOPE: --output=json ${{ inputs.targets }}
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: run from bazel-bin without a runfiles tree
+        if: always()
+        run: |
+          bazel build --noenable_runfiles //python/tests:module_run //python/tests/fixtures/hello:hello
+          bin="$(cygpath -u "$(bazel info --noenable_runfiles bazel-bin)")"
+          find "$bin/python/tests" -maxdepth 2 \( -name 'module_run*' -o -name 'hello*' \) | head -20
+          for exe in "$bin/python/tests/module_run.exe" "$bin/python/tests/fixtures/hello/hello.exe"; do
+            ls -ld "$exe.runfiles" "$exe.runfiles_manifest" || true
+            rc=0; "$exe" || rc=$?
+            echo "$exe exit $rc"
+          done

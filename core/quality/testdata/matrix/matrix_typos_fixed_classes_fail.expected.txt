@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_typos_fixed_classes_fail
+capability LINT
+stages 1
+stage typos classes=asciidoc,markdown,rst sources=matrix/typos_fixed_classes/asciidoc/page.adoc,matrix/typos_fixed_classes/markdown/README.md,matrix/typos_fixed_classes/rst/page.rst
+completed_rounds 2
+convergence STABLE
+initial 3
+initial WARNING typos - matrix/typos_fixed_classes/asciidoc/page.adoc 4 4 fixable=true
+initial WARNING typos - matrix/typos_fixed_classes/markdown/README.md 4 4 fixable=true
+initial WARNING typos - matrix/typos_fixed_classes/rst/page.rst 4 4 fixable=true
+terminal 0
+replacements 3
+replacement matrix/typos_fixed_classes/asciidoc/page.adoc 5 7 "he"
+replacement matrix/typos_fixed_classes/markdown/README.md 5 7 "he"
+replacement matrix/typos_fixed_classes/rst/page.rst 5 7 "he"

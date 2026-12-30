@@ -20,6 +20,11 @@ exports_files(
     visibility = ["//tools/ci:__pkg__"],
 )
 
+ruby_library(
+    name = "extconf",
+    srcs = ["ext/rake_probe/extconf.rb"],
+)
+
 rb_gem_build(
     name = "cargo_probe-1.0.0",
     data = [

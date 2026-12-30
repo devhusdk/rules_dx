@@ -33,11 +33,14 @@ def clean_env() -> dict[str, str]:
 
 def output(command: list[str]) -> str:
     """Return what the command prints outside the runfiles."""
-    return subprocess.run(
+    run = subprocess.run(
         command,
-        check=True,
+        check=False,
         capture_output=True,
         cwd=os.environ["TEST_TMPDIR"],
         env=clean_env(),
         text=True,
-    ).stdout
+    )
+    sys.stderr.write(run.stderr)
+    run.check_returncode()
+    return run.stdout

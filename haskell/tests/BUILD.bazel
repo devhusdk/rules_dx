@@ -277,6 +277,7 @@ starlark_library(
         "BUILD.bazel",
         "cabal_cc_flags_tests.bzl",
         "coverage_tests.bzl",
+        "interfaces.bzl",
         "locale_tests.bzl",
         "package_db_tests.bzl",
         "resolution_tests.bzl",

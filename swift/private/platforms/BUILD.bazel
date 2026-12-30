@@ -26,6 +26,20 @@ SWIFT_PACKAGE_OS = [
 ]
 
 [
+    toolchain(
+        name = "linux_" + platform_name(key, "swift") + "_test_toolchain",
+        exec_compatible_with = platform_constraints(key),
+        target_compatible_with = ["@llvm//constraints/libc:gnu.2.35"] + platform_constraints(key),
+        toolchain = "@bazel_tools//tools/test:empty_toolchain",
+        toolchain_type = "@bazel_tools//tools/test:default_test_toolchain_type",
+    )
+    for key in [
+        "linux_arm64",
+        "linux_x86_64",
+    ]
+]
+
+[
     config_setting(
         name = "is_linux_" + platform_name(key, "swift"),
         constraint_values = platform_constraints(key),

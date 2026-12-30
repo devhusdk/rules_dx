@@ -1,0 +1,157 @@
+Upstream: held (bazel-contrib/rules_cuda)
+Why: cl.exe behind nvcc writes no timestamp and no absolute or configuration directory, so a Windows object is the same in every configuration and checkout
+
+diff --git a/cuda/private/actions/compile.bzl b/cuda/private/actions/compile.bzl
+--- a/cuda/private/actions/compile.bzl
++++ b/cuda/private/actions/compile.bzl
+@@ -1,6 +1,7 @@
+ load("@bazel_tools//tools/build_defs/cc:action_names.bzl", CC_ACTION_NAMES = "ACTION_NAMES")
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("//cuda/private:action_names.bzl", "ACTION_NAMES")
++load("//cuda/private:actions/msvc_launcher.bzl", "launch")
+ load("//cuda/private:cuda_helper.bzl", "cuda_helper")
+ load("//cuda/private:rules/common.bzl", "ALLOW_CUDA_SRCS")
+ 
+@@ -53,7 +54,7 @@
+     """
+     actions = ctx.actions
+     host_compiler = cc_common.get_tool_for_action(feature_configuration = common.cc_feature_config, action_name = CC_ACTION_NAMES.cpp_compile)
+-    cuda_compiler = cuda_toolchain.compiler_executable
++    launched = launch(actions, cuda_toolchain, ctx.bin_dir.path)
+ 
+     artifact_category_name = cuda_helper.get_artifact_category_from_action(ACTION_NAMES.cuda_compile, pic, rdc)
+ 
+@@ -142,8 +143,8 @@
+             args.add_all(["-Xcompiler", "-fdebug-prefix-map={}=bazel-out/bin".format(ctx.bin_dir.path)])
+ 
+         actions.run(
+-            executable = cuda_compiler,
+-            arguments = [args],
++            executable = launched.executable,
++            arguments = [launched.arguments, args],
+             outputs = outputs,
+             inputs = depset([src], transitive = [common.headers, cc_toolchain.all_files, cuda_toolchain.all_files]),
+             env = env,
+diff --git a/cuda/private/actions/dlink.bzl b/cuda/private/actions/dlink.bzl
+--- a/cuda/private/actions/dlink.bzl
++++ b/cuda/private/actions/dlink.bzl
+@@ -4,6 +4,7 @@
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("//cuda/private:action_names.bzl", "ACTION_NAMES")
+ load("//cuda/private:actions/compile.bzl", "compile")
++load("//cuda/private:actions/msvc_launcher.bzl", "launch")
+ load("//cuda/private:cuda_helper.bzl", "cuda_helper")
+ load("//cuda/private:toolchain.bzl", "find_cuda_toolkit")
+ 
+@@ -56,7 +57,7 @@
+ 
+     actions = ctx.actions
+     host_compiler = cc_common.get_tool_for_action(feature_configuration = common.cc_feature_config, action_name = CC_ACTION_NAMES.cpp_compile)
+-    cuda_compiler = cuda_toolchain.compiler_executable
++    launched = launch(actions, cuda_toolchain, ctx.bin_dir.path)
+     cuda_toolkit = find_cuda_toolkit(ctx)
+     device_runtime_static_libs = cuda_toolkit.device_runtime_static_libs
+ 
+@@ -92,8 +93,8 @@
+     args.add_all(device_runtime_static_libs)
+ 
+     actions.run(
+-        executable = cuda_compiler,
+-        arguments = [args],
++        executable = launched.executable,
++        arguments = [launched.arguments, args],
+         outputs = [obj_file],
+         inputs = depset(transitive = [objects, common.headers, device_runtime_static_libs, cc_toolchain.all_files, cuda_toolchain.all_files]),
+         env = env,
+diff --git a/cuda/private/actions/msvc_launcher.bzl b/cuda/private/actions/msvc_launcher.bzl
+new file mode 100644
+--- /dev/null
++++ b/cuda/private/actions/msvc_launcher.bzl
+@@ -0,0 +1,28 @@
++"""Runs nvcc so that cl.exe writes the same object in every checkout and configuration."""
++
++# Replaced by the launcher. cl.exe applies /pathmap only to an absolute directory.
++_EXECUTION_ROOT = "__BAZEL_EXECUTION_ROOT__"
++
++def launch(actions, cuda_toolchain, bin_dir):
++    """Returns the program an nvcc action runs and the arguments to put before the ones of nvcc.
++
++    Args:
++        actions: The actions object of the rule.
++        cuda_toolchain: The cuda toolchain.
++        bin_dir: Path of the output directory of the configuration.
++
++    Returns:
++        A struct of the `executable` and its first `arguments`.
++    """
++    args = actions.args()
++    if not cuda_toolchain.msvc_launcher:
++        return struct(executable = cuda_toolchain.compiler_executable, arguments = args)
++    args.add_all(cuda_toolchain.msvc_launcher_args)
++    args.add(cuda_toolchain.compiler_executable)
++    for flag in [
++        "/experimental:deterministic",
++        "/pathmap:{}\\{}=bazel-out\\bin".format(_EXECUTION_ROOT, bin_dir.replace("/", "\\")),
++        "/pathmap:{}=.".format(_EXECUTION_ROOT),
++    ]:
++        args.add("-Xcompiler=" + flag)
++    return struct(executable = cuda_toolchain.msvc_launcher, arguments = args)
+diff --git a/cuda/private/repositories.bzl b/cuda/private/repositories.bzl
+--- a/cuda/private/repositories.bzl
++++ b/cuda/private/repositories.bzl
+@@ -336,6 +336,8 @@
+         "nvcc_version": attr.string(
+             doc = "nvcc version. Required for deliverable toolkit only. Fallback to version if omitted.",
+         ),
++        "msvc_launcher": attr.label(doc = "The msvc_launcher of the cuda_toolchain with an MSVC host compiler."),
++        "msvc_launcher_args": attr.string_list(doc = "The msvc_launcher_args of that toolchain."),
+         "toolchain_repositories": attr.string_dict(
+             doc = "Internal mapping from exact CUDA versions to repositories containing their toolchain implementations.",
+         ),
+diff --git a/cuda/private/template_helper.bzl b/cuda/private/template_helper.bzl
+--- a/cuda/private/template_helper.bzl
++++ b/cuda/private/template_helper.bzl
+@@ -364,6 +364,10 @@
+     if cuda.libdevice_label:
+         substitutions["# %{libdevice_line}"] = "libdevice = " + repr(cuda.libdevice_label)
+ 
++    if repository_ctx.attr.msvc_launcher:
++        substitutions["# %{msvc_launcher_line}"] = "msvc_launcher = " + repr(str(repository_ctx.attr.msvc_launcher)) + ","
++        substitutions["# %{msvc_launcher_args_line}"] = "msvc_launcher_args = " + repr(repository_ctx.attr.msvc_launcher_args) + ","
++
+     if cuda.path != None:
+         _generate_local_toolchain_build(repository_ctx, substitutions)
+     else:
+diff --git a/cuda/private/templates/BUILD.toolchain_nvcc_msvc b/cuda/private/templates/BUILD.toolchain_nvcc_msvc
+--- a/cuda/private/templates/BUILD.toolchain_nvcc_msvc
++++ b/cuda/private/templates/BUILD.toolchain_nvcc_msvc
+@@ -36,6 +36,8 @@
+     name = "nvcc-local",
+     # %{compiler_files_line}
+     compiler_label = "%{nvcc_label}",
++    # %{msvc_launcher_line}
++    # %{msvc_launcher_args_line}
+     toolchain_config = ":nvcc-local-config",
+ )
+ 
+diff --git a/cuda/private/toolchain.bzl b/cuda/private/toolchain.bzl
+--- a/cuda/private/toolchain.bzl
++++ b/cuda/private/toolchain.bzl
+@@ -109,6 +109,8 @@
+         platform_common.ToolchainInfo(
+             name = ctx.label.name,
+             compiler_executable = compiler_executable,
++            msvc_launcher = ctx.attr.msvc_launcher[DefaultInfo].files_to_run if ctx.attr.msvc_launcher else None,
++            msvc_launcher_args = ctx.attr.msvc_launcher_args,
+             all_files = toolchain_files,
+             selectables_info = selectables_info,
+             artifact_name_patterns = artifact_name_patterns,
+@@ -132,6 +134,8 @@
+         "compiler_executable": attr.string(doc = "The path of the main executable of this toolchain. Either compiler_executable or compiler_label must be specified if compiler_use_cc_toolchain is not set."),
+         "compiler_label": attr.label(allow_single_file = True, executable = True, cfg = "exec", doc = "The label of the main executable of this toolchain. Either compiler_executable or compiler_label must be specified."),
+         "compiler_files": attr.label_list(allow_files = True, cfg = "exec", doc = "The set of files that are needed when compiling using this toolchain."),
++        "msvc_launcher": attr.label(executable = True, cfg = "exec", doc = "A program that runs the command line after msvc_launcher_args and replaces `__BAZEL_EXECUTION_ROOT__` in it by the working directory. When it is set, cl.exe maps the paths in objects to relative ones."),
++        "msvc_launcher_args": attr.string_list(doc = "The arguments of msvc_launcher before the command line it runs."),
+         "_cc_toolchain": attr.label(default = Label("@bazel_tools//tools/cpp:current_cc_toolchain")),
+     },
+     fragments = ["cpp"],

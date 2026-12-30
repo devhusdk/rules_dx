@@ -13,8 +13,8 @@ avro identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 capnproto identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 capnproto identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
 capnproto identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
-cuda identical_test windows_arm64 #19942 CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj
-cuda identical_test windows_x86_64 #19942 CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj
+cuda identical_test windows_arm64 #19942 CppLink:.pdb
+cuda identical_test windows_x86_64 #19942 CppLink:.pdb
 d identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 flatbuffers identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps

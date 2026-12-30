@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
+load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_argv")
 load("//core:platform_key.bzl", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
@@ -44,7 +45,8 @@ def _compile_aspect_impl(target, ctx):
     if ctx.rule.kind in ("cuda_library", "cuda_objects"):
         for action in target.actions:
             if action.mnemonic == "CudaCompile":
-                commands.append((action.argv[0], action.argv))
+                argv = nvcc_argv(action.argv)
+                commands.append((argv[0], argv))
     upstream = getattr(ctx.rule.attr, "upstream", None)
     deps = upstream if type(upstream) == "list" else [upstream]
     for dep in deps:

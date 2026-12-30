@@ -4,8 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 func TestXunit2WithoutItsRunnerPackageIsNamed(t *testing.T) {
@@ -61,6 +63,34 @@ func TestDotnetTestRunner(t *testing.T) {
 			got := setDotnetRunner(args, r, ImportSet{}, []ParsedSource{{Imports: strings.Fields(tc.imports), Main: tc.main}})
 			if r.AttrString(runnerAttr) != tc.want || strings.Join(got.Names, ",") != tc.wantImport {
 				t.Errorf("runner = %q with imports %q, want %q with %q", r.AttrString(runnerAttr), got.Names, tc.want, tc.wantImport)
+			}
+		})
+	}
+}
+
+func TestQualifiedProvidersLeaveThePlatformNamespacesToTheFramework(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "nuget.lock.json", `{"ecosystem": "nuget", "packages": [
+		{"name": "System.ComponentModel", "provides": ["System", "System.ComponentModel"]},
+		{"name": "System.ComponentModel.Extras", "provides": ["System.ComponentModel.Extras"]}]}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	for _, tc := range []struct{ name, qualified, want string }{
+		{"type in a platform namespace", "System.ComponentModel.TypeDescriptor.GetConverter", ""},
+		{"package namespace below a platform one", "System.ComponentModel.Extras.Converter", "@nuget//system.componentmodel.extras"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := ResolveSpec{
+				LanguageName: "csharp",
+				Qualified:    []string{tc.qualified},
+				IsStdLib:     func(name string) bool { return name == "System" || name == "System.ComponentModel" },
+				External:     func(name string) ([]label.Label, string) { return ExternalLabels(cfg, "nuget", name) },
+			}
+			ix := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
+			ix.Finish()
+			if got := labelStrings(qualifiedProviders(cfg, ix, spec, nil)); got != tc.want {
+				t.Errorf("%s = %q, want %q", tc.qualified, got, tc.want)
 			}
 		})
 	}

@@ -904,11 +904,17 @@ fn run_quality_request(
         bep_text,
         stdout_report,
     };
-    let (mut collected, build_run) =
-        match run_rounds(request, request, &mut env, kind, &round, (shared, notices)) {
-            Ok(done) => done,
-            Err(exit) => return exit,
-        };
+    let (mut collected, build_run) = match run_rounds(
+        request,
+        request,
+        &mut env,
+        kind,
+        &round,
+        (shared, Some(notices)),
+    ) {
+        Ok(done) => done,
+        Err(exit) => return exit,
+    };
     if let Err(exit) =
         notify_incompatible(request, &mut env, &collected.skipped, &mut notified.skipped)
     {
@@ -966,13 +972,23 @@ fn run_quality_request(
         env.tree.forget();
         if request.command == Command::Lint {
             let _hold = StopHold::start();
-            let checked = check_fixes(
+            let (mut checked, rebuilt) = check_fixes(
                 request,
                 &mut env,
                 &round,
                 (fs, &collected.changes),
                 &mut outcome,
             );
+            if let Some(rebuilt) = rebuilt {
+                checked = apply_follow_on_fixes(
+                    request,
+                    &mut env,
+                    &round,
+                    fs,
+                    (&mut collected, &mut outcome),
+                    rebuilt,
+                );
+            }
             if checked != FixCheck::Passed
                 && let Err(exit) = report_put_back(request, &mut env, &outcome, checked)
             {
@@ -1060,12 +1076,12 @@ fn run_rounds(
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     round: &Round<'_>,
-    (shared, notices): (Option<&mut SharedChecks>, Notices<'_>),
+    (shared, notices): (Option<&mut SharedChecks>, Option<Notices<'_>>),
 ) -> Result<(Collected, BuildRun), i32> {
     let Some((head, tail)) = request.hosts.split_first() else {
         let slot = Slot {
             shared,
-            announce: Some(notices),
+            announce: notices,
             host: None,
         };
         return run_round(request, raw, env, kind, round, slot);
@@ -1073,7 +1089,7 @@ fn run_rounds(
     dx_process_core::state_loss::expect_switch("--platforms");
     let first = Slot {
         shared: None,
-        announce: Some(notices),
+        announce: notices,
         host: Some(head.as_str()),
     };
     let (mut collected, mut run) = run_round(&hosted(request, head), raw, env, kind, round, first)?;
@@ -1103,16 +1119,21 @@ fn check_fixes(
     round: &Round<'_>,
     (fs, changes): (&WriteAtomic, &[FileChange]),
     outcome: &mut ApplyOutcome,
-) -> FixCheck {
+) -> (FixCheck, Option<Collected>) {
     let mut checked = FixCheck::Passed;
+    let mut rebuilt = None;
     while outcome.wrote() {
-        let Err(broken) = still_builds(request, env, round) else {
-            break;
+        let broken = match still_builds(request, env, round) {
+            Ok(collected) => {
+                rebuilt = (checked == FixCheck::Passed).then_some(collected);
+                break;
+            }
+            Err(broken) => broken,
         };
         if let Some(signo) = interrupted() {
             let _all = outcome.put_back(fs, env.workspace, changes, REASON_INCOMPLETE_COLLECTION);
             env.tree.forget();
-            return FixCheck::Stopped(signo);
+            return (FixCheck::Stopped(signo), None);
         }
         checked = FixCheck::Broken;
         let named = outcome.put_back(
@@ -1129,14 +1150,54 @@ fn check_fixes(
             break;
         }
     }
-    checked
+    (checked, rebuilt)
+}
+
+const FOLLOW_ON_ROUNDS: usize = 3;
+
+fn apply_follow_on_fixes(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    round: &Round<'_>,
+    fs: &WriteAtomic,
+    (collected, outcome): (&mut Collected, &mut ApplyOutcome),
+    mut rebuilt: Collected,
+) -> FixCheck {
+    for _ in 0..FOLLOW_ON_ROUNDS {
+        rebuilt
+            .changes
+            .sort_by(|first, second| first.path.as_bytes().cmp(second.path.as_bytes()));
+        let mut step =
+            apply_collected_changes(fs, env.workspace, true, rebuilt.complete, &rebuilt.changes);
+        if !step.wrote() {
+            break;
+        }
+        env.tree.forget();
+        let Ok(next) = still_builds(request, env, round) else {
+            let _all = step.put_back(fs, env.workspace, &rebuilt.changes, REASON_BREAKS_BUILD);
+            env.tree.forget();
+            let restored = step.kept.is_empty();
+            outcome.kept.append(&mut step.kept);
+            outcome.causes.append(&mut step.causes);
+            return match interrupted() {
+                Some(signo) => FixCheck::Stopped(signo),
+                None if restored => FixCheck::Passed,
+                None => FixCheck::Broken,
+            };
+        };
+        outcome.absorb_step(&mut collected.changes, step, &rebuilt.changes);
+        collected.terminal = rebuilt.terminal;
+        collected.terminal_digests = rebuilt.terminal_digests;
+        rebuilt = next;
+    }
+    FixCheck::Passed
 }
 
 fn still_builds(
     request: &QualityRequest,
     env: &mut Env<'_>,
     round: &Round<'_>,
-) -> Result<(), BTreeSet<String>> {
+) -> Result<Collected, BTreeSet<String>> {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut quiet = Env {
         actions: env.actions,
@@ -1158,7 +1219,24 @@ fn still_builds(
         online: false,
         ..request.clone()
     };
-    let builds = build_again(&offline, &mut quiet, round);
+    let ran = run_rounds(
+        &offline,
+        &offline,
+        &mut quiet,
+        &mut PhaseKind::Selection,
+        round,
+        (None, None),
+    );
+    remove_scratch(round.bep);
+    let builds = match ran {
+        Ok((collected, run)) if run.code() == 0i32 => Ok(collected),
+        Ok((_, run)) => Err(run
+            .failures
+            .into_iter()
+            .flat_map(|failure| failure.broken_files)
+            .collect()),
+        Err(_) => Err(BTreeSet::new()),
+    };
     if builds.is_err() {
         let _shown = env
             .out
@@ -1166,40 +1244,6 @@ fn still_builds(
             .and_then(|()| env.err.write_all(&err));
     }
     builds
-}
-
-fn build_again(
-    request: &QualityRequest,
-    env: &mut Env<'_>,
-    round: &Round<'_>,
-) -> Result<(), BTreeSet<String>> {
-    let kind = &mut PhaseKind::Selection;
-    let ran = plan_quality_build(
-        request,
-        env,
-        kind,
-        (&round.inert_free, &round.checks),
-        round.bep_text,
-    )
-    .and_then(|build| {
-        run_quality_build(
-            request,
-            env,
-            kind,
-            (&build, &round.checks),
-            (round.bep, None, &round.printed),
-        )
-    });
-    remove_scratch(round.bep);
-    match ran {
-        Ok((run, _, _)) if run.code() == 0i32 => Ok(()),
-        Ok((run, _, _)) => Err(run
-            .failures
-            .into_iter()
-            .flat_map(|failure| failure.broken_files)
-            .collect()),
-        Err(_) => Err(BTreeSet::new()),
-    }
 }
 
 fn report_put_back(

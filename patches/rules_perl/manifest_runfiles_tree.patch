@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_perl)
+Upstream: bazel-contrib/rules_perl#150
 --- a/perl/private/entrypoint.pl
 +++ b/perl/private/entrypoint.pl
 @@ -33,9 +33,26 @@

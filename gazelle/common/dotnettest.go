@@ -97,7 +97,7 @@ func qualifiedProviders(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpe
 				break
 			}
 			if provider, _ := spec.External(namespace); len(provider) > 0 {
-				if len(provider) == 1 {
+				if len(provider) == 1 && !spec.platformHas(namespace, provider) {
 					out = append(out, provider[0])
 				}
 				break
@@ -105,6 +105,16 @@ func qualifiedProviders(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpe
 		}
 	}
 	return out
+}
+
+func (spec ResolveSpec) platformHas(namespace string, provider []label.Label) bool {
+	for end := strings.LastIndexByte(namespace, '.'); end > 0 && spec.IsStdLib != nil; end = strings.LastIndexByte(namespace[:end], '.') {
+		if parent := namespace[:end]; spec.IsStdLib(parent) {
+			inherited, _ := spec.External(parent)
+			return slices.Equal(inherited, provider)
+		}
+	}
+	return false
 }
 
 func (t *TestSpec) projectSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, project string) []string {

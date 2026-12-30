@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//swift:defs.bzl", "swift_binary")
+
+swift_binary(
+    name = "annotated",
+    package_name = "greeter",
+    srcs = ["annotated.swift"],
+    language_mode = "5",
+)
+
+swift_binary(
+    name = "script",
+    package_name = "greeter",
+    srcs = ["script.swift"],
+    features = ["swift.top_level_code"],
+    language_mode = "5",
+    deps = ["//Sources/Greeter"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

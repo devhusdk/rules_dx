@@ -1,4 +1,4 @@
-Upstream: held (aran/rules_dart)
+Upstream: none (rules_dx only: the rules_dx Dart checks run the analyzer with `--json`; upstream closed aran/rules_dart#20, as bef3e0311 gives other rule sets the analyzer's inputs)
 Why: `DartSummaryAnalyzerInfo` moves to the public `@rules_dart//dart:providers.bzl`, and the summary analyzer's `analyze` takes `--json <file>` in place of `--report`: it analyzes the files after `--` alone, wherever they are in the project, and writes and exits as `dart analyze --no-plugins --format=json <paths>` does, with absolute paths. It fails with exit 64 on a file that is missing, outside `--project` or not one the analyzer reads; a Dart file whose library a `--summary` holds, such as an entrypoint a library it depends on also lists, is left to the target that built that summary. So dx's Dart lint and typecheck read every dependency and the SDK from their cacheable summaries instead of re-analyzing the whole closure from source in each action
 
 --- a/dart/private/dart_summary.bzl

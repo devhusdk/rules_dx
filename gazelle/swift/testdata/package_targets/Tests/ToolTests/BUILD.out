@@ -6,6 +6,7 @@ swift_test(
     package_name = "greeter",
     srcs = ["ToolTests.swift"],
     language_mode = "5",
+    module_name = "ToolTests",
     programs = ["//Examples/greet"],
     deps = ["//Examples/greet"],
 )

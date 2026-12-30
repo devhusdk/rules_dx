@@ -1320,7 +1320,15 @@ fn read_texts(mappings: &BTreeMap<String, String>) -> Result<Texts, ExecError> {
         .collect()
 }
 
-fn held(tool: &str, path: &str) -> Result<Option<fs::File>, ExecError> {
+struct Held(fs::File);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        drop(self.0.unlock());
+    }
+}
+
+fn held(tool: &str, path: &str) -> Result<Option<Held>, ExecError> {
     if path.is_empty() {
         return Ok(None);
     }
@@ -1329,7 +1337,7 @@ fn held(tool: &str, path: &str) -> Result<Option<fs::File>, ExecError> {
         .truncate(false)
         .write(true)
         .open(path)
-        .and_then(|file| file.lock().map(|()| Some(file)))
+        .and_then(|file| file.lock().map(|()| Some(Held(file))))
         .map_err(|err| failed(tool, format!("lock {path}: {err}")))
 }
 

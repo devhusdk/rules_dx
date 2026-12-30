@@ -1,4 +1,4 @@
-Upstream: held (nextest-rs/quick-junit)
+Upstream: nextest-rs/quick-junit#633
 Why: A character reference such as `&#13;` in the text of an element is rejected as an unrecognized entity. PHPUnit writes them for CRLF messages on Windows.
 --- a/src/deserialize.rs
 +++ b/src/deserialize.rs

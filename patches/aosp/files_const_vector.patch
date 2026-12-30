@@ -1,0 +1,26 @@
+Upstream: held (aosp-mirror/platform_frameworks_base)
+Why: libc++ rejects std::vector<const StringPiece>, which the AOSP build accepts with its own libc++.
+diff --git a/frameworks/base/tools/aapt2/util/Files.cpp b/frameworks/base/tools/aapt2/util/Files.cpp
+--- a/frameworks/base/tools/aapt2/util/Files.cpp
++++ b/frameworks/base/tools/aapt2/util/Files.cpp
+@@ -189,7 +189,7 @@ void AppendPath(std::string* base, StringPiece part) {
+   base->append(part.data(), part.size());
+ }
+ 
+-std::string BuildPath(std::vector<const StringPiece>&& args) {
++std::string BuildPath(std::vector<StringPiece>&& args) {
+   if (args.empty()) {
+     return "";
+   }
+diff --git a/frameworks/base/tools/aapt2/util/Files.h b/frameworks/base/tools/aapt2/util/Files.h
+--- a/frameworks/base/tools/aapt2/util/Files.h
++++ b/frameworks/base/tools/aapt2/util/Files.h
+@@ -60,7 +60,7 @@ FileType GetFileType(const std::string& path);
+ void AppendPath(std::string* base, android::StringPiece part);
+ 
+ // Concatenates the list of paths and separates each part with the directory separator.
+-std::string BuildPath(std::vector<const android::StringPiece>&& args);
++std::string BuildPath(std::vector<android::StringPiece>&& args);
+ 
+ // Makes all the directories in `path`. The last element in the path is interpreted as a directory.
+ bool mkdirs(const std::string& path);

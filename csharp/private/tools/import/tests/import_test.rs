@@ -397,6 +397,53 @@ mod tests {
     }
 
     #[test]
+    fn a_strong_named_project_is_signed_with_its_key_file() {
+        let signed = |key: &str, more: &str| {
+            app(
+                &format!(
+                    "<SignAssembly>true</SignAssembly><AssemblyOriginatorKeyFile>{key}</AssemblyOriginatorKeyFile>{more}"
+                ),
+                "",
+            )
+        };
+        let shared = signed("..\\keys\\all.snk", "");
+        let own = signed("$(MSBuildProjectDirectory)/own.snk", "");
+        let delayed = signed("own.snk", "<DelaySign>true</DelaySign>");
+        let gone = signed("../../outside.snk", "");
+        let imported = import(
+            &[
+                ("keys/all.snk", "key"),
+                ("shared/A.csproj", &shared),
+                ("own/B.csproj", &own),
+                ("own/own.snk", "key"),
+                ("delayed/C.csproj", &delayed),
+                ("delayed/own.snk", "key"),
+                ("gone/D.csproj", &gone),
+            ],
+            &[
+                "shared/A.csproj",
+                "own/B.csproj",
+                "delayed/C.csproj",
+                "gone/D.csproj",
+            ],
+        )
+        .unwrap();
+        for (folder, key) in [("shared", "keys/all.snk"), ("own", "own/own.snk")] {
+            assert_eq!(
+                settings(&imported, folder).last(),
+                Some(&format!("keyfile = {key}"))
+            );
+        }
+        assert_eq!(
+            left(&imported),
+            [
+                "delayed/C.csproj: public signing or delayed signing",
+                "gone/D.csproj: a strong-name key file that is not in the workspace",
+            ]
+        );
+    }
+
+    #[test]
     fn the_friend_assemblies_of_a_library_see_its_internals() {
         let items = r#"<InternalsVisibleTo Include="B.Tests" /><InternalsVisibleTo Include="A.Tests, PublicKey=00" /><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute"><_Parameter1>C.Tests, PublicKey=00</_Parameter1></AssemblyAttribute><AssemblyAttribute Include="System.CLSCompliantAttribute"><_Parameter1>true</_Parameter1></AssemblyAttribute>"#;
         let imported = import(&[("a/A.fsproj", &app("", items))], &["a/A.fsproj"]).unwrap();
@@ -626,6 +673,29 @@ mod tests {
             let imported = import(&[("T.csproj", &project)], &["T.csproj"]).unwrap();
             let want: Vec<&str> = core::iter::once("out = T").chain(runner).collect();
             assert_eq!(settings(&imported, ""), want, "{body}");
+        }
+    }
+
+    #[test]
+    fn a_project_for_older_frameworks_is_built_for_one_the_locked_sdk_can_stand_in_for() {
+        let conditional = "<PropertyGroup Condition=\"'$(TargetFramework)' == 'net461'\"><DefineConstants>$(DefineConstants);OLD</DefineConstants></PropertyGroup>";
+        for (frameworks, want) in [
+            (
+                "netstandard2.0;net40;netstandard2.1",
+                &["target_frameworks = netstandard2.1", "out = T"][..],
+            ),
+            ("net461;netcoreapp3.1", &["out = T"]),
+            ("netstandard2.0;net8.0", &["out = T"]),
+        ] {
+            let project = sdk(
+                &format!(
+                    "<TargetFrameworks>{frameworks}</TargetFrameworks><Nullable>enable</Nullable>"
+                ),
+                "",
+            )
+            .replace("</Project>", &format!("{conditional}\n</Project>"));
+            let imported = import(&[("T.csproj", &project)], &["T.csproj"]).unwrap();
+            assert_eq!(settings(&imported, ""), want, "{frameworks}");
         }
     }
 

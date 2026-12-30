@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/hermetic-llvm)
+Upstream: hermeticbuild/hermetic-llvm#1106, held (hermeticbuild/hermetic-llvm)
 Why: The MSVC build of the profile runtime and libFuzzer passes only flags clang-cl has: `/GS-` and `/EHs-c-` turn off stack cookies and exceptions, which the ignored flags did not, and no compile prints an `unknown argument ignored in clang-cl` warning
 --- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
 +++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel

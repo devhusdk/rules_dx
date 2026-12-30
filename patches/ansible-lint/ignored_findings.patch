@@ -1,4 +1,4 @@
-Upstream: held (ansible/ansible-lint)
+Upstream: ansible/ansible-lint#5329, held (ansible/ansible-lint)
 Why: The SARIF report listed ignored findings without a mark.
 --- a/ansiblelint/app.py
 +++ b/ansiblelint/app.py

@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//zig:defs.bzl", "zig_library")
+
+zig_library(
+    name = "build_script",
+    main = "build.zig",
+    tags = ["no-typecheck"],
+)
+
+filegroup(
+    name = "runner.zig.runner",
+    srcs = ["runner.zig"],
+    visibility = ["//zig/tests/fixtures/build_runner:__subpackages__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

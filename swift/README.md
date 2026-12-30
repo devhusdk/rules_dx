@@ -50,9 +50,11 @@ Each target is its own module, so `dx generate` puts `main.swift` in a
 `swift_binary` and the rest of the folder in a `swift_library`. `import` it and
 mark what you use `public`.
 
-The module name is the target name, with other characters as `_` (`2fast` is
-`_2fast`, `default` is `_default`). Set `module_name` for another. Two targets
-linked together can't share one. A `swift_test` can `@testable import` a
+A library's module name is its target name, with other characters as `_`
+(`2fast` is `_2fast`, `default` is `_default`). A `swift_binary` or `swift_test`
+puts its package first (`//app/cli:tool` is `app_cli_tool`). `dx generate` sets
+`module_name` to the SwiftPM target name where they differ. Set `module_name`
+for another. Two targets linked together can't share one. A `swift_test` can `@testable import` a
 `swift_binary`; a library can't:
 
 ```starlark
@@ -68,6 +70,14 @@ swift_test(
     deps = [":app"],
 )
 ```
+
+Each file under `Snippets/` beside a `Package.swift` is its own
+`swift_binary`, as in SwiftPM. One with top-level code has
+`features = ["swift.top_level_code"]`.
+
+A nested `Package.swift`, such as `Benchmarks/Package.swift`, gets targets only
+when the root `Package.swift` also declares its dependencies, or when it has its
+own `swiftpm.lock.json`.
 
 A test can also start the program. `programs` puts each listed executable in the
 folder of the test executable, where SwiftPM puts it, under its target name:

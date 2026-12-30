@@ -1,0 +1,37 @@
+Upstream: held (bazel-contrib/rules_go)
+Why: gopackagesdriver answers a pattern with libraries and tests only, so a main package that is a go_binary with its own srcs is missing from the load.
+
+--- a/go/tools/gopackagesdriver/bazel_json_builder.go
++++ b/go/tools/gopackagesdriver/bazel_json_builder.go
+@@ -96,7 +96,17 @@
+ 		request = fmt.Sprintf("%s:*", request)
+ 	}
+ 
+-	return fmt.Sprintf(`kind("^(%s) rule$", %s)`, b.getKind(), request)
++	return b.packagesAmong(request)
++}
++
++func (b *BazelJSONBuilder) packagesAmong(targets string) string {
++	binaries := fmt.Sprintf(`kind("^go_binary rule$", %s)`, targets)
++	return fmt.Sprintf(
++		`(kind("^(%s) rule$", %s) union (%s except attr("embed", ":", %s)))`,
++		b.getKind(),
++		targets,
++		binaries,
++		binaries)
+ }
+ 
+ func (b *BazelJSONBuilder) adjustToRelativePathIfPossible(request string) string {
+@@ -122,11 +132,7 @@
+ 		importPath = regexp.QuoteMeta(importPath)
+ 	}
+ 
+-	return fmt.Sprintf(
+-		`kind("^(%s) rule$", attr(importpath, "%s", deps(%s)))`,
+-		b.getKind(),
+-		importPath,
+-		bazelQueryScope)
++	return b.packagesAmong(fmt.Sprintf(`attr(importpath, "%s", deps(%s))`, importPath, bazelQueryScope))
+ }
+ 
+ func (b *BazelJSONBuilder) queryFromRequests(requests ...string) string {

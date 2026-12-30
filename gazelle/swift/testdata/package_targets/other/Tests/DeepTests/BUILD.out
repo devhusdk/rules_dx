@@ -6,6 +6,7 @@ swift_test(
     package_name = "other",
     srcs = ["OnlyTests.swift"],
     language_mode = "5",
+    module_name = "DeepTests",
     deps = ["//other/Sources/Alpha"],
 )
 

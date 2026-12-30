@@ -832,13 +832,13 @@ fn phpstan_neon_includes_the_consumer_config_and_pins_our_values() {
     let windows = phpstan_neon(None, 5, Path::new("C:\\s\\tmp"), &[], None);
     let pinned = |tmp: &str| {
         format!(
-            "parameters:\n    level: 5\n    tmpDir: '{tmp}'\n    parallel:\n        maximumNumberOfProcesses: 1\n"
+            "parameters:\n    level: 5\n    tmpDir: '{tmp}'\n    parallel:\n        maximumNumberOfProcesses: 0\n"
         )
     };
     assert_eq!(
         [neon, bare, odd, windows],
         [
-            "includes:\n    - '/s/phpstan.neon'\nparameters:\n    tmpDir: '/s/.tmp'\n    scanDirectories:\n        - '/s/scan'\n        - '/s/pkg'\n    parallel:\n        maximumNumberOfProcesses: 1\n".to_owned(),
+            "includes:\n    - '/s/phpstan.neon'\nparameters:\n    tmpDir: '/s/.tmp'\n    scanDirectories:\n        - '/s/scan'\n        - '/s/pkg'\n    parallel:\n        maximumNumberOfProcesses: 0\n".to_owned(),
             pinned("/s/.tmp"),
             pinned("/s/a''b"),
             pinned(r"C:\s\tmp"),
@@ -867,8 +867,8 @@ fn phpstan_neon_adds_unused_public_only_without_a_consumer_config() {
     assert_eq!(
         [neon.as_str(), consumer.as_str()],
         [
-            "includes:\n    - '/s/ext/unused-public/config/extension.neon'\nparameters:\n    unused_public:\n        methods: true\n        constants: true\n        properties: true\n    level: 5\n    tmpDir: '/s/.tmp'\n    parallel:\n        maximumNumberOfProcesses: 1\n",
-            "includes:\n    - '/s/phpstan.neon'\nparameters:\n    tmpDir: '/s/.tmp'\n    parallel:\n        maximumNumberOfProcesses: 1\n",
+            "includes:\n    - '/s/ext/unused-public/config/extension.neon'\nparameters:\n    unused_public:\n        methods: true\n        constants: true\n        properties: true\n    level: 5\n    tmpDir: '/s/.tmp'\n    parallel:\n        maximumNumberOfProcesses: 0\n",
+            "includes:\n    - '/s/phpstan.neon'\nparameters:\n    tmpDir: '/s/.tmp'\n    parallel:\n        maximumNumberOfProcesses: 0\n",
         ]
     );
 }

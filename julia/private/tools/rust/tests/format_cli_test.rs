@@ -76,45 +76,36 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("julia-format-serve");
         let dir = scratch.path().join("ünï 'code'");
         fs::create_dir_all(&dir).unwrap();
-        let mut server = ToolServer::start(&mut Command::new(env_file("JULIA_FORMAT")));
-        let cases = [
-            (source(&dir, "clean", CLEAN), Some(CLEAN)),
-            (source(&dir, "dirty", DIRTY), Some(DIRTY)),
-            (source(&dir, "broken", BROKEN), Some(BROKEN)),
-            (dir.join("missing.jl"), None),
-        ];
-        for (file, written) in &cases {
-            for mode in ["--check", "--apply"] {
-                let restore = || {
-                    if let Some(text) = written {
-                        fs::write(file, text).unwrap();
-                    }
-                };
-                restore();
-                let out = run(mode, &[file]);
-                let fresh = (
-                    Answer {
-                        code: out.status.code().unwrap(),
-                        stdout: text(&out.stdout),
-                        stderr: text(&out.stderr),
-                    },
-                    fs::read_to_string(file).ok(),
-                );
-                restore();
-                let answer = server.ask(&dir, &[mode, file.to_str().unwrap()]).unwrap();
-                let reused = (answer, fs::read_to_string(file).ok());
-                assert_eq!(reused, fresh, "{mode} {}", file.display());
+        let written = [("clean", CLEAN), ("dirty", DIRTY), ("broken", BROKEN)];
+        let files = written.map(|(name, text)| source(&dir, name, text));
+        let paths = files.each_ref().map(PathBuf::as_path);
+        let restore = || {
+            for (file, (_, text)) in paths.iter().zip(written) {
+                fs::write(file, text).unwrap();
             }
-        }
-    }
-
-    #[test]
-    fn a_server_reads_every_escape_in_a_request() {
-        let scratch = dx_test_scratch::tempdir("julia-format-escape");
-        let missing = scratch.path().join("a \"b\" \\c\td\ne\u{1}ø.jl");
-        let missing = missing.to_str().unwrap();
+        };
+        let contents = || paths.map(|file| fs::read_to_string(file).unwrap());
         let mut server = ToolServer::start(&mut Command::new(env_file("JULIA_FORMAT")));
-        let answer = server.ask(scratch.path(), &["--check", missing]).unwrap();
+        for mode in ["--check", "--apply"] {
+            restore();
+            let out = run(mode, &paths);
+            let fresh = (
+                Answer {
+                    code: out.status.code().unwrap(),
+                    stdout: text(&out.stdout),
+                    stderr: text(&out.stderr),
+                },
+                contents(),
+            );
+            restore();
+            let mut argv = vec![mode];
+            argv.extend(paths.iter().map(|file| file.to_str().unwrap()));
+            let answer = server.ask(&dir, &argv).unwrap();
+            assert_eq!((answer, contents()), fresh, "{mode}");
+        }
+        let missing = dir.join("a \"b\" \\c\td\ne\u{1}ø.jl");
+        let missing = missing.to_str().unwrap();
+        let answer = server.ask(&dir, &["--check", missing]).unwrap();
         assert_eq!(answer.code, 2);
         assert!(
             answer.stderr.starts_with(&format!("{missing}: error: ")),

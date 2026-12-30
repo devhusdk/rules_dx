@@ -102,12 +102,17 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		}
 		return f
 	}
+	script := nearestBuildScript(args, rep.Fail)
+	runners := runnersOf(script, args.Rel)
+	regular := args.RegularFiles
+	args.RegularFiles = slices.DeleteFunc(slices.Clone(regular), func(file string) bool {
+		return slices.Contains(runners.local, file)
+	})
 	files := readFiles(args, facts, isModuleSource)
 	withTests := readFiles(args, facts, func(file string) bool { return isModuleSource(file) || isTestFile(file) })
 	rules := rulesOf(args)
 	inBinaries := files.onlyInBinaries(args, rules, rep)
 	inLibrary := files.reachFromLibrary(inBinaries.only)
-	script := nearestBuildScript(args, rep.Fail)
 	declared := onlyModuleUnder(addedModules(script.content), script.within)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
@@ -165,6 +170,7 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 				r := rule.NewRule(TestKind, name)
 				r.SetAttr("main", src)
 				withTests.setTestData(args, r, src, rep)
+				runners.set(r, src)
 				return r, withTests.setTestSources(args, joined, r, src)
 			},
 		},
@@ -188,8 +194,10 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		}
 	}
 	if !rep.Failed() {
-		result = addUnitTests(args, files, result, rep)
+		result = addUnitTests(args, files, runners, result, rep)
 		result = addBuildScript(args, rules, result)
+		args.RegularFiles = regular
+		exportRunners(args, runners, &result)
 	}
 	return rules, result
 }

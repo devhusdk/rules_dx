@@ -65,6 +65,8 @@ targets, and a library whose root gains one becomes a binary.
 
 - `*_test.zig` files get their own `zig_test`. A test's data files are picked up
   when the path is written as one string; add computed paths to `data` yourself.
+- A `.test_runner` that `build.zig` gives `addTest` becomes `test_runner` on the
+  tests of that module. The runner sits next to `build.zig`.
 - A main file with a `test` block gets `<target>_test` (tag `manual` gets none).
 - `@import("name")` adds the matching library; `.zon` imports and `@embedFile`
   files go to `extra_srcs`.

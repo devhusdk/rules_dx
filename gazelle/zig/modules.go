@@ -111,6 +111,13 @@ func rootSourceFile(tree *treesitter.Tree, options *treesitter.Node) string {
 	if value == nil {
 		return ""
 	}
+	return pathArgument(tree, value)
+}
+
+func pathArgument(tree *treesitter.Tree, value *treesitter.Node) string {
+	if value == nil {
+		return ""
+	}
 	args := callArguments(tree, value, "path")
 	if len(args) == 1 && tree.Type(args[0]) == "string" {
 		return stringContent(tree, args[0])

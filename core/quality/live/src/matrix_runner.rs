@@ -10,7 +10,7 @@ fn main() {
 
 fn run(args: &[String], _inputs: Option<&quality_worker::Inputs>) -> Result<(), String> {
     for invocation in invocations(args, &["--output", "--shard"], REAL_TOOLS)? {
-        quality_runner_live::run(
+        quality_live::run(
             &invocation.request,
             invocation.flags.required("--output")?,
             invocation.flags.optional("--shard"),

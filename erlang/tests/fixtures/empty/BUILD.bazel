@@ -1,6 +1,6 @@
 load("//core:defs.bzl", "starlark_library")
 load("//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_test")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
+load("//erlang/private:kwargs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/tests:defs_tests.bzl", "erlang_ct_logdir_refused_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_coverage_test")
 

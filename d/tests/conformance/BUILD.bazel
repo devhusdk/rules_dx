@@ -1,7 +1,7 @@
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//d:defs.bzl", "d_binary", "d_library", "d_test")
-load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
+load("//d/private:kwargs.bzl", "D_COMPATIBLE_WITH")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(default_testonly = True)

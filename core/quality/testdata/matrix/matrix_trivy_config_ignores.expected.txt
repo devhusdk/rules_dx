@@ -7,7 +7,4 @@ convergence STABLE
 initial 2
 initial WARNING trivy_config DS-0001 matrix/ignores/trivy_config/plain_0/Dockerfile 1 1 fixable=false "':latest' tag used"
 initial WARNING trivy_config DS-0001 matrix/ignores/trivy_config/plain_1/Dockerfile 1 1 fixable=false "':latest' tag used"
-terminal 2
-terminal WARNING trivy_config DS-0001 matrix/ignores/trivy_config/plain_0/Dockerfile 1 1 fixable=false "':latest' tag used"
-terminal WARNING trivy_config DS-0001 matrix/ignores/trivy_config/plain_1/Dockerfile 1 1 fixable=false "':latest' tag used"
 replacements 0

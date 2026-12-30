@@ -7,7 +7,4 @@ convergence STABLE
 initial 2
 initial ERROR pkl - matrix/pkl_tc_abstract_bad.pkl 48 48 fixable=false "Expected value of type `Int`, but got type `String`. Value: \"three\""
 initial ERROR pkl - matrix/pkl_tc_template_bad.pkl 39 39 fixable=false "Expected value of type `Int`, but got type `String`. Value: \"three\""
-terminal 2
-terminal ERROR pkl - matrix/pkl_tc_abstract_bad.pkl 48 48 fixable=false "Expected value of type `Int`, but got type `String`. Value: \"three\""
-terminal ERROR pkl - matrix/pkl_tc_template_bad.pkl 39 39 fixable=false "Expected value of type `Int`, but got type `String`. Value: \"three\""
 replacements 0

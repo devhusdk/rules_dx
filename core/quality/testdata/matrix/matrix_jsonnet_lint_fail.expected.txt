@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING jsonnet_lint - matrix/jsonnet_lint_dirty.jsonnet 6 6 fixable=false "Unused variable: unused"
-terminal 1
-terminal WARNING jsonnet_lint - matrix/jsonnet_lint_dirty.jsonnet 6 6 fixable=false "Unused variable: unused"
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR yamlfmt - matrix/yamlfmt_broken.yaml 0 0 fixable=false "yaml: line 1: did not find expected ',' or ']'"
-terminal 1
-terminal ERROR yamlfmt - matrix/yamlfmt_broken.yaml 0 0 fixable=false "yaml: line 1: did not find expected ',' or ']'"
 replacements 0

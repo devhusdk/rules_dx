@@ -7,6 +7,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING markdown_check heading-hierarchy matrix/a=b.md 16 16 fixable=false "multiple H1 headings: exactly one H1 is required"
-terminal 1
-terminal WARNING markdown_check heading-hierarchy matrix/a=b.md 16 16 fixable=false "multiple H1 headings: exactly one H1 is required"
 replacements 0

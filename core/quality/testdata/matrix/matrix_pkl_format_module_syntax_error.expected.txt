@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR pkl - matrix/pkl_module/main.pkl 68 68 fixable=false "Unexpected end of file"
-terminal 1
-terminal ERROR pkl - matrix/pkl_module/main.pkl 68 68 fixable=false "Unexpected end of file"
 replacements 0

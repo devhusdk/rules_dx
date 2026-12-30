@@ -5,5 +5,4 @@ stage rubocop classes=ruby sources=matrix/rubocop_root.rb
 completed_rounds 1
 convergence STABLE
 initial 0
-terminal 0
 replacements 0

@@ -5,5 +5,4 @@ stage ansible_lint classes=ansible sources=playbooks/ansible_root.yml
 completed_rounds 1
 convergence STABLE
 initial 0
-terminal 0
 replacements 0

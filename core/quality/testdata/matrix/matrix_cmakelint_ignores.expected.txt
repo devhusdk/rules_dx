@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING cmakelint readability/mixedcase matrix/ignores/cmakelint/plain_0/CMakeLists.txt 38 38 fixable=false "Do not mix upper and lower case commands"
-terminal 1
-terminal WARNING cmakelint readability/mixedcase matrix/ignores/cmakelint/plain_0/CMakeLists.txt 38 38 fixable=false "Do not mix upper and lower case commands"
 replacements 0

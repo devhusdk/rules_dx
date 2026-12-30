@@ -7,7 +7,4 @@ convergence STABLE
 initial 2
 initial ERROR stylua parse_error matrix/lua_broken.lua 6 6 fixable=false "unexpected token `=`: expected either a variable name or `function`"
 initial ERROR stylua parse_error matrix/lua_broken.lua 6 6 fixable=false "unexpected token `=`: unexpected token, this needs to be a statement"
-terminal 2
-terminal ERROR stylua parse_error matrix/lua_broken.lua 6 6 fixable=false "unexpected token `=`: expected either a variable name or `function`"
-terminal ERROR stylua parse_error matrix/lua_broken.lua 6 6 fixable=false "unexpected token `=`: unexpected token, this needs to be a statement"
 replacements 0

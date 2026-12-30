@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING redocly struct core/quality/testdata/api_spec/asyncapi_bad.yaml 60 60 fixable=false "Property `bogus` is not expected here."
-terminal 1
-terminal WARNING redocly struct core/quality/testdata/api_spec/asyncapi_bad.yaml 60 60 fixable=false "Property `bogus` is not expected here."
 replacements 0

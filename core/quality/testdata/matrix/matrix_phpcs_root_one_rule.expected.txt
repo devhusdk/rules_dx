@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING phpcs phpcs/Generic.PHP.LowerCaseConstant.Found matrix/phpcs_root_one_rule.php 41 41 fixable=false "TRUE, FALSE and NULL must be lowercase; expected \"true\" but found \"TRUE\""
-terminal 1
-terminal WARNING phpcs phpcs/Generic.PHP.LowerCaseConstant.Found matrix/phpcs_root_one_rule.php 41 41 fixable=false "TRUE, FALSE and NULL must be lowercase; expected \"true\" but found \"TRUE\""
 replacements 0

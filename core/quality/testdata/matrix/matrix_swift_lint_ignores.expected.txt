@@ -13,13 +13,4 @@ initial WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/reasone
 initial WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/reasoned_1/a.swift 101 101 fixable=false "'return' can be omitted because body consists of a single expression"
 initial WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/reasonless_0/a.swift 72 72 fixable=false "'return' can be omitted because body consists of a single expression"
 initial WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/reasonless_1/a.swift 78 78 fixable=false "'return' can be omitted because body consists of a single expression"
-terminal 8
-terminal WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/plain_0/a.swift 32 32 fixable=false "'return' can be omitted because body consists of a single expression"
-terminal WARNING swift_lint NeverForceUnwrap matrix/ignores/swift_lint/plain_0/a.swift 39 39 fixable=false "do not force unwrap 'xs.first'"
-terminal WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/plain_1/a.swift 33 33 fixable=false "'return' can be omitted because body consists of a single expression"
-terminal WARNING swift_lint NeverForceUnwrap matrix/ignores/swift_lint/plain_1/a.swift 40 40 fixable=false "do not force unwrap 'xs.first'"
-terminal WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/reasoned_0/a.swift 95 95 fixable=false "'return' can be omitted because body consists of a single expression"
-terminal WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/reasoned_1/a.swift 101 101 fixable=false "'return' can be omitted because body consists of a single expression"
-terminal WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/reasonless_0/a.swift 72 72 fixable=false "'return' can be omitted because body consists of a single expression"
-terminal WARNING swift_lint OmitExplicitReturns matrix/ignores/swift_lint/reasonless_1/a.swift 78 78 fixable=false "'return' can be omitted because body consists of a single expression"
 replacements 0

@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: none (rules_dx only: the script that runs `cl.exe` belongs to our toolchain)
 Why: `msvc_cl_path_map` names a script that runs `cl.exe` with `/pathmap` for the exec root and the configuration directory. `cl.exe` writes absolute paths into an object file, and only a script knows the exec root. The `cl_path_map` feature selects it for the C and C++ compiles of one target, so `nvcc`, CMake and other tools that ask the toolchain for a compiler still get `cl.exe`.
 
 --- a/cc/private/toolchain/windows_cc_toolchain_config.bzl

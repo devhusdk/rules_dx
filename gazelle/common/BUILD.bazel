@@ -183,6 +183,7 @@ go_library(
         "locktags.go",
         "macros.go",
         "manifest.go",
+        "mappedmacros.go",
         "mavenlayout.go",
         "mavenpom.go",
         "mixassets.go",

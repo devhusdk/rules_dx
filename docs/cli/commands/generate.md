@@ -417,7 +417,7 @@ Reports: none.
 
 With `--output json`: `command_started` (`mode` `check`, or `default` with `--apply`), one `change` per file (`path`, `kind` `create` or `modify`, `edit_count`, `effect` `proposed`, `applied` or `refused` with a `reason`) and `command_finished` with `results_complete`, `exit_code` and `changes`.
 
-`info` notices with a `path`: `ignored_import`, `ancestor_owned`, `name_taken`, `missing_main`, `lost_deps`, `dep_notice` (unneeded, unplaced or cycle dependencies; unplaced ones carry `fix`), `skipped_file`, `third_party_file`, `foreign_schema`. Others are `unreadable_sources` and `unused_directive` (`warning` when it fails the run) and the lock steps `wiring`, `wiring_pending` and `wiring_failed`. Errors are `bazel_failed` and one `generation_failed` per extension error, with `language`; an unresolved or ambiguous import also has `kind`, `import` and `fix`.
+`info` notices with a `path`: `ignored_import`, `ancestor_owned`, `name_taken`, `missing_main`, `lost_deps`, `dep_notice` (unneeded, unplaced or cycle dependencies, or a target that keeps a macro other than the `map_kind` one; unplaced dependencies carry `fix`), `skipped_file`, `third_party_file`, `foreign_schema`. Others are `unreadable_sources` and `unused_directive` (`warning` when it fails the run) and the lock steps `wiring`, `wiring_pending` and `wiring_failed`. Errors are `bazel_failed` and one `generation_failed` per extension error, with `language`; an unresolved or ambiguous import also has `kind`, `import` and `fix`.
 
 ## Unused directives
 

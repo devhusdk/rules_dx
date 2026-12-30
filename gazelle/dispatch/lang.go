@@ -167,6 +167,9 @@ func skipGitIgnored(c *config.Config, rel string, f *rule.File, fail common.Fail
 func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	if c != nil {
 		skipGitIgnored(c, rel, f, l.fail)
+		if f != nil {
+			common.FollowMappedMacros(c, f)
+		}
 	}
 	l.trackDirectives(c, rel, f)
 	if l.manifest != nil && rel == "" {
@@ -394,6 +397,7 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 		l.configs = append(l.configs, args.Config)
 	}
 	checkAndroid(args, l.fail)
+	common.CheckMappedMacros(args, languageName, l.fail)
 	result := l.finishPackage(args)
 	checkRemoved(args, result.Empty, l.fail)
 	common.MarkRemoved(args, composedKinds(), slices.Concat(args.OtherEmpty, result.Empty), slices.Concat(args.OtherGen, result.Gen))

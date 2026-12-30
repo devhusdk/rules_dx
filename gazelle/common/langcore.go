@@ -97,13 +97,20 @@ func withKind(r *rule.Rule, kind string) *rule.Rule {
 }
 
 func mappedKind(kindMap map[string]config.MappedKind, kind string) string {
+	if mapped, ok := finalMapping(kindMap, kind); ok {
+		return mapped.KindName
+	}
+	return kind
+}
+
+func finalMapping(kindMap map[string]config.MappedKind, kind string) (last config.MappedKind, found bool) {
 	for seen := make(map[string]bool); !seen[kind]; {
 		seen[kind] = true
 		if mapped, ok := kindMap[kind]; ok {
-			kind = mapped.KindName
+			kind, last, found = mapped.KindName, mapped, true
 		}
 	}
-	return kind
+	return last, found
 }
 
 const heldNameAttr = "dx_held_name"

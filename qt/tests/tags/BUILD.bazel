@@ -5,6 +5,7 @@ load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_library", "qt_cc_test")
 load("//qt/private:platform.bzl", "QT_PLATFORMS")
 load(":platform_subject.bzl", "platform_subject")
 
+# Why: the subjects transition to a Linux cell, whose moc executes on Linux only.
 _LINUX = select({
     "//core/env:linux_arm64": [],
     "//core/env:linux_x86_64": [],
@@ -66,6 +67,7 @@ tag_subject(
         testonly = True,
         platform = QT_PLATFORMS[cell],
         subject = ":tags_probe",
+        # Why: the subjects transition to a Linux cell, whose moc executes on Linux only.
         target_compatible_with = [
             "@platforms//os:linux",
             "@platforms//cpu:" + cpu,

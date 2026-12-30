@@ -1,20 +1,13 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:platform_key.bzl", "only_on")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//swift:defs.bzl", "swift_bench")
 
 package(default_testonly = True)
 
-_NATIVE = only_on([
-    "@platforms//os:linux",
-    "@platforms//os:macos",
-])
-
 swift_bench(
     name = "parse_bench",
     srcs = ["main.swift"],
-    target_compatible_with = _NATIVE,
 )
 
 dx_bench_output_test(
@@ -26,7 +19,6 @@ dx_bench_output_test(
         "parse \"quoted\" \\ ,x",
         "count",
     ],
-    target_compatible_with = _NATIVE,
 )
 
 swift_bench(
@@ -34,7 +26,6 @@ swift_bench(
     size = "small",
     timeout = "short",
     srcs = ["main.swift"],
-    target_compatible_with = _NATIVE,
 )
 
 dx_runner_attr_test(

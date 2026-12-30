@@ -1,5 +1,4 @@
 load("//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary")
 load("//swift/tests:defs_tests.bzl", "swift_binary_dynamic_crt_test", "swift_binary_provider_test")
@@ -10,6 +9,7 @@ package(
     default_visibility = ["//swift/tests/fixtures/swift_app:__subpackages__"],
 )
 
+# Why: reads the ELF binary.
 _LINUX = ["@platforms//os:linux"]
 
 swift_binary(
@@ -34,7 +34,8 @@ swift_binary_dynamic_crt_test(
     name = "ledger_dynamic_crt_test",
     size = "small",
     tags = ["block-network"],
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: the dynamic CRT is the MSVC runtime, which only Windows links.
+    target_compatible_with = ["@platforms//os:windows"],
     target_under_test = ":ledger",
 )
 

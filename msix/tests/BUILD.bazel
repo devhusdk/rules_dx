@@ -12,6 +12,7 @@ load(":cell_tests.bzl", "arch_on_arm64_test", "arch_on_x64_test", "arm64_action_
 load(":toolchain_tests.bzl", "msix_metadata_tests")
 load(":transition.bzl", "msix_variant")
 
+# Why: signtool and makeappx are Windows SDK programs.
 _WINDOWS = ["@platforms//os:windows"]
 
 cc_binary(

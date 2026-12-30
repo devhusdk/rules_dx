@@ -1,0 +1,42 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
+
+exports_files([
+    "aosp.BUILD",
+    "pins.json",
+])
+
+[
+    alias(
+        name = tool,
+        actual = "@dx_aosp//:" + tool,
+        visibility = VIS_TOOLS_PUBLIC,
+    )
+    for tool in [
+        "aapt2",
+        "zipalign",
+    ]
+]
+
+filegroup(
+    name = "none",
+    visibility = VIS_TOOLS_PUBLIC,
+)
+
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//android:__subpackages__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "sources.bzl",
+    ],
+    visibility = ["//android:__subpackages__"],
+)

@@ -65,7 +65,8 @@ def disk(label):
 def replay(label):
     explain = temp / "explain.log"
     explain.unlink(missing_ok=True)
-    run("bazel", "test", *options, "--explain=%s" % explain.as_posix(), "--verbose_explanations", *patterns, show=False)
+    done = run("bazel", "test", *options, "--explain=%s" % explain.as_posix(), "--verbose_explanations", *patterns, show=False)
+    print("   replay exit %d: %s" % (done.returncode, [l[:200] for l in done.stderr.splitlines() if re.search(r"^ERROR|processes|Executed", l)][:4]), flush=True)
     reasons = collections.Counter()
     for line in explain.read_text(errors="replace").splitlines():
         found = re.match(r"Executing action '(\S+) .*?': (.*)$", line)
@@ -88,13 +89,17 @@ run(dx, "generate", "--apply")
 run(dx, "check", "//...")
 rc.write_text(base + "test --build_event_json_file=%s\n" % bep.as_posix())
 run(dx, "check", "//...")
+expanded = []
 for line in bep.read_text(errors="replace").splitlines():
     event = json.loads(line)
+    expanded += event.get("id", {}).get("pattern", {}).get("pattern", [])
     if "unstructuredCommandLine" in event:
         args = event["unstructuredCommandLine"]["args"]
-        options = [a for a in args[1:] if a.startswith("--") and not skip.match(a)]
-        patterns = [a for a in args[1:] if not a.startswith("-")]
-print("replaying test with %d options, patterns %s" % (len(options), patterns))
+        options = [a for a in args[1:] if a.startswith("--") and not skip.match(a) and not a.startswith("--target_pattern_file")]
+patterns = temp / "patterns.txt"
+patterns.write_text("\n".join(expanded) + "\n")
+patterns = ["--target_pattern_file=%s" % patterns.as_posix()]
+print("replaying test with %d options, %d patterns" % (len(options), len(expanded)), flush=True)
 rc.write_text(base)
 disk("second check")
 replay("check")

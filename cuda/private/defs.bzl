@@ -11,7 +11,7 @@ load("//core:entry.bzl", "dx_require_plain_list")
 load("//core:fuzz_bench.bzl", "dx_public_tags")
 load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_dlls", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//cuda/private:checks.bzl", "CUDA_CHECKS", "CUDA_SOURCE_SPECS")
@@ -86,6 +86,7 @@ _cuda_binary_forward = dx_executable_forward_rule(
         quiet_providers = [CcInfo],
         extra_attrs = _HOST_COMPILER_ATTR,
         upstream_cfg = cuda_host_transition,
+        sibling_files = dx_upstream_dlls,
     ),
 )
 
@@ -99,6 +100,7 @@ _cuda_forward_test = dx_executable_forward_rule(
         upstream_cfg = cuda_host_transition,
         toolchains = CC_TEST_COVERAGE_TOOLCHAINS,
         runtime = "mandatory",
+        sibling_files = dx_upstream_dlls,
     ),
 )
 

@@ -977,7 +977,23 @@
 		"commit": "ac8a933b739775a7f6850bf09977ceff8daca0fb",
 		"languages": ["go", "ruby"],
 		"expect_findings": {
-			"tools": ["actionlint", "checkmake", "errcheck", "govet", "hadolint", "markdown_check", "psscriptanalyzer", "rubocop", "shellcheck", "shfmt", "staticcheck", "trivy_config", "vale", "yamllint", "zizmor"],
+			"tools": [
+				"actionlint",
+				"checkmake",
+				"errcheck",
+				"govet",
+				"hadolint",
+				"markdown_check",
+				"psscriptanalyzer",
+				"rubocop",
+				"shellcheck",
+				"shfmt",
+				"staticcheck",
+				"trivy_config",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
 			"reason": "problems in the code, the scripts, the workflows and the documents; test/lib/common.sh is an ERB template that shfmt cannot parse, and hadolint cannot parse the heredoc in the Dockerfile"
 		},
 		"expect_failed_tests": [

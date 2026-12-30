@@ -2,6 +2,7 @@ load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 
+# Why: the fixture is a macOS app's library and its test asserts it was compiled for macOS.
 _MACOS_ARM64 = platform_constraints("macos_arm64")
 
 cc_library(

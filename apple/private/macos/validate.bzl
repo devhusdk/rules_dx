@@ -8,6 +8,7 @@ visibility(["//apple/tests"])
 
 MACOS_ARCHES = ["arm64"]
 
+# Why: macOS apps link with Xcode, which exists only on macOS.
 MACOS_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:macos_arm64")], "apple"))
 
 def macos_target(names):

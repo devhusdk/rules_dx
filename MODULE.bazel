@@ -2528,6 +2528,8 @@ dx_pins.archive(
     name = "rules_powershell",
     patches = [
         "//patches:rules_powershell/toolchain_type_alias.patch",
+        "//patches:rules_powershell/exit_code_256.patch",
+        "//patches:rules_powershell/unbound_parameters.patch",
         "//patches:rules_powershell/describe_outside_invoke_pester.patch",
     ],
     pins = "//powershell:pins.json",

@@ -17,6 +17,7 @@ pub fn parse_rubocop(
 mod tests {
     use super::*;
     use quality_finding::ToolSeverity;
+    use quality_finding::common::rubocop_shown_stderr;
     const DIRTY: &str = r#"{"files": [{"path": "Sample.rb", "offenses": [{"severity": "convention", "message": "Use double quotes", "cop_name": "Style/StringLiterals", "location": {"line": 3, "column": 1}}]}]}"#;
     const CLEAN: &str = r#"{"files": [{"path": "Sample.rb", "offenses": []}]}"#;
     const SYNTAX: &str = r#"{"files": [{"path": "bad.rb", "offenses": [{"severity": "fatal", "message": "unexpected token $end", "cop_name": "Lint/Syntax", "location": {"line": 2, "column": 1}}]}]}"#;
@@ -162,27 +163,103 @@ mod tests {
     #[test]
     fn rubocop_without_a_gem_or_file_says_what_to_do() {
         const FLAG: &str = "tool_rubocop=@gems//bin:rubocop";
-        for (stderr, wanted) in [
+        const PROJECT_GEM: &str = "cannot load such file -- acme_inflections\n\
+            /ruby/lib/bundled_gems.rb:82:in 'Kernel.require'\n\
+            /scratch/tools/acme_cop.rb:4:in '<top (required)>'\n\
+            /ruby/lib/bundled_gems.rb:82:in 'Kernel.require'\n\
+            <internal:kernel>:91:in 'Kernel#tap'\n\
+            /scratch-other/rubocop_server.rb:70:in '<main>'\n";
+        const WRAPPED: &str = "Ignoring racc-1.8.1 because its extensions are not built.\n\
+            /gems/acme.rb:5:in 'Object#load_it': acme setup failed, run bin/setup (RuntimeError)\n\
+            \tfrom /scratch/tools/acme_cop.rb:1:in '<main>'\n\
+            <internal:/ruby/kernel_require.rb>:136:in 'Kernel#require': cannot load such file -- acme_missing (LoadError)\n\
+            \tfrom /gems/acme.rb:2:in 'Object#load_it'\n";
+        const NEW_COPS: &str = "The following cops were added to RuboCop, but are not configured.\n\
+            Style/TimeNow: # new in 1.90\n\
+            cannot load such file -- acme_inflections\n\
+            /ruby/lib/bundled_gems.rb:82:in 'Kernel.require'\n\
+            /scratch/tools/lazy.rb:7:in 'RuboCop::Cop::Acme::Lazy#on_send'\n\
+            /gems/rubocop/cli.rb:45:in 'RuboCop::CLI#run'\n";
+        for (code, stderr, cwd, wanted, shown) in [
             (
+                2i32,
                 "cannot load such file -- rubocop-rails\n/gems/rubocop/cli.rb:58:in 'run'\n",
+                "/scratch",
                 ["gem `rubocop-rails`", FLAG, "Gemfile.lock"],
+                "cannot load such file -- rubocop-rails",
             ),
             (
-                "a warning\nUnable to find gem acme-style; is the gem installed? Could not find 'acme-style'\n",
+                2i32,
+                PROJECT_GEM,
+                "/scratch",
+                ["gem `acme_inflections`", FLAG, "Gemfile.lock"],
+                "/scratch/tools/acme_cop.rb:4:in '<top (required)>'\ncannot load such file -- acme_inflections",
+            ),
+            (
+                2i32,
+                "cannot load such file -- acme\nD:/ruby/gems.rb:82:in 'require'\nD:/run/cop.rb:4:in '<top (required)>'\n",
+                r"D:\run",
+                ["gem `acme`", FLAG, "Gemfile.lock"],
+                "D:/run/cop.rb:4:in '<top (required)>'\ncannot load such file -- acme",
+            ),
+            (
+                2i32,
+                "a warning\nUnable to find gem acme-style; is the gem installed? Could not find 'acme-style'\nChecked in 'GEM_PATH=/gems'\n/gems/rubocop/cli.rb:58:in 'run'\n",
+                "/scratch",
                 ["gem `acme-style`", FLAG, "Gemfile.lock"],
+                "a warning\nUnable to find gem acme-style; is the gem installed? Could not find 'acme-style'\nChecked in 'GEM_PATH=/gems'",
             ),
             (
+                2i32,
                 "cannot load such file -- /scratch/tools/cop\n",
+                "/scratch",
                 ["file /scratch/tools/cop", "`require`", "`./`"],
+                "cannot load such file -- /scratch/tools/cop",
+            ),
+            (
+                2i32,
+                "cannot load such file -- D:/run/tools/cop\n",
+                r"D:\run",
+                ["file D:/run/tools/cop", "`require`", "`./`"],
+                "cannot load such file -- D:/run/tools/cop",
+            ),
+            (
+                2i32,
+                NEW_COPS,
+                "/scratch",
+                [
+                    "exit 2 : cannot load such file -- acme_inflections; ",
+                    "gem `acme_inflections`",
+                    FLAG,
+                ],
+                "The following cops were added to RuboCop, but are not configured.\n\
+                 Style/TimeNow: # new in 1.90\n\
+                 /scratch/tools/lazy.rb:7:in 'RuboCop::Cop::Acme::Lazy#on_send'\n\
+                 cannot load such file -- acme_inflections",
+            ),
+            (
+                1i32,
+                WRAPPED,
+                "/scratch",
+                ["gem `acme_missing`", FLAG, "Gemfile.lock"],
+                "Ignoring racc-1.8.1 because its extensions are not built.\n\
+                 /gems/acme.rb:5:in 'Object#load_it': acme setup failed, run bin/setup (RuntimeError)\n\
+                 /scratch/tools/acme_cop.rb:1:in '<main>'\n\
+                 <internal:/ruby/kernel_require.rb>:136:in 'Kernel#require': cannot load such file -- acme_missing (LoadError)",
             ),
         ] {
-            let err = parse_rubocop(b"", stderr.as_bytes(), Some(2i32), &["a.rb"], Path::new(""))
-                .expect_err("exit 2")
+            let cwd = Path::new(cwd);
+            let err = parse_rubocop(b"", stderr.as_bytes(), Some(code), &["a.rb"], cwd)
+                .expect_err("no report")
                 .to_string();
             for part in wanted {
                 assert!(err.contains(part), "no {part}: {err}");
             }
+            let kept = rubocop_shown_stderr(stderr.as_bytes(), cwd);
+            assert_eq!(String::from_utf8_lossy(&kept), shown);
         }
+        let other = b"boom\n/gems/rubocop/cli.rb:58:in 'run'\n";
+        assert_eq!(rubocop_shown_stderr(other, Path::new("/scratch")), other);
     }
     #[test]
     fn rubocop_reports_no_file_when_the_config_excludes_all() {

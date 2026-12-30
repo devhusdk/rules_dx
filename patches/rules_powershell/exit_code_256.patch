@@ -1,0 +1,89 @@
+Upstream: periareon/rules_powershell#30
+Why: a script that ends with a nonzero multiple of 256, such as a pwsh_test with 256 failed Pester tests, exits with 0 on Linux and macOS
+diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process_wrapper.ps1
+--- a/powershell/private/process_wrapper.ps1
++++ b/powershell/private/process_wrapper.ps1
+@@ -8,7 +8,7 @@
+     - Resolving the config file and main script through the runfiles directory or manifest
+     - Prepending the module directories of all dependencies to `PSModulePath`
+     - Running the main script so that `param()`, `exit` and error handling behave
+-      exactly as they would under `pwsh -File`
++      as they would under `pwsh -File`, except for `exit 256` (see below)
+ 
+     Every helper defined here carries a `RulesPowerShell` infix so it cannot collide with
+     commands defined by user scripts or modules.
+@@ -165,7 +165,8 @@ $RulesPowerShellMain = Initialize-RulesPowerShellEnvironment
+ $ErrorActionPreference = 'Continue'
+ 
+ # Run the script and reproduce the exit code `pwsh -File` would have given it:
+-#   - `exit N` inside the script becomes the process exit code,
++#   - `exit N` inside the script becomes the process exit code, but on Unix a nonzero
++#     multiple of 256 becomes 1,
+ #   - an uncaught terminating error exits 1 (it propagates out of this wrapper),
+ #   - a script that fails to parse, including one whose `using module` statement
+ #     fails, exits 1,
+@@ -186,6 +187,10 @@ if (-not $RulesPowerShellSucceeded) {
+         exit 1
+     }
+     if ($LASTEXITCODE -ne 0) {
++        # Unix keeps only the low byte, which would turn 256 into success.
++        if (-not $IsWindows -and $LASTEXITCODE % 256 -eq 0) {
++            exit 1
++        }
+         exit $LASTEXITCODE
+     }
+ }
+diff --git a/powershell/private/pwsh_executable.bzl b/powershell/private/pwsh_executable.bzl
+--- a/powershell/private/pwsh_executable.bzl
++++ b/powershell/private/pwsh_executable.bzl
+@@ -159,7 +159,8 @@ the extension (e.g. `.ps1`); the rule name and the file name must be distinct.
+ 
+ The script runs with the same semantics as `pwsh -File`: `param()` blocks receive the
+ command line arguments, `exit N` sets the process exit code, and an uncaught terminating
+-error exits with code 1.
++error exits with code 1. On Linux and macOS, however, `exit N` with a nonzero multiple of 256
++exits with code 1, not 0.
+ 
+ For a simple Powershell script with no dependencies and some data files:
+ 
+diff --git a/powershell/private/tests/executable/BUILD.bazel b/powershell/private/tests/executable/BUILD.bazel
+--- a/powershell/private/tests/executable/BUILD.bazel
++++ b/powershell/private/tests/executable/BUILD.bazel
+@@ -24,6 +24,11 @@ pwsh_binary(
+     srcs = ["exit_42.ps1"],
+ )
+ 
++pwsh_binary(
++    name = "exit_256",
++    srcs = ["exit_256.ps1"],
++)
++
+ pwsh_binary(
+     name = "nonterminating_error",
+     srcs = ["nonterminating_error.ps1"],
+@@ -49,6 +54,7 @@ pwsh_test(
+     name = "exit_code_test",
+     srcs = ["exit_code_test.ps1"],
+     data = [
++        ":exit_256",
+         ":exit_42",
+         ":missing_module",
+         ":nonterminating_error",
+diff --git a/powershell/private/tests/executable/exit_256.ps1 b/powershell/private/tests/executable/exit_256.ps1
+new file mode 100644
+--- /dev/null
++++ b/powershell/private/tests/executable/exit_256.ps1
+@@ -0,0 +1,2 @@
++Write-Output "Exiting with code 256"
++exit 256
+diff --git a/powershell/private/tests/executable/exit_code_test.ps1 b/powershell/private/tests/executable/exit_code_test.ps1
+--- a/powershell/private/tests/executable/exit_code_test.ps1
++++ b/powershell/private/tests/executable/exit_code_test.ps1
+@@ -23,6 +23,7 @@ function Invoke-Launcher {
+ 
+ $expected = [ordered]@{
+     'exit_42'              = 42
++    'exit_256'             = if ($IsWindows) { 256 } else { 1 }
+     'nonterminating_error' = 0
+     'terminating_error'    = 1
+     'parse_error'          = 1

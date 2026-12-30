@@ -3,6 +3,7 @@ package javascript
 import (
 	_ "embed"
 	"encoding/json"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -35,7 +36,13 @@ const (
 
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
 
-var javascriptKinds = map[string]rule.KindInfo{
+var javascriptKinds = func() map[string]rule.KindInfo {
+	kinds := common.DenoKinds()
+	maps.Copy(kinds, ownKinds)
+	return kinds
+}()
+
+var ownKinds = map[string]rule.KindInfo{
 	libraryKind:            common.WithData(common.LibraryKindInfo()),
 	testKind:               testKindInfo(),
 	binaryKind:             binaryKindInfo(),
@@ -73,7 +80,7 @@ func newLang() *common.SingleLang {
 		LanguageName:   languageName,
 		LibraryKind:    libraryKind,
 		NpmPackageKind: packageKind,
-		ExtraKinds:     []string{testKind, binaryKind, linkKind, packageKind, common.NpmManifestKind},
+		ExtraKinds:     []string{testKind, binaryKind, linkKind, packageKind, common.NpmManifestKind, common.DenoLibraryKind, common.DenoTestKind},
 		KindDefs: map[string]string{
 			linkKind:    linkDefs,
 			packageKind: "@aspect_rules_js//npm:defs.bzl",
@@ -272,6 +279,18 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		result.Gen = append(result.Gen, library)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
+	if common.RunByDeno(args.Config, args.Rel) {
+		rules, denoErr := common.DenoRules(args)
+		if denoErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, denoErr)
+			return language.GenerateResult{}
+		}
+		for _, r := range rules {
+			result.Gen = append(result.Gen, r)
+			result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+		}
+		return mergeStale(args, result, nil)
+	}
 	if len(sources) == 0 {
 		if packaged {
 			if result, err = common.CompileNpmManifest(args, common.AddNpmPackage(result, packageKind, packageName, nil)); err != nil {
@@ -279,10 +298,6 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 				return language.GenerateResult{}
 			}
 		}
-		return mergeStale(args, result, nil)
-	}
-
-	if common.NoticeRunByDeno(args.Config, args.Rel, sources) {
 		return mergeStale(args, result, nil)
 	}
 
@@ -412,6 +427,8 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 			return naming.LostTest(args, r)
 		case binaryKind:
 			return lost(r)
+		case common.DenoLibraryKind, common.DenoTestKind:
+			return !common.HasSourceOnDisk(args, r)
 		}
 		return true
 	}

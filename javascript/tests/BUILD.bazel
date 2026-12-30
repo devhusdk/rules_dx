@@ -10,6 +10,7 @@ load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javasc
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
+load(":deno_lock_tests.bzl", "deno_lock_tests")
 load(":dev_hub_tests.bzl", "dev_hub_tests")
 load(":launcher_tests.bzl", "native_js_binary", "source_launcher_toolchains", "windows_launcher_tests")
 load(":libc_tests.bzl", "libc_select_tests")
@@ -46,6 +47,8 @@ javascript_binary(
     schemas = ["//core/quality/testdata:schema_check/schema.json"],
     visibility = ["//core/quality/tests:__pkg__"],
 )
+
+deno_lock_tests(name = "deno_lock_tests")
 
 libc_select_tests(
     name = "libc_select_test",
@@ -443,6 +446,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
+        "deno_lock_tests.bzl",
         "dev_hub_tests.bzl",
         "launcher_tests.bzl",
         "libc_tests.bzl",

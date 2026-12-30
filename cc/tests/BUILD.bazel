@@ -5,7 +5,7 @@ load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
-load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_files", "cc_toolchain_test")
 load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
@@ -14,6 +14,7 @@ load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//core/testing:coverage_tools_test.bzl", "coverage_tools_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":case_overlay_tests.bzl", "case_overlay_tests")
 load(":clang_syntax_tests.bzl", "clang_syntax_analysis_tests", "clang_syntax_unit_tests")
@@ -606,6 +607,29 @@ cc_toolchain_test(
     # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/sanitize:tsan_test",
+)
+
+cc_toolchain_files(
+    name = "msvc_hello",
+    testonly = True,
+    srcs = ["//cc/tests/conformance:hello"],
+    compiler = "msvc",
+    platforms = [],
+    # Why: the msvc toolchain targets only Windows.
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+rebuilt_identical_test(
+    name = "msvc_identical_test",
+    size = "small",
+    compiles = ["CppCompile"],
+    expected = ["CppLink:.pdb"],
+    given_toolchains = ["cc"],
+    pending = "#19942",
+    tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
+    target_compatible_with = ["@platforms//os:windows"],
+    targets = [":msvc_hello"],
 )
 
 cc_toolchain_test(

@@ -2,6 +2,8 @@
 
 visibility("public")
 
+CL_PATH_MAP_FEATURE = "cl_path_map"
+
 CL_COMPILERS = ["clang-cl", "msvc-cl"]
 
 def on_cl(yes, otherwise):

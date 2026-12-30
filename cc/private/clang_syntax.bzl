@@ -9,6 +9,7 @@ load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_identity", "cc_toolcha
 load("//cc/private/toolchain:compile_env.bzl", "cl_compile_env")
 load("//cc/private/toolchain:xcode.bzl", "XCODE_REPLAY_ATTRS", "xcode_replay")
 load("//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
+load("//core:cc_driver.bzl", "CL_PATH_MAP_FEATURE")
 load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
@@ -183,6 +184,20 @@ def _header_compilers(ctx):
         return {}
     return {
         cc_common.get_tool_for_action(feature_configuration = config, action_name = ACTION_NAMES.cpp_header_parsing): cc_common.get_tool_for_action(feature_configuration = config, action_name = ACTION_NAMES.cpp_compile),
+    }
+
+def _path_mapped_compilers(ctx):
+    """Returns the compiler behind the script that maps its paths, keyed by that script."""
+    cc_toolchain = cc_toolchain_info(ctx)
+    if cc_toolchain == None:
+        return {}
+    config, mapped = [
+        cc_common.configure_features(ctx = ctx, cc_toolchain = cc_toolchain, requested_features = requested)
+        for requested in [[], [CL_PATH_MAP_FEATURE]]
+    ]
+    return {
+        cc_common.get_tool_for_action(feature_configuration = mapped, action_name = action): cc_common.get_tool_for_action(feature_configuration = config, action_name = action)
+        for action in [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile]
     }
 
 def cuda_include_dirs(includes, header_paths):
@@ -657,6 +672,7 @@ def _clang_syntax_impl(target, ctx):
     driver = None
     toolchain_env = cl_compile_env(ctx)
     header_compilers = _header_compilers(ctx)
+    path_mapped_compilers = _path_mapped_compilers(ctx)
     c_headers = _c_header_actions(target, ctx, identity, actions)
     cuda_indices = [i for i in range(len(actions)) if actions[i].mnemonic == "CudaCompile"]
     cuda_keep = [cuda_indices[j] for j in nvcc_syntax_select([actions[i].argv or [] for i in cuda_indices])]
@@ -727,7 +743,7 @@ def _clang_syntax_impl(target, ctx):
             mnemonic = "ClangSyntax",
             progress_message = "Syntax check %{label}: " + src,
             executable = helper_target(ctx.attr._capture).files_to_run,
-            arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, compiler = header_compilers.get(argv[0], argv[0]) if _parses_header(action) else argv[0], src = src, identity = identity))],
+            arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, compiler = (header_compilers if _parses_header(action) else path_mapped_compilers).get(argv[0], argv[0]), src = src, identity = identity))],
             inputs = all_inputs,
             outputs = [log, status],
             env = base_env,

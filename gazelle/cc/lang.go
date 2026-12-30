@@ -483,6 +483,28 @@ func setMocHeaders(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 
 const systemInclude = "<"
 
+func optionalConditional(parsed lexCache, result language.GenerateResult) {
+	required := make(map[string]bool)
+	optional := make(map[string]bool)
+	for _, l := range parsed {
+		for name, conditional := range l.conditional {
+			if conditional {
+				optional[name] = true
+			} else {
+				required[name] = true
+			}
+		}
+	}
+	for i := range result.Imports {
+		set, ok := result.Imports[i].(common.ImportSet)
+		if !ok {
+			continue
+		}
+		names := slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return !optional[name] || required[name] })
+		result.Imports[i] = set.WithOptional(names...)
+	}
+}
+
 func (l lexed) resolvableIncludes(c *config.Config) []string {
 	imports := slices.Clone(l.quoted)
 	for _, inc := range l.systems {
@@ -531,7 +553,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 	}
 	dropGoneIncludeRoots(args)
 	args.RegularFiles = withoutModuleSources(args, parsed, rep)
-	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource:     func(name string) bool { return IsSource(name) && !qt.isTest(name) },
@@ -552,7 +574,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			if androidAttrs(r, parsed, contents) {
 				r.SetAttr("alwayslink", true)
 			}
-			setIncludeRoot(args.File, args.Rel, r)
+			setIncludeRoot(args, rep, r)
 			setTextualHeaders(args, r, parsed, contents)
 			if usesQt(parsed, contents) || common.ExistingRule(args.File, QtLibraryKind, r.Name()) != nil {
 				r.SetKind(QtLibraryKind)
@@ -613,6 +635,8 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		Stale: lostProgramSource(args),
 		Wrap:  common.WrapImportSet,
 	}, rep)
+	optionalConditional(parsed, result)
+	return result
 }
 
 func init() {

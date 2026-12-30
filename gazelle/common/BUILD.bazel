@@ -338,6 +338,7 @@ go_test(
         "sharedtests_test.go",
         "shebang_test.go",
         "singlelang_test.go",
+        "stale_read_test.go",
         "testgen_test.go",
         "tsconfig_test.go",
         "unread_deps_test.go",

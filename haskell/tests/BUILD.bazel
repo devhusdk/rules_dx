@@ -45,6 +45,8 @@ cc_toolchain_test(
     name = "gcc_linker_test",
     size = "small",
     compiler = "gcc",
+    # Why: the pinned GCC builds for glibc Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
     test = "//haskell/tests/conformance:pass_subject_test",
 )
 

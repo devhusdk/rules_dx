@@ -124,7 +124,8 @@ rust_test(
         "LIBRARY": "$(rootpaths :probe_upstream)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    # Why: reads ELF runpaths, which only Linux libraries have.
+    target_compatible_with = ["@platforms//os:linux"] + HASKELL_COMPATIBLE_WITH,
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing:dx_testing_artifacts",

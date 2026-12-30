@@ -5,9 +5,14 @@ mod tests {
 
     #[test]
     fn c_stubs_name_the_ocaml_headers_below_the_mapped_root() {
+        let archive = if cfg!(windows) {
+            "libfarewell_stubs.lib"
+        } else {
+            "libfarewell_stubs.a"
+        };
         let stubs = env_files("OUTPUTS")
             .into_iter()
-            .find(|path| path.ends_with("libfarewell_stubs.a"))
+            .find(|path| path.ends_with(archive))
             .expect("the stub archive");
         let bytes = fs::read(&stubs).expect("the stub archive is readable");
         let headers: Vec<_> = bytes

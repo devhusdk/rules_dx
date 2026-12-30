@@ -253,6 +253,7 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 
 - Each folder gets a library. Folders that import each other in a circle get one library at the source root, as do sources under `module-info.java`. A subfolder with its own `BUILD.bazel` keeps its targets. Mixed Java and Kotlin/Scala folders get one library per language, or one if they use each other.
 - Files named `*Test`, `*Tests` or `*TestCase` (and `Test*` with test methods) get their own test, named in snake case. Scala also takes `*Spec` and `*Suite`, Kotlin `*Spec` with a Kotest spec. A test class others use also joins the library.
+- Without a `pom.xml`, any other file with test cases in a test folder or test source set gets its own test too. Abstract classes and helpers stay in the library. With a `pom.xml`, Maven runs none of them, so `dx generate` prints each one.
 - JUnit Jupiter and Kotest tests get `runner = "junit_platform"`. Scala tests with another framework than ScalaTest get `runner = "sbt"`. Kotest needs `io.kotest:kotest-runner-junit5-jvm` in your catalog.
 - Each `main` gets a `java_binary`, `kotlin_binary` or `scala_binary` with `main_class`. A test-named file with only a `main` is a program.
 - `src/{main,test}/resources` become `resource_files` libraries in `runtime_deps`.

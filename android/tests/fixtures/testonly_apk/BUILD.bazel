@@ -14,7 +14,6 @@ cc_library(
     name = "app_jni",
     testonly = True,
     srcs = ["activity.c"],
-    target_compatible_with = ["@platforms//os:android"],
     alwayslink = True,
 )
 

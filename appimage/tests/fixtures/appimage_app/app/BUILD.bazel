@@ -11,7 +11,8 @@ cc_binary(
     srcs = ["main.c"],
     dynamic_deps = ["//appimage/tests/fixtures/appimage_app/greet:greet_shared"],
     linkopts = ["-Wl,-rpath,$ORIGIN/../lib"],
-    target_compatible_with = [],
+    # Why: AppImage is a Linux format, and _appimage_package fails analysis on Windows; macOS is unverified.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//appimage/tests/fixtures/appimage_app/greet"],
 )
 
@@ -40,7 +41,8 @@ cc_test(
         "//conditions:default": ["off"],
     }),
     data = [":app"],
-    target_compatible_with = [],
+    # Why: runs the AppImage, which is a Linux format.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = ["@rules_cc//cc/runfiles"],
 )
 

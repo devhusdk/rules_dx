@@ -36,7 +36,10 @@ mod tests {
             [
                 ("IDENTITY.txt".to_owned(), 0o644),
                 ("NOTICE".to_owned(), 0o644),
-                (env_text("DX_ARCHIVE_APP"), 0o755),
+                (
+                    dx_path::host::host_filename(&env_text("DX_ARCHIVE_APP")),
+                    0o755
+                ),
                 ("resources/banner.txt".to_owned(), 0o644),
             ]
         );
@@ -44,7 +47,7 @@ mod tests {
 
     #[test]
     fn archive_relocates_and_runs() {
-        let app_name = env_text("DX_ARCHIVE_APP");
+        let app_name = dx_path::host::host_filename(&env_text("DX_ARCHIVE_APP"));
         let scratch = dx_test_scratch::tempdir(&app_name);
         let dir = scratch.path().join("installed");
         let _members = dx_deploy_tools::archive_extract(&env_file("DX_ARCHIVE_TARBALL"), &dir)

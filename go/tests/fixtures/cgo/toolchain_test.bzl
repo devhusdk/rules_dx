@@ -90,7 +90,8 @@ def cgo_toolchain_tests(name, target_under_test):
     _llvm_test(
         name = name + "_llvm",
         size = "small",
-        target_compatible_with = [],
+        # Why: passes ELF linker flags, and Go cgo on Windows rejects the MSVC ABI (#10816).
+        target_compatible_with = ["@platforms//os:linux"],
         target_under_test = target_under_test,
     )
     _gcc_test(
@@ -100,7 +101,8 @@ def cgo_toolchain_tests(name, target_under_test):
             "@platforms//cpu:aarch64": "dx_gcc_linux_aarch64",
             "//conditions:default": "dx_gcc_linux_x86_64",
         }),
-        target_compatible_with = [],
+        # Why: rules_dx pins GCC toolchains (dx_gcc_linux_*) for Linux only.
+        target_compatible_with = ["@platforms//os:linux"],
         target_under_test = target_under_test,
     )
     native.test_suite(name = name, tests = [name + "_llvm", name + "_gcc"])

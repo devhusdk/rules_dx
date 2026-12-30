@@ -20,7 +20,8 @@ rust_library(
             "DX_APK_APP_ID": "dk.devhus.flutterapp",
         },
         tags = ["block-network"],
-        target_compatible_with = [],
+        # Why: no Android SDK for linux_arm64, and an APK built on Windows lacks assets/flutter_assets (#23327).
+        target_compatible_with = platform_constraints("linux_x86_64"),
         deps = [
             "//cli/archive:dx_archive",
             "//tools/testing:dx_testing",
@@ -49,6 +50,7 @@ rust_test(
         "requires-network",
         "resources:android_emulator:1",
     ],
+    # Why: runs the APK on an Android emulator, which CI declares on linux_x86_64 only.
     target_compatible_with = select({
         "//android:emulator_undeclared": ["@platforms//:incompatible"],
         "//conditions:default": platform_constraints("linux_x86_64"),

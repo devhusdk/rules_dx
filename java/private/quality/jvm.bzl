@@ -35,6 +35,7 @@ TOOLS = {
     },
 }
 
+# Why: an attribute that detects Android targets, not a limit.
 SHARD_SPECS = {
     "real_jvm_lint": {
         "extra_attrs": {

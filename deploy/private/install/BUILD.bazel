@@ -1,6 +1,5 @@
 load("@dx_crates//dx_install_tools:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("//core:platform_key.bzl", "except_on")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
@@ -82,7 +81,6 @@ rust_test(
         "DX_COSIGN_FIXTURES": "$(rootpath tests/fixtures/ca.pem)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = [],
     toolchains = ["//deploy/private/release/cosign"],
     deps = [
         ":dx_install_tools",

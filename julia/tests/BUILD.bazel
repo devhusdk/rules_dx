@@ -30,9 +30,11 @@ _REQUIRED = artifact_selects(_BRANCHES, False)
 
 _LAZY = artifact_selects(_BRANCHES, True)
 
-_WINDOWS = []
+# Why: these cases inspect the PE depot link and the Windows .exe launcher.
+_WINDOWS = ["@platforms//os:windows"]
 
-_SOURCE_EXEC = []
+# Why: data under test: the value source_exec_compatible_with must return.
+_SOURCE_EXEC = ["@platforms//os:linux"]
 
 julia_wrapper_contract_tests(name = "wrapper_contract_tests")
 
@@ -343,7 +345,8 @@ resolved_source_julia_toolchain(
 build_test(
     name = "source_toolchain_cross_test",
     size = "small",
-    target_compatible_with = [],
+    # Why: builds every source toolchain, and those without prebuilt libraries need a Linux exec host.
+    target_compatible_with = ["@platforms//os:linux"],
     targets = [":source_toolchain_" + platform for platform in SOURCE_PLATFORMS],
 )
 

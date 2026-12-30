@@ -2,12 +2,10 @@ load("@dx_crates//nuget_lock:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:defs.bzl", "json_library")
-load("//core:platform_key.bzl", "platform_constraints")
-load("//core/modules:versions.bzl", "DOTNET_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-_SDK = "@dotnet_sdk." + DOTNET_VERSION + "_x86_64-unknown-linux-gnu"
+_SDK = "//dotnet/private:target_sdk"
 
 rust_library(
     name = "csharp_lock_lib",
@@ -45,7 +43,7 @@ rust_binary(
 dx_subcommand(
     name = "lock",
     path_args = {
-        "--dotnet": _SDK + "//:runtime",
+        "--dotnet": _SDK,
         "--target-framework": "//dotnet:target_framework",
     },
     subcommand = "csharp_lock",
@@ -60,11 +58,11 @@ rust_test(
     data = [
         "testdata/golden.lock.json",
         "//csharp/private/tools/lock/testdata/assembly",
-        _SDK + "//:runtime",
+        _SDK,
     ],
     env = {
         "ASSEMBLY": "$(rootpath //csharp/private/tools/lock/testdata/assembly)",
-        "DOTNET": "$(rootpath " + _SDK + "//:runtime)",
+        "DOTNET": "$(rootpath " + _SDK + ")",
         "GOLDEN": "$(rootpath testdata/golden.lock.json)",
     },
     tags = ["block-network"],

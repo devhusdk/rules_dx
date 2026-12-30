@@ -50,13 +50,18 @@ erlang_release(
 
 erlang_release_layout_test(
     name = "nif_cpp_release_layout_test",
-    paths = [
-        "lib/dx_cpp/priv/dx_cpp_a_nif.so",
-        "lib/dx_cpp/priv/dx_cpp_b_nif.so",
-        "lib/dx_cpp/priv/static/note.txt",
-    ],
+    paths = select({
+        "@platforms//os:windows": [
+            "lib/dx_cpp/priv/dx_cpp_a_nif.dll",
+            "lib/dx_cpp/priv/dx_cpp_b_nif.dll",
+        ],
+        "//conditions:default": [
+            "lib/dx_cpp/priv/dx_cpp_a_nif.so",
+            "lib/dx_cpp/priv/dx_cpp_b_nif.so",
+        ],
+    }) + ["lib/dx_cpp/priv/static/note.txt"],
     target = ":release",
-    target_compatible_with = [],
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
 erlang_test(

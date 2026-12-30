@@ -1,6 +1,5 @@
 """Runs a rust_fuzz_test on Windows with each MSVC CRT, whichever one .bazelrc picks."""
 
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:configured_srcs.bzl", "configured_srcs_rule")
 load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 

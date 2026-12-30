@@ -209,12 +209,14 @@ rust_library(
         "-framework",
         "CoreFoundation",
     ],
+    # Why: passes -framework link flags, which only Apple linkers take; macOS is unverified.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
 rust_static_library(
     name = "two_frameworks",
     srcs = ["two_frameworks.rs"],
+    # Why: passes -framework link flags, which only Apple linkers take; macOS is unverified.
     target_compatible_with = ["@platforms//os:macos"],
     deps = [":frameworks"],
 )
@@ -222,6 +224,7 @@ rust_static_library(
 cc_library(
     name = "two_frameworks_interface",
     hdrs = ["two_frameworks.h"],
+    # Why: passes -framework link flags, which only Apple linkers take; macOS is unverified.
     target_compatible_with = ["@platforms//os:macos"],
     deps = [":two_frameworks"],
 )
@@ -230,6 +233,7 @@ cc_test(
     name = "two_frameworks_test",
     srcs = ["two_frameworks_test.c"],
     tags = ["no-coverage"],
+    # Why: passes -framework link flags, which only Apple linkers take; macOS is unverified.
     target_compatible_with = ["@platforms//os:macos"],
     deps = [":two_frameworks_interface"],
 )
@@ -385,7 +389,8 @@ cross_lint_fixture(
 cross_lint_fixture(
     name = "lint_not_windows",
     target = "//rust/tests/conformance:lint_not_windows",
-    target_compatible_with = [],
+    # Why: mirrors //rust/tests/conformance:lint_not_windows, which excludes Windows on purpose.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 cross_lint_fixture(

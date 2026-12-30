@@ -6,7 +6,9 @@ visibility("private")
 
 PROBE_TAG = "dx_attrs_probe"
 PROBE_VISIBILITY = ["//visibility:private"]
-PROBE_COMPATIBLE = []
+
+# Why: a marker value the attribute tests expect on every generated target; it limits no check.
+PROBE_COMPATIBLE = ["@platforms//os:linux"]
 
 def _missing(prefix):
     missing = []

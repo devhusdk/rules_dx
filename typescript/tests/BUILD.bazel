@@ -112,7 +112,8 @@ javascript_test(
         "@dx_playwright_chromium//:marker",
     ],
     runner = "node",
-    target_compatible_with = [],
+    # Why: reads DT_NEEDED of the Linux headless shell and its library closure, which exist for Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 javascript_test(

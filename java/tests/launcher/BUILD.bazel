@@ -9,6 +9,7 @@ load(":defs.bzl", "source_launcher_binary")
 
 package(default_testonly = True)
 
+# Why: the launcher is a Windows .exe cross-built from Linux and Windows; macOS is unverified.
 _CROSS_LINUX_AND_WINDOWS = cross_tests_compatible_with(runner = None) + except_on(["@platforms//os:macos"])
 
 _WINDOWS = [
@@ -26,7 +27,8 @@ java_binary(
 source_launcher_binary(
     name = "source_launcher_app",
     binary = ":app",
-    target_compatible_with = [],
+    # Why: builds the Windows .exe source launcher.
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 rust_test(
@@ -34,7 +36,8 @@ rust_test(
     srcs = ["launcher_test.rs"],
     data = [":source_launcher_app"],
     env = {"LAUNCHER_APP": "$(rootpath :source_launcher_app)"},
-    target_compatible_with = [],
+    # Why: runs the Windows .exe source launcher.
+    target_compatible_with = ["@platforms//os:windows"],
     deps = ["//tools/testing:dx_testing"],
 )
 

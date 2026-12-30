@@ -23,12 +23,14 @@ python_extension(
 cc_library(
     name = "helper",
     srcs = ["_helper.cc"],
-    target_compatible_with = [],
+    # Why: builds an ELF shared library with an $ORIGIN rpath.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_shared_library(
     name = "dx_probe_helper",
-    target_compatible_with = [],
+    # Why: builds an ELF shared library with an $ORIGIN rpath.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [":helper"],
 )
 
@@ -38,7 +40,8 @@ native_runtime(
     notice = "dx_probe_helper_NOTICE.txt",
     redistribution = "app_local",
     source = "rules_dx native probe fixture",
-    target_compatible_with = [],
+    # Why: builds an ELF shared library with an $ORIGIN rpath.
+    target_compatible_with = ["@platforms//os:linux"],
     version = "1.0",
 )
 
@@ -46,7 +49,8 @@ filegroup(
     name = "dx_probe_helper_notice",
     srcs = [":dx_probe_helper_runtime"],
     output_group = "notice",
-    target_compatible_with = [],
+    # Why: builds an ELF shared library with an $ORIGIN rpath.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 python_extension(
@@ -54,7 +58,8 @@ python_extension(
     srcs = ["ext_linked.cc"],
     dynamic_deps = [":dx_probe_helper"],
     linkopts = ["-Wl,-rpath,$$ORIGIN"],
-    target_compatible_with = [],
+    # Why: the wheel is tagged linux_x86_64.
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 filegroup(
@@ -63,7 +68,8 @@ filegroup(
         ":dx_probe_helper_runtime",
         ":ext_linked",
     ],
-    target_compatible_with = [],
+    # Why: the wheel is tagged linux_x86_64.
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 python_library(
@@ -99,14 +105,16 @@ filegroup(
 dx_native_probe_runtime_files(
     name = "msvc_runtime_files",
     runtime = "//cc/private/toolchain:msvc_vcruntime",
-    target_compatible_with = [],
+    # Why: MSVC x64 wheel variant; the fixture pins the x64 vcruntime.
+    target_compatible_with = platform_constraints("windows_x86_64"),
 )
 
 filegroup(
     name = "msvc_vcruntime_notice",
     srcs = ["//cc/private/toolchain:msvc_vcruntime"],
     output_group = "notice",
-    target_compatible_with = [],
+    # Why: MSVC x64 wheel variant; the fixture pins the x64 vcruntime.
+    target_compatible_with = platform_constraints("windows_x86_64"),
 )
 
 filegroup(
@@ -115,7 +123,8 @@ filegroup(
         ":msvc_runtime_files",
         ":srcs",
     ],
-    target_compatible_with = [],
+    # Why: MSVC x64 wheel variant; the fixture pins the x64 vcruntime.
+    target_compatible_with = platform_constraints("windows_x86_64"),
 )
 
 module_srcs(name = "module_srcs")

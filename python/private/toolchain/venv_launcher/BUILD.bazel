@@ -6,7 +6,8 @@ venv_launcher_toolchain(
     name = "venv_launcher",
     finalizer = "//core/native_launcher:finalizer",
     tags = ["manual"],
-    target_compatible_with = [],
+    # Why: the launcher is a Windows .exe template.
+    target_compatible_with = ["@platforms//os:windows"],
     template = select({
         "@platforms//cpu:aarch64": "//core/native_launcher:large_template_windows_arm64",
         "@platforms//cpu:x86_64": "//core/native_launcher:large_template_windows_x86_64",

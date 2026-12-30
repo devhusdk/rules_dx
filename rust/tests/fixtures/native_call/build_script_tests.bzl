@@ -195,14 +195,16 @@ def build_script_libstdcxx_test(name, target):
     _libstdcxx_test(
         name = name,
         size = "small",
-        target_compatible_with = [],
+        # Why: asserts x86_64 Linux tools; the arm64 GCC has its own case.
+        target_compatible_with = platform_constraints("linux_x86_64"),
         target_under_test = target,
     )
     _libstdcxx_test(
         name = name + "_arm64",
         size = "small",
         gcc = "dx_gcc_linux_aarch64",
-        target_compatible_with = [],
+        # Why: asserts the arm64 pinned GCC; x86_64 has its own case.
+        target_compatible_with = platform_constraints("linux_arm64"),
         target_under_test = target,
     )
 
@@ -214,7 +216,8 @@ def build_script_compiler_tests(name, target):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = [],
+            # Why: asserts x86_64 Linux tools; the arm64 GCC has its own case.
+            target_compatible_with = platform_constraints("linux_x86_64"),
             target_under_test = target,
         )
         tests.append(test)
@@ -224,7 +227,8 @@ def build_script_compiler_tests(name, target):
                 name = arm64,
                 size = "small",
                 gcc = "dx_gcc_linux_aarch64",
-                target_compatible_with = [],
+                # Why: asserts the arm64 pinned GCC; x86_64 has its own case.
+                target_compatible_with = platform_constraints("linux_arm64"),
                 target_under_test = target,
             )
             tests.append(arm64)
@@ -232,7 +236,8 @@ def build_script_compiler_tests(name, target):
     _llvm_test(
         name = llvm_windows,
         size = "small",
-        target_compatible_with = [],
+        # Why: asserts the x64 MSVC tools, /MACHINE:X64 and the x64 SDK libraries.
+        target_compatible_with = platform_constraints("windows_x86_64"),
         target_under_test = target,
     )
     tests.append(llvm_windows)
@@ -316,7 +321,8 @@ def cross_build_script_identity_tests(name, target):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = [],
+            # Why: asserts x86_64-linux-gnu as the exec platform of a cross build.
+            target_compatible_with = platform_constraints("linux_x86_64"),
             target_under_test = target,
         )
         tests.append(test)
@@ -327,7 +333,8 @@ def build_script_msvc_test(name, target):
     _msvc_test(
         name = name,
         size = "small",
-        target_compatible_with = [],
+        # Why: asserts the x64 MSVC tools, /MACHINE:X64 and the x64 SDK libraries.
+        target_compatible_with = platform_constraints("windows_x86_64"),
         target_under_test = target,
     )
 
@@ -426,7 +433,8 @@ def rust_link_windows_test(name, target):
     _link_windows_test(
         name = name,
         size = "small",
-        target_compatible_with = [],
+        # Why: asserts the x64 MSVC tools, /MACHINE:X64 and the x64 SDK libraries.
+        target_compatible_with = platform_constraints("windows_x86_64"),
         target_under_test = target,
     )
 
@@ -444,7 +452,8 @@ def rust_static_archive_link_test(name, target, **kwargs):
     """Asserts the Rust link step links the native static archive by path, not by name, on Linux."""
     _static_archive_link_test(
         name = name,
-        target_compatible_with = [],
+        # Why: asserts the Linux lib*.a archive names on the link line.
+        target_compatible_with = ["@platforms//os:linux"],
         target_under_test = target,
         **kwargs,
     )
@@ -457,7 +466,8 @@ def rust_link_compiler_tests(name, target):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = [],
+            # Why: asserts x86_64 Linux tools; the arm64 GCC has its own case.
+            target_compatible_with = platform_constraints("linux_x86_64"),
             target_under_test = target,
         )
         tests.append(test)
@@ -467,7 +477,8 @@ def rust_link_compiler_tests(name, target):
                 name = arm64,
                 size = "small",
                 gcc = "dx_gcc_linux_aarch64",
-                target_compatible_with = [],
+                # Why: asserts the arm64 pinned GCC; x86_64 has its own case.
+                target_compatible_with = platform_constraints("linux_arm64"),
                 target_under_test = target,
             )
             tests.append(arm64)
@@ -528,7 +539,8 @@ def rust_msvc_crt_mixed_actions_test(name, target):
     _crt_mixed_actions_test(
         name = name,
         size = "small",
-        target_compatible_with = [],
+        # Why: the MSVC CRT check needs a Windows target, and these cases analyze for the host platform.
+        target_compatible_with = ["@platforms//os:windows"],
         target_under_test = target,
         **_CRT_MISMATCH,
     )
@@ -554,7 +566,8 @@ def rust_msvc_crt_tests(name, ok, bad, target_flag):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = [],
+            # Why: the MSVC CRT check needs a Windows target, and these cases analyze for the host platform.
+            target_compatible_with = ["@platforms//os:windows"],
             target_under_test = target,
             **expected,
         )
@@ -568,7 +581,8 @@ def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
         _crt_bad_test(
             name = test,
             size = "small",
-            target_compatible_with = [],
+            # Why: the MSVC CRT check needs a Windows target, and these cases analyze for the host platform.
+            target_compatible_with = ["@platforms//os:windows"],
             target_under_test = target,
             **_CRT_MISMATCH,
         )
@@ -601,18 +615,17 @@ _crt_dynamic_msvc_test = _crt_agrees_rule("msvc", [])
 def build_script_crt_tests(name, target):
     """Asserts a Windows build script gets the CRT of rustc both from the cfg query and from its C and C++ flags."""
     tests = []
-    for variant, rule, static, host in [
-        ("static_llvm", _crt_static_llvm_test, True, "linux_x86_64"),
-        ("static_msvc", _crt_static_msvc_test, True, "windows_x86_64"),
-        ("dynamic_llvm", _crt_dynamic_llvm_test, False, "linux_x86_64"),
-        ("dynamic_msvc", _crt_dynamic_msvc_test, False, "windows_x86_64"),
+    for variant, rule, static in [
+        ("static_llvm", _crt_static_llvm_test, True),
+        ("static_msvc", _crt_static_msvc_test, True),
+        ("dynamic_llvm", _crt_dynamic_llvm_test, False),
+        ("dynamic_msvc", _crt_dynamic_msvc_test, False),
     ]:
         test = "{}_{}".format(name, variant)
         rule(
             name = test,
             size = "small",
             static = static,
-            target_compatible_with = [],
             target_under_test = target,
         )
         tests.append(test)
@@ -646,6 +659,7 @@ def build_script_absolute_tool_test(name, target):
     _absolute_tool_test(
         name = name,
         size = "small",
-        target_compatible_with = [],
+        # Why: a drive-letter tool path exists only on Windows.
+        target_compatible_with = ["@platforms//os:windows"],
         target_under_test = target,
     )

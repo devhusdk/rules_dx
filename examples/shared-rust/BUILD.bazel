@@ -134,6 +134,7 @@ cc_library(
         "-landroid",
         "-llog",
     ],
+    # Why: links libandroid and liblog, which only the NDK has.
     target_compatible_with = ["@platforms//os:android"],
     visibility = ["//visibility:public"],
     deps = [":tasks_interface"],

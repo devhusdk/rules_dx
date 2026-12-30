@@ -6,7 +6,8 @@ load(":native_runtime.bzl", "NativeRuntimeInfo")
 
 visibility(["//deploy/private/native_probe/dx_native_probe"])
 
-NATIVE_PROBE_COMPATIBLE = []
+# Why: NATIVE_PROBE_PLATFORM has win_amd64 and linux_x86_64 wheel tags only.
+NATIVE_PROBE_COMPATIBLE = only_on([Label("//core/env:linux_x86_64"), Label("//core/env:windows_x86_64")])
 
 NATIVE_PROBE_PLATFORM = on_windows("win_amd64", "linux_x86_64")
 

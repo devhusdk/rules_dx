@@ -17,6 +17,7 @@ cc_import(
 cc_import(
     name = "fuzz_asan_runtime_macos",
     shared_library = "@llvm//runtimes/compiler-rt:clang_rt.asan.shared",
+    # Why: the ASan runtime for macOS; macOS is unverified.
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//visibility:public"],
 )

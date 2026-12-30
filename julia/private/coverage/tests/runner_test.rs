@@ -23,6 +23,9 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        assert_eq!(output.status.code(), Some(128 + 6));
+        assert_eq!(
+            output.status.code(),
+            Some(if cfg!(windows) { 1 } else { 128 + 6 })
+        );
     }
 }

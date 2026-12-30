@@ -5,7 +5,8 @@ load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 package(default_testonly = True)
 
-_WINDOWS = []
+# Why: these cases test the Windows venv launcher.
+_WINDOWS = ["@platforms//os:windows"]
 
 python_library(
     name = "first_party",

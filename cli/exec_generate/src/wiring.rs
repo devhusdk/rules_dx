@@ -901,7 +901,7 @@ pub(super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {
 }
 
 pub(super) fn has_root_build(workspace: &Path) -> bool {
-    workspace.join("BUILD").exists() || workspace.join("BUILD.bazel").exists()
+    dx_path::bazel_package::is_package_dir(workspace)
 }
 
 pub(super) fn seed_uv_lock(

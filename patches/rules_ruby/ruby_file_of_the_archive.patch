@@ -1,0 +1,58 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: the toolchain builds its interpreter for the exec platform, so on Windows a select named ruby.exe in the Linux Ruby of an image and the image did not start
+diff --git a/ruby/private/download/BUILD.tpl b/ruby/private/download/BUILD.tpl
+--- a/ruby/private/download/BUILD.tpl
++++ b/ruby/private/download/BUILD.tpl
+@@ -7,10 +7,7 @@
+ 
+ filegroup(
+     name = "ruby_file",
+-    srcs = select({
+-        "@platforms//os:windows": ["dist/bin/{ruby_binary_name}.exe"],
+-        "//conditions:default": ["dist/bin/{ruby_binary_name}"],
+-    }),
++    srcs = {ruby_file},
+ )
+ 
+ # The Ruby install tree (bin/, lib/, include/, ...) without the documentation in
+@@ -83,10 +80,7 @@
+     bundle_build_env = {bundle_build_env},
+     env = {env},
+     files = [":files"],
+-    gem = select({
+-        "@platforms//os:windows": "dist/bin/{gem_binary_name}.cmd",
+-        "//conditions:default": "dist/bin/{gem_binary_name}",
+-    }),
++    gem = {gem_file},
+     java_runtime = {java_runtime},
+     ruby = ":ruby_file",
+     version = "{version}",
+diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
+--- a/ruby/private/download.bzl
++++ b/ruby/private/download.bzl
+@@ -158,6 +158,14 @@
+ 
+ _NO_JARS = """filegroup(name = "jars")"""
+ 
++def _file_of_os(value, name, windows_extension, version, is_windows_target):
++    """Returns the BUILD value of a program: by platform for JRuby, whose archive holds the files of each one, else the file this repository has."""
++    unix = value % ("dist/bin/" + name)
++    windows = value % ("dist/bin/" + name + windows_extension)
++    if version.startswith("jruby"):
++        return """select({"@platforms//os:windows": %s, "//conditions:default": %s})""" % (windows, unix)
++    return windows if is_windows_target else unix
++
+ def _rb_download_impl(repository_ctx):
+     if repository_ctx.attr.version and not repository_ctx.attr.version_file:
+         version = repository_ctx.attr.version
+@@ -261,8 +269,8 @@
+         substitutions = {
+             "{ri_data}": repr(ri_data),
+             "{version}": version,
+-            "{ruby_binary_name}": ruby_binary_name,
+-            "{gem_binary_name}": gem_binary_name,
++            "{ruby_file}": _file_of_os("[%r]", ruby_binary_name, ".exe", version, is_windows_target),
++            "{gem_file}": _file_of_os("%r", gem_binary_name, ".cmd", version, is_windows_target),
+             "{env}": repr(env),
+             "{bundle_build_env}": repr(bundle_build_env),
+             "{includes}": repr(includes),

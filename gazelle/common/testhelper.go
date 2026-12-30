@@ -18,6 +18,17 @@ type TestNames struct {
 	FrameworkSuffixes map[string]string
 }
 
+func (n TestNames) patterns() string {
+	var out []string
+	if n.Prefix != "" {
+		out = append(out, n.Prefix+"*")
+	}
+	for _, suffix := range n.Suffixes {
+		out = append(out, "*"+suffix)
+	}
+	return strings.Join(out, ", ")
+}
+
 func (n TestNames) match(name string, exts []string) bool {
 	return IsTestSource(name, exts, n.Suffixes) || n.prefixed(name, exts) || len(n.frameworks(name, exts)) > 0
 }
@@ -125,6 +136,8 @@ type testHelpers struct {
 	benches   bool
 	declared  map[string]bool
 	read      map[string]ParsedSource
+	present   map[string]bool
+	testDir   bool
 
 	absorbed map[string]ParsedSource
 }
@@ -134,22 +147,36 @@ func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders
 	h.shared = projects.sharedTestsIn(args.Config, args.Rel)
 	h.declared = make(map[string]bool)
 	clear(h.read)
+	h.testDir = h.layout && inTestLocation(args.Rel)
+	h.present = make(map[string]bool)
+	for _, name := range slices.Concat(args.RegularFiles, args.GenFiles) {
+		h.present[name] = true
+	}
 	for _, name := range args.RegularFiles {
 		named := h.named.match(name, h.exts)
-		if !named && !((h.byContent || h.benches) && HasExt(name, h.exts)) {
+		tested := h.testDir && HasExt(name, h.exts)
+		if !named && !((h.byContent || h.benches || tested) && HasExt(name, h.exts)) {
 			continue
 		}
 		content, err := ReadSource(filepath.Join(args.Dir, name))
 		if err != nil {
 			continue
 		}
-		if !named && !h.byContent && !bytes.Contains(content, []byte(jmhPackage)) {
+		if !named && !h.byContent && !tested && !bytes.Contains(content, []byte(jmhPackage)) {
 			continue
 		}
 		src := h.parse(content)
 		h.read[string(content)] = src
 		if !named {
 			h.declared[name] = src.hasTests() || h.benches && src.Benchmarks
+			if tested && !h.shared[name] && src.declaresTests() {
+				file := path.Join(args.Rel, name)
+				if underMaven(args.Config, args.Rel) {
+					NoticeSkippedFile(file, "holds tests that nothing runs: under Maven a test file is named "+h.named.patterns())
+				} else {
+					h.declared[name] = true
+				}
+			}
 			continue
 		}
 		file := path.Join(args.Rel, name)
@@ -159,6 +186,10 @@ func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders
 }
 
 func (h *testHelpers) in(name string) bool { return h.names[name] }
+
+func (h *testHelpers) removed(name string) bool {
+	return h.testDir && !h.present[name] && !strings.Contains(name, "/") && HasExt(name, h.exts)
+}
 
 func (h *testHelpers) take(content []byte) ParsedSource {
 	if src, ok := h.absorbed[string(content)]; ok {

@@ -11,5 +11,6 @@ test("reads", () => {
   readFileSync(path.join(root, "lib/helper.js"));
   readFileSync(new URL("LICENSE", import.meta.url));
   readFileSync(path.join(__dirname, "missing.pem"));
+  readFileSync(path.join(__dirname, "BUILD.bazel"));
   readFileSync("app/literal.txt");
 });

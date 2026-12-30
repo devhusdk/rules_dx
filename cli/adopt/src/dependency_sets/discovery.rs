@@ -975,7 +975,5 @@ pub fn unbuilt_lock_packages(
 }
 
 fn has_build_file(workspace: &Path, dir: &str) -> bool {
-    ["BUILD.bazel", "BUILD"]
-        .iter()
-        .any(|name| workspace.join(in_dir(dir, name)).exists())
+    dx_path::bazel_package::is_package_dir(&workspace.join(dir))
 }

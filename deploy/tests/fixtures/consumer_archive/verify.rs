@@ -29,20 +29,18 @@ mod tests {
 
     #[test]
     fn archive_marks_only_the_app_executable() {
+        let app = dx_path::host::host_filename(&env_text("DX_ARCHIVE_APP"));
+        let runtime = env::var("DX_ARCHIVE_RUNTIME").unwrap_or_default();
+        let mut expected: Vec<(String, u32)> = ["IDENTITY.txt", "NOTICE", "resources/banner.txt"]
+            .into_iter()
+            .chain(runtime.split_terminator(','))
+            .map(|member| (member.to_owned(), 0o644))
+            .collect();
+        expected.push((app, 0o755));
+        expected.sort();
         let modes = dx_deploy_tools::archive_modes(&env_file("DX_ARCHIVE_TARBALL"))
             .expect("read archive modes");
-        assert_eq!(
-            modes,
-            [
-                ("IDENTITY.txt".to_owned(), 0o644),
-                ("NOTICE".to_owned(), 0o644),
-                (
-                    dx_path::host::host_filename(&env_text("DX_ARCHIVE_APP")),
-                    0o755
-                ),
-                ("resources/banner.txt".to_owned(), 0o644),
-            ]
-        );
+        assert_eq!(modes, expected);
     }
 
     #[test]

@@ -42,7 +42,7 @@ func ImportedFiles(c *config.Config, paths *TSPaths, script string) ([]string, e
 	}
 	for _, found := range JSOwnPaths(content) {
 		file := path.Join(path.Dir(script), found)
-		if strings.HasPrefix(file, "../") || file == script || slices.Contains(files, file) || HasExt(file, JSModuleExts) || path.Ext(file) == jsonExt {
+		if strings.HasPrefix(file, "../") || file == script || slices.Contains(files, file) || HasExt(file, JSModuleExts) || path.Ext(file) == jsonExt || slices.Contains(c.ValidBuildFileNames, path.Base(file)) {
 			continue
 		}
 		exists, folder, kindErr := pathKind(c, file)

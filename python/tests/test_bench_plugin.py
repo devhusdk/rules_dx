@@ -58,12 +58,14 @@ def run_bench(
     """Run source with the arguments that python_bench passes."""
     script = tmp_path / "sample_bench.py"
     script.write_text(source, encoding="utf-8")
-    env = {name: value for name, value in os.environ.items() if name != "DX_BENCH"}
+    unset = {"DX_BENCH", "PYTHONDONTWRITEBYTECODE"}
+    env = {name: value for name, value in os.environ.items() if name not in unset}
     env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    env["PYTHONPYCACHEPREFIX"] = str(tmp_path.parent / "pycache")
     env["TEST_UNDECLARED_OUTPUTS_DIR"] = str(tmp_path)
     if dx_bench is not None:
         env["DX_BENCH"] = dx_bench
-    command = [sys.executable, "-B", "-Werror", "-m", "pytest", *PLUGINS]
+    command = [sys.executable, "-Werror", "-m", "pytest", *PLUGINS]
     return subprocess.run(
         [*command, "--benchmark-only", "-p", "no:cacheprovider", *args, str(script)],
         cwd=tmp_path,

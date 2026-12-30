@@ -727,8 +727,6 @@ Style/Dir:
   Enabled: true
 Style/DisableCopsWithinSourceCodeDirective:
   Enabled: true
-Style/DoubleCopDisableDirective:
-  Enabled: true
 Style/EndBlock:
   Enabled: true
 Style/EvalWithLocation:

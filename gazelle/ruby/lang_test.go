@@ -21,6 +21,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
@@ -507,8 +508,8 @@ ruby_binary(
 	)
 }
 
-func TestRailsGlobDropsDeletedRootFiles(t *testing.T) {
-	const build = "ruby_library(\n    name = \"rails_app\",\n    srcs = glob(\n        [\n            \"Gemfile\",\n            \"app/**/*.rb\",\n            \"config.ru\",\n        ],\n        exclude = [\n            \"**/.env*\",\n            \"config/**/*.key\",\n            \"db/**/*.sqlite3*\",\n            \"vendor/bundle/**\",\n        ],\n    ),\n)\n"
+func TestRailsSourcesDropDeletedRootFiles(t *testing.T) {
+	const before = "ruby_library(\n    name = \"rails_app\",\n    srcs = [\n        \"Gemfile\",\n        \"config.ru\",\n    ] + glob(\n        [\"app/**/*.rb\"],\n        exclude = [\n            \"**/.env*\",\n            \"config/**/*.key\",\n            \"db/**/*.sqlite3*\",\n            \"vendor/bundle/**\",\n        ],\n    ),\n)\n"
 	for gone, kept := range map[string]string{"Gemfile": "config.ru", "config.ru": "Gemfile"} {
 		t.Run(gone, func(t *testing.T) {
 			root := t.TempDir()
@@ -519,7 +520,7 @@ func TestRailsGlobDropsDeletedRootFiles(t *testing.T) {
 				"app/models/user.rb":    "class User\nend\n",
 				"ruby.lock.json":        `{"ecosystem": "ruby", "packages": [{"name": "rails", "provides": ["rails"]}]}`,
 			})
-			file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte(build))
+			file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte(before))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -533,9 +534,23 @@ func TestRailsGlobDropsDeletedRootFiles(t *testing.T) {
 			if index < 0 {
 				t.Fatalf("no rails_app in\n%s", file.Format())
 			}
-			glob, ok := rule.ParseGlobExpr(file.Rules[index].Attr("srcs"))
-			if !ok || slices.Contains(glob.Patterns, gone) || !slices.Contains(glob.Patterns, kept) {
-				t.Errorf("srcs should name %s and not %s in\n%s", kept, gone, file.Format())
+			sum, ok := file.Rules[index].Attr("srcs").(*build.BinaryExpr)
+			if !ok {
+				t.Fatalf("srcs should add named files to a glob in\n%s", file.Format())
+			}
+			list, ok := sum.X.(*build.ListExpr)
+			if !ok {
+				t.Fatalf("srcs should start with a list in\n%s", file.Format())
+			}
+			var named []string
+			for _, entry := range list.List {
+				if name, isString := entry.(*build.StringExpr); isString {
+					named = append(named, name.Value)
+				}
+			}
+			glob, ok := rule.ParseGlobExpr(sum.Y)
+			if !ok || !slices.Equal(named, []string{kept}) || !slices.Equal(glob.Patterns, []string{"app/**/*.rb", "config/**/*.rb"}) {
+				t.Errorf("srcs should name %s and glob the ruby folders in\n%s", kept, file.Format())
 			}
 		})
 	}

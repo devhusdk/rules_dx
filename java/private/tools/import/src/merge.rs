@@ -366,6 +366,18 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "use a Bazel rule for the ones you still need",
         ));
     }
+    if !project.unwired_processors.is_empty() {
+        let names: Vec<&str> = project
+            .unwired_processors
+            .iter()
+            .map(String::as_str)
+            .collect();
+        unmoved.push(note(
+            file,
+            format!("annotation processors no target runs: {}", list(&names)),
+            "declare each with kt_ksp_plugin or java_plugin and list it in plugins of the targets that need it",
+        ));
+    }
     let compiler_plugins: Vec<&str> = project
         .compiler_plugins
         .iter()

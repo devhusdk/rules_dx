@@ -97,6 +97,8 @@ dx_quality_tool(
 dx lint -- --@rules_dx//config:tool_ruff=//tools:my_ruff
 ```
 
+A Python tool must build on its own: if its packages come from a `dep_group`, set that on its `python_binary`.
+
 Put the flag in `.bazelrc` to use it every time. Findings keep the tool's name, and `@rules_dx//config:tool_<name>_default` is the shipped build.
 
 The flag is `tool_<name>`, except that `errcheck`, `govet` and `staticcheck` share `tool_golint`, the trivy tools share `tool_trivy`, and `avro_tools` uses `tool_avro`. Tools from a Bazel toolchain, such as `clippy`, have no flag; change the toolchain.

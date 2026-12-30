@@ -1,5 +1,6 @@
 AL06: project input, it does nothing until the project sets a shortest or longest alias length
 AL07: project input, only a project that bans table aliases can use it, its fix rewrites correct SQL
+BQ01: project input, it does nothing until the project forbids BigQuery WITH expressions, which are correct SQL
 CP01: formatter conflict, sqlfluff format sets the case of keywords
 CP02: formatter conflict, sqlfluff format sets the case of identifiers
 CP03: formatter conflict, sqlfluff format sets the case of function names
@@ -24,3 +25,4 @@ LT13: formatter conflict, sqlfluff format owns layout
 LT14: formatter conflict, sqlfluff format owns layout
 LT15: formatter conflict, sqlfluff format owns layout
 PG01: project input, it rejects a correct CREATE INDEX on a new table or inside a transaction, and disable_noqa leaves no opt-out
+TQ05: project input, only a project that wraps every IF and WHILE body in BEGIN and END can use it, a single statement is correct without

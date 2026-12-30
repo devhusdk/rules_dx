@@ -253,8 +253,10 @@ fn docs_names_the_rendered_site_unless_quiet() {
         let (code, out, err) = harness.run(words);
         assert_eq!(code, 0i32, "{words:?}: {out}{err}");
         assert!(page.is_file(), "{words:?}");
-        let line = format!("Docs site: {}", page.display());
-        assert_eq!(out.lines().any(|found| found == line), printed, "{out}");
+        let named = out
+            .lines()
+            .any(|line| line.strip_prefix("Docs site: ").map(Path::new) == Some(page.as_path()));
+        assert_eq!(named, printed, "{out}");
     }
 }
 

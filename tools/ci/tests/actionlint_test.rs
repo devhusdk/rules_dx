@@ -3,8 +3,8 @@ extern crate alloc;
 #[cfg(test)]
 mod tests {
     use alloc::collections::BTreeMap;
-    use core::slice;
     use dx_testing::CommandExt as _;
+    use quality_schema_check::{Schemas, check_file};
     use std::fs;
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
@@ -34,14 +34,12 @@ mod tests {
 
     const ACTION_FILE: &str = "action.yml";
 
-    const ACTION_SCHEMA: &str = "vendor.github-actions";
-
     const FIXTURE_ACTIONS: [&str; 1] = ["broken"];
 
     const SHELLCHECK_EXCLUDES: &str = "SC1091,SC2194,SC2050,SC2153,SC2154,SC2157,SC2043";
 
     const EXPECTED_ACTION_FINDINGS: [&str; 2] = [
-        "$.runs.steps[0]: {'name': 'Missing shell', 'run': 'echo \"no shell\"'} is valid under each of",
+        ".github/actions/broken/action.yml: /runs/steps/0",
         "$.runs.steps[1]: shellcheck reported issue in this script: SC2086:",
     ];
 
@@ -424,77 +422,17 @@ mod tests {
             .collect()
     }
 
-    fn schema_path_depth(path: &serde_json::Value) -> usize {
-        path.as_str()
-            .unwrap_or_default()
-            .matches(['.', '['])
-            .count()
-    }
-
     fn schema_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
-        let names: BTreeMap<String, &str> = actions
+        let schemas = Schemas::new(&BTreeMap::new());
+        actions
             .iter()
-            .map(|entry| {
-                let (name, path) = (&entry.0, &entry.1);
-                (dx_testing::path_text(path), name.as_str())
+            .flat_map(|(name, path)| {
+                let bytes = fs::read(path).expect("action is read");
+                check_file(name, &bytes, &schemas)
+                    .into_iter()
+                    .map(move |problem| format!("{name}: {}", problem.message))
             })
-            .collect();
-        let run = Command::new(tool("DX_CHECK_JSONSCHEMA"))
-            .args(["--builtin-schema", ACTION_SCHEMA])
-            .args(["--output-format", "json", "--verbose", "--color", "never"])
-            .args(actions.iter().map(|entry| &entry.1))
-            .run_output()
-            .expect("check-jsonschema runs");
-        let report: serde_json::Value =
-            serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
-                panic!(
-                    "check-jsonschema printed no JSON report ({error}):\n{}{}",
-                    String::from_utf8_lossy(&run.stdout),
-                    String::from_utf8_lossy(&run.stderr)
-                )
-            });
-        let name_of = |error: &serde_json::Value| {
-            let filename = error["filename"].as_str().unwrap_or_default();
-            names.get(filename).copied().unwrap_or(filename).to_owned()
-        };
-        let mut found = Vec::new();
-        for error in report["parse_errors"].as_array().into_iter().flatten() {
-            found.push(format!(
-                "{}: {}",
-                name_of(error),
-                error["message"].as_str().unwrap_or_default()
-            ));
-        }
-        for error in report["errors"].as_array().into_iter().flatten() {
-            let candidates = error["sub_errors"]
-                .as_array()
-                .map_or_else(|| slice::from_ref(error), Vec::as_slice);
-            let deepest = candidates
-                .iter()
-                .map(|cause| schema_path_depth(&cause["path"]))
-                .max()
-                .unwrap_or_default();
-            let causes: Vec<String> = candidates
-                .iter()
-                .filter(|cause| schema_path_depth(&cause["path"]) == deepest)
-                .map(|cause| {
-                    format!(
-                        "{}: {}",
-                        cause["path"].as_str().unwrap_or_default(),
-                        cause["message"].as_str().unwrap_or_default()
-                    )
-                })
-                .collect();
-            found.push(format!("{}: {}", name_of(error), causes.join("; ")));
-        }
-        assert_eq!(
-            run.status.success(),
-            found.is_empty(),
-            "check-jsonschema exit status disagrees with its report:\n{}{}",
-            String::from_utf8_lossy(&run.stdout),
-            String::from_utf8_lossy(&run.stderr)
-        );
-        found
+            .collect()
     }
 
     fn without_expressions(script: &str) -> String {

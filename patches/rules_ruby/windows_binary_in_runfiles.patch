@@ -1,0 +1,25 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: the Windows launcher of `rb_binary` named a script of the main repository by a path relative to the working directory, so it stopped with `LoadError` when started anywhere but the runfiles root. It now looks the script up in the runfiles, as it does for other repositories
+diff -ruN a/ruby/private/binary.bzl b/ruby/private/binary.bzl
+--- a/ruby/private/binary.bzl
++++ b/ruby/private/binary.bzl
+@@ -88,15 +88,12 @@
+         # locatable through runfiles. Binaries in the main repository are
+         # resolved through runfiles when possible, so that they can be
+         # executed from any working directory (e.g. via --run_under or by
+-        # running the launcher directly), and fall back to the relative
+-        # path, which requires the default `bazel run` working directory.
+-        if binary.short_path.startswith("../"):
++        # running the launcher directly). The Unix launchers fall back to the
++        # relative path, which requires the default `bazel run` working
++        # directory.
++        if binary.short_path.startswith("../") or _is_windows(ctx):
+             binary_path = _to_rlocation_path(ctx, binary)
+             locate_binary_in_runfiles = "true"
+-        elif _is_windows(ctx):
+-            # The batch rlocation function exits on a miss, so the Windows
+-            # launcher has no fallback and uses the relative path.
+-            binary_path = _normalize_path(ctx, binary_path)
+         else:
+             binary_path = _to_rlocation_path(ctx, binary)
+             binary_fallback_path = _normalize_path(ctx, binary.short_path)

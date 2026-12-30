@@ -69,7 +69,7 @@ fn main() -> ExitCode {
     args.extend(timeout_args());
     dx_bench_run::main(&Format {
         args,
-        csv: Some(csv),
+        report: Some(csv),
         empty: "no benchmark results in the csv",
         env: Vec::new(),
         once_args: Vec::new(),

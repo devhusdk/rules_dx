@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
-load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
+load("@rules_dx//erlang/private:defs.bzl", "erlang_escript_archive")
+load("@rules_dx//erlang/private:kwargs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_escript_env_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 

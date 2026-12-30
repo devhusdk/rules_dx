@@ -108,12 +108,23 @@ func (l lexed) usesModules() bool { return moduleDeclRe.Match(unconditional(l.co
 
 var benchmarkMainRe = regexp.MustCompile(`(?m)^[ \t]*BENCHMARK_MAIN[ \t]*\(`)
 
+var nvbenchMainRe = regexp.MustCompile(`(?m)^[ \t]*NVBENCH_MAIN\b`)
+
 func (l lexed) includesBenchmark() bool {
 	const header = "benchmark/benchmark.h"
 	return slices.Contains(l.quoted, header) || slices.Contains(l.systemPaths(), header)
 }
 
 func (l lexed) benchmarks() bool { return l.includesBenchmark() && l.runs() }
+
+func (l lexed) includesNvbench() bool {
+	nvbench := func(header string) bool { return strings.HasPrefix(header, "nvbench/") }
+	return slices.ContainsFunc(l.quoted, nvbench) || slices.ContainsFunc(l.systemPaths(), nvbench)
+}
+
+func (l lexed) nvbenchmarks() bool {
+	return l.includesNvbench() && (l.main || nvbenchMainRe.Match(unconditional(l.code)))
+}
 
 func (l lexed) runs() bool {
 	return l.main || l.includesBenchmark() && benchmarkMainRe.Match(unconditional(l.code))
@@ -175,6 +186,42 @@ func unconditional(code []byte) []byte {
 		}
 	}
 	return out
+}
+
+func (l lexed) neverCompiles() bool {
+	var branches []bool
+	depth, sawElse := 0, false
+	for line := range bytes.Lines(l.code) {
+		m := directiveRe.FindSubmatch(line)
+		if m == nil {
+			continue
+		}
+		switch string(m[1]) {
+		case "if", "ifdef", "ifndef":
+			if depth == 0 {
+				branches, sawElse = []bool{false}, false
+			}
+			depth++
+		case "else", "elif", "elifdef", "elifndef":
+			if depth == 1 {
+				branches = append(branches, false)
+				sawElse = sawElse || string(m[1]) == "else"
+			}
+		case "endif":
+			depth--
+			if depth == 0 && sawElse && !slices.Contains(branches, false) {
+				return true
+			}
+		case "error":
+			if depth == 0 {
+				return true
+			}
+			if depth == 1 {
+				branches[len(branches)-1] = true
+			}
+		}
+	}
+	return false
 }
 
 func definesMain(tree *treesitter.Tree, fn *treesitter.Node) bool {

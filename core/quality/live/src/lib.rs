@@ -1,9 +1,9 @@
 use quality_parse::action::{ParseInputs, parse_request};
+use quality_plan::split;
 use quality_plan_types::entry::{RunnerError, read_sources};
 use quality_real_tools::REAL_TOOLS;
 use quality_request::entry::read_request;
 use quality_request::request::RealRequest;
-use quality_runner::split;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};

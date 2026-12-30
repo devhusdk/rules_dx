@@ -45,7 +45,7 @@ fn deploy(branch: &str, mode: Option<&str>, run_env: &PagesEnv) -> Deploy {
         code,
         out: String::from_utf8_lossy(&out).into_owned(),
         err: String::from_utf8_lossy(&err).into_owned(),
-        record: fs::read_to_string(tools.path().join("record.txt")).ok(),
+        record: dx_testing::read_if_present(&tools.path().join("record.txt")),
         work_left: work.exists(),
         work,
         wrangler,

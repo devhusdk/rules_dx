@@ -177,7 +177,7 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 		if !ok {
 			continue
 		}
-		module, err := ModuleOf(f.Pkg, path.Base(src), declared)
+		module, err := ModuleOf(f.Pkg, src, declared)
 		if err != nil || seen[module] {
 			continue
 		}
@@ -273,6 +273,10 @@ func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.
 		rep.Fail(common.InPackage(dub.rel), "d: %v", dub.err)
 		return language.GenerateResult{}
 	}
+	args, _, joined := sourceRoots.Join(args, kinds, languageName, rep)
+	if !joined {
+		return language.GenerateResult{}
+	}
 	srcs := newDirSources(args.Dir)
 	defer srcs.declaredModules(l.declared)
 	res := generateDir(args, kinds, rep, srcs)
@@ -340,7 +344,7 @@ func libraryTest(args language.GenerateArgs, lib *rule.Rule, imports []string, s
 			continue
 		}
 		tested = tested || info.HasUnittest
-		if module, moduleErr := ModuleOf(args.Rel, path.Base(src), info.Module); moduleErr == nil {
+		if module, moduleErr := ModuleOf(args.Rel, src, info.Module); moduleErr == nil {
 			own[module] = true
 		}
 	}
@@ -518,4 +522,7 @@ func dubStringImport(args language.GenerateArgs, kind string, refs map[string][]
 	return nil
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

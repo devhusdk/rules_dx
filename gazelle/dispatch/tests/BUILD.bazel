@@ -2,6 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_bench", "cc_test")
 load("//core:defs.bzl", "shell_test")
 load("//csharp:defs.bzl", "csharp_test")
+load("//cuda:defs.bzl", "cuda_bench")
 load("//d:defs.bzl", "d_test")
 load("//dart:defs.bzl", "dart_test")
 load("//elixir:defs.bzl", "elixir_test")
@@ -60,6 +61,14 @@ default_attrs(
             "csharp_test",
             csharp_test,
             {"srcs": ["DemoTest.cs"]},
+        ),
+        (
+            "cuda_bench",
+            cuda_bench,
+            {
+                "gpu_archs": ["sm_80"],
+                "srcs": ["demo_bench.cu"],
+            },
         ),
         (
             "d_test",

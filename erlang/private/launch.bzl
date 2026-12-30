@@ -12,20 +12,36 @@ visibility(["//elixir/private/tools", "//erlang/..."])
 
 _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
 
-def erl_program_lines(root, version_key):
-    """Returns the descriptor lines that start the emulator of the OTP tree at `root` without a shell."""
-    bindir = root + "/erts-" + ERTS_VERSION + "/bin"
+def _emulator(root):
+    return root + "/erts-" + ERTS_VERSION + "/bin/erlexec"
+
+def _emulator_env_lines(root, version_key):
     return [
-        "program=" + bindir + "/erlexec",
-        "arg=-eval",
-        "arg=" + RESTORE_EVAL,
         "env=EMU\tbeam",
         "env=PROGNAME\terl",
-        "env_dir=BINDIR\t" + bindir + "/erlexec",
+        "env_dir=BINDIR\t" + _emulator(root),
         "env_dir=ROOTDIR\t" + version_key,
-        "env_save=" + RESTORE_VARIABLE + "\tLD_LIBRARY_PATH",
         "env_prepend=LD_LIBRARY_PATH\t" + CLOSURE_DIR + "/lib\t" + version_key,
     ]
+
+def erl_program_lines(root, version_key):
+    """Returns the descriptor lines that start the emulator of the OTP tree at `root` without a shell."""
+    return [
+        "program=" + _emulator(root),
+        "arg=-eval",
+        "arg=" + RESTORE_EVAL,
+        "env_save=" + RESTORE_VARIABLE + "\tLD_LIBRARY_PATH",
+    ] + _emulator_env_lines(root, version_key)
+
+def escript_image_lines(root, version_key, archive_key):
+    """Returns the descriptor lines that run an escript in an image, where bin/erl cannot run because there is no shell."""
+    return [
+        "program=" + root + "/bin/escript",
+        "path=" + archive_key,
+        "env_path=ESCRIPT_EMULATOR\t" + _emulator(root),
+        "env_dir=ERL_ROOTDIR\t" + version_key,
+        "env_default=HOME\t/tmp",
+    ] + _emulator_env_lines(root, version_key)
 
 def otp_launch_descriptor(root, tool, archive_key = None, windows = False, version_key = None, args = []):
     """Returns the native launcher descriptor that runs `bin/<tool>` of the OTP tree at `root`."""

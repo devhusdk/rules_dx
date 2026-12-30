@@ -8,7 +8,8 @@ load("//cc/private:defs.bzl", "CC_TEST_COVERAGE_ATTRS", "CC_TEST_COVERAGE_TOOLCH
 load("//core:cells.bzl", "unsupported")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:entry.bzl", "dx_require_plain_list")
-load("//core:fuzz_bench.bzl", "dx_public_tags")
+load("//core:fuzz_bench.bzl", "dx_bench_test", "dx_public_tags")
+load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_dlls", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
@@ -224,7 +225,7 @@ def cuda_objects(name, srcs, gpu_archs, hdrs = None, deps = None, visibility = N
     )
     _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs)
 
-def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, hdrs, visibility, tags, target_compatible_with, kwargs, library_tags = None, rdc = False, cuda_copts = None, executable_compatible_with = []):
+def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, hdrs, visibility, tags, target_compatible_with, kwargs, library_tags = None, rdc = False, cuda_copts = None, executable_compatible_with = [], library_alwayslink = False):
     dx_require_plain_list("cuda", name, "srcs", srcs)
     device, host = cuda_split_srcs(srcs)
     compatible = cuda_target_compatible_with(target_compatible_with)
@@ -235,6 +236,7 @@ def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, h
         gpu_archs = gpu_archs,
         rdc = rdc,
         deps = deps,
+        alwayslink = library_alwayslink,
         defines = kwargs.get("defines", []),
         local_defines = kwargs.get("local_defines", []),
         includes = kwargs.get("includes", []),
@@ -349,4 +351,28 @@ def cuda_test(name, *, srcs, gpu_archs, deps = None, hdrs = None, visibility = N
         rdc = rdc,
         cuda_copts = cuda_copts,
         executable_compatible_with = GPU_DECLARED,
+    )
+
+def _cuda_bench_binary(name, *, srcs, gpu_archs, deps = None, hdrs = None, visibility = None, tags = None, target_compatible_with = None, rdc = False, cuda_copts = None, **kwargs):
+    _cuda_executable(declare_cc_binary, _cuda_binary_forward, False, name, srcs, gpu_archs, deps, hdrs, visibility, tags, target_compatible_with, kwargs, rdc = rdc, cuda_copts = cuda_copts, library_alwayslink = True)
+    dx_debug_symbols(name, kwargs | {"tags": tags}, visibility = visibility)
+
+def cuda_bench(name, *, srcs, gpu_archs, deps = None, tags = None, visibility = None, **kwargs):
+    """Compiles an nvbench benchmark from .cu sources for dx bench; NVBENCH_MAIN is optional."""
+    dx_bench_test(
+        name,
+        _cuda_bench_binary,
+        native_test,
+        kwargs,
+        tags = tags,
+        visibility = visibility,
+        binary_kwargs = {
+            "deps": dx_list(deps) + [Label("@nvbench//:main")],
+            "gpu_archs": gpu_archs,
+            "srcs": srcs,
+        },
+        compatible_with = GPU_DECLARED,
+        runner_kwargs = {"src": Label("//cuda/private/bench:bench_run")},
+        pass_binary = True,
+        runner_tags = _GPU_TAGS,
     )

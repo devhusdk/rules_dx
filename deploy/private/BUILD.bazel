@@ -9,7 +9,7 @@ load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("//core:defs.bzl", "shell_binary")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
-load("//deploy/private/image_demo:demos.bzl", "BINARY_RULES_WITHOUT_IMAGE", "BINARY_RULE_IMAGES", "MANUAL_IMAGE_STARTS")
+load("//deploy/private/image_demo:demos.bzl", "BINARY_RULES_WITHOUT_IMAGE", "BINARY_RULE_IMAGES", "MANUAL_IMAGE_STARTS", "PROGRAM_IMAGES")
 load("//java:defs.bzl", "java_library")
 load("//python:defs.bzl", "python_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -223,6 +223,7 @@ _DEMO_IMAGES = [
         "image_dotnet_runtime",
         "image_elixir",
         "image_erlang",
+        "image_escript",
         "image_go",
         "image_java",
         "image_java_runtime",
@@ -291,7 +292,7 @@ rust_library(
 )
 
 image_start_tests(
-    images = BINARY_RULE_IMAGES,
+    images = BINARY_RULE_IMAGES | PROGRAM_IMAGES,
     manual = MANUAL_IMAGE_STARTS,
 )
 

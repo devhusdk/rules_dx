@@ -13,10 +13,6 @@ inputs:
     default: ""
     description: Targets that the job's first dx command builds. The dx build makes them too, so their downloads run while dx compiles.
     required: false
-  cap-workers:
-    default: "false"
-    description: Limit Bazel's persistent workers to the memory that the server heap, local actions and the reserve leave over. Workers over the limit restart, so only a job that runs many checks on one server turns it on.
-    required: false
   free-disk:
     default: "false"
     description: Free runner disk in the background; fails the job if the deletes failed. On Linux, move Bazel caches to /mnt when it has more space.
@@ -78,9 +74,7 @@ runs:
       shell: bash
     - name: Configure the remote cache credential helper
       uses: ./.github/actions/remote-cache-helper
-    - env:
-        DX_CAP_WORKERS: ${{ inputs.cap-workers }}
-      name: Split runner memory between the Bazel server and local actions
+    - name: Split runner memory between the Bazel server, its workers and local actions
       run: bash tools/ci/memory_budget.sh
       shell: bash
     - env:

@@ -375,6 +375,17 @@ func TestCudaGenerateMain(t *testing.T) {
 	)
 }
 
+func TestCudaGenerateNvbenchProgram(t *testing.T) {
+	for name, include := range map[string]string{"angled": "<nvbench/nvbench.cuh>", "quoted": `"nvbench/nvbench.cuh"`, "part": "<nvbench/main.cuh>"} {
+		t.Run(name, func(t *testing.T) {
+			_, res := cudaFixture(t, "", []string{"sm_89"}, map[string]string{"app.cu": "#include " + include + "\n\nNVBENCH_MAIN;\n", "k.cu": "\n"})
+			if len(res.Gen) != 2 || res.Gen[1].Kind() != CudaBenchKind || res.Gen[1].Name() != "app" {
+				t.Fatalf("generated %d: %s %s", len(res.Gen), res.Gen[0].Kind(), res.Gen[0].Name())
+			}
+		})
+	}
+}
+
 func TestCudaBinaryNameClashRefuses(t *testing.T) {
 	lang, _ := cudaFixture(t, "cuda_binary(name = \"demo\", srcs = [\"main.cu\"], gpu_archs = [\"sm_89\"])\n", []string{"sm_89"}, map[string]string{"main.cu": "int main() {}\n", "k.cu": "\n"})
 	fixture.WantRefusal(t, fixture.Refusal(t, lang), "already creates demo_cuda")

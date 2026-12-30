@@ -14,6 +14,7 @@ go_library(
         "lexer.go",
         "naming.go",
         "parser.go",
+        "roots.go",
         "stdlib.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/d",

@@ -80,7 +80,7 @@ _PIPELINE_BINARIES = ["quality_parse", "quality_plan"]
 
 _EXEC_BINARY = Label("//core/quality/exec:quality_exec")
 
-_RUNNER_PACKAGES = ["core/quality/adapter", "core/quality/request", "core/quality/runner", "cli"]
+_RUNNER_PACKAGES = ["core/quality/adapter", "core/quality/request", "core/quality/live", "core/quality/plan", "cli"]
 
 def _runner_owned(file):
     """Returns whether file comes from the request reader, the runner, its adapters or a cli crate."""

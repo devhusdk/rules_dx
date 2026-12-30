@@ -1,7 +1,7 @@
 """Thin Julia wrappers over rules_julia."""
 
 load("@rules_julia//julia:defs.bzl", _julia_binary = "julia_binary", _julia_library = "julia_library", _julia_standalone_binary = "julia_standalone_binary", _julia_test = "julia_test")
-load("@rules_julia//julia:julia_info.bzl", _JuliaInfo = "JuliaInfo")
+load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_support.bzl", "compatible_with")
@@ -15,8 +15,6 @@ load("//tools/docs/julia:aspect.bzl", "JULIA_DOCS_ATTRS", "julia_library_docs")
 
 visibility(["//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/coverage/tests", "//julia/private/package_checks", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/jet", "//julia/private/tools/jet/tests", "//julia/private/tools/lint", "//julia/private/tools/lint/tests", "//julia/private/tools/lock", "//julia/private/tools/rust", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/cli", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
 
-JuliaInfo = _JuliaInfo
-
 JULIA_SOURCE_EXTS = [".jl"]
 
 JULIA_COMPATIBLE_WITH = compatible_with(JULIA_SUPPORT)
@@ -27,16 +25,16 @@ def julia_run_kwargs(kwargs):
     """Returns kwargs with the strict run flags and the Julia platform guard appended."""
     return dx_language_kwargs(dx_warnings_flags(kwargs, "julia_flags", JULIA_STRICT_FLAGS), compatible_with = JULIA_COMPATIBLE_WITH)
 
-_DX_JULIA_EXEC_PROVIDES = DX_EXEC_PROVIDES + [_JuliaInfo]
+_DX_JULIA_EXEC_PROVIDES = DX_EXEC_PROVIDES + [JuliaInfo]
 
 _JULIA = dx_language_spec(what = "julia_*", quality_specs = JULIA_SOURCE_SPECS, allow_files = JULIA_SOURCE_EXTS)
 
 _julia_library_forward = dx_library_forward_rule(
     _JULIA,
     dx_forward_spec(
-        provides = [_JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-        required_providers = [(_JuliaInfo, "JuliaInfo")],
-        upstream_providers = [[_JuliaInfo]],
+        provides = [JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        required_providers = [(JuliaInfo, "JuliaInfo")],
+        upstream_providers = [[JuliaInfo]],
         extra_attrs = JULIA_DOCS_ATTRS,
         runtime = "besteffort",
         instrument_srcs = True,
@@ -48,8 +46,8 @@ _julia_forward_binary = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         provides = _DX_JULIA_EXEC_PROVIDES,
-        required_providers = [(_JuliaInfo, "JuliaInfo")],
-        upstream_providers = [[_JuliaInfo]],
+        required_providers = [(JuliaInfo, "JuliaInfo")],
+        upstream_providers = [[JuliaInfo]],
     ),
 )
 
@@ -58,8 +56,8 @@ _julia_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         provides = _DX_JULIA_EXEC_PROVIDES,
-        required_providers = [(_JuliaInfo, "JuliaInfo")],
-        upstream_providers = [[_JuliaInfo]],
+        required_providers = [(JuliaInfo, "JuliaInfo")],
+        upstream_providers = [[JuliaInfo]],
         extra_attrs = dx_lcov_merger_attr() | dx_julia_coverage_attrs(),
         upstream_aspects = [dx_julia_coverage_aspect],
         coverage_providers = dx_julia_test_coverage,
@@ -113,7 +111,7 @@ def julia_standalone_binary(name, **kwargs):
 
 _julia_benchmark_lib = dx_private_dep_rule(
     Label("//julia/private/bench:DxBench"),
-    [_JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
+    [JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
     "Provides the DxBench library julia_bench links.",
 )
 
@@ -124,7 +122,7 @@ def julia_bench(name, *, srcs = None, main = None, deps = None, tags = None, **k
 
 _julia_package_checks_lib = dx_private_dep_rule(
     Label("//julia/private/package_checks:DxPackageTest"),
-    [_JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
+    [JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
     "Provides the DxPackageTest library julia_package_test links.",
 )
 

@@ -159,6 +159,9 @@ single_version_override(
 # floor: equals tested
 bazel_dep(name = "fmt", version = "12.2.0.bcr.1")
 
+# floor: equals tested
+bazel_dep(name = "nlohmann_json", version = "3.12.0.bcr.3")
+
 _GCC_PATCHES = [
     "//patches:gcc_toolchain/sanitizer_spec.patch",
     "//patches:gcc_toolchain/runtime_libs.patch",
@@ -2322,6 +2325,13 @@ dx_pins.archive(
     starlark = "BUILD.bazel",
 )
 dx_pins.archive(
+    name = "nvbench",
+    build = "//cuda/private/bench:nvbench.BUILD.bazel",
+    license = "Apache-2.0",
+    patches = ["//patches:nvbench/nvcc_libcxx_vector.patch"],
+    pins = "//cuda:pins.json",
+)
+dx_pins.archive(
     name = "rules_cuda",
     dropped = [
         ".bazelrc",
@@ -2343,6 +2353,7 @@ dx_pins.archive(
         "//patches/rules_cuda:msvc_action_tmp.patch",
         "//patches/rules_cuda:configuration_free_debug_info.patch",
         "//patches/rules_cuda:windows_component_dlls.patch",
+        "//patches/rules_cuda:profiler_api_component.patch",
     ],
     pins = "//cuda:pins.json",
     starlark = "cuda/BUILD.bazel",
@@ -2531,6 +2542,7 @@ dx_pins.archive(
         "//patches:rules_ruby/cross_compile_native_gems.patch",
         "//patches:rules_ruby/windows_arm64_pkg_config.patch",
         "//patches:rules_ruby/ruby_file_of_the_archive.patch",
+        "//patches:rules_ruby/windows_binary_in_runfiles.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -2935,6 +2947,7 @@ use_repo(
     "nfpm_macos_arm64",
     "nfpm_windows_arm64",
     "nfpm_windows_x86_64",
+    "nvbench",
     "opam_linux_arm64",
     "opam_linux_x86_64",
     "opam_macos_arm64",
@@ -3951,6 +3964,7 @@ single_version_override(
         "//patches/rules_py:builtin_wheel_patch.patch",
         "//patches/rules_py:package_metadata.patch",
         "//patches/rules_py:mtree_no_readlink_on_windows.patch",
+        "//patches/rules_py:pex_without_symlinks.patch",
     ],
     version = "2.0.0-rc1",
 )

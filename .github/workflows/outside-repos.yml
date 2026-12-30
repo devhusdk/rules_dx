@@ -71,6 +71,24 @@ jobs:
             ls -la "$base"execroot/_main/bazel-out/wx-fastbuild-exec/bin/external/rules_dx+/java/private/quality/tools/jvm_host/ || true
           done
           grep -h -B3 -A60 "Failed to fetch blobs\|AccessDeniedException" "$out"/* | head -300 || true
+      - name: Show what takes the disk
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          out="$(cygpath -u "$RUNNER_TEMP")/out/disk.txt"
+          {
+            df -h /c /d
+            du -sm /c/bz /c/bz/* /c/bz/cache/repos/v1/* "$USERPROFILE/.cache/dx"/* /c/s || true
+            echo "== contents"
+            du -sm /c/bz/cache/repos/v1/contents/*/* | sort -rn | head -60 || true
+            echo "== output bases"
+            du -sm /c/bz/*/external /c/bz/*/execroot/_main/bazel-out/* /c/bz/*/external/* | sort -rn | head -60 || true
+            echo "== linked or copied"
+            for base in /c/bz/*/; do
+              [ -d "$base/external" ] || continue
+              echo "$base links $(find "$base/external" -maxdepth 1 -type l | wc -l) dirs $(find "$base/external" -maxdepth 1 -mindepth 1 -type d | wc -l)"
+            done
+          } 2>&1 | tee "$out"
       - name: Show the result
         if: ${{ !cancelled() }}
         shell: bash

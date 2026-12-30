@@ -375,9 +375,11 @@ fn init_and_completion_run_without_a_workspace() {
     dx_testing::copy_executable(&dx_testing::process_probe(), &bazel);
     fs::write(tools.join("stop"), "").expect("fake bazel stop file");
     let path = tools.to_string_lossy();
+    let mut demo = vec!["init", "--workspace", start.as_ref(), "--apply", "demo"];
+    demo.extend(dx_testing::cli::host_license_args());
     let (status, out, err) = run_dx(
         root,
-        &["init", "--workspace", start.as_ref(), "--apply", "demo"],
+        &demo,
         &[
             ("PATH", path.as_ref()),
             ("PROCESS_PROBE_BAZEL_DIR", path.as_ref()),
@@ -401,16 +403,18 @@ fn init_and_completion_run_without_a_workspace() {
         [("generate", "//...")]
     );
     assert!(root.join("demo/MODULE.bazel").is_file());
+    let mut bare = vec![
+        "init",
+        "--workspace",
+        start.as_ref(),
+        "--apply",
+        "--no-generate",
+        "bare",
+    ];
+    bare.extend(dx_testing::cli::host_license_args());
     let (status_5, out_3, err_5) = run_dx(
         root,
-        &[
-            "init",
-            "--workspace",
-            start.as_ref(),
-            "--apply",
-            "--no-generate",
-            "bare",
-        ],
+        &bare,
         &[("PATH", path.as_ref())],
     );
     assert_eq!(

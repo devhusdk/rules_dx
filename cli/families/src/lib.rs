@@ -205,6 +205,7 @@ struct Languages {
 pub struct License {
     pub id: String,
     pub platforms: Vec<String>,
+    pub tools: bool,
 }
 
 #[derive(Deserialize)]

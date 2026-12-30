@@ -29,21 +29,21 @@ mkdir -p "$$fortree/src"
 echo "keep" > "$$fortree/src/keep.txt"
 echo 'module(name = "mine")' > "$$fortree/MODULE.bazel"
 echo "keep" > "$$checktree/README.md"
-"$$releases" "$$public" init --apply --no-generate myproj --workspace "$$foreign" > "$(execpath init_dir_apply.txt)" 2>&1
+"$$releases" "$$public" init --apply --no-generate --accept-license visual-studio-build-tools myproj --workspace "$$foreign" > "$(execpath init_dir_apply.txt)" 2>&1
 echo "exit=0" >> "$(execpath init_dir_apply.txt)"
 grep -q "wrote myproj/MODULE.bazel" "$(execpath init_dir_apply.txt)"
 test -f "$$foreign/myproj/MODULE.bazel"
 test -f "$$foreign/myproj/.bazelversion"
 grep -q 'name = "myproj"' "$$foreign/myproj/MODULE.bazel"
 cp "$$foreign/myproj/MODULE.bazel" "$$root/module.orig"
-"$$releases" "$$public" init --apply --no-generate myproj --workspace "$$foreign" > "$(execpath init_dir_reapply.txt)" 2>&1
+"$$releases" "$$public" init --apply --no-generate --accept-license visual-studio-build-tools myproj --workspace "$$foreign" > "$(execpath init_dir_reapply.txt)" 2>&1
 echo "exit=0" >> "$(execpath init_dir_reapply.txt)"
 cmp "$$root/module.orig" "$$foreign/myproj/MODULE.bazel"
-"$$releases" "$$public" init --apply --no-generate --workspace "$$fortree" > "$(execpath init_apply.txt)" 2>&1
+"$$releases" "$$public" init --apply --no-generate --accept-license visual-studio-build-tools --workspace "$$fortree" > "$(execpath init_apply.txt)" 2>&1
 echo "exit=0" >> "$(execpath init_apply.txt)"
 grep -q "wrote REPO.bazel" "$(execpath init_apply.txt)"
 grep -q 'name = "mine"' "$$fortree/MODULE.bazel"
-if "$$releases" "$$public" init --workspace "$$checktree" > "$(execpath init_check.txt)" 2>&1; then
+if "$$releases" "$$public" init --accept-license visual-studio-build-tools --workspace "$$checktree" > "$(execpath init_check.txt)" 2>&1; then
   echo "check-mode applied a scaffold" >&2
   exit 1
 else

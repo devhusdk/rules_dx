@@ -113,7 +113,8 @@
 						"required": ["id", "platforms"],
 						"properties": {
 							"id": { "type": "string", "minLength": 1 },
-							"platforms": { "$ref": "#/$defs/strings" }
+							"platforms": { "$ref": "#/$defs/strings" },
+							"tools": { "type": "boolean" }
 						}
 					}
 				},

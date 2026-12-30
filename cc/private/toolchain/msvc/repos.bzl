@@ -17,7 +17,7 @@ LICENSE_URL = "https://visualstudio.microsoft.com/license-terms/"
 
 VCRUNTIME_NOTICE_FILE = "vcruntime_NOTICE.txt"
 
-UNACCEPTED = unaccepted("dx_msvc", "Visual Studio Build Tools license", LICENSE_URL, LICENSE)
+UNACCEPTED = unaccepted("dx_msvc", "Visual Studio Build Tools license", LICENSE_URL, LICENSE) + ". Every Windows workspace needs it, because rules_dx's check tools are built with MSVC; dx init --apply --accept-license " + LICENSE + " writes it"
 
 RUNTIME_DIRECTORIES = [
     "msvc_com_libraries",

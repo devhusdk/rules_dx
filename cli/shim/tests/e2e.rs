@@ -83,12 +83,17 @@ mod tests {
                 .expect("run launcher")
         }
 
+        fn built_tree(&self) -> PathBuf {
+            self.outputs.path().join("execroot/_main/bazel-out/bin")
+        }
+
         fn place_built_dx(&self) {
             let bazel_bin = self.workspace.path().join("bazel-bin");
-            let dir = self.outputs.path().join("cli/cli");
+            let dir = self.built_tree().join("cli/cli");
             fs::create_dir_all(&dir).expect("bazel-bin");
+            fs::create_dir_all(self.outputs.path().join("external")).expect("external");
             if !bazel_bin.exists() {
-                dx_os_sys_core::fs::link_dir(self.outputs.path(), &bazel_bin)
+                dx_os_sys_core::fs::link_dir(&self.built_tree(), &bazel_bin)
                     .expect("bazel-bin link");
             }
             let built = dir.join(dx_path::host::host_filename("dx"));
@@ -448,7 +453,7 @@ mod tests {
         reply("bazel.query.stdout", &location);
         reply(
             "bazel.stdout",
-            &format!("{}\n", fixture.outputs.path().display()),
+            &format!("{}\n", fixture.built_tree().display()),
         );
         let run = |args: &[&str]| {
             drop(fs::remove_file(bin.path().join("bazel.calls")));
@@ -525,6 +530,16 @@ mod tests {
         dx_test_scratch::settle_tree(fixture.outputs.path()).expect("settle outputs");
         assert_eq!(builds("seven"), 5);
         assert_eq!(builds("eight"), 5);
+        let host = dx_test_scratch::tempdir("dx-shim-");
+        let sdk = host.path().join("sdk.conf");
+        let marker = fixture.outputs.path().join("external/+sdk.marker");
+        fs::write(&marker, format!("0123\nFILE:{} ENOENT\n", sdk.display())).expect("marker");
+        fs::write(root.join("main.rs"), "fn main() { again() }\n").expect("edit");
+        settle();
+        assert_eq!(builds("nine"), 6);
+        assert_eq!(builds("ten"), 6);
+        fs::write(&sdk, "installed").expect("host file");
+        assert_eq!(builds("eleven"), 7);
         assert_eq!(fixture.server.hits(), 0usize);
     }
 
@@ -585,7 +600,7 @@ mod tests {
             "--max_idle_secs=5 build --config=dev //cli/cli:dx"
         );
 
-        let moved = fixture.outputs.path().join("tool");
+        let moved = fixture.built_tree().join("tool");
         fs::create_dir_all(&moved).expect("moved dir");
         let built = moved.join(dx_path::host::host_filename("dx"));
         dx_testing::copy_executable(&dx_testing::env_file("DX_FAKE_BIN"), &built);
@@ -604,8 +619,7 @@ mod tests {
         assert_eq!(run("four"), "build --x //tool:dx");
         fs::remove_file(
             fixture
-                .outputs
-                .path()
+                .built_tree()
                 .join("cli/cli")
                 .join(dx_path::host::host_filename("dx")),
         )

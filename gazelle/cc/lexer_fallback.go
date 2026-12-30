@@ -20,17 +20,16 @@ func scanLex(content []byte) lexed {
 			}
 		}
 	}
-	set := make(map[string]struct{})
+	set := make(map[string]bool)
 	var systems []SystemInclude
-	var frames []bool
-	guarded := func() bool {
-		for _, f := range frames {
-			if f {
-				return true
-			}
-		}
-		return false
+	type span struct{ from, to int }
+	var includes []span
+	var systemAt []int
+	type quotedAt struct {
+		name string
+		at   int
 	}
+	var quotes []quotedAt
 	n := len(b)
 	i := 0
 	for i < n {
@@ -76,54 +75,35 @@ func scanLex(content []byte) lexed {
 			continue
 		}
 		if c == '#' && isDirectiveStart(b, i) {
-			frames = trackConditional(b, i+1, frames)
 			if raw, next, angle, ok := parseIncludeTarget(b, i+1); ok {
 				switch {
 				case angle && raw != "":
-					systems = append(systems, SystemInclude{Path: path.Clean(raw), Guarded: guarded()})
+					systems = append(systems, SystemInclude{Path: path.Clean(raw)})
+					systemAt = append(systemAt, i)
 				case raw != "":
-					set[path.Clean(raw)] = struct{}{}
+					quotes = append(quotes, quotedAt{path.Clean(raw), i})
 				}
-				mask(i, next)
+				includes = append(includes, span{i, next})
 				i = next
 				continue
 			}
 		}
 		i++
 	}
-	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), systems: systems, main: scannedMainRe.Match(unconditional(code))}
+	always := unconditional(code)
+	for k, at := range systemAt {
+		systems[k].Conditional = always[at] == ' '
+	}
+	for _, q := range quotes {
+		noteQuoted(set, q.name, always[q.at] == ' ')
+	}
+	for _, inc := range includes {
+		mask(inc.from, inc.to)
+	}
+	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), conditional: set, systems: systems, main: scannedMainRe.Match(unconditional(code))}
 }
 
 var scannedMainRe = regexp.MustCompile(`(^|[^A-Za-z0-9_.:>])main\s*\([^()]*\)\s*\{`)
-
-func trackConditional(b []byte, pos int, frames []bool) []bool {
-	p := pos
-	for p < len(b) && (b[p] == ' ' || b[p] == '\t') {
-		p++
-	}
-	q := p
-	for q < len(b) && isIdentChar(b[q]) {
-		q++
-	}
-	end := q
-	for end < len(b) && b[end] != '\n' {
-		end++
-	}
-	android := strings.Contains(string(b[q:end]), "__ANDROID")
-	switch string(b[p:q]) {
-	case "if", "ifdef", "ifndef":
-		return append(frames, android)
-	case "elif", "elifdef", "elifndef":
-		if len(frames) > 0 && android {
-			frames[len(frames)-1] = true
-		}
-	case "endif":
-		if len(frames) > 0 {
-			return frames[:len(frames)-1]
-		}
-	}
-	return frames
-}
 
 func isIdentChar(c byte) bool {
 	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')

@@ -245,6 +245,7 @@ mod tests {
                 "image_dotnet_runtime",
                 "image_elixir",
                 "image_erlang",
+                "image_escript",
                 "image_java",
                 "image_java_runtime",
                 "image_lua",
@@ -335,6 +336,7 @@ mod tests {
         for (name, descriptor) in [
             ("image_elixir", "/app/hello_elixir.launch"),
             ("image_erlang", "/app/hello_erlang.launch"),
+            ("image_escript", "/app/hello_escript.launch"),
             ("image_lua", "/app/hello_lua.luaentry"),
             ("image_perl", "/app/hello_pl.launch"),
             ("image_php", "/app/hello_php_upstream.launch"),

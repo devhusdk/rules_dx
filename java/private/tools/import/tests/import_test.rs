@@ -3,6 +3,7 @@ mod tests {
     use core::time::Duration;
     use dx_import::{AttributeValue, Imported, Request};
     use dx_lock::Scratch;
+    use dx_os_sys_core::fs::link_dir;
     use dx_test_scratch::{tempdir, write_file};
     use java_import::{Gradle, Maven, Sbt, Tools, import, run_process};
     use mvn_version as _;
@@ -12,10 +13,6 @@ mod tests {
     use std::fs;
     use std::io::{BufRead as _, BufReader, Write as _};
     use std::net::TcpListener;
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink as symlink_dir;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_dir;
     use std::path::Path;
     use std::process::Command;
     use std::thread;
@@ -504,7 +501,7 @@ runtime = [\"a-lib\", \"part\"]
         let real = dir.path().join("real");
         let link = dir.path().join("link");
         fs::create_dir_all(&real).expect("temporary folder");
-        symlink_dir(&real, &link).expect("link");
+        link_dir(&real, &link).expect("link");
         let own = env::current_exe().expect("test binary");
         let run = Scratch::run(
             Command::new(own)

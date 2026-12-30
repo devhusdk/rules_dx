@@ -11,7 +11,6 @@ use std::process::Command;
 
 use dx_path_resolve::Resolver;
 
-#[cfg(unix)]
 use crate::own_tree;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -604,15 +603,9 @@ pub(crate) fn run_with(
 
 type Moved = (Resolver, Vec<(String, OsString)>);
 
-#[cfg(unix)]
 fn in_own_tree(resolver: Resolver, descriptor: &Descriptor) -> io::Result<Moved> {
     let own = own_tree::enter(&resolver, &descriptor.copies, &|name| var_os(name))?;
     Ok(own.map_or((resolver, Vec::new()), |tree| (tree.resolver, tree.env)))
-}
-
-#[cfg(windows)]
-fn in_own_tree(resolver: Resolver, _descriptor: &Descriptor) -> io::Result<Moved> {
-    Ok((resolver, Vec::new()))
 }
 
 pub(crate) fn multicall(exe: &Path, program: &str, user_args: &[OsString]) -> Command {

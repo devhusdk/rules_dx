@@ -512,7 +512,8 @@ mod tests {
 <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
 <ItemGroup>
 <Compile Remove="Skipped.cs" />
-<Compile Include="../shared/Shared.cs" />
+<Compile Include="../shared/*.cs" />
+<Compile Include="../shared/Linked.cs" />
 </ItemGroup>
 </Project>
 "#;
@@ -525,7 +526,7 @@ mod tests {
             left(&imported),
             [
                 "compiler warnings, which fail the build here",
-                "the files of <Compile Include=\"../shared/Shared.cs\">, which are in another folder",
+                "the files of <Compile Include=\"../shared/*.cs\">, which are in another folder",
             ]
             .map(|what| format!("a/A.csproj: {what} (1 more project has the same)"))
         );

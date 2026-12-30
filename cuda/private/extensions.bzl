@@ -5,7 +5,7 @@ load("@rules_cuda//cuda/private:component.bzl", "cuda_component")
 load("@rules_cuda//cuda/private:repositories.bzl", "cuda_toolkit")
 load("//core:license.bzl", "accepted_ids", "unaccepted")
 load("//core/modules:cuda.bzl", "CUDA_PLATFORMS")
-load("//cuda/private:license.bzl", "cuda_unaccepted")
+load("//cuda/private:license.bzl", "cuda_license_state", "cuda_unaccepted")
 
 visibility(["//cuda/tests"])
 
@@ -33,6 +33,7 @@ def _impl(module_ctx):
     version = pins["version"]
     version_label = version.replace(".", "_")
     license_error = cuda_license_error(accepted_ids(module_ctx))
+    cuda_license_state(name = "dx_cuda_license", accepted = not license_error)
 
     repos = {}
     for cell, cell_pins in pins["cells"].items():

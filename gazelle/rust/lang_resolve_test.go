@@ -81,6 +81,27 @@ func TestResolveMirrorPathWithoutProvider(t *testing.T) {
 	}
 }
 
+func TestResolveDropsWrittenDepsOnRemovedTargets(t *testing.T) {
+	l := &rustLang{}
+	cfg := fixture.ResolverConfig(t, nil)
+	cfg.Exts[languageName] = &rustConfig{}
+	provider, err := rule.LoadData("BUILD.bazel", "gen", []byte("wire_rust_library(name = \"wire\")\nwire_rust_library(name = \"kept\")\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	common.ConfigureBuildGraph(cfg, "gen", provider)
+	common.MarkRemoved(language.GenerateArgs{Config: cfg, File: provider, Rel: "gen"}, nil, []*rule.Rule{rule.NewRule("wire_rust_library", "wire")}, nil)
+	deps := []string{"//gen:kept", "//gen:wire"}
+	r := rule.NewRule(libraryKind, "a")
+	l.Resolve(cfg, resolverIndex(l), nil, r, targetImports{noManifest: true, production: []string{"wire"}, listed: deps, writtenDeps: deps}, label.New("", "app", "a"))
+	if got := r.AttrStrings("deps"); !slices.Equal(got, []string{"//gen:kept"}) {
+		t.Errorf("deps = %q, want only //gen:kept", got)
+	}
+	if len(l.errors) != 1 || l.errors[0].Import != "wire" {
+		t.Errorf("errors = %v, want one for the import of the removed crate", l.errors)
+	}
+}
+
 func TestResolvePathRefs(t *testing.T) {
 	l := &rustLang{}
 	index := resolverIndex(l, struct{ pkg, name string }{"lib/b", "b"}, struct{ pkg, name string }{"lib/t", "t"})

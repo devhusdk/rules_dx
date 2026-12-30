@@ -253,6 +253,7 @@ fn with_adopt_env<T>(
     let release_base = env::var(dx_env_vars::RELEASE_BASE_URL).ok();
     run(AdoptEnv {
         err,
+        host: dx_adopt::host_platform(),
         out,
         query_runner,
         refresh_ide: &|bazel: &str| {

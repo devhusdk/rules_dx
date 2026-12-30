@@ -193,6 +193,8 @@ Init leaves old build scripts (Makefiles, `CMakeLists.txt`, `build.gradle`, just
 
 Some toolchains need you to accept the vendor's license: `android-sdk-license`, `apple-xcode-license`, `cuda-eula`, `visual-studio-build-tools` and `windows-sdk-buildtools`. `--accept-license <id>` adds a `dx_licenses.accept(ids = [...], terms_sha256 = {...})` tag to `MODULE.bazel`. Only your root module's tags count. An unknown id is a usage error.
 
+On Windows, every workspace needs `visual-studio-build-tools`, whatever its languages: the tools `dx check` runs are built with MSVC. Init never accepts it for you. A workspace set up on Linux or macOS doesn't have it, so the first build on Windows that needs it fails and prints the flag to run.
+
 When the terms change, the build fails with `dx_licenses: terms of <id> changed: <url>; re-accept with <tag>` until you replace the tag.
 
 If your tree needs a license you haven't accepted, `--apply` writes nothing and fails (at a terminal it asks first):

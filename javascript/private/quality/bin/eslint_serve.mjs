@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { rebase } from "./eslint_hooks.mjs";
 
 const require = createRequire(import.meta.url);
+const PERMILLE = 1000;
 const CLEAR_CACHES = /[\\/]typescript-estree[\\/]dist[\\/]clear-caches\.js$/;
 
 const clearTypeScriptPrograms = () => {
@@ -56,7 +57,7 @@ export const serve = async (eslintRoot) => {
 		const stderr = err();
 		clearTypeScriptPrograms();
 		process.chdir(home);
-		const held = Math.ceil((process.memoryUsage.rss() * 1000) / totalmem());
+		const held = Math.ceil((process.memoryUsage.rss() * PERMILLE) / totalmem());
 		reply(`ran ${code} ${stdout.length} ${stderr.length} ${held}\n`);
 		reply(stdout);
 		reply(stderr);

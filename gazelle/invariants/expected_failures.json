@@ -1,6 +1,13 @@
 {
 	"refusals": [
 		{
+			"reason": "the change removes the only deno.json, so TypeScript owns the sources and refuses the Deno test name",
+			"says": "test files are *.test.ts",
+			"steps": {
+				"javascript/deno": ["deleting deno.json", "renaming deno.json"]
+			}
+		},
+		{
 			"reason": "the change removes the only tsconfig.json over these sources",
 			"says": "no tsconfig.json here or above",
 			"steps": {
@@ -594,40 +601,7 @@
 					"renaming crates/hub_settled/Cargo.toml"
 				]
 			}
-		},
-		{
-			"reason": "Gazelle cannot turn its own csharp_test back into a library (#23296)",
-			"says": "is claimed by generated",
-			"steps": {
-				"csharp/test_projects": ["deleting tests/suite/nested/ApiTests.cs"]
-			}
 		}
 	],
-	"stale": [
-		{
-			"issue": 23293,
-			"steps": {
-				"kotlin/multiplatform": [
-					"deleting clock/src/jvmMain/kotlin/clock/JvmClock.kt"
-				]
-			}
-		},
-		{
-			"issue": 23294,
-			"listed": true,
-			"steps": {
-				"cc/textual_headers": [
-					"deleting pkg/test/more.inc",
-					"renaming pkg/test/more.inc"
-				]
-			}
-		},
-		{
-			"issue": 23295,
-			"listed": true,
-			"steps": {
-				"d/dub_project": ["deleting source/mylib/util.d"]
-			}
-		}
-	]
+	"stale": []
 }

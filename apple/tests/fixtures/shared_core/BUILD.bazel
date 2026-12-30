@@ -5,6 +5,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_binary", "rust_static_library")
 
+# Why: needs Xcode's compilers and SDKs, which exist only on macOS.
 _MACOS_ARM64 = platform_constraints("macos_arm64")
 
 rust_static_library(
@@ -20,7 +21,6 @@ rust_binary(
     name = "core_cli",
     srcs = ["cli.rs"],
     edition = "2021",
-    target_compatible_with = _MACOS_ARM64,
     deps = ["//examples/shared-rust:tasks_core"],
 )
 

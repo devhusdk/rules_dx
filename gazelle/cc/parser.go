@@ -100,6 +100,10 @@ func lex(content []byte) lexed {
 	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), systems: systems, main: hasMain}
 }
 
+var moduleDeclRe = regexp.MustCompile(`(?m)^(?:export[ \t]+)?(?:module|import)(?:[ \t]+[A-Za-z_][\w.]*(?:[ \t]*:[ \t]*[A-Za-z_][\w.]*)?|[ \t]*:[ \t]*[A-Za-z_][\w.]*|[ \t]*<[^>\n]+>)[ \t]*;`)
+
+func (l lexed) usesModules() bool { return moduleDeclRe.Match(unconditional(l.code)) }
+
 var benchmarkMainRe = regexp.MustCompile(`(?m)^[ \t]*BENCHMARK_MAIN[ \t]*\(`)
 
 func (l lexed) includesBenchmark() bool {

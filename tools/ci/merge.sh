@@ -17,7 +17,30 @@ files=()
 while IFS= read -r file; do
   files+=("$file")
 done <<<"$changed"
-if ! dx format "${files[@]}"; then
+format_files() {
+  output=$(dx format --output=text "$@" 2>&1) && status=0 || status=$?
+  printf '%s\n' "$output"
+}
+
+refused=0
+format_files "${files[@]}"
+if ((status)); then
+  if [[ $output != *"dx: no_owner:"* ]]; then
+    refused=1
+  else
+    for file in "${files[@]}"; do
+      format_files "$file"
+      if ((status == 0)); then
+        continue
+      elif [[ $output == *"dx: no_owner:"* ]]; then
+        echo "merge.sh: format not checked, no Bazel target owns $file" >&2
+      else
+        refused=1
+      fi
+    done
+  fi
+fi
+if ((refused)); then
   echo "merge.sh: not merged. Run dx check --apply on the files above, commit, and run this again" >&2
   exit 1
 fi

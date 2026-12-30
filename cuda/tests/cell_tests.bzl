@@ -1,7 +1,6 @@
 """Analysis tests for which platform, compiler and GPU settings accept CUDA targets."""
 
 load("//core:cells.bzl", "unsupported")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:gate_test.bzl", "gate_probe", "gate_test_rule")
 load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", "GPU_DECLARED", "MSVC_LINK_ON_WINDOWS")
 
@@ -29,6 +28,9 @@ _macos_llvm_test = _make("macos_arm64", "llvm")
 _gpu_declared_test = gate_test_rule({_GPU: "12.0"})
 _gpu_undeclared_test = gate_test_rule({_GPU: ""})
 
+# Why: MSVC exists for Windows only.
+_MSVC_HOSTS = ["@platforms//os:windows"]
+
 def cuda_cell_tests(name):
     """Checks CUDA_COMPATIBLE_WITH and MSVC_LINK_ON_WINDOWS per platform and compiler, and GPU_DECLARED with and without a declared GPU."""
     probe = name + "_probe"
@@ -45,8 +47,8 @@ def cuda_cell_tests(name):
     _macos_llvm_test(name = name + "_macos_llvm", target_under_test = ":" + probe, expected = unsupported("cuda"), size = "small")
     _linux_llvm_test(name = name + "_link_linux_llvm", target_under_test = ":" + link_probe, expected = [], size = "small")
     _windows_llvm_test(name = name + "_link_windows_without_toolchain", target_under_test = ":" + link_probe, expected = [], size = "small")
-    _windows_host_llvm_test(name = name + "_link_windows_host_llvm", target_under_test = ":" + link_probe, expected = unsupported("cuda_library_without_msvc"), size = "small", target_compatible_with = platform_constraints("windows_x86_64"))
-    _windows_host_msvc_test(name = name + "_link_windows_host_msvc", target_under_test = ":" + link_probe, expected = [], size = "small", target_compatible_with = platform_constraints("windows_x86_64"))
+    _windows_host_llvm_test(name = name + "_link_windows_host_llvm", target_under_test = ":" + link_probe, expected = unsupported("cuda_library_without_msvc"), size = "small", target_compatible_with = _MSVC_HOSTS)
+    _windows_host_msvc_test(name = name + "_link_windows_host_msvc", target_under_test = ":" + link_probe, expected = [], size = "small", target_compatible_with = _MSVC_HOSTS)
     _gpu_declared_test(name = name + "_gpu_declared", target_under_test = ":" + gpu_probe, expected = [], size = "small")
     _gpu_undeclared_test(name = name + "_gpu_undeclared", target_under_test = ":" + gpu_probe, expected = unsupported("cuda_without_gpu"), size = "small")
     native.test_suite(

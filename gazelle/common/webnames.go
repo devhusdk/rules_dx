@@ -209,8 +209,8 @@ func NamedByDx(args language.GenerateArgs, src, target string) bool {
 	if !slices.Contains(name.candidates(), target) || CompiledFrom(args, src) != "" {
 		return false
 	}
-	chosen, err := NewWebNames(args).Of(src)
-	return err == nil && chosen == target
+	chosen, exists := NewWebNames(args)[src]
+	return !exists || chosen == target
 }
 
 func CompiledFrom(args language.GenerateArgs, src string) string {

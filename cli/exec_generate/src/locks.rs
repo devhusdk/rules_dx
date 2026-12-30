@@ -18,6 +18,7 @@ pub(super) fn root_lock(
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
     at_root: bool,
+    committed: Option<&[u8]>,
 ) {
     use dx_process::root_lock::{self, ROOT_LOCK, ROOT_MODULE, RootLock};
     let head = dx_plan::resolve::module_head(&request.bazel_options, request.bazel_head().startup);
@@ -30,7 +31,7 @@ pub(super) fn root_lock(
             Ok(Tidiness::Stale { code }) => wiring.pending(
                 env.err,
                 format!(
-                    "{ROOT_LOCK} is stale: bazel mod tidy --diff --lockfile_mode=error exited {code}; run dx generate --apply"
+                    "{ROOT_LOCK} is stale: bazel mod tidy --diff exited {code}; run dx generate --apply"
                 ),
             ),
             Ok(Tidiness::Untidy) if at_root => wiring.pending(
@@ -41,6 +42,9 @@ pub(super) fn root_lock(
             ),
             Ok(_) => {}
             Err(error) => wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}")),
+        }
+        if let Some(committed) = committed {
+            put_back_lock(env, wiring, committed);
         }
         return;
     }
@@ -58,6 +62,25 @@ pub(super) fn root_lock(
         Err(error) => {
             wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}"));
         }
+    }
+}
+
+fn put_back_lock(env: &mut Env<'_>, wiring: &mut Wiring<'_>, committed: &[u8]) {
+    use dx_process::root_lock::ROOT_LOCK;
+    let path = env.workspace.join(ROOT_LOCK);
+    let put_back = fs::read(&path).and_then(|now| {
+        if now == committed {
+            return Ok(false);
+        }
+        dx_atomic_fs::write_user_file(&path, committed).map(|()| true)
+    });
+    match put_back {
+        Ok(false) => {}
+        Ok(true) => wiring.pending(
+            env.err,
+            format!("{ROOT_LOCK} is stale: bazel rewrote it; run dx generate --apply"),
+        ),
+        Err(error) => wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}")),
     }
 }
 

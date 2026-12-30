@@ -1,6 +1,6 @@
 use dx_testing_action_replay::{
-    Outputs, Surroundings, different, keep_pair, list, replay, run_each, same_output, short_base,
-    staged_outputs, text,
+    Outputs, Sandboxes, Surroundings, different, keep_pair, list, replay, run_each, same_output,
+    short_base, staged_outputs, text,
 };
 use object::read::archive::ArchiveFile;
 use serde_json::Value;
@@ -227,7 +227,7 @@ impl Comparison<'_> {
 fn check(
     build: &Value,
     manifest: &Value,
-    root: &Path,
+    sandboxes: &Sandboxes<'_>,
     kept: Option<&Path>,
 ) -> Result<Vec<Problem>, String> {
     let mnemonic = text(&build["mnemonic"]);
@@ -253,22 +253,21 @@ fn check(
         return Ok(problems);
     }
     let [first, _] = builds;
-    let replayed = replay(action, manifest, root, &Surroundings::OtherHost).and_then(|replayed| {
-        comparison(["build", "replay"]).problems(&[first, named(replayed)], same_output)
-    });
+    let replayed =
+        replay(action, manifest, sandboxes, &Surroundings::OtherHost).and_then(|replayed| {
+            comparison(["build", "replay"]).problems(&[first, named(replayed)], same_output)
+        });
     match replayed {
         Ok(found) if decides => Ok(found),
         Ok(found) => {
             problems.extend(found);
             Ok(problems)
         }
-        Err(err) if decides => {
-            for problem in &mut problems {
-                problem.text = format!("{}, and the replay failed: {err}", problem.text);
-            }
+        Err(_) if decides && problems.is_empty() => Ok(problems),
+        Err(err) => {
+            problems.push(Problem::error(failed(err)));
             Ok(problems)
         }
-        Err(err) => Err(failed(err)),
     }
 }
 
@@ -286,6 +285,7 @@ fn check_all(
         return Err("the manifest compares nothing".to_owned());
     }
     let base = short_base(scratch)?;
+    let sandboxes = Sandboxes::new(base.path());
     let workers = manifest["cpus"]
         .as_u64()
         .and_then(|cpus| usize::try_from(cpus).ok())
@@ -293,7 +293,7 @@ fn check_all(
     let checked = run_each(workers, builds.len(), |job| {
         builds.get(job).map_or_else(
             || Ok(Vec::new()),
-            |build| check(build, manifest, &base.path().join(job.to_string()), kept),
+            |build| check(build, manifest, &sandboxes, kept),
         )
     });
     for found in checked {
@@ -609,7 +609,7 @@ mod tests {
             "mnemonic": "Make",
             "first": {"outputs": [[FIRST, false]]},
             "second": {"outputs": [[SECOND, false]]},
-            "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "outputs": [[FIRST, false]]},
+            "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "mnemonic": "Make", "outputs": [[FIRST, false]]},
         });
         let mut manifest = json!({"builds": [build]});
         manifest["staged"] = json!(scratch.path());
@@ -621,8 +621,9 @@ mod tests {
     }
 
     #[test]
-    fn a_replay_that_cannot_run_leaves_two_builds_to_decide() {
-        for (second, wanted) in [("a", 0), ("b", 1)] {
+    fn a_replay_that_cannot_run_matters_only_when_the_builds_differ() {
+        for (second, expected, errors) in [("a", vec![], 0), ("b", vec!["Make:out".to_owned()], 1)]
+        {
             let scratch = tempdir("rebuilt-decides");
             write_file(scratch.path(), FIRST, "a");
             write_file(scratch.path(), SECOND, second);
@@ -632,15 +633,14 @@ mod tests {
                 "first": {"outputs": [[FIRST, false]]},
                 "second": {"outputs": [[SECOND, false]]},
                 "replay_decides": true,
-                "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "outputs": [[FIRST, false]]},
+                "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "mnemonic": "Make", "outputs": [[FIRST, false]]},
             });
-            let mut manifest = json!({"builds": [build], "staged": scratch.path(), "cpus": 1});
-            let found = check_all(&manifest.take(), &scratch.path().join("runs"), None).unwrap();
-            assert_eq!(found.len(), wanted, "{second}");
-            assert_eq!(
-                verdict("#1", &["Make:out".to_owned()], &BTreeMap::new(), found).is_ok(),
-                wanted == 1
-            );
+            let manifest = json!({"builds": [build], "staged": scratch.path(), "cpus": 1});
+            let found = check_all(&manifest, &scratch.path().join("runs"), None).unwrap();
+            let failures = verdict("#1", &expected, &BTreeMap::new(), found)
+                .err()
+                .unwrap_or_default();
+            assert_eq!(failures.len(), errors, "{second}: {failures:?}");
         }
     }
 

@@ -52,10 +52,7 @@ func importNameBesideManifest(args language.GenerateArgs, r *rule.Rule, fail com
 	if !ok {
 		return ""
 	}
-	if name := manifestName(content); name != r.Name() {
-		return name
-	}
-	return ""
+	return manifestName(content)
 }
 
 func manifestName(src []byte) string {
@@ -161,11 +158,15 @@ func OrderRootFirst(name, written string, sources []string, runs func(src string
 	if root == "" {
 		return nil, fmt.Errorf("no module root among %s; name one of %s, or write a zig_library %q with its main", strings.Join(sources, ", "), strings.Join(RootCandidates(name), ", "), name)
 	}
+	return rootFirst(root, sources), nil
+}
+
+func rootFirst(root string, sources []string) []string {
 	out := []string{root}
 	for _, src := range sources {
 		if src != root {
 			out = append(out, src)
 		}
 	}
-	return out, nil
+	return out
 }

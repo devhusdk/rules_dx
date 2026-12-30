@@ -105,6 +105,7 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	rules := rulesOf(args)
 	inBinaries := files.onlyInBinaries(args, rules, rep)
 	inLibrary := files.reachFromLibrary(inBinaries.only)
+	declared := declaredModule(args, rep.Fail)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -130,6 +131,9 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		ParseImports: func(content []byte) []string { return facts(content).imports },
 		IsStdLib:     func(name string) bool { return name != cModule && IsStdLib(name) },
 		OrderSrcs: func(name string, sources []string, _ map[string][]byte, _ map[string]common.ParsedSource) ([]string, error) {
+			if slices.Contains(sources, declared.root) {
+				return rootFirst(declared.root, sources), nil
+			}
 			written := ""
 			if existing := common.ExistingRule(args.File, LibraryKind, name); existing != nil {
 				written = existing.AttrString("main")
@@ -166,7 +170,13 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		if r.Kind() != LibraryKind {
 			continue
 		}
-		if name := importNameBesideManifest(args, r, rep.Fail); name != "" {
+		var name string
+		if r.AttrString("main") == declared.root {
+			name = declared.name
+		} else {
+			name = importNameBesideManifest(args, r, rep.Fail)
+		}
+		if name != "" && name != r.Name() {
 			r.SetAttr("import_name", name)
 		}
 	}
@@ -183,8 +193,10 @@ func init() {
 	common.JudgeWrittenAttr("import_name", []string{LibraryKind}, generatedImportName)
 }
 
-func generatedImportName(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
-	_, literal := value.(*build.StringExpr)
+func generatedImportName(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+	if _, literal := value.(*build.StringExpr); !literal {
+		return false
+	}
 	main := r.AttrString("main")
-	return literal && (main == "root.zig" || main == programRoot)
+	return main == "root.zig" || main == programRoot || main == declaredModule(args, func(common.PackageRef, string, ...any) {}).root
 }

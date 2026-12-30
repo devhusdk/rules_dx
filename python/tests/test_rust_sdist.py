@@ -67,7 +67,7 @@ class RustSdistTest(unittest.TestCase):
         assert wheel is not None, "rpds-py has no WHEEL file"
         tags = [line for line in wheel.splitlines() if line.startswith("Tag:")]
         assert tags
-        platform = "win_amd64" if sys.platform == "win32" else "linux_x86_64"
+        platform = sysconfig.get_platform().replace("-", "_").replace(".", "_")
         for tag in tags:
             assert tag.endswith(platform), tag
             assert "manylinux" not in tag

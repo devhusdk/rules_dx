@@ -51,6 +51,7 @@ subject //core/tests:{n}_split_subject
 field configurations=linux_aarch64,linux_x86_64""".format(n = name),
     )
 
+# Why: lists platforms as data and restricts no target.
 _PLATFORMS_ALIASES = ["@platforms//cpu:arm", "@platforms//cpu:arm64", "@platforms//os:macos"]
 
 def platform_constraints_tests(name):

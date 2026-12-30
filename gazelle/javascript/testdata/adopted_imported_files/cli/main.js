@@ -1,3 +1,3 @@
 import { readFileSync } from "node:fs";
 
-readFileSync(new URL("../data/packages.json", import.meta.url));
+readFileSync(new URL("../data/packages.txt", import.meta.url));

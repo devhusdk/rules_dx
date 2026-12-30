@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//android/private/toolchain:cc_toolchain_config.bzl", "NdkToolchainLevelInfo")
-load("//core:platform_key.bzl", "platform_constraints", "strip_exe")
+load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:defs.bzl", "actions_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test", "single_action")
 
@@ -71,7 +71,8 @@ def native_lib_msvc_crt_tests(name, target, size = "small"):
         rule(
             name = test,
             size = size,
-            target_compatible_with = platform_constraints("windows_x86_64"),
+            # Why: MSVC exists for Windows only.
+            target_compatible_with = ["@platforms//os:windows"],
             target_under_test = target,
         )
         tests.append(":" + test)

@@ -2,7 +2,6 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pinned")
-load("//javascript/private:browser.bzl", "CLOSURE_DIR")
 
 visibility(["//..."])
 
@@ -19,7 +18,7 @@ def _browser_impl(rctx):
     )
     rctx.file(browser + "/INSTALLATION_COMPLETE", "")
     packages = [struct(**package) for package in json.decode(rctx.attr.packages)]
-    deb_closure(rctx, lambda package: package.urls, packages, CLOSURE_DIR)
+    deb_closure(rctx, lambda package: package.urls, packages, rctx.attr.closure)
     rctx.file("BUILD.bazel", "\n".join([
         "filegroup(",
         '    name = "browsers",',
@@ -29,7 +28,7 @@ def _browser_impl(rctx):
         "",
         "filegroup(",
         '    name = "closure",',
-        '    srcs = glob(["%s/**"], allow_empty = True),' % CLOSURE_DIR,
+        '    srcs = glob(["%s/**"], allow_empty = True),' % rctx.attr.closure,
         '    visibility = ["//visibility:public"],',
         ")",
         "",
@@ -45,6 +44,7 @@ def _browser_impl(rctx):
 browser_repo = repository_rule(
     implementation = _browser_impl,
     attrs = {
+        "closure": attr.string(mandatory = True, doc = "The directory the libraries of the packages go to."),
         "folder": attr.string(doc = "The directory Playwright looks for this browser in."),
         "missing": attr.string(doc = "Why there is nothing to download; the fetch fails with it."),
         "packages": attr.string(doc = "JSON list of the .deb packages the browser loads libraries from."),

@@ -111,6 +111,7 @@ def _foreign_repos_tests_impl(name, visibility):
             size = "small",
             foreign = foreign,
             target = ":" + rule_name,
+            # Why: the foreign list is what a Linux build must not reach; another host rightly reaches its own repos.
             target_compatible_with = ["@platforms//os:linux"],
             visibility = visibility,
         )

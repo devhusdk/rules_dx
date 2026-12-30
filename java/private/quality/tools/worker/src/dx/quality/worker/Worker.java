@@ -81,7 +81,7 @@ public final class Worker {
         () -> {
           job.run(
               Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8),
-              JarCopies.none());
+              JarCopies.ofHost());
           return null;
         });
   }

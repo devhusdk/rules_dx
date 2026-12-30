@@ -28,7 +28,7 @@ const KTFMT_FIX_ARGS: &[&str] = &["--kotlinlang-style"];
 
 const PMD_PREFIX: &[&str] = &["check"];
 
-const PMD_MIDDLE: &[&str] = &["--format", "sarif", "--rulesets"];
+const PMD_MIDDLE: &[&str] = &["--format", "sarif", "--threads", "0", "--rulesets"];
 
 const DIALYZER_ARGS: &[&str] = &[
     "--no_check_plt",

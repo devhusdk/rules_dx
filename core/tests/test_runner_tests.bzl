@@ -77,6 +77,7 @@ def test_runner_tests(name):
     _fake_runner(name = _FAKE, visibility = ["//core:__subpackages__"])
     native.toolchain(
         name = _FAKE + "_toolchain",
+        # Why: the toolchain under test serves iOS test targets.
         target_compatible_with = ["@platforms//os:ios"],
         toolchain = ":" + _FAKE,
         toolchain_type = "@bazel_tools//tools/test:default_test_toolchain_type",

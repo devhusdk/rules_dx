@@ -8,6 +8,7 @@ _OCI_TOOLS = [
     "regctl",
 ]
 
+# Why: names the exec platform of the Windows arm64 toolchains, which run the amd64 binaries; it limits no check.
 _WINDOWS_ARM64 = platform_constraints("windows_arm64")
 
 toolchain(

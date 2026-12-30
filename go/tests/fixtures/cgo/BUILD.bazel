@@ -12,17 +12,20 @@ load(":unsupported_tests.bzl", "cgo_unsupported_toolchain_tests")
 
 package(default_testonly = True)
 
+# Why: these cases need a Unix C toolchain; Go cgo on Windows rejects the MSVC ABI (#10816).
 _UNIX = only_on([
     "@platforms//os:linux",
     "@platforms//os:macos",
 ])
 
+# Why: cgo needs a C toolchain, which only Linux, macOS and Windows hosts have.
 _CGO_HOSTS = only_on([
     "@platforms//os:linux",
     "@platforms//os:macos",
     "@platforms//os:windows",
 ])
 
+# Why: same hosts as _CGO_HOSTS, plus the flag that lets the unsupported-toolchain test analyze it.
 _CGO_SUBJECT = only_on([
     "@platforms//os:linux",
     "@platforms//os:macos",
@@ -162,6 +165,7 @@ cc_toolchain_test(
     name = "gcc_cgo_test",
     size = "small",
     compiler = "gcc",
+    # Why: the pinned GCC toolchain exists for Linux only.
     target_compatible_with = ["@platforms//os:linux"],
     test = ":cgo_test",
 )
@@ -170,6 +174,7 @@ cc_toolchain_test(
     name = "gcc_cxx_test",
     size = "small",
     compiler = "gcc",
+    # Why: the pinned GCC toolchain exists for Linux only.
     target_compatible_with = ["@platforms//os:linux"],
     test = ":cxx_test",
 )
@@ -178,6 +183,7 @@ cc_toolchain_test(
     name = "gcc_cgo_race_test",
     size = "small",
     compiler = "gcc",
+    # Why: the pinned GCC toolchain exists for Linux only.
     target_compatible_with = ["@platforms//os:linux"],
     test = ":cgo_race_test",
 )

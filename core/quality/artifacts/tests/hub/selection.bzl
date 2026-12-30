@@ -11,6 +11,7 @@ visibility("private")
 
 _TOOL_ARTIFACTS = [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]
 
+# Why: lists platforms as data and restricts no target.
 _CONSTRAINT_LABELS = {
     "cpu_arm64": "@platforms//cpu:arm64",
     "cpu_x86_64": "@platforms//cpu:x86_64",

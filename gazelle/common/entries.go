@@ -335,7 +335,7 @@ func (e *Entries) merger(files []string, owns EntryOwner) listMerger {
 func (e *Entries) Set(r *rule.Rule, attr string, files []string, owns EntryOwner) {
 	if len(files) == 0 {
 		if old := e.Existing(r); old == nil || e.Merge(old.Attr(attr), files, owns) == nil {
-			if old != nil && e.allGone(old, attr) {
+			if old != nil && (carried(r, old, attr) || e.allGone(old, attr)) {
 				r.DelAttr(attr)
 			}
 			return
@@ -343,6 +343,10 @@ func (e *Entries) Set(r *rule.Rule, attr string, files []string, owns EntryOwner
 	}
 	r.SetAttr(attr, e.merger(files, owns))
 	markMerged(r, attr)
+}
+
+func carried(r, old *rule.Rule, attr string) bool {
+	return r.Attr(attr) != nil && !KeptAttr(old, attr) && SameExpr(r.Attr(attr), old.Attr(attr))
 }
 
 func (e *Entries) Kept(r *rule.Rule, attr string) bool {

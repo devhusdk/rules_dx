@@ -49,12 +49,20 @@ mod tests {
             "the dx adopt tests copy it, and no build fetches its packages",
         ),
         (
+            "javascript/tests/fixtures/deno/deno.lock",
+            "dx security has no reader for the deno.lock format",
+        ),
+        (
             "python/tests/fixtures/adopt_python/",
             "the dx adopt tests copy it, and no build fetches its packages",
         ),
         (
             "ruby/tests/fixtures/adopt_ruby/",
             "the dx adopt tests copy it, and no build fetches its packages",
+        ),
+        (
+            "ruby/tests/fixtures/builder_gems/",
+            "it names only gems and a crate that the test builds itself",
         ),
         (
             "ruby/tests/fixtures/native_gem/",

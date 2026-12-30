@@ -2,24 +2,19 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::path::Path;
-    use std::process::{Command, Output};
+    use std::process::Output;
 
     const NAMES: &str = r#"["one","two"]"#;
 
     fn run(script: &str, work: &Path) -> Output {
-        Command::new("bash")
+        dx_testing::script_command(&work.join("tools"))
             .arg(dx_testing::env_file(script))
             .current_dir(work)
-            .env_clear()
-            .env(
-                "PATH",
-                format!("{}:/usr/bin:/bin", work.join("tools").display()),
-            )
             .env("GITHUB_OUTPUT", work.join("output"))
             .env("GITHUB_SHA", "abc")
             .env("ONLY", "")
             .env("REPO", "two")
-            .env("RUNNER_TEMP", work.join("temp"))
+            .env("RUNNER_TEMP", dx_testing::script_path(&work.join("temp")))
             .run_output()
             .unwrap_or_else(|error| panic!("run {script}: {error}"))
     }
@@ -101,7 +96,7 @@ mkdir -p "$6"
                 dx_testing::write(&bin.join(tool), "#!/bin/sh\n");
             }
             let done = run("DX_RUN_SH", &work);
-            let path = |name: &str| temp.join(name).display().to_string();
+            let path = |name: &str| dx_testing::script_path(&temp.join(name));
             assert_eq!(done.status.code(), Some(code));
             assert_eq!(
                 dx_testing::exit_codes::stdout(&done)

@@ -11,6 +11,7 @@ load(":defs.bzl", "import_refusal")
 
 package(default_testonly = True)
 
+# Why: the fixtures are ELF programs: the cases check DT_NEEDED imports and an $ORIGIN rpath.
 _LINUX = ["@platforms//os:linux"]
 
 cc_library(

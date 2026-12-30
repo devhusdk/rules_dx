@@ -11,11 +11,13 @@ cc_library(
     hdrs = ["greet.h"],
     copts = ["-fPIC"],
     includes = ["."],
+    # Why: AppImage is a Linux format, and _appimage_package fails analysis on Windows; macOS is unverified.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_shared_library(
     name = "greet_shared",
+    # Why: the shared library of the AppImage fixture, which is a Linux format.
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":greet"],
 )

@@ -22,7 +22,6 @@ javascript_binary(
         "//javascript/tests/fixtures/node_app:node_modules/semver",
         "//javascript/tests/fixtures/node_app:package_json",
         "//javascript/tests/fixtures/node_app/registry",
-        "//javascript/tests/fixtures/node_app/registry:imported_files",
     ],
     main = "main.js",
     visibility = ["//visibility:public"],
@@ -72,7 +71,6 @@ javascript_library(
     name = "main",
     testonly = True,
     srcs = ["main.js"],
-    data = ["//javascript/tests/fixtures/node_app/registry:imported_files"],
     deps = [
         ":cli",
         "//javascript/tests/fixtures/node_app:node_modules/semver",

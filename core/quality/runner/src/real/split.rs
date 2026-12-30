@@ -216,6 +216,7 @@ fn planned_command(
         .map(|dir| text(tool_id, dir.as_os_str()).map(str::to_owned))
         .collect::<Result<_, _>>()?;
     command.env = env;
+    command.lock = tool_env::lock(tool_id, Os::host());
     command.make_dirs = made.dirs;
     command.make_files = made.files;
     command.runfiles = tool_env::runfiles(tool_id);

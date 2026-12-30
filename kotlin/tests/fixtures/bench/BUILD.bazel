@@ -19,6 +19,7 @@ kotlin_bench(
     name = "incompatible_bench",
     srcs = ["Sum.kt"],
     tags = ["bench-inner"],
+    # Why: incompatible on purpose, to prove the bench runner skips it.
     target_compatible_with = ["@platforms//:incompatible"],
 )
 
@@ -33,6 +34,7 @@ jmh_inner_attr_test(
         "_jmh_resources",
     ],
     tags = ["bench-inner"],
+    # Why: incompatible on purpose, to prove the bench runner skips it.
     target_compatible_with = ["@platforms//:incompatible"],
 )
 

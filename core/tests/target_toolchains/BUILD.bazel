@@ -76,6 +76,7 @@ windows_swift_toolchain(
 target_toolchain(
     name = "msvc_cc",
     testonly = True,
+    # Why: the toolchain under test is the MSVC toolchain.
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:windows",

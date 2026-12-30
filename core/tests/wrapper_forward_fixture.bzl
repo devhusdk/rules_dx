@@ -152,6 +152,7 @@ def wrapper_forward_fixtures(name, hint):
         tags = ["manual"],
     )
 
+# Why: lists platforms as data and restricts no target.
 _FORWARDED_KWARGS_CHECKS = [
     expect_equal("test kwargs keep manual", dx_forwarded_test_kwargs({"tags": [DX_UPSTREAM_TAG, "cpu:4"]}), {"tags": [DX_UPSTREAM_TAG, "cpu:4"]}),
     expect_equal("test kwargs forward timeout and flaky", dx_forwarded_test_kwargs({"timeout": "short", "flaky": True}), {"timeout": "short", "flaky": True}),

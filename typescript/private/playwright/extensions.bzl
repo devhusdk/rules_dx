@@ -1,6 +1,7 @@
 """Module extension for typescript/private/playwright."""
 
 load("//core:repo.bzl", "hub_repo")
+load("//javascript/private:browser.bzl", "CLOSURE_DIR")
 load(":archives.bzl", "browser_repo")
 load(":closure.bzl", "browser_closure")
 load(":lock.bzl", "download_urls", "firefox_revision", "firefox_urls", "headless_shell", "locked_playwright", "supported_rejection")
@@ -71,6 +72,7 @@ def _playwright_impl(module_ctx):
     for platform in platforms:
         cell = chosen["cells"][platform]
         browser_repo(
+            closure = CLOSURE_DIR,
             name = repository_name("chromium", platform),
             folder = "chromium_headless_shell-" + chosen["revision"],
             packages = json.encode(browser_closure("chromium", platform)),
@@ -82,6 +84,7 @@ def _playwright_impl(module_ctx):
         if firefox:
             cell = chosen["cells"][platform]["firefox"]
             browser_repo(
+                closure = CLOSURE_DIR,
                 name = repository_name("firefox", platform),
                 folder = "firefox-" + chosen["firefox_revision"],
                 packages = json.encode(browser_closure("firefox", platform)),
@@ -89,7 +92,7 @@ def _playwright_impl(module_ctx):
                 urls = cell["urls"],
             )
         else:
-            browser_repo(name = repository_name("firefox", platform), missing = unfetched)
+            browser_repo(closure = CLOSURE_DIR, name = repository_name("firefox", platform), missing = unfetched)
     hub_repo(name = "dx_playwright_chromium", files = {"BUILD.bazel": hub_build("chromium", platforms)})
     hub_repo(name = "dx_playwright_firefox", files = {"BUILD.bazel": hub_build("firefox", firefox_platforms)})
     return module_ctx.extension_metadata(facts = facts, reproducible = True)

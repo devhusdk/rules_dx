@@ -35,6 +35,7 @@ load(":cosign.bzl", "COSIGN_BY_PLATFORM", "COSIGN_PLATFORMS", "cosign_binary")
 
 filegroup(
     name = "cosign_unsupported",
+    # Why: stands for a platform with no pinned cosign binary.
     target_compatible_with = ["@platforms//:incompatible"],
     visibility = ["//visibility:public"],
 )

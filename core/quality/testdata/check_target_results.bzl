@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("//core:native_test.bzl", "native_test")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:config_subject.bzl", "config_results")
 
 visibility(["//core/quality/testdata/..."])
@@ -14,7 +13,7 @@ def check_args(contains, absent, diagnostics = [], reported = [], clean = []):
         for d in diagnostics
     ] + [shell.quote("@%s:%s" % (r["tool"], r["path"])) for r in reported] + [shell.quote("%%%s:%s" % (c["tool"], c["path"])) for c in clean]
 
-def result_text_test(name, subject, config, contains, absent, target_compatible_with, diagnostics = [], reported = [], clean = []):
+def result_text_test(name, subject, config, contains, absent, target_compatible_with = [], diagnostics = [], reported = [], clean = []):
     """Declares a test that greps the results of subject under config."""
     config_results(
         name = name + "_results",
@@ -42,5 +41,4 @@ def check_target_result_test(name, target, contains = [], clean = [], config = "
         config = config,
         contains = contains,
         subject = target,
-        target_compatible_with = platform_constraints("linux_x86_64"),
     )

@@ -46,7 +46,10 @@ fn maven_local_staging_needs_no_credentials() {
     maven_verify_detached(&public, &jar_bytes, &asc).expect("verifies");
     let staged: Vec<String> = fs::read_dir(&dir)
         .expect("list")
-        .map(|entry| fs::read_to_string(entry.expect("entry").path()).unwrap_or_default())
+        .map(|entry| {
+            let bytes = dx_testing::read_bytes(&entry.expect("entry").path());
+            String::from_utf8_lossy(&bytes).into_owned()
+        })
         .collect();
     assert!(
         staged

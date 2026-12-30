@@ -120,11 +120,11 @@ fn oci_signed_push(scratch: &Path, sign_exit: u8) -> SignedPush {
     SignedPush {
         code,
         digest,
-        docker_config: fs::read_to_string(&seen)
+        docker_config: dx_testing::read_if_present(&seen)
             .unwrap_or_default()
             .trim()
             .to_owned(),
-        log: fs::read_to_string(&log).unwrap_or_default(),
+        log: dx_testing::read_if_present(&log).unwrap_or_default(),
         outdir,
         sbom,
     }

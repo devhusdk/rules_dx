@@ -199,6 +199,20 @@ Until you accept it, CUDA targets are incompatible: `bazel build //...` and
 | `dx_cuda: the CUDA toolkit is <version>; dx CUDA targets need 13.4`                                                                                                           | Remove your own rules_cuda `cuda.redist_json` and `cuda.toolkit` tags.          |
 | `dx_cuda: no nvcc toolchain for this target; dx CUDA targets build for linux_x86_64, linux_arm64, windows_x86_64, windows_arm64`                                              | Build for one of the listed platforms.                                          |
 
+## `std::vector` on Linux
+
+nvcc cannot compile `insert` or `erase` on a `std::vector` in a `.cu` file on
+Linux. Use `push_back` and `pop_back` instead:
+
+```cuda
+for (const auto &value : more) {
+  values.push_back(value);
+}
+while (values.size() > used) {
+  values.pop_back();
+}
+```
+
 ## Platforms
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

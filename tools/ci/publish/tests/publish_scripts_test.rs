@@ -909,6 +909,52 @@ mod tests {
         }
     }
 
+    fn quickstart(platform: &str, dx: &str) -> (Harness, Output) {
+        let harness = Harness::new("quickstart")
+            .with(
+                "gh",
+                "'release download v1.2.3 '*) printf '#!/bin/sh\\nexec dx-stub \"$@\"\\n' >\"$9\" ;;",
+            )
+            .with("dx-stub", dx);
+        let done = harness.run(
+            "DX_CONSUMER_QUICKSTART_SH",
+            &[("PLATFORM", platform), ("TAG", "v1.2.3")],
+        );
+        (harness, done)
+    }
+
+    #[test]
+    fn the_quickstart_runs_the_released_shim_and_stops_at_a_failure() {
+        for (platform, shim, init) in [
+            (
+                "linux_arm64",
+                "dx-shim-linux-arm64 ",
+                "dx-stub init --apply",
+            ),
+            (
+                "windows_x86_64",
+                "dx-shim-windows-x86_64.exe ",
+                "dx-stub init --apply --accept-license visual-studio-build-tools",
+            ),
+        ] {
+            let (harness, done) = quickstart(platform, "");
+            dx_testing::assert_success(&done);
+            assert!(harness.calls("gh release download")[0].contains(shim));
+            assert_eq!(
+                harness.calls("dx-stub"),
+                [
+                    init,
+                    "dx-stub generate --apply",
+                    "dx-stub build //...",
+                    "dx-stub test //..."
+                ],
+            );
+        }
+        let (harness, done) = quickstart("linux_x86_64", "'build //...') exit 1 ;;");
+        dx_testing::assert_exit_code(&done, 1i32);
+        assert_eq!(harness.calls("dx-stub test"), Vec::<String>::new());
+    }
+
     const DOWNLOADED_DRIVER: &str = "x/dx_prebuilt/linux_aarch64/gopackagesdriver";
 
     fn consumer(golint: &str, driver: &str, answer: &str) -> (Harness, Output) {

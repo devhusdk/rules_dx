@@ -58,6 +58,7 @@ var ccKinds = map[string]rule.KindInfo{
 	QtTestKind:    common.LibraryKindInfo("modules", mocSrcs, mocHdrs, extraInputs),
 	BinaryKind:    common.LibraryKindInfo(extraInputs),
 	BenchKind:     common.LibraryKindInfo(extraInputs),
+	FuzzKind:      common.LibraryKindInfo(extraInputs),
 	QtBinaryKind:  common.LibraryKindInfo("modules", mocSrcs, extraInputs),
 	CudaKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
@@ -96,15 +97,15 @@ func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Report
 	}
 }
 
-var leafKinds = map[string]bool{TestKind: true, BinaryKind: true, BenchKind: true, CudaBenchKind: true, QtTestKind: true, QtBinaryKind: true, common.NodeAddonKind: true}
+var leafKinds = map[string]bool{TestKind: true, BinaryKind: true, BenchKind: true, FuzzKind: true, CudaBenchKind: true, QtTestKind: true, QtBinaryKind: true, common.NodeAddonKind: true}
 
 var indexKinds = []string{CudaKind, QtLibraryKind, QtModuleKind, QtRustKind}
 
 type ccLang struct {
 	*common.SingleLang
-	sourceIncludes map[label.Label][]string
-	undeclared     map[string]string
-	removed        []label.Label
+	libraryIncludes map[label.Label][]string
+	undeclared      map[string]string
+	removed         []label.Label
 }
 
 func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
@@ -137,7 +138,7 @@ func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Remot
 		matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: testMainName, Imp: from.Pkg}, languageName)
 		if len(matches) == 1 {
 			library := matches[0].Label
-			mainIncludes = l.sourceIncludes[label.New("", library.Pkg, library.Name)]
+			mainIncludes = l.libraryIncludes[label.New("", library.Pkg, library.Name)]
 			set.Projects = append(slices.Clip(set.Projects), library.Rel(from.Repo, from.Pkg).String())
 		} else {
 			for _, include := range set.Names {
@@ -150,7 +151,7 @@ func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Remot
 	}
 	if set, ok := raw.(common.ImportSet); ok && leafKinds[r.Kind()] && r.Attr("dynamic_deps") == nil {
 		set.Projects = slices.Clip(set.Projects)
-		for _, library := range l.implementations(c, ix, slices.Concat(set.Names, mainIncludes), from) {
+		for _, library := range l.implementations(c, ix, slices.Concat(set.Names, mainIncludes), r.AttrStrings("deps"), from) {
 			if !slices.Contains(set.Projects, library) {
 				set.Projects = append(set.Projects, library)
 			}
@@ -262,12 +263,12 @@ func isPlaced(name string) bool {
 }
 
 func NewLanguage() language.Language {
-	return &ccLang{sourceIncludes: map[label.Label][]string{}, SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	return &ccLang{libraryIncludes: map[label.Label][]string{}, SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		Kinds:        ccKinds,
 		DefsPackage:  "cc:defs.bzl",
-		ExtraKinds:   []string{CudaKind, CudaBinaryKind, CudaBenchKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, BenchKind, QtBinaryKind, QtModuleKind, QtRustKind, common.NodeAddonKind},
+		ExtraKinds:   []string{CudaKind, CudaBinaryKind, CudaBenchKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, BenchKind, FuzzKind, QtBinaryKind, QtModuleKind, QtRustKind, common.NodeAddonKind},
 		KindDefs: map[string]string{
 			common.NodeAddonKind: "@rules_dx//javascript:defs.bzl",
 			CudaKind:             "@rules_dx//cuda:defs.bzl",
@@ -565,6 +566,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 	}
 	dropGoneIncludeRoots(args)
 	args.RegularFiles = withoutUnbuildableSources(args, parsed, rep)
+	args.RegularFiles = withoutFuzzDrivers(args, parsed, rep)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -574,7 +576,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		DirName:      DirTargetName,
 		DefinesMain: func(content []byte) bool {
 			file := parsed.get(content)
-			return file.runs() && (len(qt.mains) == 0 || !file.drivesTests())
+			return file.fuzzes || file.runs() && (len(qt.mains) == 0 || !file.drivesTests())
 		},
 		MainRule: BinaryKind,
 		ParseImports: func(content []byte) []string {
@@ -605,7 +607,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			return nil
 		},
 		Binaries: &common.BinarySpec{
-			AltKinds:  []string{QtBinaryKind, BenchKind},
+			AltKinds:  []string{QtBinaryKind, BenchKind, FuzzKind},
 			Generated: common.GeneratedAndroidAttr,
 			Companion: isTextual,
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, content []byte, _ common.ParsedSource) error {
@@ -614,7 +616,9 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 					androidAttrs(r, parsed, one)
 				}
 				if existing.Rule == nil {
-					if parsed.get(content).benchmarks() {
+					if file := parsed.get(content); file.fuzzes && !file.main {
+						r.SetKind(FuzzKind)
+					} else if file.benchmarks() {
 						r.SetKind(BenchKind)
 					} else if usesQt(parsed, one) {
 						r.SetKind(QtBinaryKind)
@@ -681,6 +685,31 @@ func withoutUnbuildableSources(args language.GenerateArgs, parsed lexCache, rep 
 			return false
 		}
 		common.NoticeSkippedFile(path.Join(args.Rel, name), "is in no target: "+reason)
+		return true
+	})
+}
+
+func withoutFuzzDrivers(args language.GenerateArgs, parsed lexCache, rep common.Reporter) []string {
+	files := map[string]lexed{}
+	for _, name := range args.RegularFiles {
+		if !IsSource(name) {
+			continue
+		}
+		content, err := common.ReadOptional(filepath.Join(args.Dir, name))
+		if err != nil {
+			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+			continue
+		}
+		files[name] = parsed.get(content)
+	}
+	if !slices.ContainsFunc(slices.Collect(maps.Values(files)), func(file lexed) bool { return file.fuzzes }) {
+		return args.RegularFiles
+	}
+	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool {
+		if !files[name].drivesFuzzer() {
+			return false
+		}
+		common.NoticeSkippedFile(path.Join(args.Rel, name), "is in no target: it runs a fuzz harness without libFuzzer, and "+FuzzKind+" builds the harness with it")
 		return true
 	})
 }

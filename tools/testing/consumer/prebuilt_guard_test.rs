@@ -683,7 +683,7 @@ pub fn commands_analyse_without_cc(var: &str) {
         "an extension does not declare what it exports: {}",
         resolved.combined()
     );
-    let case = consumer("without_cc", GAZELLE_TOOLS);
+    let case = consumer("without_cc", &["gazelle", "gopackagesdriver"]);
     let external = external_dir(&case);
     let commands = command_roots("@rules_dx", &guard.commands);
     let patterns: Vec<&str> = commands.iter().map(String::as_str).collect();

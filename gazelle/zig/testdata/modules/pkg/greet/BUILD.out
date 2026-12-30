@@ -21,7 +21,6 @@ zig_test(
 zig_library(
     name = "build_script",
     main = "build.zig",
-    tags = ["no-typecheck"],
     visibility = ["//visibility:public"],
 )
 

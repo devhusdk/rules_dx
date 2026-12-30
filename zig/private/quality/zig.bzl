@@ -36,6 +36,15 @@ SHARD_SPECS = {
 
 _REACHED_ONLY = "it does not check a library on its own; nothing to do if a zig_binary or zig_test uses these files, otherwise add a zig_test that uses them"
 
+_BUILD_SCRIPT = "nothing to do; `zig build` compiles this file and dx does not run it"
+
+_library_hook = compile_check_hook("zig", unchecked = _REACHED_ONLY, included = "extra_srcs")
+_build_script_hook = compile_check_hook("zig", unchecked = _BUILD_SCRIPT, included = "extra_srcs")
+
+def _zig_hook(target, ctx, resolved, capability, what, shared):
+    is_build_script = [f.basename for f in ctx.rule.files.srcs] == ["build.zig"]
+    return (_build_script_hook if is_build_script else _library_hook)(target, ctx, resolved, capability, what, shared)
+
 def _zig_ast_check_hook(_target, _ctx, _resolved, _capability, _what, _shared):
     return real_context()
 
@@ -44,7 +53,7 @@ _CFG = real_config(
     shard_specs = SHARD_SPECS,
     shard = "zig",
     hook_order = ["zig", "zig_ast_check"],
-    context_hooks = {"zig": compile_check_hook("zig", unchecked = _REACHED_ONLY, included = "extra_srcs"), "zig_ast_check": _zig_ast_check_hook},
+    context_hooks = {"zig": _zig_hook, "zig_ast_check": _zig_ast_check_hook},
 )
 
 MEMBER = real_member(_CFG)

@@ -2124,6 +2124,7 @@ dx_pins.archive(
         "//patches:rules_d/compile_path_mapping.patch",
         "//patches:rules_d/library_member_names.patch",
         "//patches:rules_d/data_runfiles.patch",
+        "//patches:rules_d/compile_memory.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",

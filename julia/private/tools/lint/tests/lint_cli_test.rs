@@ -2,6 +2,7 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::assert_exit_code;
+    use dx_testing::serve::{Answer, ToolServer};
     use dx_testing::{env_file, resolve_runfiles};
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -137,6 +138,60 @@ mod tests {
         let stderr = String::from_utf8_lossy(&out.stderr);
         for name in ["no_such_key", "no_such_rule"] {
             assert!(stderr.contains(name), "{name}: {stderr}");
+        }
+    }
+
+    #[test]
+    fn one_server_answers_as_fresh_runs_do() {
+        let scratch = dx_test_scratch::tempdir("julia-lint-serve");
+        let dir = scratch.path().join("ünï 'code'");
+        fs::create_dir_all(&dir).unwrap();
+        let config = dir.join("mine.toml");
+        let report = dir.join("report.json");
+        fs::write(&config, "").unwrap();
+        let missing = dir.join("a \"b\" \\c\td\ne\u{1}ø.jl");
+        let mut sources: Vec<PathBuf> = FIXTURES
+            .iter()
+            .map(|fixture| {
+                let source = resolve_runfiles(&format!(
+                    "_main/julia/private/tools/lint/tests/testdata/{fixture}"
+                ));
+                let file = dir.join(fixture);
+                assert!(fs::copy(&source, &file).unwrap() > 0u64);
+                file
+            })
+            .collect();
+        sources.push(missing);
+        let mut command = Command::new(env_file("JULIA_LINT"));
+        let _command = command.env("TMPDIR", &dir);
+        let mut server = ToolServer::start(&mut command);
+        for source in &sources {
+            fs::write(&report, "").unwrap();
+            let out = lint(&dir, &report, &config, std::slice::from_ref(source));
+            let fresh = (
+                Answer {
+                    code: out.status.code().unwrap(),
+                    stdout: String::from_utf8(out.stdout).unwrap(),
+                    stderr: String::from_utf8(out.stderr).unwrap(),
+                },
+                fs::read_to_string(&report).unwrap(),
+            );
+            fs::write(&report, "").unwrap();
+            let work = dir.join("work");
+            let argv = [
+                "--root",
+                dir.to_str().unwrap(),
+                "--scratch",
+                work.to_str().unwrap(),
+                "--report",
+                report.to_str().unwrap(),
+                "--config",
+                config.to_str().unwrap(),
+                source.to_str().unwrap(),
+            ];
+            let answer = server.ask(&dir, &argv).unwrap();
+            let reused = (answer, fs::read_to_string(&report).unwrap());
+            assert_eq!(reused, fresh, "{}", source.display());
         }
     }
 

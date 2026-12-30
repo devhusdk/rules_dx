@@ -37,6 +37,8 @@ const RUNFILES: &[(&str, Runfiles)] = &[
 
 pub(super) const LATEXINDENT_CRUFT_REL: &str = ".dx-latexindent";
 
+const COMPILED_MODULES_EXISTING: Op =
+    Op::Set("RULES_JULIA_COMPILED_MODULES", Value::Text("existing"));
 const NO_COLOR: Op = Op::Set("NO_COLOR", Value::Text("1"));
 
 const SYSTEM32_PATH: Op = Op::WindowsSet("PATH", Value::System32);
@@ -84,11 +86,16 @@ const ROWS: &[Row] = &[
         tool: "docstrfmt",
     },
     Row {
-        ops: &[Op::Set(
-            "RULES_JULIA_COMPILED_MODULES",
-            Value::Text("existing"),
-        )],
+        ops: &[COMPILED_MODULES_EXISTING],
         tool: "jet",
+    },
+    Row {
+        ops: &[COMPILED_MODULES_EXISTING],
+        tool: "julia_format",
+    },
+    Row {
+        ops: &[COMPILED_MODULES_EXISTING],
+        tool: "julialint",
     },
     Row {
         ops: &[

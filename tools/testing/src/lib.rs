@@ -20,6 +20,7 @@ pub mod cli;
 pub mod exit_codes;
 pub mod http;
 pub mod js;
+pub mod serve;
 
 pub use checks::{
     assert_no_host_compiler, assert_valid_json, expect_absent, expect_contains, must, sha256_file,

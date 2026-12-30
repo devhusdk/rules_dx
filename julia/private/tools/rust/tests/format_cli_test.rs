@@ -3,6 +3,7 @@ mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::assert_exit_code;
     use dx_testing::env_file;
+    use dx_testing::serve::{Answer, ToolServer};
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
@@ -67,6 +68,44 @@ mod tests {
                 "{stderr}"
             );
             assert_eq!(fs::read_to_string(&file).unwrap(), BROKEN);
+        }
+    }
+
+    #[test]
+    fn one_server_answers_as_fresh_runs_do() {
+        let scratch = dx_test_scratch::tempdir("julia-format-serve");
+        let dir = scratch.path().join("ünï 'code'");
+        fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("a \"b\" \\c\td\ne\u{1}ø.jl");
+        let mut server = ToolServer::start(&mut Command::new(env_file("JULIA_FORMAT")));
+        let cases = [
+            (source(&dir, "clean", CLEAN), Some(CLEAN)),
+            (source(&dir, "dirty", DIRTY), Some(DIRTY)),
+            (source(&dir, "broken", BROKEN), Some(BROKEN)),
+            (missing, None),
+        ];
+        for (file, written) in &cases {
+            for mode in ["--check", "--apply"] {
+                let restore = || {
+                    if let Some(text) = written {
+                        fs::write(file, text).unwrap();
+                    }
+                };
+                restore();
+                let out = run(mode, &[file]);
+                let fresh = (
+                    Answer {
+                        code: out.status.code().unwrap(),
+                        stdout: text(&out.stdout),
+                        stderr: text(&out.stderr),
+                    },
+                    fs::read_to_string(file).ok(),
+                );
+                restore();
+                let answer = server.ask(&dir, &[mode, file.to_str().unwrap()]).unwrap();
+                let reused = (answer, fs::read_to_string(file).ok());
+                assert_eq!(reused, fresh, "{mode} {}", file.display());
+            }
         }
     }
 

@@ -5,7 +5,7 @@ load("@dart_analyzer_source_files_upstream//:source_packages.bzl", DART_ANALYZER
 load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT", "UNPUBLISHED")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
-load("//cli/prebuilt:tools.bzl", "ANY_HOST", "ARCHIVES", "JAR_TOOLS", "PREBUILT_TOOLS", "TOOLS", "archive_host", "asset_name", "deploy_jar", "released")
+load("//cli/prebuilt:tools.bzl", "ANY_HOST", "ARCHIVES", "JAR_TOOLS", "PREBUILT_TOOLS", "TOOLS", "archive_host", "asset_name", "deploy_jar", "released", "tool_host")
 load("//config:runtime_reset.bzl", "transition_settings")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -279,7 +279,7 @@ def _src(tool, key):
     return TOOLS[tool].source
 
 def recipe_keys(tool):
-    """Returns the platform keys tool's recipes build on: its own, or ANY_HOST for a platform-independent tool."""
+    """Returns the platform keys that name tool's recipes: its own, or ANY_HOST for a platform-independent tool."""
     return [ANY_HOST if key == "any" else key for key in TOOLS[tool].platforms]
 
 def recipe_name(tool, key):
@@ -366,14 +366,15 @@ def prebuilt_recipes(name):
     for tool in PREBUILT_TOOLS:
         family = FAMILIES.get(tool, "")
         for platform, key in zip(TOOLS[tool].platforms, recipe_keys(tool)):
-            linux = PLATFORMS[key]["os"] == "linux"
+            host = tool_host(tool, platform)
+            linux = PLATFORMS[host]["os"] == "linux"
             static = family in ["static", "haskell"] and linux
             build_features = ["fully_static_link"] if family == "haskell" and linux else []
-            ghc_mingw = family == "haskell" and PLATFORMS[key]["os"] == "windows"
+            ghc_mingw = family == "haskell" and PLATFORMS[host]["os"] == "windows"
             recipe = recipe_name(tool, key)
             settings = {k: str(v) for k, v in transition_settings(FIXED_SETTINGS).items()}
             if static:
-                settings["exec_platform"] = _exec_platforms(key)[0]
+                settings["exec_platform"] = _exec_platforms(host)[0]
             if build_features:
                 settings["features"] = "+" + ",".join(build_features)
             if ghc_mingw:
@@ -392,23 +393,23 @@ def prebuilt_recipes(name):
             _recipe(
                 name = recipe,
                 build = ":" + recipe + "_build",
-                exec_compatible_with = PLATFORMS[key]["libc"]["musl"]["constraints"] if static else [],
-                exec_platforms = _exec_platforms(key),
+                exec_compatible_with = PLATFORMS[host]["libc"]["musl"]["constraints"] if static else [],
+                exec_platforms = _exec_platforms(host),
                 tags = ["manual"],
                 # Why: a prebuilt is built only on the platform it is for.
-                target_compatible_with = platform_constraints(key),
+                target_compatible_with = platform_constraints(host),
             )
-            _fingerprint(recipe, asset_name(tool, platform), platform_constraints(key))
-            if released(key):
+            _fingerprint(recipe, asset_name(tool, platform), platform_constraints(host))
+            if released(host):
                 _pin_tests(
                     recipe = recipe,
                     asset = asset_name(tool, platform),
                     pin_name = tool,
                     platform = platform,
                     # Why: a prebuilt is built only on the platform it is for.
-                    target_compatible_with = platform_constraints(key),
+                    target_compatible_with = platform_constraints(host),
                 )
-            by_key.setdefault(key, {})[":" + recipe] = tool
+            by_key.setdefault(host, {})[":" + recipe] = tool
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
             host = archive_host(platform)

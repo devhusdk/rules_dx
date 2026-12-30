@@ -84,6 +84,7 @@ rust_library(
         "src/parsers/ocaml_compile.rs",
         "src/parsers/opa.rs",
         "src/parsers/ormolu.rs",
+        "src/parsers/perlc.rs",
         "src/parsers/pkl.rs",
         "src/parsers/pkl_lsp.rs",
         "src/parsers/pmd.rs",

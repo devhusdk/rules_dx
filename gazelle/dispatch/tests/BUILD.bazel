@@ -12,7 +12,7 @@ load("//fsharp:defs.bzl", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_test")
 load("//haskell:defs.bzl", "haskell_test")
 load("//java:defs.bzl", "java_bench", "java_test")
-load("//javascript:defs.bzl", "javascript_test")
+load("//javascript:defs.bzl", "deno_test", "javascript_test")
 load("//julia:defs.bzl", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_test")
 load("//lua:defs.bzl", "lua_test")
@@ -70,6 +70,11 @@ default_attrs(
             "dart_test",
             dart_test,
             {"srcs": ["demo_test.dart"]},
+        ),
+        (
+            "deno_test",
+            deno_test,
+            {"srcs": ["demo_test.ts"]},
         ),
         (
             "elixir_test",

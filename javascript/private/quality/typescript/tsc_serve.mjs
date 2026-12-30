@@ -1,0 +1,181 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire, Module } from "node:module";
+import { availableParallelism, totalmem } from "node:os";
+import { dirname, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { format } from "node:util";
+
+const MOST_HELD_PER_MILLE = 500;
+const MOST_WORKERS = 4;
+const PER_MILLE = 1000;
+const DECLARATION = /\.d(\.[^./\\]+)?\.[cm]?ts$/;
+
+const parsed = new Map();
+let settings;
+
+const reuse = (parse, args) => {
+	const [fileName, sourceText, language, ...rest] = args;
+	if (settings === undefined || !DECLARATION.test(fileName)) {
+		return parse(...args);
+	}
+	const key = JSON.stringify([
+		fileName,
+		settings,
+		typeof language === "object"
+			? [
+					language.languageVersion,
+					language.impliedNodeFormat,
+					language.jsDocParsingMode,
+				]
+			: language,
+		...rest,
+	]);
+	let found = parsed.get(key);
+	if (found?.sourceText !== sourceText) {
+		found = {
+			sourceText,
+			file: parse(...args),
+		};
+		parsed.set(key, found);
+	}
+	return found.file;
+};
+
+const under = (value, create) => {
+	const outer = settings;
+	settings = value;
+	try {
+		return create();
+	} finally {
+		settings = outer;
+	}
+};
+
+const WRAPPERS = [
+	[
+		"function createSourceFile(fileName, sourceText, languageVersionOrOptions, setParentNodes = false, scriptKind) {",
+		`function createSourceFile(fileName, sourceText, languageVersionOrOptions, setParentNodes = false, scriptKind) {
+  return globalThis.dxTsc.reuse(dxParseSourceFile, [fileName, sourceText, languageVersionOrOptions, setParentNodes, scriptKind]);
+}
+function dxParseSourceFile(fileName, sourceText, languageVersionOrOptions, setParentNodes, scriptKind) {`,
+	],
+	[
+		"function createProgram(_rootNamesOrOptions, _options, _host, _oldProgram, _configFileParsingDiagnostics) {",
+		`function createProgram(_rootNamesOrOptions, _options, _host, _oldProgram, _configFileParsingDiagnostics) {
+  const options = isArray(_rootNamesOrOptions) ? _options : _rootNamesOrOptions.options;
+  return globalThis.dxTsc.under(
+    sourceFileAffectingCompilerOptions.map((option) => options[option.name]),
+    () => dxCreateProgram(_rootNamesOrOptions, _options, _host, _oldProgram, _configFileParsingDiagnostics),
+  );
+}
+function dxCreateProgram(_rootNamesOrOptions, _options, _host, _oldProgram, _configFileParsingDiagnostics) {`,
+	],
+];
+
+const persists = () => process.argv.includes("--persistent_worker");
+
+export function loadTypeScript(from) {
+	const require = createRequire(from);
+	const file = require.resolve("typescript/lib/typescript.js");
+	if (!persists()) {
+		return require(file);
+	}
+	let source = readFileSync(file, "utf8");
+	for (const [declaration, wrapper] of WRAPPERS) {
+		const pieces = source.split(declaration);
+		if (pieces.length !== 2) {
+			throw new Error(
+				`tsc_serve: ${file} declares ${pieces.length - 1} times, not once: ${declaration}`,
+			);
+		}
+		source = pieces.join(wrapper);
+	}
+	globalThis.dxTsc = { reuse, under };
+	const loaded = new Module(file);
+	loaded.filename = file;
+	loaded.paths = Module._nodeModulePaths(dirname(file));
+	loaded._compile(source, file);
+	return loaded.exports;
+}
+
+const capture = (stream) => {
+	const { write } = stream;
+	const chunks = [];
+	stream.write = (chunk, encoding, done) => {
+		chunks.push(
+			Buffer.from(chunk, typeof encoding === "string" ? encoding : "utf8"),
+		);
+		(typeof encoding === "function" ? encoding : done)?.();
+		return true;
+	};
+	return () => {
+		stream.write = write;
+		return Buffer.concat(chunks);
+	};
+};
+
+const expanded = (args) =>
+	args.flatMap((arg) => {
+		const file = resolve(process.env.JS_BINARY__EXECROOT ?? ".", arg.slice(1));
+		return arg.startsWith("@") && existsSync(file)
+			? readFileSync(file, "utf8").split("\n").slice(0, -1)
+			: [arg];
+	});
+
+function answer(compile, [stdoutFlag, stdout, statusFlag, status, ...args]) {
+	if (stdoutFlag !== "--stdout" || statusFlag !== "--exit-code-out") {
+		throw new Error(
+			"tsc_serve: expected --stdout <file> --exit-code-out <file>",
+		);
+	}
+	const out = capture(process.stdout);
+	const err = capture(process.stderr);
+	let code;
+	try {
+		code = compile(args);
+	} catch (error) {
+		process.stderr.write(format("%s\n", error.stack ?? error));
+		code = 1;
+	}
+	const output = out();
+	const errors = err().toString("utf8");
+	const execroot = process.env.JS_BINARY__EXECROOT;
+	writeFileSync(resolve(execroot, stdout), output);
+	writeFileSync(resolve(execroot, status), String(code));
+	return errors;
+}
+
+const bound = () => {
+	const most =
+		MOST_HELD_PER_MILLE / Math.min(availableParallelism(), MOST_WORKERS);
+	if ((process.memoryUsage.rss() * PER_MILLE) / totalmem() > most) {
+		parsed.clear();
+	}
+};
+
+export async function serve(compile) {
+	const args = process.argv.slice(2);
+	if (!persists()) {
+		const request = expanded(args);
+		if (request[0] === "--stdout") {
+			process.stderr.write(answer(compile, request));
+		} else {
+			process.exitCode = compile(args);
+		}
+		return;
+	}
+	const reply = process.stdout.write.bind(process.stdout);
+	for await (const line of createInterface({ input: process.stdin })) {
+		const { arguments: request, requestId = 0 } = JSON.parse(line);
+		let exitCode = 0;
+		let output;
+		try {
+			output = answer(compile, request);
+		} catch (error) {
+			exitCode = 1;
+			output = error.stack;
+		}
+		bound();
+		reply(`${JSON.stringify({ exitCode, output, requestId })}\n`);
+	}
+}

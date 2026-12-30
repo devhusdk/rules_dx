@@ -6,6 +6,20 @@ visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
+        id = "perlc",
+        suppressions = unguarded(["no warnings"], "perlcritic reports it as TestingAndDebugging::ProhibitNoWarnings."),
+        adapters = {"typecheck": ["perl"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["perl"],
+                context = "target_coupled",
+                family = "perl",
+                fix = "check_only",
+            ),
+        ],
+    ),
+    tool(
         id = "perlcritic",
         suppressions = own_guard("perl_guard"),
         adapters = {"lint": ["perl"]},

@@ -7,12 +7,15 @@ mod proxy;
 mod remote_file;
 mod rewrites;
 mod ring_provider;
+mod throttle;
 
 #[cfg(test)]
 mod lib_tests;
 
 use alloc::sync::Arc;
 use core::fmt;
+use core::num::NonZeroUsize;
+use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _};
@@ -31,6 +34,8 @@ use proxy::Proxies;
 use std::env;
 use std::fs;
 use std::thread;
+use throttle::{Refusal, Throttles};
+use ureq::http::StatusCode;
 use ureq::tls;
 
 pub use proxy::{ProxyInUse, proxy_in_use};
@@ -122,6 +127,7 @@ pub struct Client {
     proxies: Proxies,
     rewrites: Rewrites,
     settings: Settings,
+    throttles: Throttles,
 }
 
 impl Client {
@@ -130,6 +136,48 @@ impl Client {
         let mut body = Vec::new();
         self.stream(url, headers, limit, &mut body)?;
         Ok(body)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn bytes_of_all(&self, urls: &[String], limit: u64) -> Vec<Result<Vec<u8>, Error>> {
+        let workers = thread::available_parallelism().unwrap_or(NonZeroUsize::MIN);
+        self.bytes_by(workers, urls, limit)
+    }
+
+    fn bytes_by(
+        &self,
+        workers: NonZeroUsize,
+        urls: &[String],
+        limit: u64,
+    ) -> Vec<Result<Vec<u8>, Error>> {
+        let next = AtomicUsize::new(0);
+        let mut answers: Vec<_> = thread::scope(|scope| {
+            let running: Vec<_> = core::iter::repeat_with(|| {
+                scope.spawn(|| {
+                    let mut own = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(url) = urls.get(index) else {
+                            return own;
+                        };
+                        own.push((index, self.throttled_bytes(url, limit)));
+                    }
+                })
+            })
+            .take(workers.get().min(urls.len()))
+            .collect();
+            running
+                .into_iter()
+                .flat_map(|worker| {
+                    worker
+                        .join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                })
+                .collect()
+        });
+        answers.sort_by_key(|&(index, _)| index);
+        answers.into_iter().map(|(_, answer)| answer).collect()
     }
 
     fn call(
@@ -147,6 +195,17 @@ impl Client {
             url: url.to_owned(),
             code: status.as_u16(),
         };
+        if matches!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE
+        ) {
+            let after = response
+                .headers()
+                .get("Retry-After")
+                .and_then(|value| value.to_str().ok()?.parse().ok())
+                .map(Duration::from_secs);
+            return Err(Failure::Throttled(error, Refusal { after, status }));
+        }
         Err(if retryable(status.as_u16()) {
             Failure::Transient(error)
         } else {
@@ -297,6 +356,42 @@ impl Client {
         Self::with_env(settings, |name| env::var(name).ok())
     }
 
+    fn receive(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        limit: u64,
+        sink: &mut dyn Sink,
+    ) -> Result<(), Failure> {
+        let store_failed = |error: &io::Error| {
+            Failure::Final(Error::Write {
+                url: url.to_owned(),
+                message: error.to_string(),
+            })
+        };
+        sink.restart().map_err(|error| store_failed(&error))?;
+        let response = self.call(Method::Get, url, headers)?;
+        let mut reader = response
+            .into_body()
+            .into_with_config()
+            .limit(limit)
+            .reader();
+        let mut buf = vec![0u8; CHUNK];
+        loop {
+            let read = match reader.read(&mut buf) {
+                Ok(0) => return Ok(()),
+                Ok(read) => read,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(classify(url, &ureq::Error::from(error))),
+            };
+            let Some(chunk) = buf.get(..read) else {
+                return Err(store_failed(&io::ErrorKind::InvalidData.into()));
+            };
+            sink.write_all(chunk)
+                .map_err(|error| store_failed(&error))?;
+        }
+    }
+
     fn request(
         &self,
         method: Method,
@@ -399,10 +494,12 @@ impl Client {
             match attempt() {
                 Ok(value) => return Ok(value),
                 Err(Failure::Final(error)) => return Err(error),
-                Err(Failure::Transient(error)) if tries >= self.settings.attempts => {
+                Err(Failure::Transient(error) | Failure::Throttled(error, _))
+                    if tries >= self.settings.attempts =>
+                {
                     return Err(error);
                 }
-                Err(Failure::Transient(_)) => {
+                Err(Failure::Transient(_) | Failure::Throttled(..)) => {
                     thread::sleep(backoff);
                     backoff = backoff.saturating_mul(2).min(self.settings.max_backoff);
                     tries += 1;
@@ -432,8 +529,10 @@ impl Client {
             match self.exchange(method, url, headers, Body::Empty, keep) {
                 Ok(response) if last || !retryable(response.status) => return Ok(response),
                 Err(Failure::Final(error)) => return Err(error),
-                Err(Failure::Transient(error)) if last => return Err(error),
-                Ok(_) | Err(Failure::Transient(_)) => {}
+                Err(Failure::Transient(error) | Failure::Throttled(error, _)) if last => {
+                    return Err(error);
+                }
+                Ok(_) | Err(Failure::Transient(_) | Failure::Throttled(..)) => {}
             }
             thread::sleep(backoff);
             backoff = backoff.saturating_mul(2).min(self.settings.max_backoff);
@@ -455,45 +554,21 @@ impl Client {
         limit: u64,
         sink: &mut dyn Sink,
     ) -> Result<(), Error> {
-        self.each_url(url, |url| self.stream_one(url, headers, limit, sink))
+        self.each_url(url, |url| {
+            self.retrying(|| self.receive(url, headers, limit, sink))
+        })
     }
 
-    fn stream_one(
-        &self,
-        url: &str,
-        headers: &[(&str, &str)],
-        limit: u64,
-        sink: &mut dyn Sink,
-    ) -> Result<(), Error> {
-        let store_failed = |error: &io::Error| {
-            Failure::Final(Error::Write {
-                url: url.to_owned(),
-                message: error.to_string(),
+    fn throttled_bytes(&self, url: &str, limit: u64) -> Result<Vec<u8>, Error> {
+        let mut body = Vec::new();
+        self.each_url(url, |url| {
+            self.retrying(|| {
+                self.throttles.pass(url, &self.settings, || {
+                    self.receive(url, &[], limit, &mut body)
+                })
             })
-        };
-        self.retrying(|| {
-            sink.restart().map_err(|error| store_failed(&error))?;
-            let response = self.call(Method::Get, url, headers)?;
-            let mut reader = response
-                .into_body()
-                .into_with_config()
-                .limit(limit)
-                .reader();
-            let mut buf = vec![0u8; CHUNK];
-            loop {
-                let read = match reader.read(&mut buf) {
-                    Ok(0) => return Ok(()),
-                    Ok(read) => read,
-                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(error) => return Err(classify(url, &ureq::Error::from(error))),
-                };
-                let Some(chunk) = buf.get(..read) else {
-                    return Err(store_failed(&io::ErrorKind::InvalidData.into()));
-                };
-                sink.write_all(chunk)
-                    .map_err(|error| store_failed(&error))?;
-            }
-        })
+        })?;
+        Ok(body)
     }
 
     #[inline]
@@ -540,6 +615,7 @@ impl Client {
             proxies,
             settings,
             rewrites: Rewrites::default(),
+            throttles: Throttles::default(),
         })
     }
 
@@ -633,13 +709,14 @@ impl Response {
 
 enum Failure {
     Final(Error),
+    Throttled(Error, Refusal),
     Transient(Error),
 }
 
 impl Failure {
     fn into_error(self) -> Error {
         match self {
-            Self::Transient(error) | Self::Final(error) => error,
+            Self::Transient(error) | Self::Throttled(error, _) | Self::Final(error) => error,
         }
     }
 }

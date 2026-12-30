@@ -3,7 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use dx_audit::license_detect::{LicenseDetector, LicenseFile};
+use dx_audit::license_detect::{Detected, LicenseDetector, LicenseFile};
 use dx_audit::locks::{BazelInput, BazelSource};
 use dx_error::DxError;
 use dx_plan::plan;
@@ -410,10 +410,14 @@ impl ModuleSources<'_> {
             match license_texts(&external.join(&module.repository), module.input) {
                 Ok(texts) => {
                     let kinds = declared.get(&module.repository).unwrap_or(&none);
+                    let Detected {
+                        candidates,
+                        license,
+                    } = detector.detect(kinds, &texts.files, texts.readme.as_deref());
                     let found = ModuleLicense {
-                        candidates: detector.candidates(kinds, &texts.files),
+                        candidates,
                         has_text: !texts.files.is_empty(),
-                        license: detector.conclude(kinds, &texts.files, texts.readme.as_deref()),
+                        license,
                     };
                     let _replaced = licenses.found.insert(key, found);
                 }

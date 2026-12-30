@@ -222,6 +222,7 @@ single_version_override(
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:prebuilt_runtimes_fingerprint.patch",
         "//patches/llvm:prebuilt_runtimes_native_key.patch",
+        "//patches/llvm:prebuilt_runtimes_unpublished.patch",
         "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
@@ -2300,6 +2301,7 @@ dx_pins.archive(
         "//patches:rules_julia/image_host_facts.patch",
         "//patches:rules_julia/anchored_tree.patch",
         "//patches:rules_julia/data_runfiles.patch",
+        "//patches:rules_julia/cross_image.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -3918,6 +3920,7 @@ single_version_override(
         "//patches/rules_py:hub_workspace_members.patch",
         "//patches/rules_py:dep_group_repeated_include.patch",
         "//patches/rules_py:pytest_main_named_files.patch",
+        "//patches/rules_py:pytest_main_runfiles_config.patch",
         "//patches/rules_py:builtin_wheel_patch.patch",
         "//patches/rules_py:package_metadata.patch",
         "//patches/rules_py:mtree_no_readlink_on_windows.patch",
@@ -4391,6 +4394,11 @@ crate.annotation(
 )
 crate.annotation(
     crate = "sha2",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
+    crate = "spdx",
     repositories = ["dx_crates"],
     rustc_flags = ["-Copt-level=3"],
 )

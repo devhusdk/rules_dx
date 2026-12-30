@@ -63,6 +63,7 @@ use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::process;
 use std::sync::Arc;
+use std::sync::LazyLock;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 use std::time::UNIX_EPOCH;
@@ -94,6 +95,7 @@ impl Write for Captured {
 struct BinaryQueryRunner {
     bazel_runs: AtomicUsize,
     quiet: bool,
+    registries: LazyLock<Option<Client>>,
     runner: BinaryLauncher,
 }
 
@@ -102,12 +104,16 @@ impl QueryRunner for BinaryQueryRunner {
         self.bazel_runs.load(Ordering::Relaxed)
     }
 
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+    fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
         const LIMIT: u64 = 16 * 1024 * 1024;
-        Client::new(Settings::default())
-            .ok()?
-            .bytes(url, &[], LIMIT)
-            .ok()
+        let Some(client) = self.registries.as_ref() else {
+            return vec![None; urls.len()];
+        };
+        client
+            .bytes_of_all(urls, LIMIT)
+            .into_iter()
+            .map(Result::ok)
+            .collect()
     }
 
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
@@ -709,6 +715,7 @@ fn run() -> i32 {
     let bazel_query_runner = BinaryQueryRunner {
         bazel_runs: AtomicUsize::new(0),
         quiet: invocation.quiet,
+        registries: LazyLock::new(|| Client::new(Settings::default()).ok()),
         runner: BinaryLauncher::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();

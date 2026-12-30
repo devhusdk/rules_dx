@@ -195,6 +195,7 @@ The flag is `tool_<name>`, except that `errcheck`, `govet` and `staticcheck` sha
 | `phpcs`            | Lint PHP                                                                                                |                                   |
 | `phpstan`          | Typecheck PHP                                                                                           |                                   |
 | `perltidy`         | Format Perl                                                                                             |                                   |
+| `perlc`            | Typecheck Perl with `perl -c`                                                                           |                                   |
 | `perlcritic`       | Lint Perl                                                                                               |                                   |
 | `stylua`           | Format Lua                                                                                              |                                   |
 | `selene`           | Lint Lua                                                                                                | `windows_arm64`                   |
@@ -232,6 +233,8 @@ The flag is `tool_<name>`, except that `errcheck`, `govet` and `staticcheck` sha
 Each ignore comment needs a rule and a reason: `@phpstan-ignore return.type (why)`, comma-separated for several.
 
 ### Perl
+
+`perlc` compiles each file with `perl -c`. **This runs code**: `BEGIN` blocks and `use` statements execute. It runs on a copy of the sources, with the network blocked where Bazel has a sandbox. Windows has no sandbox. See [the Perl README](https://github.com/devhusdk/rules_dx/blob/main/perl/README.md#type-check) to turn it off for one target.
 
 `perlcritic` also fails on:
 

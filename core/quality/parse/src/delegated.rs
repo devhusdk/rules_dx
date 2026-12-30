@@ -20,6 +20,7 @@ use quality_adapter::parsers::ldc::parse_ldc;
 use quality_adapter::parsers::msvc_syntax::parse_msvc_syntax;
 use quality_adapter::parsers::nvcc_syntax::parse_nvcc_syntax;
 use quality_adapter::parsers::ocaml_compile::parse_ocaml_compile;
+use quality_adapter::parsers::perlc::parse_perlc;
 use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint_report};
 use quality_adapter::parsers::roslyn::{
     UNUSED_REFERENCE_RULE, parse_csc, parse_roslyn, parse_unused_references,
@@ -276,6 +277,13 @@ pub fn findings(
             exit_prefix: "dx-elixirc",
             parse: parse_elixirc,
             what: "elixirc output",
+        }),
+        "perlc" => pivots(&PivotLog {
+            aspect: "Perl",
+            compiler: "perl -c",
+            exit_prefix: "dx-perlc",
+            parse: parse_perlc,
+            what: "perl -c output",
         }),
         "erlc" => pivots(&PivotLog {
             aspect: "Erlang",

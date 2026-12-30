@@ -66,7 +66,10 @@ fn each_deno_project_with_a_lock_gets_one_hub_once() {
     write(dir.path(), "stray/deno.lock", "{}").unwrap();
     let first = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
     let lock = |name: &str, label: &str| {
-        tag("lock", vec![("name", string(name)), ("lock", string(label))])
+        tag(
+            "lock",
+            vec![("name", string(name)), ("lock", string(label))],
+        )
     };
     assert_eq!(
         planned(&first),
@@ -75,10 +78,10 @@ fn each_deno_project_with_a_lock_gets_one_hub_once() {
             &hub_block("npm", vec![], &[]).extension,
             "deno",
             vec![
-                lock("deno_deps", "//:deno.lock"),
-                lock("deno_deps_tools_check", "//tools/check:deno.lock"),
+                lock("deno", "//:deno.lock"),
+                lock("deno_tools_check", "//tools/check:deno.lock"),
             ],
-            &["deno_deps", "deno_deps_tools_check"]
+            &["deno", "deno_tools_check"]
         )]
     );
     write(dir.path(), MODULE_FILE, &first.edit.expect("an edit").new).unwrap();

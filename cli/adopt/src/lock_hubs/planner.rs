@@ -39,12 +39,12 @@ const FLUTTER_EXTENSION: &str = "@rules_dx//flutter:extensions.bzl";
 const ISOLATED_USES: &str = "--experimental_isolated_extension_usages";
 const NPMRC: &str = ".npmrc";
 const DENO_CONFIGS: [&str; 2] = ["deno.json", "deno.jsonc"];
-const DENO_LOCK: &str = "deno.lock";
 
 pub(super) fn lock_tag_ecosystems() -> impl Iterator<Item = &'static str> {
     dx_families::hubs()
         .iter()
         .filter(|hub| hub.tag.as_deref() == Some("lock") || hub.lock_attr.is_some())
+        .filter(|hub| hub.ecosystem != "deno")
         .map(|hub| hub.ecosystem.as_str())
 }
 
@@ -831,28 +831,20 @@ impl Planner<'_> {
     }
 
     fn deno(&mut self) -> Result<(), AdoptError> {
-        let mut deno = Hub::default();
-        "deno".clone_into(&mut deno.ecosystem);
-        deno.extension.clone_from(&hub_of("npm")?.extension);
-        "deno_deps".clone_into(&mut deno.hub);
-        deno.lock = Some(DENO_LOCK.to_owned());
+        let deno = hub_of("deno")?;
+        let lock_file = lock_of("deno")?;
         let npm_manifest = manifest_of("npm")?;
         let mut wired: Vec<String> = Vec::new();
         let mut names: Vec<String> = Vec::new();
         for file in self.files {
-            for (binding, _) in file.hub_bindings(&deno.extension, deno.extension_name()) {
-                for call in file.calls_named(&format!("{binding}.lock")) {
-                    names.extend(call.str("name").map(str::to_owned));
-                    wired.extend(
-                        call.str("lock")
-                            .and_then(|lock| dx_module_bazel::label_path(lock).ok()),
-                    );
-                }
+            for wiring in file.deno_locks().map_err(refuse)? {
+                names.push(wiring.name.to_owned());
+                wired.extend(dx_module_bazel::label_path(wiring.lock).ok());
             }
         }
         let mut groups = Vec::new();
-        for dir in self.lock_dirs(DENO_LOCK, DENO_LOCK)? {
-            let lock = in_dir(&dir, DENO_LOCK);
+        for dir in self.lock_dirs(lock_file, lock_file)? {
+            let lock = in_dir(&dir, lock_file);
             if wired.contains(&lock)
                 || self.exists(&in_dir(&dir, npm_manifest))
                 || !DENO_CONFIGS
@@ -863,15 +855,15 @@ impl Planner<'_> {
             }
             let hub = self.free_hub_name(&deno.hub, &dir, &names);
             let label = if dir.is_empty() {
-                root_label(DENO_LOCK)
+                root_label(lock_file)
             } else {
-                dir_label(&dir, DENO_LOCK)
+                dir_label(&dir, lock_file)
             };
             let attributes = vec![("name", string(&hub)), ("lock", string(&label))];
             names.push(hub.clone());
             groups.push((hub, vec![tag("lock", attributes)]));
         }
-        self.add_free(&deno, groups)
+        self.add_free(deno, groups)
     }
 
     fn maven(&mut self) -> Result<(), AdoptError> {

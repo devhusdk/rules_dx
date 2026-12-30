@@ -273,7 +273,8 @@ dx_hello_output_test(
     name = "cublas_output_test",
     binary = "//cuda/tests/fixtures/cublas:cublas_app",
     expected = "cublas saxpy n=1024 sum=1048576",
-    target_compatible_with = CUDA_COMPATIBLE_WITH,
+    # Why: cublas_app does not start on Windows, a DLL is missing (#23355).
+    target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
 )
 
 component_sources_test(
@@ -533,15 +534,6 @@ cuda_component_library(
     component_name = "cublas",
     tags = ["manual"],
     target_compatible_with = CUDA_COMPATIBLE_WITH,
-)
-
-cc_toolchain_test(
-    name = "msvc_cublas_output_test",
-    size = "small",
-    compiler = "msvc",
-    # Why: MSVC exists for Windows only.
-    target_compatible_with = ["@platforms//os:windows"],
-    test = ":cublas_output_test",
 )
 
 cc_toolchain_test(

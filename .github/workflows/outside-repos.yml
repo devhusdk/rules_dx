@@ -2,7 +2,7 @@
 name: outside-repos
 on:
   push:
-    branches: [claude/outside-repos-windows-tmp2]
+    branches: [claude/outside-repos-windows-tmp3]
 permissions:
   contents: read
 env:
@@ -89,6 +89,14 @@ jobs:
             done
             echo "== bazel-out"
             du -m -d 6 /c/bz/*/execroot/_main/bazel-out | sort -rn | head -80
+            echo "== jmh and java tools"
+            for d in /c/bz/*/execroot/_main/bazel-out/wx-fastbuild/bin/okio/jvm/jmh /c/bz/*/execroot/_main/bazel-out/wx-fastbuild-exec/bin/external/rules_dx+/java/private; do
+              du -a -m -d 6 "$d" | sort -rn | head -60 || true
+            done
+            echo "== llvm links"
+            for r in /c/bz/*/external/*llvm-toolchain-minimal-windows-*; do
+              echo "$r"; du -sm -L "$r/bin"; fsutil hardlink list "$(cygpath -w "$r/bin/llvm.exe")" | wc -l
+            done
             echo "== big files"
             find /c/bz -xdev -type f -size +20M -printf '%s\t%p\n' | sort -rn > "$RUNNER_TEMP/big.txt" || true
             head -80 "$RUNNER_TEMP/big.txt"

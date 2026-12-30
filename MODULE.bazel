@@ -1175,6 +1175,8 @@ register_toolchains("//core/exec:all")
 
 register_toolchains("//config/toolchains:all")
 
+register_toolchains("//swift/private/platforms:all")
+
 dev_cc = use_extension("//cc:extensions.bzl", "cc", dev_dependency = True)
 use_repo(dev_cc, "dx_gcc_linux_x86_64_16_2_0")
 
@@ -1310,9 +1312,6 @@ dx_licenses_dev.accept(ids = [
     "windows-sdk-buildtools",
 ])
 
-sbom_schemas = use_extension("//cli/sbom/schema:extensions.bzl", "sbom_schemas")
-use_repo(sbom_schemas, "dx_sbom_schemas")
-
 permissive_licenses = use_extension("//cli/audit/permissive:extensions.bzl", "permissive_licenses")
 use_repo(permissive_licenses, "dx_blueoak_licenses")
 
@@ -1329,7 +1328,7 @@ inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", 
 use_repo(inventory_texts, "dx_inventory_texts")
 
 dx_pins = use_extension("//core/private:pins_extension.bzl", "dx_pins")
-use_repo(dx_pins, "dx_pins_data")
+use_repo(dx_pins, "dx_file_schemas", "dx_pins_data", "dx_sbom_schemas")
 
 dx_pins.pin(
     name = "dx_sorbet",
@@ -1446,9 +1445,13 @@ dx_pins.data(
     name = "dx_bep",
     pins = "//cli/bep/proto:pins.json",
 )
-dx_pins.data(
-    name = "dx_sbom",
+dx_pins.files(
+    name = "dx_sbom_schemas",
     pins = "//cli/sbom/schema:pins.json",
+)
+dx_pins.files(
+    name = "dx_file_schemas",
+    pins = "//core/quality/schema_check/schemas:pins.json",
 )
 dx_pins.data(
     name = "dx_jammy",
@@ -2214,6 +2217,7 @@ dx_pins.archive(
         "//patches:rules_haskell/shared_link_no_pie.patch",
         "//patches:rules_haskell/preprocessor_path.patch",
         "//patches:rules_haskell/unversioned_version_macros.patch",
+        "//patches:rules_haskell/relative_libdir.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -4163,11 +4167,6 @@ dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
     lock = "//core/quality/tools/python/pytest_deps:uv.lock",
     pyproject = "//core/quality/tools/python/pytest_deps:pyproject.toml",
-)
-dx_quality_uv.project(
-    hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/sqlfluff_deps:uv.lock",
-    pyproject = "//core/quality/tools/python/sqlfluff_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",

@@ -358,7 +358,17 @@ Without a schema, lint runs only rules that need none, and typecheck gives a `no
 
 ### JSON, YAML and TOML schemas
 
-`dx typecheck` checks a file against the JSON Schema it names, a file in your repo given by a relative path. Files that name none are not checked, nor are Helm `templates/`.
+`dx typecheck` checks a file against the JSON Schema it names, a file in your repo given by a relative path. Helm `templates/` are not checked.
+
+These files are checked without naming a schema. A schema you name replaces the built-in one.
+
+| File                                                                                                | Checked as            |
+| --------------------------------------------------------------------------------------------------- | --------------------- |
+| `action.yml`, `action.yaml` at the repository root or under `.github/actions/`                      | GitHub Actions action |
+| `.github/dependabot.yml`, `.github/dependabot.yaml`                                                 | Dependabot settings   |
+| `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml`, and `.override.` copies | Compose file          |
+
+Any other file that names no schema is not checked. Name one like this:
 
 | File                | How it names a schema                                                                                |
 | ------------------- | ---------------------------------------------------------------------------------------------------- |

@@ -51,10 +51,7 @@ json_library(
 
 starlark_library(
     name = "starlark_files",
-    srcs = [
-        "BUILD.bazel",
-        "extensions.bzl",
-    ],
+    srcs = ["BUILD.bazel"],
 )
 
 toml_library(

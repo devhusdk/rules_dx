@@ -324,7 +324,7 @@ def image_unit_tests(name):
     )
 
 def image_propagation_tests(name):
-    """Checks that every target of an image gets its testonly and target_compatible_with."""
+    """Checks that every target of an image gets its tags, testonly and target_compatible_with."""
     subject = name + "_subject"
     oci_image_from_binary(
         name = subject,
@@ -350,11 +350,11 @@ def image_propagation_tests(name):
         size = "small",
         mode = "unit",
         checks = [expect_equal(
-            "targets without testonly or target_compatible_with",
+            "targets without the manual tag, testonly or target_compatible_with",
             sorted([
                 target
                 for target, rule in native.existing_rules().items()
-                if target.startswith(subject) and "owner_compatible_with" not in rule and (not rule.get("testonly") or incompatible not in [str(label) for label in rule.get("target_compatible_with") or []])
+                if target.startswith(subject) and "owner_compatible_with" not in rule and ("manual" not in rule["tags"] or not rule.get("testonly") or incompatible not in [str(label) for label in rule.get("target_compatible_with") or []])
             ]),
             [],
         )],

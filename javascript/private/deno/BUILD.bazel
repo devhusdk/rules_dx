@@ -18,7 +18,6 @@ starlark_library(
         "toolchain.bzl",
     ],
     visibility = ["//javascript:__subpackages__"],
-    deps = ["@hermetic_launcher//launcher:lib_bzl"],
 )
 
 javascript_library(

@@ -1,9 +1,15 @@
 #include <ruby.h>
 #include <ruby/version.h>
 
-static VALUE builder(VALUE self) { return rb_utf8_str_new_cstr("cmake"); }
+RUBY_FUNC_EXPORTED void Init_cmake_probe(void);
+
+static VALUE builder(VALUE self) {
+  (void)self;
+  return rb_utf8_str_new_cstr("cmake");
+}
 
 static VALUE headers(VALUE self) {
+  (void)self;
   return rb_sprintf("%d.%d", RUBY_API_VERSION_MAJOR, RUBY_API_VERSION_MINOR);
 }
 

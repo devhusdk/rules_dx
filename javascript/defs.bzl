@@ -24,6 +24,7 @@ load(
     _javascript_web_app = "javascript_web_app",
     _javascript_web_bundle = "javascript_web_bundle",
 )
+load("//javascript/private/deno:defs.bzl", _deno_library = "deno_library", _deno_test = "deno_test")
 
 javascript_library = _javascript_library
 javascript_manifest = _javascript_manifest
@@ -40,3 +41,5 @@ javascript_types_sources = _javascript_types_sources
 javascript_web_bundle = _javascript_web_bundle
 javascript_web_server = _javascript_web_server
 javascript_extension = _javascript_extension
+deno_library = _deno_library
+deno_test = _deno_test

@@ -6,6 +6,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_syntax_select", "nvcc_syntax_source")
 load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_identity", "cc_toolchain_info")
+load("//cc/private/toolchain:compile_env.bzl", "cl_compile_env")
 load("//cc/private/toolchain:xcode.bzl", "XCODE_REPLAY_ATTRS", "xcode_replay")
 load("//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
 load("//core:resources.bzl", "dx_syntax_resources")
@@ -171,19 +172,6 @@ _MSVC_TIDY_DANGLING_INCLUDE_NAME_CHECKS = [
     "readability-duplicate-include",
     "modernize-deprecated-headers",
 ]
-
-def _toolchain_compile_env(ctx):
-    cc_toolchain = cc_toolchain_info(ctx)
-    if cc_toolchain == None:
-        return {}
-    config = cc_common.configure_features(ctx = ctx, cc_toolchain = cc_toolchain)
-    variables = cc_common.create_compile_variables(
-        feature_configuration = config,
-        cc_toolchain = cc_toolchain,
-        source_file = "a.c",
-        output_file = "a.obj",
-    )
-    return cc_common.get_environment_variables(feature_configuration = config, action_name = ACTION_NAMES.cpp_compile, variables = variables)
 
 def _header_compilers(ctx):
     """Returns the compiler behind the tool that parses headers, keyed by that tool, which may be a wrapper that needs an environment action.env leaves out."""
@@ -667,7 +655,7 @@ def _clang_syntax_impl(target, ctx):
     tidy_sources = []
     tidy_inputs = []
     driver = None
-    toolchain_env = _toolchain_compile_env(ctx) if identity.driver == "msvc" else {}
+    toolchain_env = cl_compile_env(ctx)
     header_compilers = _header_compilers(ctx)
     c_headers = _c_header_actions(target, ctx, identity, actions)
     cuda_indices = [i for i in range(len(actions)) if actions[i].mnemonic == "CudaCompile"]

@@ -81,7 +81,7 @@ func mavenViews(c *config.Config, rel string) []mavenView {
 }
 
 func (v mavenView) labels(targets []string) []string {
-	labels, _ := v.src.imported(v.manifest.labels(v.src.Repo, targets), "")
+	labels, _ := v.src.imported(v.manifest.labels(v.src.Repo, "", targets), "")
 	out := make([]string, 0, len(labels))
 	for _, l := range labels {
 		out = append(out, l.String())

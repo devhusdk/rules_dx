@@ -8,6 +8,7 @@ visibility([
     "//config/tests",
     "//core",
     "//go/private",
+    "//tools/testing",
     "@rules_dart//dart/private",
     "@rules_go//go/private",
     "@rules_java//java/bazel/rules",

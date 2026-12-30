@@ -2,6 +2,7 @@ package common
 
 import (
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -18,6 +19,9 @@ const (
 	vitestStem   = "vitest.config"
 	jestStem     = "jest.config"
 	viteStem     = "vite.config"
+
+	browserAttr           = "browser"
+	vitestBrowserProvider = "@vitest/browser-playwright"
 )
 
 var vitestAttrs = []string{"config", "node_modules", "package_json"}
@@ -99,18 +103,26 @@ func usualRunner(c *config.Config, rel string) (string, error) {
 	return jestRunner, nil
 }
 
-func vitestConfig(args language.GenerateArgs, top string) string {
-	for dir := range Ancestors(args.Rel) {
-		for _, stem := range []string{vitestStem, viteStem} {
-			if file := moduleNamed(args.Config, dir, stem); file != "" {
-				return configLibrary(args, dir, file, stem)
+func vitestConfig(args language.GenerateArgs, top string) (dir, file, stem string) {
+	for dir = range Ancestors(args.Rel) {
+		for _, stem = range []string{vitestStem, viteStem} {
+			if file = moduleNamed(args.Config, dir, stem); file != "" {
+				return dir, file, stem
 			}
 		}
 		if dir == top {
 			break
 		}
 	}
-	return ""
+	return "", "", ""
+}
+
+func usesBrowser(c *config.Config, dir, file string) (bool, error) {
+	content, err := ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), file))
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(packagesOf(ParseImportRefs(content, dir)), vitestBrowserProvider), nil
 }
 
 func configLibrary(args language.GenerateArgs, dir, file, stem string) string {
@@ -134,7 +146,17 @@ func vitestSettings(args language.GenerateArgs) (settings map[string]string, fou
 	if err != nil || !found {
 		return nil, false, err
 	}
-	settings = map[string]string{"config": vitestConfig(args, dir)}
+	settings = map[string]string{"config": ""}
+	if configDir, file, stem := vitestConfig(args, dir); file != "" {
+		settings["config"] = configLibrary(args, configDir, file, stem)
+		browser, readErr := usesBrowser(args.Config, configDir, file)
+		if readErr != nil {
+			return nil, false, readErr
+		}
+		if browser {
+			settings[browserAttr] = "True"
+		}
+	}
 	if dir != "" {
 		settings["node_modules"] = "//" + dir + RootNodeModules[len("//"):]
 		settings["package_json"] = "//" + dir + RootPackageJSON[len("//"):]
@@ -164,6 +186,9 @@ func isVitestConfig(args language.GenerateArgs, r *rule.Rule, value string) bool
 
 func applyVitest(args language.GenerateArgs, r, existing *rule.Rule, settings map[string]string) {
 	r.SetAttr("runner", vitestRunner)
+	if settings[browserAttr] != "" {
+		r.SetAttr(browserAttr, true)
+	}
 	entries := NewEntries(args, nil)
 	for _, attr := range vitestAttrs {
 		want := settings[attr]

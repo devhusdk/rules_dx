@@ -81,7 +81,7 @@ func catalogLabels(c *config.Config, rel string, targets func(m *mavenManifest, 
 			if !within {
 				continue
 			}
-			labels, _ := src.imported(manifest.labels(src.Repo, targets(manifest, dir)), "")
+			labels, _ := src.imported(manifest.labels(src.Repo, "", targets(manifest, dir)), "")
 			for _, l := range labels {
 				out = append(out, l.String())
 			}

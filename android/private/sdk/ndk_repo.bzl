@@ -125,6 +125,7 @@ def _ndk_build(anchor, host, prebuilt, suffix):
 
 def _replace_with_llvm(ctx):
     """Swaps the archive's x86_64 compiler programs and builtin headers for LLVM's, keeping its sysroot and clang runtimes."""
+    ctx.watch(ctx.attr.llvm)
     prebuilt = "extracted/" + ctx.attr.prebuilt
     llvm = str(ctx.path(ctx.attr.llvm))
     ctx.download(url = "file:///" + llvm.removeprefix("/"), output = prebuilt + "/bin/llvm", executable = True)

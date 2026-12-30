@@ -131,7 +131,7 @@ func Scan(src []byte, add func(ref ImportRef)) {
 	}
 	visit(tree.Root, false)
 	for _, found := range jsOwnPaths(src, false) {
-		if path.Ext(found) != "" {
+		if path.Ext(found) != "" && !strings.HasPrefix(found, workingDir) {
 			add(ImportRef{Spec: dotted(found), Optional: true})
 		}
 	}

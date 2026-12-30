@@ -1,9 +1,15 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_types_sources")
 
 javascript_library(
     name = "package_json",
     srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["docs/zh/page.md"],
     visibility = ["//visibility:public"],
 )
 
@@ -13,5 +19,11 @@ starlark_library(
         "BUILD.bazel",
         "WORKSPACE",
     ],
+    visibility = ["//visibility:public"],
+)
+
+javascript_types_sources(
+    name = "imported_files",
+    data = ["docs/zh/page.md"],
     visibility = ["//visibility:public"],
 )

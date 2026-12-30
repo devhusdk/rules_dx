@@ -207,6 +207,38 @@ kotlin_library(
 
 `dx generate` keeps `plugins`.
 
+### Symbol processors in your repository
+
+`dx generate` doesn't run a KSP processor that you build yourself, so wire it
+by hand. Declare it next to the processor's library. The library needs a
+`META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider`
+resource that names the provider class:
+
+```python
+load("@rules_kotlin//kotlin:core.bzl", "kt_ksp_plugin")
+
+kt_ksp_plugin(
+    name = "ksp",
+    processor_class = "com.example.codegen.ExampleProcessorProvider",
+    visibility = ["//visibility:public"],
+    deps = [":kotlin"],
+)
+```
+
+Then add it to `plugins` of each target that needs the generated code:
+
+```python
+kotlin_library(
+    name = "user",
+    srcs = ["User.kt"],
+    plugins = ["//codegen/src/main/kotlin/com/example/codegen:ksp"],
+)
+```
+
+For an annotation processor, use
+[`java_plugin`](https://bazel.build/reference/be/java#java_plugin) the same
+way.
+
 ## Source layout
 
 Put sources under `src/main/kotlin`, or the Kotlin folder of another source

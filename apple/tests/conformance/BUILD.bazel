@@ -1,7 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_ios_xcframework", "apple_macos_app")
 load("//cc:defs.bzl", "cc_objc_library")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library")
 load("//swift:defs.bzl", "swift_library")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
@@ -15,7 +14,6 @@ rust_static_library(
     srcs = ["greet.rs"],
     allow_unsafe_code = True,
     edition = "2024",
-    target_compatible_with = platform_constraints("macos_arm64"),
 )
 
 apple_macos_app(
@@ -112,6 +110,7 @@ rust_static_library(
     srcs = ["greet.rs"],
     allow_unsafe_code = True,
     edition = "2024",
+    # Why: compiles for the iOS target platform only.
     target_compatible_with = ["@platforms//os:ios"],
 )
 
@@ -233,6 +232,7 @@ swift_library(
     srcs = ["PhoneLintDirty.swift"],
     module_name = "PhoneLintDirty",
     tags = ["manual"],
+    # Why: compiles for the iOS target platform only.
     target_compatible_with = ["@platforms//os:ios"],
 )
 
@@ -241,6 +241,7 @@ swift_library(
     srcs = ["PhoneTypeDirty.swift"],
     module_name = "PhoneTypeDirty",
     tags = ["manual"],
+    # Why: compiles for the iOS target platform only.
     target_compatible_with = ["@platforms//os:ios"],
 )
 
@@ -258,6 +259,7 @@ cc_objc_library(
     name = "phone_typecheck_dirty",
     srcs = ["phone_typecheck_dirty.m"],
     tags = ["manual"],
+    # Why: compiles for the iOS target platform only.
     target_compatible_with = ["@platforms//os:ios"],
 )
 

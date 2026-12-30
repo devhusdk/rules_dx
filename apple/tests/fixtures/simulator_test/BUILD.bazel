@@ -55,6 +55,7 @@ rust_test(
     data = [":endings"],
     env = {"DX_ENDINGS": "$(rootpaths :endings)"},
     tags = ["resources:ios_simulator:1"],
+    # Why: boots an iOS simulator, which exists only on macOS.
     target_compatible_with = platform_constraints("macos_arm64"),
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",

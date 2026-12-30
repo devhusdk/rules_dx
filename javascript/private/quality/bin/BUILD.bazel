@@ -148,6 +148,21 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
+js_library(
+    name = "vue_declarations_js",
+    srcs = [
+        "tsc_common.mjs",
+        "vue_declarations.mjs",
+    ],
+    visibility = ["//vue/tests:__pkg__"],
+    deps = [
+        "//javascript/private/quality:node_modules/@volar/typescript",
+        "//javascript/private/quality:node_modules/typescript",
+        "//javascript/private/quality:node_modules/vue-tsc",
+        "//javascript/private/quality/typescript:tsc_serve",
+    ],
+)
+
 js_binary(
     name = "vue_declarations",
     data = [
@@ -155,6 +170,7 @@ js_binary(
         "//javascript/private/quality:node_modules/@volar/typescript",
         "//javascript/private/quality:node_modules/typescript",
         "//javascript/private/quality:node_modules/vue-tsc",
+        "//javascript/private/quality/typescript:tsc_serve",
     ],
     entry_point = "vue_declarations.mjs",
     visibility = ["//visibility:public"],

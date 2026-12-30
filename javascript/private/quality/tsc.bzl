@@ -1,6 +1,5 @@
 """Type-checks a typescript_library with its own tsc and records the diagnostics."""
 
-load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
@@ -367,14 +366,16 @@ def _vue_declarations_impl(target, ctx):
     tsconfig, defaults = _generated_tsconfig(ctx, name, _DECLARATION_OPTIONS, components + declarations, base)
     args = ctx.actions.args()
     args.add("--project", bin_relative(ctx, tsconfig))
-    js_binary_lib.run_binary_action(
-        ctx,
+    args.use_param_file("@%s", use_always = True)
+    args.set_param_file_format("multiline")
+    ctx.actions.run(
         mnemonic = "VueDeclarations",
         progress_message = "Writing the declarations of %{label}",
-        executable = ctx.executable._vue_declarations,
+        executable = ctx.attr._vue_declarations[DefaultInfo].files_to_run,
         inputs = _js_inputs(target, base, base_info, [tsconfig, defaults]),
         outputs = outputs,
-        arguments = [args],
+        arguments = ["--bazel-bindir", ctx.bin_dir.path, args],
+        execution_requirements = {"requires-worker-protocol": "json", "supports-workers": "1"},
         resource_set = dx_node_resources,
     )
     return [DeclarationsInfo(files = depset(outputs))]

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR trivy_config DS-0002 matrix/trivy_dirty/Dockerfile - - fixable=false "Image user should not be 'root'"
-terminal 1
-terminal ERROR trivy_config DS-0002 matrix/trivy_dirty/Dockerfile - - fixable=false "Image user should not be 'root'"
 replacements 0

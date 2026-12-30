@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING gplint unexpected-error matrix/gplint_broken.feature 0 16 fixable=false "(1:1): expected: #EOF, #Language, #TagLine, #FeatureLine, #Comment, #Empty, got 'Given a greeting'"
-terminal 1
-terminal WARNING gplint unexpected-error matrix/gplint_broken.feature 0 16 fixable=false "(1:1): expected: #EOF, #Language, #TagLine, #FeatureLine, #Comment, #Empty, got 'Given a greeting'"
 replacements 0

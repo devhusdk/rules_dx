@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING shellcheck SC2230 matrix/shellcheck_optional.sh 20 20 fixable=false "'which' is non-standard. Use builtin 'command -v' instead."
-terminal 1
-terminal WARNING shellcheck SC2230 matrix/shellcheck_optional.sh 20 20 fixable=false "'which' is non-standard. Use builtin 'command -v' instead."
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR trivy_config KSV-0017 matrix/trivy_dirty/pod.yaml 254 822 fixable=false "Privileged"
-terminal 1
-terminal ERROR trivy_config KSV-0017 matrix/trivy_dirty/pod.yaml 254 822 fixable=false "Privileged"
 replacements 0

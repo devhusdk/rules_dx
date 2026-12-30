@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR mix_format syntax matrix/mix_format_broken.ex 54 54 fixable=false "syntax error before: '*'"
-terminal 1
-terminal ERROR mix_format syntax matrix/mix_format_broken.ex 54 54 fixable=false "syntax error before: '*'"
 replacements 0

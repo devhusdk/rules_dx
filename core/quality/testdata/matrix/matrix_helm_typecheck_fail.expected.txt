@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR schema_check schema-mismatch matrix/helm_schema_fail.yaml 82 82 fixable=false "/a: value is not of type \"integer\""
-terminal 1
-terminal ERROR schema_check schema-mismatch matrix/helm_schema_fail.yaml 82 82 fixable=false "/a: value is not of type \"integer\""
 replacements 0

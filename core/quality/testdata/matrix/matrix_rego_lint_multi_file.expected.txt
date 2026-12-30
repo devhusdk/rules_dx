@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING regal idiomatic/no-defined-entrypoint matrix/regal_multi/a.rego - - fixable=false "Missing entrypoint annotation"
-terminal 1
-terminal WARNING regal idiomatic/no-defined-entrypoint matrix/regal_multi/a.rego - - fixable=false "Missing entrypoint annotation"
 replacements 0

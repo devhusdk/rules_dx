@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING djlint H013 matrix/djlint_dirty.html 6 6 fixable=false "Img tag should have an alt attribute."
-terminal 1
-terminal WARNING djlint H013 matrix/djlint_dirty.html 6 6 fixable=false "Img tag should have an alt attribute."
 replacements 0

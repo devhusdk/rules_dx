@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR schema_check schema-mismatch matrix/toml_schema_fail.toml 59 59 fixable=false "/a: value is not of type \"integer\""
-terminal 1
-terminal ERROR schema_check schema-mismatch matrix/toml_schema_fail.toml 59 59 fixable=false "/a: value is not of type \"integer\""
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR scalafix DisableSyntax.var core/quality/testdata/profiles/scala/Strict.scala 118 121 fixable=false "mutable state should be avoided"
-terminal 1
-terminal ERROR scalafix DisableSyntax.var core/quality/testdata/profiles/scala/Strict.scala 118 121 fixable=false "mutable state should be avoided"
 replacements 0

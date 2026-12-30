@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR terraform - matrix/tf_module/modules/child/main.tf 16 16 fixable=false "Invalid expression"
-terminal 1
-terminal ERROR terraform - matrix/tf_module/modules/child/main.tf 16 16 fixable=false "Invalid expression"
 replacements 0

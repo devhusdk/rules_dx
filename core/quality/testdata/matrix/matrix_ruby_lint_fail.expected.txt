@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING rubocop Style/StringLiterals matrix/rubocop_dirty.rb 5 5 fixable=false "Prefer double-quoted strings."
-terminal 1
-terminal WARNING rubocop Style/StringLiterals matrix/rubocop_dirty.rb 5 5 fixable=false "Prefer double-quoted strings."
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR ansible_lint no-changed-when playbooks/ansible_root.yml 44 44 fixable=false "Task/Handler: lower case"
-terminal 1
-terminal ERROR ansible_lint no-changed-when playbooks/ansible_root.yml 44 44 fixable=false "Task/Handler: lower case"
 replacements 0

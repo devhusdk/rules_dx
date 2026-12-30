@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR typstyle - matrix/typst_broken.typ - - fixable=false "syntax error: the source is erroneous"
-terminal 1
-terminal ERROR typstyle - matrix/typst_broken.typ - - fixable=false "syntax error: the source is erroneous"
 replacements 0

@@ -1,0 +1,8 @@
+load("@rules_dx//php:defs.bzl", "php_library")
+
+php_library(
+    name = "seeders",
+    srcs = ["LedgerSeeder.php"],
+    cycle_srcs = ["//app/Legacy:Legacy.srcs"],
+    visibility = ["//visibility:public"],
+)

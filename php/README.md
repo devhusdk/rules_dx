@@ -119,6 +119,10 @@ need directives for Composer packages.
 
 - A package gets its own `.php` files and everything under `src/` without a
   `BUILD` file. Folders that use each other in a circle are merged.
+- When two libraries in different packages use each other, such as a Laravel
+  model and its factory, one gets the other in `deps` and the other gets
+  `cycle_srcs`, which names the first one's `<name>.srcs` sources. PHPStan and
+  the autoloader see both, and Bazel sees no dependency cycle.
 - Tests go in a `tests/` or `test/` folder. Each `*Test.php` there that declares
   a test class, or calls Pest's `test()`, `it()`, `describe()`, `arch()` or
   `todo()`, gets a `php_test`. Other files under `tests/` and `test/` go to

@@ -1,0 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_library")
+
+php_library(
+    name = "factories",
+    srcs = ["UserFactory.php"],
+    cycle_srcs = ["//app/Models:Models.srcs"],
+    visibility = ["//visibility:public"],
+    deps = ["//app/Enums"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

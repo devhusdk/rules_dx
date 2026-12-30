@@ -1,0 +1,15 @@
+Upstream: held (bazel-contrib/rules_jvm_external)
+Why: `CreateCompileJar` starts one JVM per imported Maven jar for well under a second of work, so it runs with C1 only and the serial collector. It goes after `compile_jar_path_mapping.patch`
+
+diff --git a/private/rules/jvm_import.bzl b/private/rules/jvm_import.bzl
+--- a/private/rules/jvm_import.bzl
++++ b/private/rules/jvm_import.bzl
+@@ -48,7 +48,7 @@
+     args.add("--make-safe")
+ 
+     java_args = ctx.actions.args()
+-    java_args.add_all(["-jar", add_jar_manifest_entry])
++    java_args.add_all(["-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC", "-jar", add_jar_manifest_entry])
+     ctx.actions.run(
+         executable = java_runtime.java_executable_exec_path,
+         arguments = [java_args, args],

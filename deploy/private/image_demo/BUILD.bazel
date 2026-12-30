@@ -32,6 +32,9 @@ load("//zig:defs.bzl", "zig_binary")
 
 package(default_visibility = ["//deploy/private:__pkg__"])
 
+# Why: the D, Haskell, Fortran, Swift and CUDA toolchains that compile for Linux run only on Linux.
+_LINUX_COMPILERS = ["@platforms//os:linux"]
+
 rust_binary(
     name = "hello_rs",
     srcs = ["hello.rs"],
@@ -309,6 +312,7 @@ haskell_binary(
 oci_image_from_binary(
     name = "image_haskell",
     binary = ":hello_hs",
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 d_binary(
@@ -319,6 +323,7 @@ d_binary(
 oci_image_from_binary(
     name = "image_d",
     binary = ":hello_d",
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 fortran_binary(
@@ -329,6 +334,7 @@ fortran_binary(
 oci_image_from_binary(
     name = "image_fortran",
     binary = ":hello_f90",
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 fsharp_binary(
@@ -395,6 +401,7 @@ swift_binary(
 oci_image_from_binary(
     name = "image_swift",
     binary = ":hello_swift",
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 typescript_binary(
@@ -456,6 +463,7 @@ oci_image_from_binary(
     name = "image_cuda",
     testonly = True,
     binary = "//cuda/tests/fixtures/saxpy:saxpy_app",
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 javascript_library(

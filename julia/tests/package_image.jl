@@ -160,6 +160,9 @@ const PACKAGES = Dict(
     """,
 )
 
+include(ENV["DX_RULES_JULIA_COMMON"])
+fixed_image_name!()
+
 root, package, increment = ARGS
 write(joinpath(root, "$package.jl"), PACKAGES[package])
 depot = joinpath(root, "depot")

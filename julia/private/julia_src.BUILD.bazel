@@ -370,7 +370,11 @@ _CXX_SHIPFLAGS = _CPPFLAGS + [
     "-Wformat",
     "-Wformat-security",
     "-Wno-unused-result",
-] + _SHARED_FLAGS + _WARNINGS
+] + _SHARED_FLAGS + _WARNINGS + select({
+    # Why: upstream returns C++ types from extern "C" functions, which only Clang, the Windows compiler, reports.
+    "@platforms//os:windows": ["-Wno-return-type-c-linkage"],
+    "//conditions:default": [],
+})
 
 _RUNTIME_FLAGS = [
     "-fno-omit-frame-pointer",

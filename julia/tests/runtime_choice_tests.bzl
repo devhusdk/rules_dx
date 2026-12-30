@@ -1,4 +1,4 @@
-"""Analysis tests for the Julia that a Linux target resolves when no Linux host can run its actions."""
+"""Analysis tests for the Julia that a target resolves when no Linux host can run its actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
@@ -54,14 +54,20 @@ _linux_arm64_toolchains_on_test = _make("linux_arm64", True)
 _linux_arm64_toolchains_off_test = _make("linux_arm64", False)
 _linux_x86_64_toolchains_on_test = _make("linux_x86_64", True)
 _linux_x86_64_toolchains_off_test = _make("linux_x86_64", False)
+_windows_arm64_toolchains_on_test = _make("windows_arm64", True)
+_windows_arm64_toolchains_off_test = _make("windows_arm64", False)
+_windows_x86_64_toolchains_on_test = _make("windows_x86_64", True)
+_windows_x86_64_toolchains_off_test = _make("windows_x86_64", False)
 
 _TESTS = {
     "linux_arm64": (_linux_arm64_toolchains_on_test, _linux_arm64_toolchains_off_test),
     "linux_x86_64": (_linux_x86_64_toolchains_on_test, _linux_x86_64_toolchains_off_test),
+    "windows_arm64": (_windows_arm64_toolchains_on_test, _windows_arm64_toolchains_off_test),
+    "windows_x86_64": (_windows_x86_64_toolchains_on_test, _windows_x86_64_toolchains_off_test),
 }
 
 def julia_runtime_choice_tests(name, downloaded):
-    """Asserts a macOS host building for a Linux platform gets the source-built Julia, or no toolchain for a platform missing from downloaded, and the release only with the dx toolchains off."""
+    """Asserts a macOS host building for another platform gets the source-built Julia, or no toolchain for a platform missing from downloaded, and the release only with the dx toolchains off."""
     for target, kind in _TOOLCHAIN_TYPES.items():
         native.toolchain_type(name = Label(kind).name)
         _fake_julia(name = target + "_julia")

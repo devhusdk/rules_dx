@@ -1,6 +1,5 @@
-load("@rules_dx//erlang/private:kwargs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("@rules_dx//erlang/private:app.bzl", "erlang_app")
-
+load("@rules_dx//erlang/private:kwargs.bzl", "ERLANG_COMPATIBLE_WITH")
 
 package(default_visibility = ["//visibility:public"])
 

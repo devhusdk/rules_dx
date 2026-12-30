@@ -6,7 +6,6 @@ load("@rules_android//rules:rules.bzl", "aar_import")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/packaging:repos.bzl", "ABI_PLATFORMS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "except_on")
 load("//core/testing:defs.bzl", "target_test")
 load("//python:defs.bzl", "python_test")
 
@@ -142,8 +141,7 @@ def aar_import_tests(name, entries, package, size = "small"):
     aar_import(name = name, testonly = True, aar = name + "_aar", package = package, target_compatible_with = SDK_COMPATIBLE_WITH)
     _per_abi(name = name + "_per_abi", testonly = True, target = name, target_compatible_with = SDK_COMPATIBLE_WITH)
 
-    # Why: the preset sets --experimental_output_paths=strip on Linux and macOS only, so on Windows each ABI runs these actions on its own (#23334).
-    _shared_actions_test(name = name + "_shared_actions_test", size = size, target_under_test = name + "_per_abi", target_compatible_with = SDK_COMPATIBLE_WITH + except_on(["@platforms//os:windows"]))
+    _shared_actions_test(name = name + "_shared_actions_test", size = size, target_under_test = name + "_per_abi", target_compatible_with = SDK_COMPATIBLE_WITH)
     _per_abi_files(name = name + "_per_abi_files", testonly = True, imports = name + "_per_abi", target_compatible_with = SDK_COMPATIBLE_WITH)
     for group in ["links", "manifest"]:
         native.filegroup(name = name + "_" + group, testonly = True, srcs = [name + "_per_abi_files"], output_group = group, target_compatible_with = SDK_COMPATIBLE_WITH)
@@ -154,8 +152,6 @@ def aar_import_tests(name, entries, package, size = "small"):
         data = [name + "_links", name + "_manifest"],
         dep_group = "dx-python-tools-test",
         env = {"MANIFEST": "$(rootpath %s_manifest)" % name},
-        # Why: Windows keeps the configuration in output paths, so the ABIs share no action there.
-        args = select({"@platforms//os:windows": ["-k", "own_native_library"], "//conditions:default": []}),
         target_compatible_with = SDK_COMPATIBLE_WITH,
         deps = ["@dx_quality_pypi//pytest"],
     )

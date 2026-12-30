@@ -328,6 +328,7 @@ go_test(
         "ownpath_test.go",
         "policyconfig_test.go",
         "prefetch_test.go",
+        "projectfolders_test.go",
         "pythongroups_test.go",
         "qttranslation_test.go",
         "readsource_symlink_test.go",

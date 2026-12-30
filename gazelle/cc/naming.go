@@ -35,6 +35,8 @@ const BinaryKind = "cc_binary"
 
 const BenchKind = "cc_bench"
 
+const FuzzKind = "cc_fuzz_test"
+
 const CudaBenchKind = "cuda_bench"
 
 const QtBinaryKind = "qt_cc_binary"

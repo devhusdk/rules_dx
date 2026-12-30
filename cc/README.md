@@ -337,6 +337,10 @@ Google Benchmark comes with rules_dx. `<name>` is the test `dx bench` runs and
 `SkipWithError` fails the test, which prints its name and message.
 `SkipWithMessage` leaves it out and the test passes.
 
+`dx generate` writes a `cc_fuzz_test` for each source that defines
+`LLVMFuzzerTestOneInput`. A `main` that only runs a harness without libFuzzer
+is in no target.
+
 ## API docs
 
 `dx docs` documents the public `hdrs` of each `cc_library` and

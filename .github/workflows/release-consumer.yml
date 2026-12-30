@@ -65,6 +65,8 @@ jobs:
         run: bash tools/ci/publish/consumer_verify.sh
       - name: Run the prebuilt dx and check its version
         run: bash tools/ci/publish/consumer_run.sh
+      - name: Run the README quickstart with the released dx shim
+        run: bash tools/ci/publish/consumer_quickstart.sh
   bcr:
     needs: consumer
     if: vars.BCR_REGISTRY_FORK != '' && !startsWith(inputs.tag || github.event.release.tag_name, 'v0.0.')

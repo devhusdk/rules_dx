@@ -3,6 +3,7 @@ load("@rules_dx//swift:defs.bzl", "swift_library")
 
 swift_library(
     name = "plain",
+    package_name = "greeter",
     srcs = ["Outer.swift"],
     language_mode = "5",
     visibility = ["//visibility:public"],

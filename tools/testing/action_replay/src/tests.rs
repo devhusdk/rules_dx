@@ -1,7 +1,7 @@
 use super::{
     Link, Outputs, Sandboxes, Surroundings, config_stripped, different, flag,
-    is_mapped_at_execution, is_path_mapped, keep_pair, link_input, replay, run_each, same_output,
-    short_base, staged_outputs, text, with_files_of_trees,
+    is_mapped_at_execution, is_path_mapped, keep_pair, link_input, quoted, replay, run_each,
+    same_output, short_base, staged_outputs, text, with_files_of_trees,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::{Value, json};
@@ -552,4 +552,52 @@ fn a_manifest_field_of_another_type_is_not_a_default() {
     }
     assert_eq!(text(&json!("a")), "a");
     assert!(flag(&json!(true)));
+}
+
+#[test]
+fn a_param_file_is_written_where_bazel_writes_it() {
+    let scratch = dx_test_scratch::tempdir("replay-params");
+    let staged = scratch.path().join("staged");
+    fs::create_dir_all(&staged).unwrap();
+    let show = if cfg!(windows) {
+        "copy bazel-out\\cfg\\out.params bazel-out\\cfg\\out & rem"
+    } else {
+        "cp bazel-out/cfg/out.params bazel-out/cfg/out"
+    };
+    let action = json!({
+        "argv": [SHELL[0], SHELL[1], show, "/nologo", "/DGREETING=a b"],
+        "inputs": [],
+        "maps_paths": false,
+        "mnemonic": "CppCompile",
+        "outputs": [["bazel-out/cfg/out", false]],
+        "param_file": {"head": 2, "path": "bazel-out/cfg/out.params", "prefix": "@", "quoted": true, "tail": 0},
+    });
+    let outputs = replay(
+        &action,
+        &json!({"staged": staged}),
+        &Sandboxes::new(&scratch.path().join("base")),
+        &Surroundings::AsBuilt,
+    )
+    .unwrap();
+    assert_eq!(
+        outputs,
+        Outputs::from([(
+            "bazel-out/cfg/out".to_owned(),
+            b"/nologo\n\"/DGREETING=a b\"".to_vec()
+        )])
+    );
+}
+
+#[test]
+fn a_param_file_argument_is_quoted_for_windows() {
+    for (arg, line) in [
+        ("/nologo", "/nologo"),
+        ("", "\"\""),
+        (r"C:\a\", r"C:\a\"),
+        (r"C:\a b\", r#""C:\a b\\""#),
+        (r#"/DX="a""#, r#""/DX=\"a\"""#),
+        (r#"/DX=\"a\""#, r#""/DX=\\\"a\\\"""#),
+    ] {
+        assert_eq!(quoted(arg), line, "{arg}");
+    }
 }

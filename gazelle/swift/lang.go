@@ -29,8 +29,8 @@ const (
 )
 
 var swiftKinds = map[string]rule.KindInfo{
-	LibraryKind:  common.LibraryKindInfo(modeAttr),
-	BinaryKind:   common.LibraryKindInfo(modeAttr),
+	LibraryKind:  common.LibraryKindInfo(modeAttr, packageAttr),
+	BinaryKind:   common.LibraryKindInfo(modeAttr, packageAttr),
 	TestKind:     testKindInfo(),
 	importKind:   {},
 	IOSAppKind:   appKindInfo,
@@ -41,11 +41,12 @@ var manifestName = regexp.MustCompile(`^Package(@swift-\d+(\.\d+){0,2})?\.swift$
 
 const (
 	modeAttr     = "language_mode"
+	packageAttr  = "package_name"
 	programsAttr = "programs"
 )
 
 func testKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo(modeAttr, programsAttr)
+	info := common.LibraryKindInfo(modeAttr, packageAttr, programsAttr)
 	info.ResolveAttrs[programsAttr] = true
 	return info
 }
@@ -149,12 +150,19 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	res := generateSources(args, kinds, rep)
 	_, targets, found := targetsAbove(args.Config, args.Rel)
 	for _, r := range res.Gen {
+		if r.Kind() != LibraryKind && r.Kind() != BinaryKind && r.Kind() != TestKind {
+			continue
+		}
 		switch {
-		case r.Kind() != LibraryKind && r.Kind() != BinaryKind && r.Kind() != TestKind:
 		case !found:
 			common.CarryAttr(args.File, r, modeAttr)
 		case targets.mode != "":
 			r.SetAttr(modeAttr, targets.mode)
+		}
+		if targets.name != "" {
+			r.SetAttr(packageAttr, targets.name)
+		} else {
+			common.CarryAttr(args.File, r, packageAttr)
 		}
 	}
 	return res

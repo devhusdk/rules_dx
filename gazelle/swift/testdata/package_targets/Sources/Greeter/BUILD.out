@@ -3,6 +3,7 @@ load("@rules_dx//swift:defs.bzl", "swift_library", "swift_source_library")
 
 swift_library(
     name = "Greeter",
+    package_name = "greeter",
     srcs = [
         "Greeter.swift",
         "Parsing/Deep/Parser.swift",

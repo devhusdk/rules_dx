@@ -7,6 +7,11 @@ load(":unavailable.bzl", "UNSUPPORTED")
 
 package(default_visibility = ["//cc/private/toolchain:__subpackages__"])
 
+exports_files(
+    ["cl.bat"],
+    visibility = ["//visibility:public"],
+)
+
 config_setting(
     name = "analysis_failures_allowed",
     values = {"allow_analysis_failures": "true"},
@@ -48,7 +53,10 @@ module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-    ]) + ["BUILD.bazel"],
+    ]) + [
+        "BUILD.bazel",
+        "cl.bat",
+    ],
 )
 
 starlark_library(

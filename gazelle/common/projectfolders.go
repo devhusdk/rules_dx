@@ -132,9 +132,10 @@ func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
 }
 
 func (p *ProjectFolders) walk(c *config.Config, root string, file func(name string)) error {
+	excluded := excludedBelow(c, root)
 	return WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
 		rel := path.Join(root, name)
-		if Excluded(c, rel) {
+		if excluded(rel) {
 			if dir {
 				return fs.SkipDir
 			}
@@ -154,12 +155,13 @@ func (p *ProjectFolders) walk(c *config.Config, root string, file func(name stri
 func (p *ProjectFolders) argsOf(c *config.Config, root string) (language.GenerateArgs, bool) {
 	entries, err := readDir(c, root)
 	sources := p.sources(c, root)
-	if err != nil || sources.err != nil || Excluded(c, root) || !p.IsRoot(c, root) {
+	excluded := excludedBelow(c, root)
+	if err != nil || sources.err != nil || excluded(root) || !p.IsRoot(c, root) {
 		return language.GenerateArgs{}, false
 	}
 	files := slices.Clone(sources.files)
 	for _, entry := range entries {
-		if !entry.IsDir() && !Excluded(c, path.Join(root, entry.Name())) {
+		if !entry.IsDir() && !excluded(path.Join(root, entry.Name())) {
 			files = append(files, entry.Name())
 		}
 	}

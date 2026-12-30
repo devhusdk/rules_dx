@@ -172,6 +172,18 @@ impl ExecLog {
         format!("{} {} {path}", spawn.label, spawn.mnemonic)
     }
 
+    fn action(&self, spawn: &Spawn) -> String {
+        spawn
+            .outputs
+            .first()
+            .and_then(|id| self.nodes.get(id))
+            .and_then(Node::output)
+            .map_or_else(
+                || self.key(spawn),
+                |(path, _)| format!("{} {path}", spawn.mnemonic),
+            )
+    }
+
     #[inline]
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         let mut decoder = StreamingDecoder::new(bytes).map_err(|err| err.to_string())?;
@@ -429,10 +441,12 @@ fn differing<'m>(
         .collect()
 }
 
-fn digests(log: &ExecLog) -> BTreeMap<String, &str> {
+fn digests(log: &ExecLog) -> BTreeMap<String, (String, &str)> {
     let mut found = BTreeMap::new();
     for spawn in &log.spawns {
-        let _unused = found.entry(log.key(spawn)).or_insert(spawn.digest.as_str());
+        let _unused = found
+            .entry(log.action(spawn))
+            .or_insert_with(|| (log.key(spawn), spawn.digest.as_str()));
     }
     found
 }
@@ -456,29 +470,29 @@ pub fn relocation(first: &ExecLog, second: &ExecLog) -> (usize, Vec<String>) {
     let mut hits = 0;
     let mut missed = BTreeSet::new();
     for spawn in &second.spawns {
-        let key = second.key(spawn);
         if spawn.cache_hit {
             hits += 1;
         } else {
             out.push(format!(
-                "`{key}` was not a cache hit in the second build ({})",
+                "`{}` was not a cache hit in the second build ({})",
+                second.key(spawn),
                 spawn.runner
             ));
-            let _unused = missed.insert(key);
+            let _unused = missed.insert(second.action(spawn));
         }
     }
-    for (key, digest) in &new {
-        match old.get(key) {
-            None if missed.contains(key) => {
+    for (action, (key, digest)) in &new {
+        match old.get(action) {
+            None if missed.contains(action) => {
                 out.push(format!("`{key}` is only in the second build"));
             }
-            Some(before) if before != digest => out.push(format!(
+            Some((_, before)) if before != digest => out.push(format!(
                 "`{key}` has a different action key: {before} then {digest}"
             )),
             None | Some(_) => {}
         }
     }
-    for key in old.keys().filter(|key| !new.contains_key(*key)) {
+    for (_, (key, _)) in old.iter().filter(|(action, _)| !new.contains_key(*action)) {
         out.push(format!("`{key}` is only in the first build"));
     }
     if hits == 0 && !second.spawns.is_empty() {
@@ -487,7 +501,7 @@ pub fn relocation(first: &ExecLog, second: &ExecLog) -> (usize, Vec<String>) {
                 .to_owned(),
         );
     }
-    if !new.keys().any(|key| old.contains_key(key)) {
+    if !new.keys().any(|action| old.contains_key(action)) {
         out.push("the builds have no spawn in common, so nothing was compared".to_owned());
     }
     (hits, out)
@@ -982,6 +996,33 @@ mod tests {
                 "`//:a Genrule ` was not a cache hit in the second build (linux-sandbox)",
                 "the second build had no cache hit; check that both builds use the same cache",
             ]
+        );
+    }
+
+    #[test]
+    fn relocation_matches_a_shared_action_that_another_target_ran() {
+        let log = |label: &str, digest: &str, cache_hit: bool| ExecLog {
+            nodes: BTreeMap::from([(
+                1,
+                Node::File {
+                    path: "bin/shared.txt".to_owned(),
+                    hash: String::new(),
+                },
+            )]),
+            spawns: vec![Spawn {
+                outputs: vec![1],
+                ..cached(label, 1, digest, cache_hit)
+            }],
+        };
+        let first = log("//:a", "d1", false);
+        assert_eq!(
+            relocation(&first, &log("//:b", "d1", true)),
+            (1, Vec::new())
+        );
+        let (_, found) = relocation(&first, &log("//:b", "d2", true));
+        assert_eq!(
+            found,
+            ["`//:b Genrule bin/shared.txt` has a different action key: d1 then d2"]
         );
     }
 

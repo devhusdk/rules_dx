@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
 load("//core:cells.bzl", "cell_setting")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal")
@@ -169,6 +170,36 @@ rebuilt_identical_test(
     size = "small",
     compiles = ["FlangIntrinsicModules"],
     targets = ["@dx_fortran_flang_rt//:intrinsic_modules"],
+)
+
+cc_toolchain_files(
+    name = "msvc_hello",
+    testonly = True,
+    srcs = ["//fortran/tests/conformance:hello"],
+    compiler = "msvc",
+    platforms = [],
+    # Why: the msvc toolchain targets only Windows.
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+rebuilt_identical_test(
+    name = "msvc_identical_test",
+    size = "small",
+    compiles = ["FortranCompile"],
+    expected = [
+        "CppLink:.pdb",
+        "FortranCompile:greet_f90.o",
+        "FortranCompile:hello_f90.o",
+    ],
+    given_toolchains = [
+        "cc",
+        "fortran",
+    ],
+    pending = "#19942",
+    tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
+    target_compatible_with = ["@platforms//os:windows"],
+    targets = [":msvc_hello"],
 )
 
 test_suite(

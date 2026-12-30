@@ -13,8 +13,8 @@ avro identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 capnproto identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 capnproto identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
 capnproto identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
-cuda identical_test windows_arm64 #19942 CppCompile:.obj CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj
-cuda identical_test windows_x86_64 #19942 CppCompile:.obj CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj
+cuda identical_test windows_arm64 #19942 CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj
+cuda identical_test windows_x86_64 #19942 CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj
 d identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 flatbuffers identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
@@ -28,8 +28,8 @@ java identical_test macos_arm64 #19942 Javac:hello_upstream.jdeps
 julia identical_test macos_arm64 #19942 JuliaPrecompile:.dylib JuliaPrecompile:.dylib.yml JuliaPrecompile:.ji JuliaPrecompile:Info.plist
 julia identical_test windows_arm64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
 julia identical_test windows_x86_64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
-qt identical_test windows_arm64 #19942 CppCompile:.obj CppLink:.pdb
-qt identical_test windows_x86_64 #19942 CppCompile:.obj CppLink:.pdb
+qt identical_test windows_arm64 #19942 CppLink:.pdb
+qt identical_test windows_x86_64 #19942 CppLink:.pdb
 swift identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 thrift identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
 thrift identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common

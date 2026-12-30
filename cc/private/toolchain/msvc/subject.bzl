@@ -3,6 +3,7 @@
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
+load("//core:cc_driver.bzl", "CL_PATH_MAP_FEATURE")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 visibility(["//cc/tests"])
@@ -62,6 +63,9 @@ def _msvc_toolchain_subject_impl(ctx):
         key: cc_common.get_tool_for_action(feature_configuration = config, action_name = action)
         for key, action in _TOOL_ACTIONS.items()
     }
+    path_mapped = _features(ctx, cc_toolchain, [CL_PATH_MAP_FEATURE])
+    for key in ["c_compile", "cpp_compile"]:
+        fields["tool.path_mapped_" + key] = cc_common.get_tool_for_action(feature_configuration = path_mapped, action_name = getattr(ACTION_NAMES, key))
     compile_variables = cc_common.create_compile_variables(
         feature_configuration = config,
         cc_toolchain = cc_toolchain,

@@ -133,6 +133,7 @@ single_version_override(
         "//patches:rules_cc/parse_headers_main_repo.patch",
         "//patches:rules_cc/windows_arm64_target_name.patch",
         "//patches:rules_cc/shared_library_forwarded_exports.patch",
+        "//patches:rules_cc/msvc_cl_path_map.patch",
     ],
     version = "0.2.31",
 )
@@ -232,6 +233,7 @@ single_version_override(
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
         "//patches/llvm:libfuzzer_terminate_process.patch",
+        "//patches/llvm:windows_tool_hard_links.patch",
     ],
     version = "0.8.28",
 )
@@ -2320,6 +2322,7 @@ dx_pins.archive(
         "//patches:rules_julia/data_runfiles.patch",
         "//patches:rules_julia/cross_image.patch",
         "//patches:rules_julia/named_tree.patch",
+        "//patches:rules_julia/fastbuild_check_bounds.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

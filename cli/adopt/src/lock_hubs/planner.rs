@@ -360,11 +360,7 @@ impl Planner<'_> {
 
     fn file_label(&self, rel: &str) -> String {
         rel.rsplit_once('/')
-            .filter(|(folder, _)| {
-                ["BUILD.bazel", "BUILD"]
-                    .iter()
-                    .any(|build| self.exists(&format!("{folder}/{build}")))
-            })
+            .filter(|(folder, _)| dx_path::bazel_package::is_package_dir(&self.root.join(folder)))
             .map_or_else(
                 || root_label(rel),
                 |(folder, name)| format!("//{folder}:{name}"),

@@ -52,6 +52,7 @@ cc_library(
             "driver/response.cpp",
         ],
     ) + [":version_cc"],
+    # Why: upstream sources, so their warnings are not ours to fix.
     copts = ["-w"] + on_cl(
         [
             "/EHs-c-",

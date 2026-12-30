@@ -382,6 +382,7 @@ cc_library(
 cc_library(
     name = "runtime_c",
     srcs = ["src/{}.c".format(s) for s in _RUNTIME_SRCS],
+    # Why: upstream sources, so their warnings are not ours to fix.
     copts = _C_SHIPFLAGS + _WARNINGS + _RUNTIME_FLAGS + [
         "-DJL_LIBRARY_EXPORTS_INTERNAL",
         "-Wold-style-definition",

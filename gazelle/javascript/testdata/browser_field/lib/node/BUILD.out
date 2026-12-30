@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+javascript_library(
+    name = "form",
+    srcs = ["form.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "http",
+    srcs = ["http.js"],
+    visibility = ["//visibility:public"],
+    deps = ["//lib/web:none"],
+)
+
+javascript_library(
+    name = "index",
+    srcs = ["index.js"],
+    visibility = ["//visibility:public"],
+    deps = ["//lib/web:index"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

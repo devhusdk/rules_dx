@@ -22,8 +22,6 @@ const (
 	dataAttr = "data"
 	dataKey  = "dx_php_data"
 	dirConst = "__DIR__"
-
-	ownershipLang = "ownership"
 )
 
 func kindInfo(extraMergeable ...string) rule.KindInfo {
@@ -152,9 +150,7 @@ func planData(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rul
 }
 
 func isData(c *config.Config, file string, rep common.Reporter) bool {
-	return !strings.HasPrefix(file, "../") && !isSupported(file) && !hasDir(file, []string{"vendor"}) &&
-		!strings.ContainsFunc(file, func(r rune) bool { return r == ':' || r == '\\' || r < ' ' || r == 0x7f }) &&
-		common.IsFile(c, file) && !common.Excluded(c, file) && !common.GitIgnored(c, file, false, languageName, rep.Fail)
+	return !isSupported(file) && !hasDir(file, []string{"vendor"}) && common.IsReadableData(c, file, languageName, rep.Fail)
 }
 
 func planGeneratedData(args language.GenerateArgs, kinds map[string]rule.KindInfo, rules []*rule.Rule, rep common.Reporter) {
@@ -187,7 +183,7 @@ func resolveData(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from lab
 	}
 	var data []string
 	for _, file := range plan.reads {
-		pkg, name := packageOf(c, file, from.Pkg)
+		pkg, name := common.PackageOf(c, file, from.Pkg)
 		if pkg == from.Pkg {
 			data = append(data, name)
 			continue
@@ -195,12 +191,9 @@ func resolveData(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from lab
 		if plan.lists(c, r, from, pkg, name) {
 			continue
 		}
-		holders := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: ownershipLang, Imp: file}, ownershipLang)
-		if len(holders) == 0 {
-			common.NoticeSkippedFile(file, "is not in the data of "+label.New("", from.Pkg, from.Name).String()+", which reads it: it is in another package; add a target that lists it to data")
-			continue
+		if holder, held := common.HolderLabel(c, ix, file, from); held {
+			data = append(data, holder)
 		}
-		data = append(data, holders[0].Label.Rel(from.Repo, from.Pkg).String())
 	}
 	slices.Sort(data)
 	plan.entries.Set(r, dataAttr, slices.Compact(data), func(entry string, kind common.EntryKind) bool {
@@ -208,18 +201,9 @@ func resolveData(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from lab
 		if kind != common.FileEntry || !local {
 			return kind == common.MissingEntry
 		}
-		pkg, _ := packageOf(c, path.Join(from.Pkg, name), from.Pkg)
+		pkg, _ := common.PackageOf(c, path.Join(from.Pkg, name), from.Pkg)
 		return pkg != from.Pkg
 	})
-}
-
-func packageOf(c *config.Config, file, from string) (pkg, name string) {
-	for dir := range common.Parents(file) {
-		if dir == from || common.IsPackage(c, dir) {
-			return dir, strings.TrimPrefix(strings.TrimPrefix(file, dir), "/")
-		}
-	}
-	return "", file
 }
 
 func (p dataPlan) lists(c *config.Config, r *rule.Rule, from label.Label, pkg, name string) bool {

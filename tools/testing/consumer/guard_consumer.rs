@@ -126,6 +126,7 @@ mod tests {
         let languages = [
             "go/private/tools:go",
             "go/private/ide:gopackagesdriver",
+            "rust:cargo",
             "rust/private/ide:discover",
             "rust/private/ide:flycheck",
         ];

@@ -306,6 +306,7 @@ fn command_looks_up_a_tool_of_a_language() {
     );
     let rust = language_commands("rust");
     for label in [
+        "@rules_dx//rust:cargo",
         "@rules_dx//rust/private/ide:discover",
         "@rules_dx//rust/private/ide:flycheck",
     ] {

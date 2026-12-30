@@ -210,7 +210,7 @@ fn npm_part(part: &str) -> bool {
 
 pub(super) fn validate_package(ecosystem: Ecosystem, package: &str) -> Result<(), &'static str> {
     match ecosystem {
-        Ecosystem::Npm => {
+        Ecosystem::Npm | Ecosystem::Deno => {
             let valid = package.strip_prefix('@').map_or_else(
                 || npm_part(package),
                 |scoped| {
@@ -340,6 +340,7 @@ fn charset_package(ecosystem: Ecosystem, package: &str) -> Result<(), &'static s
         | Ecosystem::Maven
         | Ecosystem::Go
         | Ecosystem::Cpan
+        | Ecosystem::Deno
         | Ecosystem::Pub
         | Ecosystem::Julia
         | Ecosystem::Hex

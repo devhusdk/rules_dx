@@ -9,6 +9,7 @@ use crate::audit_accept::LicenseCandidate;
 use crate::audit_bazel_licenses::{ModuleLicenses, ModuleSources, in_target_deps};
 use crate::audit_error::{entry_problem, joined};
 use crate::audit_families::LicenseResult;
+use crate::audit_locks::jsr_packages;
 use crate::audit_locks::unrecorded_note;
 use crate::audit_locks::{
     AuditTarget, LockPaths, bazel_inputs_for_configured, lock_folder, lock_texts_for_configured,
@@ -167,6 +168,7 @@ struct LockedSet {
     locked: Vec<LockedPackage>,
     npm_locks: Vec<locks::NpmLock>,
     paths: LockPaths,
+    unchecked_jsr: usize,
 }
 
 impl LockedSet {
@@ -179,13 +181,24 @@ impl LockedSet {
         let cargo = (set.ecosystem == Ecosystem::Cargo)
             .then(|| CargoLicenses::read(workspace, set, &locks, &locked, &policy.inventory));
         let hub_locks = hub_lock_texts(workspace, set, &locks)?;
+        let unchecked_jsr =
+            jsr_packages(set.ecosystem, &locks).map_err(|error| DxError::from(&error))?;
         let mut npm_locks = Vec::new();
         let mut gem_locks = Vec::new();
-        if set.ecosystem == Ecosystem::Npm {
+        let npm_format = match set.ecosystem {
+            Ecosystem::Deno => Some(locks::NpmFormat::Deno),
+            Ecosystem::Npm => Some(locks::NpmFormat::Pnpm),
+            _ => None,
+        };
+        if let Some(format) = npm_format {
             for (rel, text) in locks {
                 let registries = npm_registries(workspace, lock_folder(&rel))
                     .map_err(|error| DxError::from(&error))?;
-                npm_locks.push(locks::NpmLock { registries, text });
+                npm_locks.push(locks::NpmLock {
+                    format,
+                    registries,
+                    text,
+                });
             }
         } else if set.ecosystem == Ecosystem::Ruby {
             gem_locks = locks;
@@ -197,6 +210,7 @@ impl LockedSet {
             locked,
             npm_locks,
             paths,
+            unchecked_jsr,
         })
     }
 }
@@ -429,6 +443,7 @@ impl Collected {
             cargo,
             gem_locks,
             hub_locks,
+            unchecked_jsr,
             locked,
             npm_locks,
             paths,
@@ -474,6 +489,20 @@ impl Collected {
             }
             licensed
         };
+        if unchecked_jsr > 0 {
+            self.notes.push(DiagnosticEvent {
+                rule: Some("license/unchecked-jsr".to_owned()),
+                path: Some(paths.fallback.clone()),
+                ..DiagnosticEvent::new(
+                    Severity::Info,
+                    "license",
+                    format!(
+                        "not checked: jsr, {}",
+                        counted(unchecked_jsr, "package", "packages")
+                    ),
+                )
+            });
+        }
         let entry = self
             .lock_paths
             .entry(ecosystem.to_owned())

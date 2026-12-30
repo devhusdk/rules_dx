@@ -14,6 +14,7 @@ pub mod cabal_freeze;
 pub mod cargo;
 pub mod composer;
 pub mod cpanfile_snapshot;
+pub mod deno;
 pub mod dub;
 pub mod gemfile_lock;
 pub mod hub;

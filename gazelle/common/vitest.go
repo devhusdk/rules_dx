@@ -25,7 +25,7 @@ const (
 	vitestBrowserProvider = "@vitest/browser-playwright"
 )
 
-var vitestEngines = []string{"chromium", "firefox"}
+var vitestEngines = []string{"chromium", "firefox", "webkit"}
 
 var vitestAttrs = []string{"config", "node_modules", "package_json"}
 

@@ -30,6 +30,7 @@ package(default_visibility = ["//visibility:private"])
     for engine, fixture in [
         ("chromium", "browser"),
         ("firefox", "firefox"),
+        ("webkit", "webkit"),
     ]
 ]
 
@@ -39,10 +40,12 @@ javascript_test(
     data = [
         ":chromium_test_deps",
         ":firefox_test_deps",
+        ":webkit_test_deps",
     ],
     env = {
         "DX_CHROMIUM_TEST_DEPS": "$(rlocationpath :chromium_test_deps)",
         "DX_FIREFOX_TEST_DEPS": "$(rlocationpath :firefox_test_deps)",
+        "DX_WEBKIT_TEST_DEPS": "$(rlocationpath :webkit_test_deps)",
     },
     main = "browser_repos.test.cjs",
     runner = "node",

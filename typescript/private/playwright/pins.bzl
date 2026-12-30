@@ -13,3 +13,5 @@ CHROMIUM_REVISION = _PINS["revision"]
 CHROMIUM_VERSION = _PINS["version"]
 
 FIREFOX_REVISION = _PINS["firefox_revision"]
+
+WEBKIT_REVISION = _PINS["webkit_revision"]

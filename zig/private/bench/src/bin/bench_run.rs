@@ -27,7 +27,7 @@ fn parse(text: &str) -> Vec<Row> {
 fn main() -> ExitCode {
     dx_bench_run::main(&Format {
         args: Vec::new(),
-        csv: None,
+        report: None,
         empty: "no bench lines in the output",
         env: Vec::new(),
         once_args: Vec::new(),

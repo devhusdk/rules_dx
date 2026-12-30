@@ -1,0 +1,27 @@
+Upstream: held (NVIDIA/nvbench)
+Why: nvcc 13.4 cannot compile std::vector insert or erase with libc++, devhusdk/rules_dx#23517
+
+--- a/nvbench/option_parser.cu
++++ b/nvbench/option_parser.cu
+@@ -1314,12 +1314,19 @@
+   for (const auto &bench : m_benchmarks)
+   {
+     const auto &bench_devs = bench->get_devices();
+-    devices.insert(devices.end(), bench_devs.cbegin(), bench_devs.cend());
++    for (const auto &device : bench_devs)
++    {
++      devices.push_back(device);
++    }
+   }
+ 
+   std::sort(devices.begin(), devices.end());
+   auto last = std::unique(devices.begin(), devices.end());
+-  devices.erase(last, devices.end());
++  const auto used = static_cast<std::size_t>(last - devices.begin());
++  while (devices.size() > used)
++  {
++    devices.pop_back();
++  }
+ 
+   device_manager::get().set_used_devices(std::move(devices));
+ }

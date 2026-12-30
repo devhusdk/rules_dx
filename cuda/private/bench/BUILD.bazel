@@ -1,0 +1,43 @@
+load("@dx_crates//dx_cuda_bench:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:private"])
+
+exports_files(
+    ["nvbench.BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "nvbench.BUILD.bazel",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+rust_binary(
+    name = "bench_run",
+    testonly = True,
+    srcs = ["src/bin/bench_run.rs"],
+    visibility = ["//visibility:public"],
+    deps = all_crate_deps(normal = True) + ["//cli/bench_run:dx_bench_run"],
+)
+
+rust_test(
+    name = "bench_run_bin_test",
+    crate = ":bench_run",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//cli/bench_run:dx_bench_run"],
+)

@@ -46,6 +46,27 @@ TS_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_typescript_format_pass",
+        capability = "format",
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "typescript",
+        generated = {
+            "matrix/typescript_clean.ts": "export function view(): number {\n\treturn 1;\n}\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_typescript_format_fail",
+        capability = "format",
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "typescript",
+        generated = {
+            "matrix/typescript_dirty.ts": "export function view( ):number{ return 1 }\n",
+        },
+        rewrites = True,
+    ),
+    matrix_case(
         name = "matrix_jsx_format_pass",
         capability = "format",
         tool = "biome",

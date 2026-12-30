@@ -7,6 +7,7 @@ load("//d:defs.bzl", "d_binary")
 load("//dart:defs.bzl", "dart_binary")
 load("//deploy/private:image.bzl", "oci_image_from_binary")
 load("//deploy/private:oci.bzl", "oci_deploy")
+load("//erlang:defs.bzl", "erlang_escript_archive")
 load("//fortran:defs.bzl", "fortran_binary")
 load("//fsharp:defs.bzl", "fsharp_binary")
 load("//go:defs.bzl", "go_binary")
@@ -243,6 +244,18 @@ oci_image_from_binary(
 oci_image_from_binary(
     name = "image_erlang",
     binary = "//deploy/private/image_demo/erlang_hello:hello_erlang",
+)
+
+erlang_escript_archive(
+    name = "hello_escript",
+    testonly = True,
+    srcs = ["hello_escript.erl"],
+)
+
+oci_image_from_binary(
+    name = "image_escript",
+    testonly = True,
+    binary = ":hello_escript",
 )
 
 oci_image_from_binary(

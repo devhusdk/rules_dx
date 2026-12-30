@@ -55,6 +55,6 @@ def swift_tool_platform_test(name, size):
             mode = "analysis",
             subjects = [":" + subject],
             expected_observations = "subject //{}:{}\nfield swift_platform={}".format(native.package_name(), subject, expected),
-            # Why: the listed platforms are Linux ones, and no Swift toolchain on a Windows host targets Linux.
-            target_compatible_with = [] if platforms == None else except_on(["@platforms//os:windows"]),
+            # Why: only a Linux Swift platform has a glibc, and no Swift toolchain on a Windows host targets the listed Linux platforms.
+            target_compatible_with = ["@platforms//os:linux"] if platforms == None else except_on(["@platforms//os:windows"]),
         )

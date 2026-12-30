@@ -9,6 +9,8 @@ tarfile.open(here / "big.tgz").extractall(work)
 shutil.rmtree(work / ".cache")
 module = work / "MODULE.bazel"
 module.write_text(module.read_text().replace('"/home/user/rules_dx"', '"%s"' % repo.as_posix()))
+with module.open("a") as out:
+    out.write('dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")\ndx_licenses.accept(ids = ["visual-studio-build-tools"])\n')
 shutil.copy(repo / ".bazelversion", work / ".bazelversion")
 (work / "user.bazelrc").write_text("common --disk_cache=%s\n" % (work.parent / "dc").as_posix())
 
@@ -22,6 +24,10 @@ def run(*args, log=True):
         for line in (done.stdout + done.stderr).splitlines():
             if re.search(r"Elapsed time|Critical Path|processes?:|^ERROR|skymeld", line, re.I):
                 print("         " + line[:300], flush=True)
+    broken = [line for line in (done.stdout + done.stderr).splitlines() if line.startswith("ERROR:")]
+    if log and (broken or done.returncode not in (0, 1)):
+        print((done.stdout + done.stderr)[-6000:])
+        sys.exit("measured command did not build: %s" % " ".join(args[1:]))
     return done
 
 

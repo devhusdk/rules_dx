@@ -210,16 +210,16 @@ const WINDOWS_FLAGS: [Flag; 9] = [
         "On Windows, prefer the MSVC-ABI host for actions, keep the plain host as a fallback and run MinGW tests on the MinGW host.",
     ),
     (
-        "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx",
-        "On Windows, name the MSVC-ABI host output directory wx.",
+        "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wh",
+        "On Windows, name the MSVC-ABI execution output directory wh.",
     ),
     (
         "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_x86_64=wx",
-        "On Windows, name the windows_x86_64 output directory wx too.",
+        "On Windows, name the windows_x86_64 output directory wx.",
     ),
     (
-        "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_arm64=wx",
-        "On Windows, name the windows_arm64 output directory wx too.",
+        "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_arm64=wa",
+        "On Windows, name the windows_arm64 output directory wa.",
     ),
 ];
 

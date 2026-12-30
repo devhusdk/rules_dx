@@ -53,7 +53,9 @@ func (n JSNaming) ReadWritten(args language.GenerateArgs, files []SourceFile, co
 		out.Partial = out.Partial || open || loadsComputed(file.Content)
 		helpers, err := importedHelpers(args.Config, path.Dir(name), file.Name)
 		out.Partial = out.Partial || err != nil
-		refs = slices.Concat(refs, compiled(file.Name, found), helpers)
+		replaced, err := browserReplacements(args.Config, path.Dir(name), file.Name)
+		out.Partial = out.Partial || err != nil
+		refs = slices.Concat(refs, compiled(file.Name, found), helpers, replaced)
 	}
 	out.Imports = WrapRefImportSet(n.resolvable(args.Config, slices.DeleteFunc(refs, func(ref ImportRef) bool {
 		return ref.Relative && slices.ContainsFunc(ModuleNames(ref.Root), func(name string) bool { return own[name] })

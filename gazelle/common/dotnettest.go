@@ -263,6 +263,30 @@ func enclosingNamespaces(sources []ParsedSource) []string {
 	return out
 }
 
+func ownNames(args language.GenerateArgs, files []string, parse func(content []byte) ParsedSource, class func(file string) string) map[string]bool {
+	own := make(map[string]bool)
+	for _, file := range files {
+		sources := readParsed(args, []string{file}, parse)
+		for _, name := range enclosingNamespaces(sources) {
+			own[name] = true
+		}
+		for _, src := range sources {
+			for _, name := range src.Packages {
+				own[name+"."+class(file)] = true
+			}
+		}
+	}
+	return own
+}
+
+func (s ImportSet) ownRelative(own map[string]bool) []string {
+	return slices.DeleteFunc(slices.Clone(s.Names), func(name string) bool {
+		return !slices.ContainsFunc(s.Origins[name], func(origin ImportOrigin) bool {
+			return slices.ContainsFunc(origin.Packages, func(pkg string) bool { return own[pkg+"."+name] })
+		})
+	})
+}
+
 func lockedPackage(c *config.Config, ecosystem, name string) []string {
 	labels, _ := ExternalLabels(c, ecosystem, name)
 	var out []string

@@ -14,19 +14,24 @@ const env = { DX_ESLINT_TSCONFIG: "tsconfig.json" };
 const APP =
 	'import { load } from "./load";\n\nexport function run(): void {\n\tload();\n}\n';
 
-const scratch = (loaded) => {
+const scratch = (loaded, strict) => {
 	const root = fs.mkdtempSync(
 		path.join(fs.realpathSync(process.env.TEST_TMPDIR), "scratch-"),
 	);
 	const files = {
-		"tsconfig.json": '{ "compilerOptions": { "strict": true } }\n',
+		"tsconfig.json": '{ "extends": "./base.json" }\n',
+		"base.json": JSON.stringify({ compilerOptions: { strict } }),
 		"app.ts": APP,
 		"load.ts": `export const load = (): ${loaded} => undefined as never;\n`,
 	};
 	for (const [file, text] of Object.entries(files)) {
 		fs.writeFileSync(path.join(root, file), text);
 	}
-	fs.copyFileSync(config, path.join(root, "config.mjs"));
+	fs.symlinkSync(config, path.join(root, "base.mjs"));
+	fs.writeFileSync(
+		path.join(root, "config.mjs"),
+		'import base from "./base.mjs";\n\nexport default [...base];\n',
+	);
 	return root;
 };
 
@@ -77,8 +82,8 @@ test("a server answers each request as a fresh process would", async () => {
 			stderr: await replies.bytes(Number(err)),
 		};
 	};
-	const matches = async (loaded, floating) => {
-		const cwd = scratch(loaded);
+	const matches = async (loaded, floating, strict = true) => {
+		const cwd = scratch(loaded, strict);
 		const answer = await served(cwd);
 		const single = fresh(cwd);
 		assert.equal(
@@ -95,6 +100,7 @@ test("a server answers each request as a fresh process would", async () => {
 		await matches("Promise<void>", true);
 		await matches("void", false);
 		await matches("Promise<void>", true);
+		await matches("void", false, false);
 		server.stdin.end();
 		const [code] = await once(server, "exit");
 		assert.equal(code, 0);

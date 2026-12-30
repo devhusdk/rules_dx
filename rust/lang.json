@@ -34,6 +34,7 @@
 		]
 	},
 	"commands": {
+		"cargo": "@rules_dx//rust:cargo",
 		"discover": "@rules_dx//rust/private/ide:discover",
 		"flycheck": "@rules_dx//rust/private/ide:flycheck"
 	},

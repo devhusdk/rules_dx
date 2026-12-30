@@ -304,7 +304,7 @@ fn walked(
             excludes: &["//skipped/...".to_owned()],
             list_all: false,
             nonce: 0,
-            registry_manifest: &|_| None,
+            registry_manifests: &|urls| vec![None; urls.len()],
             offline: false,
             pid: 0,
             queries: &sources,

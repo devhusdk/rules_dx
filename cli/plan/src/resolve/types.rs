@@ -15,8 +15,10 @@ mod tests {
         fn bazel_runs(&self) -> usize {
             3
         }
-        fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-            Some(url.as_bytes().to_vec())
+        fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
+            urls.iter()
+                .map(|url| Some(url.clone().into_bytes()))
+                .collect()
         }
         fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
             Some(7)
@@ -60,8 +62,8 @@ mod tests {
         for (name, wrapper, options) in wrappers {
             assert_eq!(wrapper.bazel_runs(), 3, "{name}");
             assert_eq!(
-                wrapper.fetch_registry_file("u"),
-                Some(b"u".to_vec()),
+                wrapper.fetch_registry_files(&strings(&["u", "v"])),
+                [Some(b"u".to_vec()), Some(b"v".to_vec())],
                 "{name}"
             );
             assert_eq!(wrapper.free_disk_bytes(Path::new("/w")), Some(7), "{name}");
@@ -312,8 +314,11 @@ pub trait QueryRunner {
     }
 
     #[inline]
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        self.inner()?.fetch_registry_file(url)
+    fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
+        self.inner().map_or_else(
+            || vec![None; urls.len()],
+            |inner| inner.fetch_registry_files(urls),
+        )
     }
 
     #[inline]

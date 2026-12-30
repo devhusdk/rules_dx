@@ -688,6 +688,7 @@ type SingleDirSpec struct {
 	LanguageName  string
 	LibraryKind   string
 	AltKinds      []string
+	Kinds         map[string]rule.KindInfo
 	IsSource      func(name string) bool
 	IsHeader      func(name string) bool
 	IsMainFile    func(name string) bool
@@ -788,6 +789,7 @@ type plannedRule struct {
 }
 
 func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, spec SingleDirSpec, rep Reporter) language.GenerateResult {
+	spec.Kinds = kinds
 	rep.Adopt(spec.adoption(args, kinds))
 	var sources []string
 	var headers []string
@@ -1143,16 +1145,22 @@ func exportedFiles(file *rule.File) map[string]bool {
 }
 
 func dirLibraryName(args language.GenerateArgs, spec SingleDirSpec) (string, error) {
+	var name string
+	var err error
 	if args.Rel != "" {
-		name, err := spec.DirName(args.Rel)
-		return name + spec.NameSuffix, err
+		name, err = spec.DirName(args.Rel)
+	} else {
+		var hints []string
+		if spec.RootHint != nil {
+			hints = append(hints, spec.RootHint(args))
+		}
+		name, err = PackageTargetName(args, hints...)
 	}
-	var hints []string
-	if spec.RootHint != nil {
-		hints = append(hints, spec.RootHint(args))
+	suffix := spec.NameSuffix
+	if err == nil && suffix == "" && spec.Kinds != nil {
+		suffix = librarySuffix(args, name, spec.LanguageName, spec.Kinds)
 	}
-	name, err := PackageTargetName(args, hints...)
-	return name + spec.NameSuffix, err
+	return name + suffix, err
 }
 
 func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *Owners, sources, headers []string, binaries generatedBinaries, rep Reporter) (dirLibrary, bool) {
@@ -1212,7 +1220,9 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 				rep.Fail(InPackage(args.Rel), "%s: %s: parse package %s: %v", spec.LanguageName, args.Rel, file, parsed.PackageErr)
 				continue
 			}
-			packages[parsed.Package] = true
+			if parsed.Package != "" || brokenContent(content) {
+				packages[parsed.Package] = true
+			}
 			if spec.Parsed != nil {
 				spec.Parsed[filepath.Join(args.Dir, file)] = parsed
 			}

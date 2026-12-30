@@ -6,6 +6,7 @@ mod changed_coverage;
 mod collect;
 mod coverage_candidate;
 mod live;
+mod missing_data;
 mod report;
 #[cfg(test)]
 #[path = "test_reports_tests.rs"]
@@ -219,11 +220,12 @@ fn gather(
         ..
     } = *ctx;
     let read = read_events(invocation, workspace, verb, bep, bazel_code, query_runner);
-    let sources = if verb == WorkflowVerb::Coverage
-        && read.is_ok()
-        && (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED)
-    {
-        collect_sources(bep, workspace, excluded)
+    let sources = if verb == WorkflowVerb::Coverage && read.is_ok() {
+        let mut sources = collect_sources(bep, workspace, excluded);
+        if bazel_code != 0i32 && bazel_code != BAZEL_TESTS_FAILED {
+            sources.missing.clear();
+        }
+        sources
     } else {
         Sources::default()
     };
@@ -703,6 +705,9 @@ const JVM_ENDINGS: [&str; 3] = ["java", "kt", "scala"];
 fn failure_next(workspace: &Path, reported: &[TestOutcome]) -> Result<Option<String>, String> {
     if failed_on_python_warning(reported) {
         return Ok(Some(PYTHON_WARNING_NEXT.to_owned()));
+    }
+    if let Some(next) = missing_data::missing_data(workspace, reported)? {
+        return Ok(Some(next));
     }
     Ok(source_tree_reader(workspace, reported)?.map(|(file, target)| {
         format!(

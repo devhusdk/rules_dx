@@ -204,6 +204,10 @@ struct Licenses {
     new: BTreeSet<String>,
 }
 
+fn lacks_rules_dx(root: &Path) -> Result<bool, AdoptError> {
+    Ok(root.join(MODULE_BAZEL).exists() && !dx_adopt::module_deps(root)?.contains("rules_dx"))
+}
+
 fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Licenses, DxError> {
     let place = Location::new("MODULE.bazel");
     let module = dx_module_bazel::read_module(&root.join("MODULE.bazel"))
@@ -214,6 +218,12 @@ fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Lic
     })?;
     let repo = rules_dx_repo(root)?;
     let accepted = dx_adopt::accepted_license_ids(&parsed, &repo);
+    if lacks_rules_dx(root).map_err(|error| from_adopt("", &error))? {
+        return Ok(Licenses {
+            missing: Vec::new(),
+            new: BTreeSet::new(),
+        });
+    }
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing = platform
         .map(|platform| dx_adopt::needed_licenses(&SourceTree::changing(root), platform))
@@ -316,6 +326,12 @@ fn plan_module(
         text = moved;
     }
     text = with_licenses(root, text, licenses)?;
+    if lacks_rules_dx(root)? {
+        plan.notes.push(format!(
+            "{prefix}{MODULE_BAZEL}: it has no bazel_dep for rules_dx, so Bazel cannot load .dx/bazelrc; add bazel_dep(name = \"rules_dx\", version = \"{}\"), then run the same command again",
+            dx_adopt::DX_VERSION
+        ));
+    }
     if let Some(modules) = patches {
         let gitlab =
             root.join(GITLAB_CI).exists() || files.iter().any(|file| file.path == GITLAB_CI);
@@ -1101,6 +1117,41 @@ mod tests {
         assert_eq!(accepted, 0i32, "{errors}");
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
         assert!(module.contains(vs), "{module}");
+    }
+
+    #[test]
+    fn a_module_without_rules_dx_is_told_so_and_takes_no_license() {
+        let vs = "visual-studio-build-tools";
+        let accept = ["init", "--apply", "--no-generate", "--accept-license", vs];
+        let own = "module(name = \"rules_dx\")\n";
+        let included = "module(name = \"app\")\ninclude(\"//:deps.MODULE.bazel\")\n";
+        for (module, deps, taken) in [
+            ("module(name = \"app\")\n", "", false),
+            (included, "", false),
+            (included, "bazel_dep(name = \"rules_dx\")\n", true),
+            (own, "", true),
+        ] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-no-rules-dx-");
+            let root = scratch.path();
+            fs::write(root.join("MODULE.bazel"), module).expect("module");
+            fs::write(root.join("deps.MODULE.bazel"), deps).expect("include");
+            assert_eq!(
+                license_ids(&[], root, Some("windows_x86_64")).is_err(),
+                taken,
+                "{module}{deps}"
+            );
+            for words in [&accept[..3], &accept] {
+                let (code, out, err) = run(&invocation(words), root);
+                assert_eq!(code, 0i32, "{out}{err}");
+                assert_eq!(
+                    format!("{out}{err}").contains("it has no bazel_dep for rules_dx"),
+                    !taken,
+                    "{out}{err}"
+                );
+            }
+            let after = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
+            assert_eq!(after != module, taken, "{after}");
+        }
     }
 
     #[test]

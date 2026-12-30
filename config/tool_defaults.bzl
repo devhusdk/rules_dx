@@ -208,7 +208,7 @@ HELPER_DEFAULTS = {
     "helper_svelte_tsc": "//javascript/private/quality/bin:svelte_tsc",
     "helper_swift_extract": "@dx_prebuilt//dx:swift_extract",
     "helper_terraform_preflight": "@dx_prebuilt//:terraform_preflight",
-    "helper_tsc": "//javascript/private/quality/typescript:tsc",
+    "helper_tsc": "//javascript/private/quality/typescript:tsc_diagnostics",
     "helper_typedoc": "//javascript/private/quality/bin:typedoc",
     "helper_typescript_extract": "@dx_prebuilt//dx:typescript_extract",
     "helper_vue_component_meta": "//javascript/private/quality/bin:vue_component_meta",

@@ -72,7 +72,11 @@ func isBroken(dir, file string) bool {
 		return false
 	}
 	content, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(file)))
-	return err == nil && (broken.Is(content) || broken.Is(StripBOM(content)))
+	return err == nil && brokenContent(content)
+}
+
+func brokenContent(content []byte) bool {
+	return broken.Is(content) || broken.Is(StripBOM(content))
 }
 
 func KeepDeps(c *config.Config, from label.Label, r *rule.Rule) {

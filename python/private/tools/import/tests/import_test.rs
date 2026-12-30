@@ -364,6 +364,8 @@ dependencies = { file = ["deps.txt"] }
         },
     ];
 
+    type Sources = &'static [(&'static str, &'static str)];
+
     fn wheel(folder: &Path, name: &str, version: &str, needs: &str) {
         let mut zip = dx_archive_testing::RawZip::new();
         let info = format!("{name}-{version}.dist-info");
@@ -397,6 +399,7 @@ dependencies = { file = ["deps.txt"] }
         wheel(&wheels, "capped", "1.0", needs);
         wheel(&wheels, "older", "1.0", "Requires-Dist: kept<2\n");
         wheel(&wheels, "newer", "1.0", "Requires-Dist: kept>=2\n");
+        wheel(&wheels, "later", "1.0", "Requires-Python: >=3.13\n");
         write_file(&root, "constraints.txt", "six<2\n");
         write_file(&root, "deps.txt", "six~=1.0\n");
         for (path, text) in files {
@@ -514,6 +517,42 @@ dependencies = { file = ["deps.txt"] }
                     assert_eq!(found, Some(range), "{text}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn requirements_below_the_root_that_fit_no_pinned_python_are_left_out() {
+        let left = "docs/requirements.txt: its packages, because no versions of them fit Python 3.12; add its packages by hand";
+        let cases: [(Sources, Option<&str>); 2] = [
+            (&[("docs/requirements.txt", "later==1.0\n")], None),
+            (
+                &[
+                    ("requirements.txt", "kept==1.0\n"),
+                    ("docs/requirements.txt", "later==1.0\n"),
+                ],
+                Some("kept"),
+            ),
+        ];
+        for (files, locked) in cases {
+            let imported = run(files).unwrap();
+            assert_eq!(unmoved(&imported), [left]);
+            assert_eq!(imported.manifest.is_empty(), locked.is_none());
+            let names: Vec<String> = imported
+                .extra
+                .get("uv.lock")
+                .map(|text| text.parse::<toml_edit::DocumentMut>().unwrap())
+                .and_then(|doc| {
+                    let packages = doc.get("package")?.as_array_of_tables()?;
+                    let names = packages
+                        .iter()
+                        .filter_map(|package| package.get("name")?.as_str())
+                        .filter(|name| *name != "root" && *name != "workspace")
+                        .map(str::to_owned)
+                        .collect();
+                    Some(names)
+                })
+                .unwrap_or_default();
+            assert_eq!(names, locked.into_iter().collect::<Vec<_>>());
         }
     }
 

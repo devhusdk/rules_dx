@@ -659,6 +659,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	if imports.resolveFollow != nil {
 		imports.resolveFollow(&imports)
 	}
+	removed := func(dep string) bool { return common.IsRemovedTarget(c, from, dep) }
+	imports.listed = slices.DeleteFunc(slices.Clone(imports.listed), removed)
+	imports.writtenDeps = slices.DeleteFunc(slices.Clone(imports.writtenDeps), removed)
 	all := append([]string{}, imports.production...)
 	if r.Kind() == testKind {
 		all = append(all, imports.test...)
@@ -1027,7 +1030,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	common.RecordDeps(c, from, needed)
 	policy := imports.cargoDeps
 	policy.from = from
-	policy.removed = func(dep string) bool { return common.IsRemovedTarget(c, from, dep) }
+	policy.removed = removed
 	if len(android) > 0 || len(platform) > 0 || policy.computed {
 		switch existing := r.Attr("deps"); existing.(type) {
 		case nil:

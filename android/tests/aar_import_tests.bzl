@@ -6,7 +6,7 @@ load("@rules_android//rules:rules.bzl", "aar_import")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/packaging:repos.bzl", "ABI_PLATFORMS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "except_on")
+load("//core:platform_key.bzl")
 load("//core/testing:defs.bzl", "target_test")
 load("//python:defs.bzl", "python_test")
 

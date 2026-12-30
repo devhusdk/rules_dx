@@ -14,8 +14,7 @@ mod tests {
     fn run(name: &str, event: &str, newest: &str, checks: &str, exit: &str) -> Ran {
         let scratch = dx_test_scratch::tempdir(name);
         let dir = scratch.path().to_path_buf();
-        let gh = dir.join("gh");
-        let _bytes = fs::copy(dx_testing::env_file("DX_STUB_TOOL"), &gh).expect("copy the stub");
+        let _gh = dx_testing::stub_tool(&dir, "gh");
         fs::write(dir.join("gh.api.0.stdout"), newest).expect("newest commit");
         fs::write(dir.join("gh.api.1.stdout"), checks).expect("finished checks");
         fs::write(dir.join("gh.exit"), exit).expect("exit code");

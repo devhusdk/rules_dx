@@ -1,7 +1,7 @@
 # gazelle:resolve ocaml Relay //ocaml/tests/fixtures/dune_stubs:relay
 
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_test")
+load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "CC_DEPS_COMPATIBLE_WITH")
 
 ocaml_dune_library(
@@ -24,6 +24,12 @@ ocaml_test(
     main = "relay_test.ml",
     target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
     deps = [":relay"],
+)
+
+ocaml_module(
+    name = "relay_module",
+    src = "src/relay.ml",
+    module_name = "relay",
 )
 
 starlark_library(

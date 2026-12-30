@@ -587,3 +587,16 @@ python_test(
     main = "test_module_run.py",
     runner = "plain",
 )
+
+python_test(
+    name = "test_pytest_config",
+    size = "small",
+    srcs = ["test_pytest_config.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
+    ],
+)

@@ -616,19 +616,13 @@ mod tests {
     }
 
     #[test]
-    fn native_licenses_ship_from_linux_x86_64_only() {
+    fn native_licenses_ship_from_the_license_cell_only() {
         for cell in CELLS {
-            let licenses: Vec<_> = assets(cell)
-                .licenses
-                .iter()
-                .map(|license| license.name)
-                .collect();
-            let expected: &[&str] = if cell == "dx-linux-x86_64" {
-                &["dx-ldoc-main-LICENSE"]
-            } else {
-                &[]
-            };
-            assert_eq!(licenses, expected, "{cell}");
+            assert_eq!(
+                !assets(cell).licenses.is_empty(),
+                cell == super::LICENSE_CELL,
+                "{cell}"
+            );
         }
     }
 

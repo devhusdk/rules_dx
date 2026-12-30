@@ -1,0 +1,44 @@
+name: scratch-rubocop-windows
+on:
+  push:
+    branches: [claude/scratch-rubocop-windows]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      BAZEL_CONFIG: --config=ci
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      MSYS2_ARG_CONV_EXCL: "//"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          build-dx: "true"
+      - run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel build --lockfile_mode=error "${options[@]}" //ruby/private/quality/rubocop:rubocop_server
+        timeout-minutes: 30
+      - if: always()
+        timeout-minutes: 8
+        run: |
+          server="$PWD/bazel-bin/ruby/private/quality/rubocop/rubocop_server.cmd"
+          ls -L bazel-bin/ruby/private/quality/rubocop/
+          mkdir -p "$RUNNER_TEMP/probe" && cd "$RUNNER_TEMP/probe"
+          printf 'puts 1\n' > a.rb
+          req='{"argv":["--version"],"cwd":"."}'
+          echo '--- version'; timeout 90 "$server" --version | od -c | head -5; echo "exit $?"
+          echo '--- serve, stdin closed'; printf '%s\n' "$req" | timeout 90 "$server" --dx-serve | od -c | head -8; echo "exit $?"
+          echo '--- serve, stdin open'; (printf '%s\n' "$req"; sleep 45) | timeout 60 "$server" --dx-serve > out.txt; echo "exit $?"; od -c out.txt | head -8
+      - if: always()
+        timeout-minutes: 15
+        run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel test --lockfile_mode=error "${options[@]}" --test_output=streamed //ruby/tests:rubocop_server_test

@@ -2,6 +2,7 @@
 
 load("//core:platform.bzl", "platforms_transition")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
 visibility("public")
 
@@ -11,8 +12,11 @@ _MINGW_PLATFORMS = {str(Label("//tools/platforms:windows_msvc_host")): str(Label
     if PLATFORMS[name]["os"] == "windows"
 }
 
+_HOST_ALIAS = str(Label("//tools/platforms:host_platform"))
+
 def mingw_platforms(enabled, platforms):
     """Returns the MinGW platforms that replace platforms when enabled, or None to keep them."""
+    platforms = [str(HOST_PLATFORM) if p == _HOST_ALIAS else p for p in platforms]
     if not enabled or not [p for p in platforms if p in _MINGW_PLATFORMS]:
         return None
     return [_MINGW_PLATFORMS.get(p, p) for p in platforms]

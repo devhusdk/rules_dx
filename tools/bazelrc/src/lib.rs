@@ -184,7 +184,7 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "Build a runfiles tree only when an action or bazel run reads it, not for every target.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 7] = [
+const WINDOWS_FLAGS: [Flag; 9] = [
     (
         "startup:windows --output_user_root=C:/bz",
         "On Windows, keep Bazel output in a short folder, so paths stay under the Windows path limit.",
@@ -202,8 +202,8 @@ const WINDOWS_FLAGS: [Flag; 7] = [
         "On Windows, give tests a runfiles directory instead of only a manifest.",
     ),
     (
-        "common:windows --host_platform=@rules_dx//tools/platforms:windows_msvc_host",
-        "On Windows, build host tools on the MSVC-ABI host.",
+        "common:windows --host_platform=@rules_dx//tools/platforms:host_platform",
+        "On Windows, make the host the rules_dx platform of this host, which uses the MSVC ABI, so host and per-platform builds of a target share one configuration.",
     ),
     (
         "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host,@rules_dx//tools/platforms:windows_mingw_host",
@@ -212,6 +212,14 @@ const WINDOWS_FLAGS: [Flag; 7] = [
     (
         "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx",
         "On Windows, name the MSVC-ABI host output directory wx.",
+    ),
+    (
+        "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_x86_64=wx",
+        "On Windows, name the windows_x86_64 output directory wx too.",
+    ),
+    (
+        "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_arm64=wx",
+        "On Windows, name the windows_arm64 output directory wx too.",
     ),
 ];
 
@@ -999,9 +1007,7 @@ mod tests {
         let text = render("my_dx");
         let flags = rendered_flag_lines(&text);
         assert!(
-            flags.contains(
-                "common:windows --host_platform=@my_dx//tools/platforms:windows_msvc_host"
-            )
+            flags.contains("common:windows --host_platform=@my_dx//tools/platforms:host_platform")
         );
         assert!(flags.iter().all(|line| !line.contains("@rules_dx//")));
         assert_ne!(text, render(DEFAULT_REPO));

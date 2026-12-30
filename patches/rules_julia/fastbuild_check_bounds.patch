@@ -1,0 +1,13 @@
+Upstream: none
+Why: `bazel test` builds in `fastbuild`, so bounds are checked there and `@inbounds` cannot hide an out-of-bounds access from a test; `--compilation_mode=opt` honors it
+--- a/julia/private/toolchain.bzl	2026-12-30 13:11:12.026709907 +0000
++++ b/julia/private/toolchain.bzl	2026-12-30 13:11:12.054568239 +0000
+@@ -70,7 +70,7 @@
+             ),
+             default = {
+                 "dbg": "yes",
+-                "fastbuild": "auto",
++                "fastbuild": "yes",
+                 "opt": "auto",
+             },
+         ),

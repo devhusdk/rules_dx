@@ -7,7 +7,7 @@ use std::thread;
 use dx_lock::{Error, Scratch};
 use serde::Deserialize;
 
-const ITEMS: &str = "-getItem:PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content,InternalsVisibleTo,AssemblyAttribute";
+const ITEMS: &str = "-getItem:Compile,PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content,InternalsVisibleTo,AssemblyAttribute";
 const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,DocumentationFile,LangVersion,MaxSupportedLangVersion,Nullable,RestoreProjectStyle,RootNamespace,TreatWarningsAsErrors";
 const JOBS: usize = 8;
 
@@ -25,6 +25,7 @@ pub(crate) struct Items {
     pub(crate) attributes: Vec<Item>,
     #[serde(rename = "DotNetCliToolReference")]
     pub(crate) cli_tools: Vec<Item>,
+    pub(crate) compile: Vec<Item>,
     pub(crate) content: Vec<Item>,
     #[serde(rename = "PackageDownload")]
     pub(crate) downloads: Vec<Item>,

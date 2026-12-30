@@ -273,8 +273,7 @@ dx_hello_output_test(
     name = "cublas_output_test",
     binary = "//cuda/tests/fixtures/cublas:cublas_app",
     expected = "cublas saxpy n=1024 sum=1048576",
-    # Why: cublas_app does not start on Windows, a DLL is missing (#23355).
-    target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 
 component_sources_test(

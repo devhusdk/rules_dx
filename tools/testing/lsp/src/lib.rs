@@ -574,16 +574,13 @@ pub fn write_text(path: &Path, text: &str) -> Result<(), Error> {
 #[must_use]
 #[inline]
 pub fn file_uri(path: &Path) -> String {
-    dx_path_core::uri(path).unwrap_or_else(|err| panic!("lsp uri: {err}"))
+    dx_uri::uri(path).unwrap_or_else(|err| panic!("lsp uri: {err}"))
 }
 
 #[must_use]
 #[inline]
 pub fn same_file_uri(left: &str, right: &str) -> bool {
-    match (
-        dx_path_core::uri_to_path(left),
-        dx_path_core::uri_to_path(right),
-    ) {
+    match (dx_uri::uri_to_path(left), dx_uri::uri_to_path(right)) {
         (Ok(left_path), Ok(right_path)) => left_path == right_path,
         _ => left == right,
     }

@@ -1,0 +1,74 @@
+Upstream: held (bazel-contrib/rules_cuda)
+Why: A Windows binary that links cuBLAS, cuFFT or cuRAND starts only when their DLLs are next to it, and system_provided leaves them out
+
+--- a/cuda/private/templates/BUILD.cublas
++++ b/cuda/private/templates/BUILD.cublas
+@@ -15,7 +15,11 @@
+         "%{component_name}/%{libpath}/arm64/cublas.lib",
+         "%{component_name}/%{libpath}/cublas.lib",
+     ),
+-    system_provided = 1,
++    shared_library = any_or_first(
++        "%{component_name}/bin/x64/cublas64_*.dll",
++        "%{component_name}/bin/arm64/cublas64_*.dll",
++        "%{component_name}/bin/cublas64_*.dll",
++    ),
+     target_compatible_with = ["@platforms//os:windows"],
+ )
+ 
+@@ -26,7 +30,11 @@
+         "%{component_name}/%{libpath}/arm64/cublasLt.lib",
+         "%{component_name}/%{libpath}/cublasLt.lib",
+     ),
+-    system_provided = 1,
++    shared_library = any_or_first(
++        "%{component_name}/bin/x64/cublasLt64_*.dll",
++        "%{component_name}/bin/arm64/cublasLt64_*.dll",
++        "%{component_name}/bin/cublasLt64_*.dll",
++    ),
+     target_compatible_with = ["@platforms//os:windows"],
+ )
+ 
+--- a/cuda/private/templates/BUILD.cufft
++++ b/cuda/private/templates/BUILD.cufft
+@@ -10,7 +10,11 @@
+         "%{component_name}/%{libpath}/arm64/cufft.lib",
+         "%{component_name}/%{libpath}/cufft.lib",
+     ),
+-    system_provided = 1,
++    shared_library = any_or_first(
++        "%{component_name}/bin/x64/cufft64_*.dll",
++        "%{component_name}/bin/arm64/cufft64_*.dll",
++        "%{component_name}/bin/cufft64_*.dll",
++    ),
+     target_compatible_with = ["@platforms//os:windows"],
+ )
+ 
+@@ -26,7 +30,11 @@
+         "%{component_name}/%{libpath}/arm64/cufftw.lib",
+         "%{component_name}/%{libpath}/cufftw.lib",
+     ),
+-    system_provided = 1,
++    shared_library = any_or_first(
++        "%{component_name}/bin/x64/cufftw64_*.dll",
++        "%{component_name}/bin/arm64/cufftw64_*.dll",
++        "%{component_name}/bin/cufftw64_*.dll",
++    ),
+     target_compatible_with = ["@platforms//os:windows"],
+ )
+ 
+--- a/cuda/private/templates/BUILD.curand
++++ b/cuda/private/templates/BUILD.curand
+@@ -10,7 +10,11 @@
+         "%{component_name}/%{libpath}/arm64/curand.lib",
+         "%{component_name}/%{libpath}/curand.lib",
+     ),
+-    system_provided = 1,
++    shared_library = any_or_first(
++        "%{component_name}/bin/x64/curand64_*.dll",
++        "%{component_name}/bin/arm64/curand64_*.dll",
++        "%{component_name}/bin/curand64_*.dll",
++    ),
+     target_compatible_with = ["@platforms//os:windows"],
+ )
+ 

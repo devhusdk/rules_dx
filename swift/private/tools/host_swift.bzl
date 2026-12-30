@@ -41,7 +41,7 @@ def _swift_windows_launcher_impl(ctx):
     sdk = _only(ctx.files.data, _SDK_SETTINGS)
     runtime = _only(ctx.files.data, _RUNTIME_DLL)
     launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join([
-        "program=" + rlocation_path(ctx, ctx.file.swift),
+        "real_program=" + rlocation_path(ctx, ctx.file.swift),
         "path_dir=" + rlocation_path(ctx, runtime),
         "env_dir=SDKROOT\t" + rlocation_path(ctx, sdk),
     ]) + "\n")

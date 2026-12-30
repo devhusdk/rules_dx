@@ -157,7 +157,9 @@ pub(crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
 
 type AdvisoryIndex<'adv> = BTreeMap<(&'adv str, String), Vec<&'adv Advisory>>;
 
-fn index_advisories(advisories: &[Advisory]) -> AdvisoryIndex<'_> {
+fn index_advisories<'adv>(
+    advisories: impl IntoIterator<Item = &'adv Advisory>,
+) -> AdvisoryIndex<'adv> {
     let mut index = AdvisoryIndex::new();
     for advisory in advisories {
         if advisory.id.trim().is_empty() {
@@ -186,9 +188,9 @@ fn pins_content(revision: &str) -> bool {
 
 #[must_use]
 #[inline]
-pub fn match_packages(
+pub fn match_packages<'adv>(
     packages: &[LockedPackage],
-    advisories: &[Advisory],
+    advisories: impl IntoIterator<Item = &'adv Advisory>,
 ) -> (Vec<VulnFinding>, Vec<Unassessed>) {
     let index = index_advisories(advisories);
     let mut findings = Vec::new();

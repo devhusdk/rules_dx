@@ -1,5 +1,5 @@
 use crate::license_policy;
-use crate::locks::RegistryManifest;
+use crate::locks::{RegistryManifests, fill_from_registry};
 use crate::vuln;
 use crate::vuln::LockedPackage;
 use dx_lockfiles::gemfile_lock;
@@ -119,7 +119,7 @@ pub fn fill_gem_licenses(
     licensed: &mut [LicensedPackage],
     locks: &[(String, String)],
     caches: &[PathBuf],
-    manifest: Option<&RegistryManifest<'_>>,
+    manifests: Option<&RegistryManifests<'_>>,
 ) -> Vec<String> {
     let mut gems: BTreeMap<(&str, &str), LockedGem<'_>> = BTreeMap::new();
     for (_, text) in locks {
@@ -135,7 +135,7 @@ pub fn fill_gem_licenses(
             }
         }
     }
-    let mut unread = BTreeSet::new();
+    let mut remote = Vec::new();
     for entry in licensed
         .iter_mut()
         .filter(|entry| entry.license == "UNKNOWN")
@@ -151,27 +151,20 @@ pub fn fill_gem_licenses(
             entry.license = license;
             continue;
         }
-        let Some(remote) = locked.remotes.first() else {
+        let Some(host) = locked.remotes.first() else {
             continue;
         };
         let address = format!(
             "{}/api/v2/rubygems/{}/versions/{}.json",
-            remote.trim_end_matches('/'),
+            host.trim_end_matches('/'),
             entry.name,
             entry.version
         );
-        match manifest.and_then(|fetch| fetch(&address)) {
-            Some(body) => {
-                if let Some(license) = gemspec_license(&String::from_utf8_lossy(&body)) {
-                    entry.license = license;
-                }
-            }
-            None => {
-                let _new = unread.insert(format!("{}@{}", entry.name, entry.version));
-            }
-        }
+        remote.push((entry, address));
     }
-    unread.into_iter().collect()
+    fill_from_registry(remote, manifests, |body| {
+        gemspec_license(&String::from_utf8_lossy(body))
+    })
 }
 
 #[derive(Default)]

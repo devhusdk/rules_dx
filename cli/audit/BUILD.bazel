@@ -71,6 +71,7 @@ rust_library(
         "@dx_blueoak_licenses//:index.json",
     ],
     rustc_env = {"DX_BLUEOAK_LICENSES": "$(execpath @dx_blueoak_licenses//:index.json)"},
+    rustc_flags = ["-Copt-level=3"],
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
@@ -222,6 +223,7 @@ rust_test(
         "UV_LOCK": "$(rootpath //python/tests/fixtures/hello:uv.lock)",
     },
     rustc_env = {"DX_BLUEOAK_LICENSES": "$(execpath @dx_blueoak_licenses//:index.json)"},
+    rustc_flags = ["-Copt-level=3"],
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",

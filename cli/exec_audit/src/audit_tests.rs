@@ -18,8 +18,8 @@ struct Recorder(RefCell<Vec<Vec<String>>>);
 
 impl QueryRunner for Recorder {
     #[inline]
-    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-        None
+    fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
+        vec![None; urls.len()]
     }
 
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {

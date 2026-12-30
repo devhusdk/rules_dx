@@ -3223,6 +3223,7 @@ single_version_override(
         "//patches:rules_flutter/pub_command_of_rules_dx.patch",
         "//patches:rules_flutter/windows_arm64_host.patch",
         "//patches:rules_flutter/macro_labels.patch",
+        "//patches:rules_flutter/apk_assets_copy.patch",
     ],
     version = "0.4.1",
 )

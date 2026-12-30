@@ -34,7 +34,6 @@ windows_resources(
     name = "greeting",
     rc_files = [":greeting.rc"],
     resources = [":greeting.h"],
-    target_compatible_with = ["@platforms//os:windows"],
 )
 
 cc_toolchain_files(

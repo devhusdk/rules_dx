@@ -23,14 +23,19 @@ mod tests {
     }
 
     #[test]
-    fn the_selected_toolchain_reports_a_gnu_driver() {
+    fn the_selected_toolchain_reports_its_driver() {
+        let want = if cfg!(windows) {
+            cc_context::Driver::Msvc
+        } else {
+            cc_context::Driver::Gnu
+        };
         let built = cc_context::read_identities(&[
             dx_testing::env_file("DX_IDENTITY"),
             dx_testing::env_file("DX_IDENTITY_EXEC"),
         ])
         .expect("identity");
         assert_eq!(built.len(), 2);
-        assert!(built.iter().all(|i| i.driver == cc_context::Driver::Gnu));
+        assert!(built.iter().all(|i| i.driver == want));
         assert!(built.iter().any(|i| i.configuration.contains("-exec")));
     }
 

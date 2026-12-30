@@ -7,6 +7,7 @@ def windows_swift_toolchain(name, declare = native.toolchain):
     declare(
         name = name,
         testonly = True,
+        # Why: a fake of the Windows toolchain.
         target_compatible_with = [Label("@platforms//os:windows")],
         toolchain = Label(":swift_toolchain_windows"),
         toolchain_type = Label("@rules_swift//toolchains:toolchain_type"),

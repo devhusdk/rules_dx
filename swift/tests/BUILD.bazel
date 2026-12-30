@@ -59,6 +59,7 @@ swift_hub_tests(
 swift_host_descriptor_test(
     name = "host_descriptor_test",
     size = "small",
+    # Why: describes the launcher of the Linux Swift archive.
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = "//swift/private/tools:swift_linux",
 )
@@ -97,6 +98,7 @@ swift_windows_repo_test(
             "@dx_swift_windows_%s//:usr/bin/swiftc.exe" % cpu,
         ],
         env = {"DX_SWIFTC": "$(rlocationpath @dx_swift_windows_%s//:usr/bin/swiftc.exe)" % cpu},
+        # Why: runs the compiler of the Windows Swift archive.
         target_compatible_with = platform_constraints(key),
         deps = ["@rules_powershell//powershell/runfiles"],
     )
@@ -119,6 +121,7 @@ swift_windows_repo_test(
         ],
         env = {"LLVM_OBJDUMP": "$(rootpath @dx_swift_linux_%s//:usr/bin/llvm-objdump)" % cpu},
         tags = ["no-coverage"],
+        # Why: reads the ELF libraries of the Linux Swift archive.
         target_compatible_with = platform_constraints(key),
         visibility = ["//swift/tests/fixtures/cross:__pkg__"],
         deps = ["//tools/testing:dx_testing"],
@@ -145,6 +148,7 @@ swift_windows_repo_test(
             "SWIFT_WORKER": "$(rootpath @rules_swift//tools/worker)",
         },
         tags = ["no-coverage"],
+        # Why: each test runs the Linux compiler of its own cpu.
         target_compatible_with = platform_constraints(key),
         deps = [
             "//tools/testing:dx_testing",
@@ -213,6 +217,7 @@ swift_platform_config_test(
 no_coverage_build_scripts_test(
     name = "xcode_launcher_build_scripts_no_coverage_test",
     size = "small",
+    # Why: inspects the Xcode launcher.
     target_compatible_with = ["@platforms//os:macos"],
     target_under_test = "//swift/private/tools:swift_macos",
 )
@@ -239,6 +244,7 @@ powershell_test(
     srcs = ["swift_format_windows.Tests.ps1"],
     data = ["//swift/private/tools:swift_format"],
     env = {"DX_SWIFT_FORMAT": "$(rlocationpath //swift/private/tools:swift_format)"},
+    # Why: runs the Windows swift-format launcher from PowerShell.
     target_compatible_with = ["@platforms//os:windows"],
     deps = ["@rules_powershell//powershell/runfiles"],
 )

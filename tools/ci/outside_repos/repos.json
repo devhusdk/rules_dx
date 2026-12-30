@@ -92,6 +92,13 @@
 			],
 			"reason": "axios lints with ESLint and Prettier only and type-checks its declaration files, not docs or tests"
 		},
+		"unmasked_findings": [
+			{
+				"path": "lib/helpers/sanitizeHeaderValue.js",
+				"tool": "eslint",
+				"reason": "a line of 103 characters, over the printWidth 100 that axios sets for Prettier, so formatting moves its regular expression off the eslint-disable-next-line above it"
+			}
+		],
 		"user_steps": [
 			{
 				"path": "tests/module/cjs/tests/helpers/BUILD.bazel",

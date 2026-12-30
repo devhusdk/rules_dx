@@ -111,7 +111,10 @@ _gcc_arm64_test = platform_analysistest(
 _gcc_arm64_native_test = platform_analysistest(_gcc_arm64_native_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
 _llvm_test = platform_analysistest(_llvm_impl, attrs = _ATTRS, config_settings = {_COMPILER: "llvm"})
 
+# Why: the pinned GCC toolchains execute on Linux only.
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
+
+# Why: without a platforms transition the identity is that of the linux_arm64 host toolchain.
 _LINUX_ARM64 = platform_constraints("linux_arm64")
 
 def cc_action_tests(name, compile_target, link_target):
@@ -202,6 +205,7 @@ def cc_msvc_action_tests(name, compile_target, link_target):
             name = test,
             size = "small",
             testonly = True,
+            # Why: MSVC exists for Windows only.
             target_compatible_with = platform_constraints("windows_x86_64") + MSVC_EXEC_ONLY,
             target_under_test = target,
         )
@@ -218,6 +222,7 @@ def cc_msvc_arm64_action_tests(name, compile_target, link_target):
             size = "small",
             testonly = True,
             exec_compatible_with = platform_constraints("windows_x86_64"),
+            # Why: MSVC exists for Windows only.
             target_compatible_with = platform_constraints("windows_x86_64") + MSVC_EXEC_ONLY,
             target_under_test = target,
         )

@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests", "dx_typecheck_error_test")
 load(":quality.bzl", "qt_check_subject", "qt_format_subject", "qt_lint_subject")
 
 package(default_testonly = True)
@@ -71,6 +71,14 @@ qt_qml_module(
     qml_srcs = ["LintDirty.qml"],
     tags = ["manual"],
     uri = "Conformance.LintDirty",
+)
+
+qt_qml_module(
+    name = "module_type_dirty",
+    qml_srcs = ["ModuleTypeDirty.qml"],
+    tags = ["manual"],
+    uri = "Conformance.ModuleTypeDirty",
+    deps = [":clean"],
 )
 
 qt_qml_module(
@@ -164,6 +172,15 @@ dx_quality_error_tests(
         "lint_source": "LintDirty.js",
         "lint_subject": qt_check_subject,
     },
+)
+
+dx_typecheck_error_test(
+    name = "module_typecheck_error_test",
+    lang = "qt",
+    line = 4,
+    rule = "missing-property",
+    source = "ModuleTypeDirty.qml",
+    target = ":module_type_dirty.typecheck",
 )
 
 starlark_library(

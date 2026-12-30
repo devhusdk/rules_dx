@@ -4,7 +4,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "TEXTUAL_EXTENSIONS", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "runs", "stage", "without", "without_attributes")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
@@ -19,6 +19,9 @@ QmlContextInfo = provider(
     fields = {"files": "depset[File]: qmldir, qml, qmltypes and js files."},
 )
 
+def _is_qml_context(f):
+    return f.basename == "qmldir" or f.extension in _QML_CONTEXT_EXTENSIONS
+
 def _qml_context_impl(target, ctx):
     if target.label.repo_name != "":
         return [QmlContextInfo(files = depset())]
@@ -26,7 +29,7 @@ def _qml_context_impl(target, ctx):
         f
         for attr in _QML_CONTEXT_ATTRS
         for f in getattr(ctx.rule.files, attr, [])
-        if f.basename == "qmldir" or f.extension in _QML_CONTEXT_EXTENSIONS
+        if _is_qml_context(f)
     ]
     deps = getattr(ctx.rule.attr, "deps", [])
     if type(deps) != "list":
@@ -169,19 +172,16 @@ def _nvcc_syntax_hook(target, _ctx, resolved, _capability, _what, _shared):
         stage(tool_files, inputs, "dx-nvcc-syntax/" + stem + "/exit", info.statuses[i])
     return real_context(upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
 
+def _qml_context_line(f):
+    ws_path = native_config_scratch_rel(f.short_path)
+    if ws_path == None:
+        return None
+    return ws_path + "\t" + f.path
+
 def _qmllint_hook(target, _ctx, _resolved, _capability, _what, _shared):
-    context_files = list(target[DefaultInfo].files.to_list())
-    if QmlContextInfo in target:
-        context_files.extend(target[QmlContextInfo].files.to_list())
-    pairs = []
-    for f in context_files:
-        ws_path = native_config_scratch_rel(f.short_path)
-        if ws_path == None:
-            continue
-        if f.basename != "qmldir" and f.extension not in _QML_CONTEXT_EXTENSIONS:
-            continue
-        pairs.append((ws_path, f, False))
-    return real_context(resolve_pairs = pairs)
+    own = depset([f for f in target[DefaultInfo].files.to_list() if _is_qml_context(f)])
+    contexts = [own] + ([target[QmlContextInfo].files] if QmlContextInfo in target else [])
+    return real_context(resolve_lists = [real_resolve_list(files, map_each = _qml_context_line) for files in contexts])
 
 def _cc_sources(target, ctx):
     srcs = getattr(ctx.rule.files, "srcs", None)

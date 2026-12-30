@@ -388,6 +388,7 @@ def _vcruntime_checks():
         expect_contains("an MSVC without a redist version fails", _vcruntime_names("windows_x86_64", x64, "")[1], "names 0 VC_REDIST_VERSION values"),
     ]
 
+# Why: made-up constraint strings that the hub test feeds in, not a restriction.
 _CUSTOM = [str(Label(constraint)) for constraint in ["@platforms//os:linux", "@platforms//cpu:x86_64", "//qt/private/toolchain:custom"]]
 
 def _spec(cell = "linux_x86_64"):

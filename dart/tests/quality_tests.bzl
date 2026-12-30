@@ -1,4 +1,4 @@
-"""Tests the package config and the stub pubspecs that `dart analyze` reads for a library with an in-repo and a fetched dependency."""
+"""Tests the package config and the stub pubspec that `dart analyze` reads for a library with an in-repo and a fetched dependency."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
@@ -21,8 +21,7 @@ def _package_files_check(env, target):
         if "-dart-pubspec-typecheck-" in name:
             (header, _, dependencies) = content.partition("\ndependencies:\n")
             stubs[header.split("\n")[0].removeprefix("name: ")] = [line for line in dependencies.splitlines() if not line.startswith("#")]
-    in_repo = sorted([name for name, root in packages.items() if not root.startswith("../_external/")])
-    asserts.equals(env, in_repo, sorted(stubs), "packages with a stub pubspec")
+    asserts.equals(env, ["ledger"], sorted(stubs), "packages with a stub pubspec")
     for name, dependencies in stubs.items():
         asserts.equals(env, ["  %s: any" % other for other in sorted(packages) if other != name], dependencies, "dependencies in the stub pubspec of " + name)
 

@@ -88,8 +88,10 @@ function main()
     upstream = rlocation(config["upstream"])
     upstream === nothing && error("not in runfiles: $(config["upstream"])")
     process = run(ignorestatus(`$upstream $ARGS`))
-    records = lcov_records(config["workspace"], config["source"])
-    LCOV.writefile(joinpath(ENV["COVERAGE_DIR"], "julia.dat"), records)
+    if haskey(ENV, "COVERAGE_DIR")
+        records = lcov_records(config["workspace"], config["source"])
+        LCOV.writefile(joinpath(ENV["COVERAGE_DIR"], "julia.dat"), records)
+    end
     exit(process.termsignal == 0 ? process.exitcode : 128 + process.termsignal)
 end
 

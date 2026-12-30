@@ -36,6 +36,42 @@ func addedModules(src []byte) []module {
 	return modules
 }
 
+func libcRoots(src []byte, within string) map[string]bool {
+	tree := treesitter.Parse(grammar(), common.StripBOM(src))
+	defer tree.Release()
+	roots := make(map[string]bool)
+	if tree.Root == nil {
+		return roots
+	}
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		var options *treesitter.Node
+		if args := callArguments(tree, n, "addModule"); len(args) == 2 {
+			options = args[1]
+		}
+		if args := callArguments(tree, n, "createModule"); len(args) == 1 {
+			options = args[0]
+		}
+		if options == nil {
+			return true
+		}
+		linked := option(tree, options, ".link_libc")
+		if root := rootSourceFile(tree, options); root != "" && linked != nil && tree.Text(linked) == "true" {
+			if rest, ok := below(path.Clean(root), within); ok {
+				roots[rest] = true
+			}
+		}
+		return true
+	})
+	return roots
+}
+
+func below(file, within string) (string, bool) {
+	if within == "" {
+		return file, true
+	}
+	return strings.CutPrefix(file, within+"/")
+}
+
 func callArguments(tree *treesitter.Tree, n *treesitter.Node, method string) []*treesitter.Node {
 	if tree.Type(n) != "call_expression" {
 		return nil
@@ -54,36 +90,48 @@ func callArguments(tree *treesitter.Tree, n *treesitter.Node, method string) []*
 	return args
 }
 
-func rootSourceFile(tree *treesitter.Tree, options *treesitter.Node) string {
+func option(tree *treesitter.Tree, options *treesitter.Node, name string) *treesitter.Node {
 	list := tree.FirstChild(options, "initializer_list")
 	if list == nil {
-		return ""
+		return nil
 	}
 	for _, f := range list.Children() {
 		if tree.Type(f) != "assignment_expression" {
 			continue
 		}
-		kids := f.Children()
-		if len(kids) != 3 || tree.Text(kids[0]) != ".root_source_file" {
-			continue
+		if kids := f.Children(); len(kids) == 3 && tree.Text(kids[0]) == name {
+			return kids[2]
 		}
-		args := callArguments(tree, kids[2], "path")
-		if len(args) == 1 && tree.Type(args[0]) == "string" {
-			return stringContent(tree, args[0])
-		}
+	}
+	return nil
+}
+
+func rootSourceFile(tree *treesitter.Tree, options *treesitter.Node) string {
+	value := option(tree, options, ".root_source_file")
+	if value == nil {
+		return ""
+	}
+	args := callArguments(tree, value, "path")
+	if len(args) == 1 && tree.Type(args[0]) == "string" {
+		return stringContent(tree, args[0])
 	}
 	return ""
 }
 
-func declaredModule(args language.GenerateArgs, fail common.FailFunc) module {
+type buildScript struct {
+	content []byte
+	within  string
+}
+
+func nearestBuildScript(args language.GenerateArgs, fail common.FailFunc) buildScript {
 	dir, pkg, within := args.Dir, args.Rel, ""
 	for {
 		content, ok := common.ReadReported(fail, languageName, dir, pkg, buildScriptFile)
 		if ok {
-			return onlyModuleUnder(addedModules(content), within)
+			return buildScript{content: content, within: within}
 		}
 		if pkg == "" {
-			return module{}
+			return buildScript{}
 		}
 		within = path.Join(path.Base(pkg), within)
 		dir, pkg = path.Dir(dir), path.Dir(pkg)
@@ -93,16 +141,19 @@ func declaredModule(args language.GenerateArgs, fail common.FailFunc) module {
 	}
 }
 
+func declaredModule(args language.GenerateArgs, fail common.FailFunc) module {
+	script := nearestBuildScript(args, fail)
+	return onlyModuleUnder(addedModules(script.content), script.within)
+}
+
 func onlyModuleUnder(modules []module, within string) module {
 	var under []module
 	for _, m := range modules {
-		if within != "" {
-			rest, ok := strings.CutPrefix(m.root, within+"/")
-			if !ok {
-				continue
-			}
-			m.root = rest
+		rest, ok := below(m.root, within)
+		if !ok {
+			continue
 		}
+		m.root = rest
 		if !slices.Contains(under, m) {
 			under = append(under, m)
 		}

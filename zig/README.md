@@ -68,6 +68,8 @@ targets, and a library whose root gains one becomes a binary.
 - A main file with a `test` block gets `<target>_test` (tag `manual` gets none).
 - `@import("name")` adds the matching library; `.zon` imports and `@embedFile`
   files go to `extra_srcs`.
+- `.link_libc = true` on a module in `build.zig` sets `link_libc = True` on its
+  target, which links libc into that target and what depends on it.
 - A module can span directories: if `clap.zig` imports `clap/args.zig`, `clap/`
   joins the library and gets no BUILD file. A `# keep` on a `srcs` entry keeps it
   there.

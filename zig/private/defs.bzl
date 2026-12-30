@@ -143,8 +143,15 @@ def zig_import_name(name, import_name):
     """Returns the module import name, defaulting to the public target name."""
     return import_name if import_name else name
 
-def zig_library(name, *, srcs = None, main = None, import_name = None, visibility = None, **kwargs):
-    """Minimal wrapper over zig_library; @import uses the public name. main is name.zig, else the single src."""
+def _with_libc(kwargs, link_libc):
+    """Returns kwargs with the dep that makes Zig link libc, when link_libc is set."""
+    if not link_libc:
+        return kwargs
+    return dict(kwargs, deps = kwargs.get("deps", []) + [Label("@rules_zig//zig/lib:libc")])
+
+def zig_library(name, *, srcs = None, main = None, import_name = None, visibility = None, link_libc = False, **kwargs):
+    """Minimal wrapper over zig_library; @import uses the public name. main is name.zig, else the single src. link_libc links libc into what depends on it."""
+    kwargs = _with_libc(kwargs, link_libc)
     main = dx_infer_main("zig_library", name, main, srcs, dx_main_candidates(name, ".zig"))
     dx_wrap(name, _zig_library, _zig_library_forward, srcs, visibility = visibility, checks = zig_checks(kwargs.get("extra_srcs")), extra_forward_kwargs = _extra_srcs(kwargs), outputs = {"docs": zig_library_docs}, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, import_name = zig_import_name(name, import_name), **kwargs)
 
@@ -152,8 +159,9 @@ def _zigopts(kwargs):
     """Returns the zigopts of a binary or test after the default it can override."""
     return ["-j1"] + kwargs.get("zigopts", [])
 
-def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
+def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, link_libc = False, **kwargs):
     """Minimal wrapper over zig_binary in ReleaseSafe. main is name.zig, else the single src."""
+    kwargs = _with_libc(kwargs, link_libc)
     main = dx_infer_main("zig_binary", name, main, srcs, dx_main_candidates(name, ".zig"))
     upstream = dict(kwargs, main = main, tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
     dx_wrap_binary(name, _zig_binary, _zig_forward_binary, srcs, visibility = visibility, checks = zig_checks(kwargs.get("csrcs") or kwargs.get("extra_srcs")), upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast, "deps": kwargs.get("deps", [])} | _extra_srcs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs, kwargs.get("csrcs")), main = main, **kwargs)
@@ -169,12 +177,13 @@ def zig_test_module_rejection(name, root_attrs):
 
 _ROOT_ATTRS = ["csrcs", "deps", "extra_srcs", "import_names"]
 
-def zig_test(name, *, srcs = None, main = None, module = None, visibility = None, allow_release_fast = False, **kwargs):
+def zig_test(name, *, srcs = None, main = None, module = None, visibility = None, allow_release_fast = False, link_libc = False, **kwargs):
     """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src. With module, a zig_library or zig_binary, it runs the test blocks of that target and takes no sources. A test without test blocks fails. Coverage builds add -fllvm, -ffuzz on macOS, and sancov guards with DWARF on Windows."""
     if module == None:
         main = dx_infer_main("zig_test", name, main, srcs, dx_main_candidates(name, ".zig"))
+        kwargs = _with_libc(kwargs, link_libc)
     else:
-        rejection = zig_test_module_rejection(name, {"main": main, "srcs": srcs} | {attr: kwargs.get(attr) for attr in _ROOT_ATTRS})
+        rejection = zig_test_module_rejection(name, {"link_libc": link_libc, "main": main, "srcs": srcs} | {attr: kwargs.get(attr) for attr in _ROOT_ATTRS})
         if rejection != None:
             fail(rejection)
         kwargs["deps"] = [module]

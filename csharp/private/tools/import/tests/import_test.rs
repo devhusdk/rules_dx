@@ -176,6 +176,32 @@ mod tests {
     }
 
     #[test]
+    fn a_higher_version_override_raises_the_central_version() {
+        let central = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"xunit\" Version=\"2.9.3\" />\n    <PackageVersion Include=\"Serilog\" Version=\"4.3.0\" />\n  </ItemGroup>\n</Project>\n";
+        let tests = sdk(
+            NET10,
+            r#"<PackageReference Include="Serilog" VersionOverride="4.0.0" />
+<PackageReference Include="xunit" VersionOverride="2.10.0" />"#,
+        );
+        let imported = import(
+            &[(PROPS, central), ("tests/Tests.csproj", &tests)],
+            &[PROPS, "tests/Tests.csproj"],
+        )
+        .unwrap();
+        let raised = central.replace("2.9.3", "2.10.0");
+        assert!(
+            imported.manifest.starts_with(
+                raised
+                    .split_once("  </ItemGroup>")
+                    .expect("the item group")
+                    .0
+            ),
+            "{}",
+            imported.manifest
+        );
+    }
+
+    #[test]
     fn old_formats_move_even_when_the_sdk_cannot_read_the_project() {
         let imported = import(
             &[

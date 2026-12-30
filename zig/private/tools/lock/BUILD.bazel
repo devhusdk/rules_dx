@@ -8,6 +8,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 rust_library(
     name = "zig_lock_lib",
     srcs = [
+        "src/build_script.rs",
         "src/lib.rs",
         "src/manifest.rs",
         "src/package_hash.rs",
@@ -22,6 +23,20 @@ rust_library(
         "//cli/lockfiles:dx_lockfiles",
         "//core/quality/portable_name:dx_portable_name",
     ],
+)
+
+rust_test(
+    name = "zig_lock_lib_test",
+    size = "small",
+    crate = ":zig_lock_lib",
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
 )
 
 rust_binary(

@@ -758,17 +758,6 @@ fn run_in(
     let vars = action["env"].as_object().unwrap_or(&no_vars);
     let _env = command.envs(vars.iter().map(|(key, value)| (key, text(value))));
     let _xcode = command.envs(xcode_env(vars, &argv)?);
-    if let Some(dump) = env::var_os("DX_PROBE_DUMP") {
-        let line = serde_json::json!({
-            "cwd": root.to_string_lossy(),
-            "program": command.get_program().to_string_lossy(),
-            "args": command.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>(),
-            "env": command.get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.unwrap_or_default().to_string_lossy().into_owned())).collect::<BTreeMap<_, _>>(),
-            "outputs": outputs.iter().map(|(a, b)| [a.clone(), b.clone()]).collect::<Vec<_>>(),
-        });
-        let mut file = fs::File::options().create(true).append(true).open(dump).map_err(|e| e.to_string())?;
-        std::io::Write::write_all(&mut file, format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
-    }
     let _ran =
         run_checked(&mut command, dx_test_wait::time_left()).map_err(|err| err.to_string())?;
     let mut written = Outputs::new();

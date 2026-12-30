@@ -379,9 +379,6 @@ fn run() -> Result<Vec<String>, Vec<String>> {
     let kept = env::var_os(OUTPUTS_ENV).map(PathBuf::from);
     let scratch = dx_test_scratch::tempdir("rebuilt");
     let problems = check_all(&manifest, scratch.path(), kept.as_deref()).map_err(failed)?;
-    if env::var_os("DX_PROBE_DUMP").is_some() {
-        std::mem::forget(scratch);
-    }
     let expected: Vec<String> = list(&manifest["expected"]).iter().map(text).collect();
     let intermittent: BTreeMap<String, String> = manifest["intermittent"]
         .as_object()

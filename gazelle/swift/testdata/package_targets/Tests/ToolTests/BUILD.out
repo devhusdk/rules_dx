@@ -3,6 +3,7 @@ load("@rules_dx//swift:defs.bzl", "swift_test")
 
 swift_test(
     name = "ToolTests",
+    package_name = "greeter",
     srcs = ["ToolTests.swift"],
     language_mode = "5",
     programs = ["//Examples/greet"],

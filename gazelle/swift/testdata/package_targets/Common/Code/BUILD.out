@@ -3,6 +3,7 @@ load("@rules_dx//swift:defs.bzl", "swift_library", "swift_source_library")
 
 swift_library(
     name = "Code",
+    package_name = "greeter",
     srcs = [
         "Kept/Kept.swift",
         "One.swift",

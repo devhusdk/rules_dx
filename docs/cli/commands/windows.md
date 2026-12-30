@@ -26,7 +26,7 @@ The shim downloads your `dx` release from `github.com` the first time and checks
 
 ## Symlinks
 
-You don't need symlink rights. The consumer preset sets `build:windows --enable_runfiles`; without the preset, set it yourself or Python programs fail with `Cannot find .runfiles directory`.
+You don't need symlink rights. The consumer preset sets `build:windows --enable_runfiles`; without the preset, set it yourself. Without it, Python programs cannot find their imports and fail with `ModuleNotFoundError` or `Cannot find .runfiles directory`.
 
 Symlinks save disk space and time. To use them, turn on Developer Mode (Settings, System, For developers) or grant "Create symbolic links" in Local Security Policy, sign in again, and add:
 

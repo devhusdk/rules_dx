@@ -10,7 +10,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-latest, windows-11-arm]
+        include:
+          - runner: windows-latest
+            only: kotlin mixed php ruby scala zig
+          - runner: windows-11-arm
+            only: kotlin mixed php ruby scala zig
+          - runner: ubuntu-24.04-arm
+            only: ""
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     permissions:
@@ -31,9 +37,20 @@ jobs:
           build-dx: true
           free-disk: true
       - name: Run the walkthrough
+        env:
+          ONLY: ${{ matrix.only }}
         run: |
-          if [[ -n ${BB_ARGS-} ]]; then printf 'common %s\n' "${BB_ARGS}" >>"$(cygpath -u "${USERPROFILE}")/.bazelrc"; fi
-          python .github/walkthrough/walk.py --projects .github/walkthrough/projects --rules-dx "$(cygpath -m "${GITHUB_WORKSPACE}")" --work "$(cygpath -m "${RUNNER_TEMP}")/w"
+          home="${HOME}"
+          checkout="${GITHUB_WORKSPACE}"
+          work="${RUNNER_TEMP}/w"
+          if [[ ${RUNNER_OS} == Windows ]]; then
+            home="$(cygpath -u "${USERPROFILE}")"
+            checkout="$(cygpath -m "${GITHUB_WORKSPACE}")"
+            work="$(cygpath -m "${RUNNER_TEMP}")/w"
+          fi
+          if [[ -n ${BB_ARGS-} ]]; then printf 'common %s\n' "${BB_ARGS}" >>"${home}/.bazelrc"; fi
+          read -ra only <<<"${ONLY}"
+          python3 .github/walkthrough/walk.py --projects .github/walkthrough/projects --rules-dx "${checkout}" --work "${work}" ${only[@]+--only "${only[@]}"}
       - uses: ./.github/actions/upload-scanned
         if: ${{ !cancelled() }}
         with:

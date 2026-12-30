@@ -14,6 +14,6 @@ final class GreetTest extends TestCase
 {
     public function testGreetsByName(): void
     {
-        self::assertSame('hello world', Greet::greet('world'));
+        self::assertSame("hello world", Greet::greet("world"));
     }
 }

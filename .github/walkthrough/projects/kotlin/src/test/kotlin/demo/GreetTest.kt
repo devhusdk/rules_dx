@@ -8,6 +8,6 @@ class GreetTest {
     /** Checks the greeting of one name. */
     @Test
     fun greets() {
-        assertEquals("hello world", Greet.greet("world"))
+        assertEquals("hello world", Greet.greeting("world"))
     }
 }

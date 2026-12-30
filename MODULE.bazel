@@ -2496,6 +2496,8 @@ dx_pins.archive(
         "//patches:rules_scala/toolchain_classpath_first.patch",
         "//patches:rules_scala/strict_deps_named_only.patch",
         "//patches:rules_scala/runtime_deps_runfiles.patch",
+        "//patches:rules_scala/scalac_double_dash_options.patch",
+        "//patches:rules_scala/scalacopts_set_once.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",

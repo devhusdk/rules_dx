@@ -207,7 +207,7 @@
 		"//java:defs.bzl": [
 			{
 				"attribute": "javacopts",
-				"note": "rules_dx adds `-Xlint:all,-processing,-serial`, `-parameters`, `-Werror` and Error Prone checks to your list. Set `warnings_as_errors = False` to leave out `-Werror` and turn the checks into warnings.",
+				"note": "rules_dx adds `-Xlint:all,-processing,-serial`, `-parameters`, `-Werror` and Error Prone checks to your list. Set `warnings_as_errors = False` to leave out `-Werror` and turn the checks that rules_dx turns on into warnings. Checks that are errors in Error Prone itself, such as `ReturnValueIgnored`, still fail.",
 				"rules": ["java_binary", "java_library", "java_test"]
 			},
 			{

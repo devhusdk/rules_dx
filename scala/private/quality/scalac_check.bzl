@@ -2,10 +2,10 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:providers.bzl", "DepsInfo", "ScalaInfo")
+load("@rules_scala//scala/private:phases/phase_scalacopts.bzl", "merge_scalacopts")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_FIELDS", "jvm_check_args", "run_jvm_check", "skipped_check", "unused_deps_map", "upstream_check")
-load("//scala/private:validate.bzl", "scalac_options")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES")
 
 visibility(["//scala/..."])
@@ -137,7 +137,7 @@ def _scalac_check(target, ctx, attrs):
     if not ctx.rule.kind.endswith("_test"):
         wart_files.append(ctx.file._warts_main)
     own = [o for o in list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", [])) if not o.startswith("-P:semanticdb:")]
-    options = scalac_options(release.check_options + ([] if jars.scala3 else ["-Wconf:cat=unused:w"]), own)
+    options = merge_scalacopts(release.check_options + ([] if jars.scala3 else ["-Wconf:cat=unused:w"]) + own)
 
     unexpanded = [o for o in options if "$(" in o]
     if unexpanded:

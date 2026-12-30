@@ -21,7 +21,9 @@ _DEPRECATED_SOURCE = [
 _TAGS = ["manual", "negative-fixture", "no-lint", "no-typecheck"]
 
 # Why: the oldest Scala 3 rejects a repeated option, and the newest only another value or a deprecated alias.
-_VERSIONS = ["3.3.9", "3.10.0"]
+_VERSIONS = ["2.13.18", "3.3.9", "3.10.0"]
+
+_SILENCED = ["-Wconf:cat=deprecation:s"]
 
 _CLEAN = {
     "aliases": ["--deprecation", "--feature", "-Xfatal-warnings"],
@@ -31,11 +33,15 @@ _CLEAN = {
     "alias_twice": ["--deprecation", "--deprecation"],
     "other_values": ["-deprecation:false", "-feature:false"],
     "repeats": ["-deprecation", "-feature", "-Werror"],
+    "repeats_select": select({"//conditions:default": ["-deprecation", "--feature", "-Werror"]}),
     "unused_kind": ["-Wunused:imports"],
 }
 
 _RELAXED = {
     "after_alias": ["--deprecation", "-Werror:false"],
+    "after_double_dash": ["--unchecked"] + _SILENCED,
+    "after_double_dash_select": select({"//conditions:default": ["--unchecked"] + _SILENCED}),
+    "after_alias_select": select({"//conditions:default": ["--deprecation"] + _SILENCED}),
     "no_warnings": ["--no-warnings"],
     "value": ["-Werror:false"],
 }
@@ -44,8 +50,8 @@ _FAILING = {
     "alias": ["-Xfatal-warnings"],
     "default": [],
     "repeat": ["-deprecation"],
-    "select": select({"//conditions:default": ["-explain"]}),
-    "unrelated": ["-explain"],
+    "select": select({"//conditions:default": ["--unchecked"]}),
+    "unrelated": ["-unchecked"],
 }
 
 def scala_scalacopts_tests(name):

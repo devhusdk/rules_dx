@@ -1,0 +1,34 @@
+name: scratch-qt-windows
+on:
+  push:
+    branches: [claude/scratch-qt-windows-check]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      BAZEL_CONFIG: --config=ci
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      MSYS2_ARG_CONV_EXCL: "//"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          build-dx: "true"
+      - run: printf 'int   dx_planted( ){int unused;return 0 ;}\n' >> qt/private/windows_test_console.cc
+      - if: always()
+        run: dx format --output=json qt/private/windows_test_console.cc; echo "exit $?"
+        shell: bash --noprofile --norc {0}
+      - if: always()
+        run: dx lint --output=json qt/private/windows_test_console.cc; echo "exit $?"
+        shell: bash --noprofile --norc {0}
+      - if: always()
+        run: dx typecheck --output=json qt/private/windows_test_console.cc; echo "exit $?"
+        shell: bash --noprofile --norc {0}

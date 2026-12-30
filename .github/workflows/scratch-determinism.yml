@@ -1,0 +1,33 @@
+name: scratch-determinism
+on:
+  push:
+    branches: [claude/scratch-windows-link-determinism]
+permissions:
+  contents: read
+jobs:
+  twice:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
+        with:
+          bazelisk-version: "1.29.0"
+          bazelisk-cache: false
+      - shell: bash
+        run: echo "BAZEL_SH=C:/Program Files/Git/usr/bin/bash.exe" >> "$GITHUB_ENV"
+      - shell: bash
+        run: bazel --output_base=C:/a build --lockfile_mode=error --disk_cache= --execution_log_compact_file="$RUNNER_TEMP/a.execlog.zst" //core/quality/exec:quality_exec && cp bazel-bin/core/quality/exec/quality_exec.exe "$RUNNER_TEMP/a.exe" && bazel --output_base=C:/a shutdown
+      - shell: bash
+        run: bazel --output_base=C:/second-base build --lockfile_mode=error --disk_cache= --execution_log_compact_file="$RUNNER_TEMP/b.execlog.zst" //core/quality/exec:quality_exec && cp bazel-bin/core/quality/exec/quality_exec.exe "$RUNNER_TEMP/b.exe"
+      - shell: bash
+        run: cd "$RUNNER_TEMP" && sha256sum a.exe b.exe && { cmp a.exe b.exe && echo IDENTICAL || echo DIFFERENT; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: determinism
+          path: |
+            ${{ runner.temp }}/a.exe
+            ${{ runner.temp }}/b.exe
+            ${{ runner.temp }}/a.execlog.zst
+            ${{ runner.temp }}/b.execlog.zst

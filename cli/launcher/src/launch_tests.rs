@@ -959,7 +959,7 @@ fn multicall_runs_the_program_under_the_name_of_the_executable() {
     let exe = Path::new("bazel-out/fast/bin/ocaml/sys_cc/cl.exe");
     let command = multicall(
         exe,
-        "../../../../../bazel-out/opt/bin/tools/dx.exe",
+        &["../../../../../bazel-out/opt/bin/tools/dx.exe".to_owned()],
         &[OsString::from("-c")],
     );
     assert_eq!(
@@ -985,6 +985,25 @@ fn a_bare_argv0_from_a_path_search_means_the_file_that_runs() {
     assert_eq!(
         invoked_path(Path::new("x/cl"), found).unwrap(),
         Path::new("x/cl")
+    );
+}
+
+#[test]
+fn multicall_runs_the_first_candidate_that_exists() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_candidates_");
+    let tools = scratch.path().join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let program = tools.join("dx.exe");
+    fs::write(&program, "").unwrap();
+    let exe = scratch.path().join("drivers").join("cl.exe");
+    let candidates =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
+    let chosen =
+        |names: &[&str]| PathBuf::from(multicall(&exe, &candidates(names), &[]).get_program());
+    assert_eq!(chosen(&["../absent/dx.exe", "../tools/dx.exe"]), program);
+    assert_eq!(
+        chosen(&["../absent/dx.exe", "../gone/dx.exe"]),
+        scratch.path().join("absent").join("dx.exe")
     );
 }
 

@@ -31,6 +31,12 @@ pub fn first_error(stderr: &str, cwd: &Path) -> Option<Location> {
 #[inline]
 #[must_use]
 pub fn error_around(stderr: &str, line: usize, cwd: &Path) -> Option<Location> {
+    first_error(&entry_around(stderr, line)?, cwd)
+}
+
+#[inline]
+#[must_use]
+pub fn entry_around(stderr: &str, line: usize) -> Option<String> {
     let lines = stderr.lines().collect::<Vec<_>>();
     let (before, after) = lines.split_at_checked(line.checked_add(1)?)?;
     let start = before.iter().rposition(|text| starts_entry(text))?;
@@ -38,8 +44,11 @@ pub fn error_around(stderr: &str, line: usize, cwd: &Path) -> Option<Location> {
         .iter()
         .position(|text| starts_entry(text))
         .unwrap_or(after.len());
-    let entry = [before.get(start..)?, after.get(..end)?].concat();
-    first_error(&entry.join("\n"), cwd)
+    Some(
+        [before.get(start..)?, after.get(..end)?]
+            .concat()
+            .join("\n"),
+    )
 }
 
 fn starts_entry(line: &str) -> bool {

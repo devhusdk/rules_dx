@@ -3,7 +3,7 @@ use dx_error::code::ErrorCode;
 use dx_error::{Location, docs_url};
 use dx_module_bazel::RULES_DX;
 use dx_plan::resolve::no_targets;
-use dx_process::bazel_place::{error_around, first_error, place, toplevel_call};
+use dx_process::bazel_place::{entry_around, error_around, first_error, place, toplevel_call};
 use dx_process_core::bazel_errors;
 use dx_tool_sys::text::strip_ansi;
 use dx_worktree::bazelisk::release_pin;
@@ -32,6 +32,7 @@ impl Hint {
 }
 
 struct Printed<'run> {
+    errors: &'run [LoadError],
     stderr: &'run str,
     workspace: &'run Path,
 }
@@ -42,11 +43,31 @@ impl Printed<'_> {
         error_around(self.stderr, line, self.workspace)
     }
 
+    fn call_or_fetch(&self, line: usize) -> Option<Location> {
+        let printed = entry_around(self.stderr, line)?;
+        let entry = strip_ansi(&printed);
+        entry
+            .split_once("fetch of repository '")
+            .and_then(|(_, after)| after.split_once('\''))
+            .and_then(|(repository, _)| {
+                let missing = format!("no such package '@@{repository}//");
+                self.errors
+                    .iter()
+                    .filter(|error| error.message.contains(&missing))
+                    .find_map(|error| error.location.as_ref())
+            })
+            .map(|at| self.source(at))
+            .or_else(|| first_error(&entry, self.workspace))
+    }
+
     fn load_error(&self, error: &LoadError, same: impl Fn(&str) -> bool) -> Option<Location> {
-        match error.location.as_ref() {
-            Some(at) => Some(self.source(at)),
-            None => self.place_of(same),
+        if let Some(at) = error.location.as_ref() {
+            return Some(self.source(at));
         }
+        let mut lines = self.stderr.lines().enumerate();
+        lines.find_map(|(at, line)| {
+            same(line).then(|| error_around(self.stderr, at, self.workspace))?
+        })
     }
 
     fn source(&self, at: &SourcePlace) -> Location {
@@ -60,8 +81,12 @@ fn has_any(line: &str, signs: &[&str]) -> bool {
 }
 
 fn classify(stderr: &str, evidence: &FailureEvidence, workspace: &Path) -> Option<Hint> {
-    let printed = &Printed { stderr, workspace };
     let errors = load_errors(stderr, evidence);
+    let printed = &Printed {
+        errors: &errors,
+        stderr,
+        workspace,
+    };
     let built = format!("{}{stderr}", evidence.action_output);
     shm_full(printed)
         .or_else(|| path_too_long(printed))
@@ -176,7 +201,7 @@ fn failed_call(printed: &Printed<'_>) -> Option<Hint> {
     let line = fail_line(&printed.stderr.lines().collect::<Vec<_>>())?;
     let hint = starlark_fail(printed.stderr)?;
     Some(Hint {
-        location: error_around(printed.stderr, line, printed.workspace),
+        location: printed.call_or_fetch(line),
         ..hint
     })
 }
@@ -548,7 +573,7 @@ fn failed_download(printed: &Printed<'_>, signs: &[&str]) -> Option<(String, Opt
     let (line, named) = failed()
         .find_map(|(at, line)| Some((at, first_url(line)?)))
         .or_else(|| Some((failed().next()?.0, "a download")))?;
-    let location = error_around(printed.stderr, line, printed.workspace);
+    let location = printed.call_or_fetch(line);
     Some((named.to_owned(), location))
 }
 
@@ -1088,13 +1113,15 @@ mod tests {
         let mac = "WARNING: Target //c:mac is incompatible and cannot be built, but was explicitly requested\n";
         let compile = "ERROR: /w/b/BUILD:9:1: Compiling b.c failed: (Exit 1): cc failed\n";
         let unused = "b.c:1:1: error: unused [-Werror,-Wunused]\n";
-        let dependency = format!("ERROR: /w/d/BUILD:4:1: {missing} and referenced by '//d:d'\n");
-        let fetch = "INFO: Repository x\nERROR: /w/MODULE.bazel:6:1: fetching x: Error downloading [https://example.com/x] to /x\n";
-        let no_url = "ERROR: /w/e/BUILD:2:1: GET returned 404 Not Found\n";
+        let dependency = format!(
+            "ERROR: /w/a/BUILD: {missing}\nERROR: /w/d/BUILD:4:1: {missing} and referenced by '//d:d'\n"
+        );
+        let fetch = "INFO: Repo +archive+x defined by rule archive in @@bazel_tools//:x.bzl\nERROR: /ob/external/bazel_tools/x.bzl:6:9: An error occurred during the fetch of repository '+archive+x':\nError in download: java.io.IOException: Error downloading [https://example.com/x] to /x: Connection refused\n";
+        let no_url = "ERROR: /w/h/BUILD:3:1: //h:h depends on @@+archive+y//:y in repository @@+archive+y which failed to fetch. no such package '@@+archive+y//': java.io.IOException: Error downloading [file:///y] to /y\n";
         let requested = format!("ERROR: {missing}\n");
         let x = Some("//t:x on platform //p:p");
         let y = Some("//t:y on platform //p:p");
-        let module = || Some(Location::new("MODULE.bazel").with_line(Some(6)));
+        let rule = || Some(Location::new("/ob/external/bazel_tools/x.bzl").with_line(Some(6)));
         for (stderr, evidence, code, location, unmatched) in [
             (
                 vec![],
@@ -1220,14 +1247,14 @@ mod tests {
                 vec![broken, fetch, no_url],
                 none.clone(),
                 ErrorCode::FetchFailed,
-                module(),
+                rule(),
                 None,
             ),
             (
                 vec![no_url, fetch, broken],
                 none,
                 ErrorCode::FetchFailed,
-                module(),
+                rule(),
                 None,
             ),
         ] {

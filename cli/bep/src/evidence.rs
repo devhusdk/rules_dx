@@ -76,6 +76,8 @@ pub fn collect_failure_evidence<R: BufRead>(
     ];
     let mut evidence = FailureEvidence::default();
     let mut aborted_details = Vec::new();
+    let mut broken_packages = Vec::new();
+    let mut load_details = Vec::new();
     let mut finished_detail = None;
     visit_kinds_or_aborted(reader, &kinds, &aborted_kinds, |event| {
         let id = event.id.and_then(|found| found.id);
@@ -99,23 +101,36 @@ pub fn collect_failure_evidence<R: BufRead>(
                 if !failed {
                     return false;
                 }
-                let location = aborted.failure_detail.as_ref().and_then(place);
-                aborted_details.extend(aborted.failure_detail);
+                if let Some(Id::Package(package)) = &id
+                    && let Some(at) = aborted.failure_detail.as_ref().and_then(place)
+                {
+                    broken_packages.push((format!("{}:", package.name), at));
+                }
                 let is_target =
                     matches!(id, Some(Id::TargetConfigured(_) | Id::TargetCompleted(_)));
                 if !is_target && !aborted.description.is_empty() {
+                    load_details.push(aborted.failure_detail.clone());
                     evidence.load_errors.push(LoadError {
                         command_line: matches!(id, Some(Id::Pattern(_))),
-                        location,
+                        location: None,
                         message: aborted.description,
                     });
                 }
+                aborted_details.extend(aborted.failure_detail);
             }
             Some(Payload::Finished(finished)) => finished_detail = finished.failure_detail,
             _ => {}
         }
         false
     })?;
+    for (error, detail) in evidence.load_errors.iter_mut().zip(&load_details) {
+        error.location = detail.as_ref().and_then(|own| {
+            let users = (!error.command_line).then_some(&aborted_details);
+            place(own)
+                .or_else(|| place_of_package(own, &broken_packages))
+                .or_else(|| place_of_user(own, users?))
+        });
+    }
     let cause = finished_detail.and_then(|finished| {
         if sums_up_targets(&finished) {
             most_specific(&aborted_details).cloned()
@@ -191,6 +206,24 @@ fn place(detail: &FailureDetail) -> Option<SourcePlace> {
         line: u32::try_from(location.line).ok()?,
     })
     .filter(|found| !found.file.is_empty())
+}
+
+fn place_of_package(
+    own: &FailureDetail,
+    broken_packages: &[(String, SourcePlace)],
+) -> Option<SourcePlace> {
+    broken_packages
+        .iter()
+        .find(|(package, _)| own.subject.starts_with(package))
+        .map(|(_, at)| at.clone())
+}
+
+fn place_of_user(own: &FailureDetail, details: &[FailureDetail]) -> Option<SourcePlace> {
+    let named = subject(own)?;
+    details
+        .iter()
+        .filter(|detail| detail.subject == named && detail.category == own.category)
+        .find_map(place)
 }
 
 fn sums_up_targets(detail: &FailureDetail) -> bool {
@@ -294,11 +327,19 @@ mod tests {
     fn tells_a_command_line_target_from_a_dependency() {
         let evidence = collected(
             concat!(
-                r#"{"id":{"pattern":{"pattern":["//a:x"]}},"aborted":{"reason":"LOADING_FAILURE","description":"first"}}"#,
+                r#"{"id":{"pattern":{"pattern":["//a:x"]}},"aborted":{"reason":"LOADING_FAILURE","description":"first","failureDetail":{"subject":"//a:x","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
                 "\n",
-                r#"{"id":{"unconfiguredLabel":{"label":"//a:y"}},"aborted":{"reason":"LOADING_FAILURE","description":"second","failureDetail":{"location":{"file":"/w/a/BUILD","line":3}}}}"#,
+                r#"{"id":{"unconfiguredLabel":{"label":"//a:y"}},"aborted":{"reason":"LOADING_FAILURE","description":"second","failureDetail":{"subject":"//a:y","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
                 "\n",
-                r#"{"id":{"targetConfigured":{"label":"//a:z"}},"aborted":{"reason":"ANALYSIS_FAILURE","description":"other kind"}}"#,
+                r#"{"id":{"package":{"name":"//s"}},"aborted":{"reason":"LOADING_FAILURE","description":"third","failureDetail":{"location":{"file":"/w/s/BUILD","line":1},"subject":"s","packageLoading":{"code":"SYNTAX_ERROR"}}}}"#,
+                "\n",
+                r#"{"id":{"pattern":{"pattern":["//s"]}},"aborted":{"reason":"LOADING_FAILURE","description":"fourth","failureDetail":{"subject":"//s:s","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
+                "\n",
+                r#"{"id":{"targetConfigured":{"label":"//a:v"}},"aborted":{"reason":"ANALYSIS_FAILURE","failureDetail":{"location":{"file":"/w/a/BUILD","line":9},"subject":"//t:y","toolchain":{"code":"NO_MATCHING_TOOLCHAIN"}}}}"#,
+                "\n",
+                r#"{"id":{"targetConfigured":{"label":"//a:z"}},"aborted":{"reason":"ANALYSIS_FAILURE","failureDetail":{"location":{"file":"/w/a/BUILD","line":3},"subject":"//a:y","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
+                "\n",
+                r#"{"id":{"targetConfigured":{"label":"//a:u"}},"aborted":{"reason":"ANALYSIS_FAILURE","failureDetail":{"location":{"file":"/w/a/BUILD","line":5},"subject":"//a:x","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
                 "\n",
                 r#"{"id":{"targetCompleted":{"label":"//a:w"}},"aborted":{"reason":"ANALYSIS_FAILURE","description":"other kind"}}"#,
                 "\n",
@@ -308,16 +349,20 @@ mod tests {
         );
         assert_eq!(
             evidence.load_errors,
-            [(true, None, "first"), (false, Some(3), "second")].map(
-                |(command_line, line, message)| LoadError {
-                    command_line,
-                    location: line.map(|line| SourcePlace {
-                        file: "/w/a/BUILD".to_owned(),
-                        line,
-                    }),
-                    message: message.to_owned(),
-                }
-            )
+            [
+                (true, None, "first"),
+                (false, Some(("/w/a/BUILD", 3)), "second"),
+                (false, Some(("/w/s/BUILD", 1)), "third"),
+                (true, Some(("/w/s/BUILD", 1)), "fourth"),
+            ]
+            .map(|(command_line, at, message)| LoadError {
+                command_line,
+                location: at.map(|(file, line)| SourcePlace {
+                    file: file.to_owned(),
+                    line,
+                }),
+                message: message.to_owned(),
+            })
         );
     }
 

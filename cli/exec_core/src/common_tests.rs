@@ -3,6 +3,7 @@ use super::*;
 use crate::guidance::EVIDENCE_GAP_NEXT;
 use dx_plan::args;
 use dx_plan::resolve::QueryResult;
+use dx_process::runner::{BinaryLauncher, InheritStdout};
 
 use dx_output::{FinishedCounts, command_finished};
 use std::path::PathBuf;
@@ -1656,6 +1657,201 @@ fn a_cache_disk_under_the_free_floor_names_the_flag_in_one_notice() {
             assert_eq!(events[0]["message"], message);
         } else {
             assert_eq!(events, Vec::<serde_json::Value>::new());
+        }
+    }
+}
+
+fn failed_bazel(cwd: &Path, stderr: &str, events: &[u8], captured: bool) -> serde_json::Value {
+    let tools = dx_test_scratch::tempdir("dx-exec-core-");
+    let bazel = dx_testing::sidecar_named(tools.path(), "bazel", "", stderr, 1);
+    let bep = tools.path().join("bep");
+    fs::write(&bep, events).expect("bep");
+    let argv = [
+        bazel.display().to_string(),
+        "build".to_owned(),
+        format!("--build_event_binary_file={}", bep.display()),
+    ];
+    let launcher = BinaryLauncher::new(InheritStdout::Never, |_| {});
+    let status = if captured {
+        launcher.run(&argv, cwd, &[]).expect("run")
+    } else {
+        launcher
+            .run_app(&argv, cwd, &[], None, &[])
+            .expect("run")
+            .expect("exit")
+    };
+    assert_eq!(status.code, Some(1));
+    bazel_exit_event(bazel_failure_code(1), "Bazel failed", 1, "execute").expect("event")
+}
+
+#[test]
+fn a_failed_build_reports_the_place_of_the_failure_its_step_is_about() {
+    let _tail = dx_testing::serial();
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
+    let workspace = dir.path().display().to_string().replace('\\', "/");
+    let aborted = |id: &str, description: &str, detail: &str| {
+        serde_json::json!({
+            "id": serde_json::from_str::<serde_json::Value>(id).expect(id),
+            "aborted": {
+                "reason": "ANALYSIS_FAILURE",
+                "description": description,
+                "failureDetail": serde_json::from_str::<serde_json::Value>(detail).expect(detail),
+            }
+        })
+        .to_string()
+    };
+    let finished = |detail: &str| {
+        format!(r#"{{"id":{{"buildFinished":{{}}}},"finished":{{"failureDetail":{detail}}}}}"#)
+    };
+    let detail = |place: &str, subject: &str, kind: &str, code: &str| {
+        let at = place
+            .split_once(':')
+            .map_or_else(String::new, |(file, line)| {
+                format!(r#""location":{{"file":"{workspace}/{file}","line":{line}}},"#)
+            });
+        format!(r#"{{{at}"subject":"{subject}","{kind}":{{"code":"{code}"}}}}"#)
+    };
+    let summed_up = finished(r#"{"analysis":{"code":"GENERIC_LOADING_PHASE_FAILURE"}}"#);
+    let unloaded = |id: &str, message: &str, at: &str, subject: &str, code: &str| {
+        let located = detail(at, subject, "packageLoading", code);
+        (
+            [
+                aborted(id, message, &detail("", subject, "packageLoading", code)),
+                aborted(r#"{"targetConfigured":{"label":"//a:a"}}"#, "", &located),
+            ]
+            .join("\n"),
+            finished(&located),
+        )
+    };
+    let repository = |name: &str, at: &str, error: &str| {
+        unloaded(
+            &format!(r#"{{"package":{{"name":"@@{name}//"}}}}"#),
+            &format!("no such package '@@{name}//': {error}"),
+            at,
+            &format!("@@{name}//"),
+            "PACKAGE_MISSING",
+        )
+    };
+    let refused = "java.io.IOException: Error downloading [http://127.0.0.1:1/gone.tar.gz] to /ob/gone.tar.gz: Connection refused";
+    let fetch = format!(
+        "ERROR: /ob/external/bazel_tools/tools/build_defs/repo/http.bzl:204:45: An error occurred during the fetch of repository '+http_archive+gone':\n   Traceback (most recent call last):\n\tFile \"/ob/external/bazel_tools/tools/build_defs/repo/http.bzl\", line 204, column 45, in _http_archive_impl\n\t\tdownload_info = ctx.download_and_extract(\nError in download_and_extract: {refused}\nERROR: no such package '@@+http_archive+gone//': {refused}\n"
+    );
+    let boom = format!(
+        "ERROR: {workspace}/repo.bzl:2:9: An error occurred during the fetch of repository '+boom+boom':\n   Traceback (most recent call last):\n\tFile \"{workspace}/repo.bzl\", line 2, column 9, in _boom\n\t\tfail(\"no build for this host\")\nError: no build for this host\n"
+    );
+    let gone = repository("+http_archive+gone", "h/BUILD:3", refused);
+    let broken_repository = repository("+boom+boom", "r/BUILD:3", "no build for this host");
+    let missing = "no such target '//lib:util': target 'util' not declared in package 'lib'";
+    let dependency = unloaded(
+        r#"{"unconfiguredLabel":{"label":"//lib:util"}}"#,
+        missing,
+        "d/BUILD:3",
+        "//lib:util",
+        "TARGET_MISSING",
+    );
+    let absent = detail("", "//s:s", "packageLoading", "TARGET_MISSING");
+    let unreadable = (
+        [
+            aborted(
+                r#"{"package":{"name":"//s"}}"#,
+                "syntax error at '='",
+                &detail("s/BUILD:3", "s", "packageLoading", "SYNTAX_ERROR"),
+            ),
+            aborted(
+                r#"{"pattern":{"pattern":["//s"]}}"#,
+                "no such target '//s:s': target 's' not declared in package 's'",
+                &absent,
+            ),
+        ]
+        .join("\n"),
+        finished(&absent),
+    );
+    let toolchain = detail(
+        "x/BUILD:3",
+        "//:type_x",
+        "toolchain",
+        "NO_MATCHING_TOOLCHAIN",
+    );
+    let unmatched = (
+        aborted(r#"{"targetConfigured":{"label":"//x:x"}}"#, "", &toolchain),
+        finished(&toolchain),
+    );
+    let created = detail(
+        "b/BUILD:3",
+        "//b:broken",
+        "analysis",
+        "CONFIGURED_VALUE_CREATION_FAILED",
+    );
+    let broken = (
+        aborted(
+            r#"{"targetConfigured":{"label":"//b:broken"}}"#,
+            "",
+            &created,
+        ),
+        finished(&created),
+    );
+    let fail = format!(
+        "ERROR: {workspace}/f/BUILD:3:4: in bad rule //f:bad: \nTraceback (most recent call last):\n\tFile \"{workspace}/r.bzl\", line 5, column 9, in _bad\n\t\tfail(\"set main\")\nError: set main\n"
+    );
+    for (stderr, captured, (targets, own), code, path) in [
+        (
+            fetch.as_str(),
+            true,
+            &gone,
+            ErrorCode::FetchFailed,
+            "h/BUILD",
+        ),
+        (
+            boom.as_str(),
+            true,
+            &broken_repository,
+            ErrorCode::StarlarkFail,
+            "r/BUILD",
+        ),
+        ("", true, &dependency, ErrorCode::StaleGenerated, "d/BUILD"),
+        ("", true, &unreadable, ErrorCode::InvalidScope, "s/BUILD"),
+        (
+            fetch.as_str(),
+            false,
+            &gone,
+            ErrorCode::BazelFailed,
+            "h/BUILD",
+        ),
+        (
+            fail.as_str(),
+            true,
+            &unmatched,
+            ErrorCode::StarlarkFail,
+            "f/BUILD",
+        ),
+        (
+            fail.as_str(),
+            false,
+            &unmatched,
+            ErrorCode::NoToolchain,
+            "x/BUILD",
+        ),
+        (
+            fail.as_str(),
+            false,
+            &broken,
+            ErrorCode::BazelFailed,
+            "b/BUILD",
+        ),
+    ] {
+        for last in [own, &summed_up] {
+            let events =
+                dx_bep_testing::encode_stream(&format!("{targets}\n{last}")).expect("encode");
+            let event = failed_bazel(dir.path(), stderr, &events, captured);
+            assert_eq!(
+                (
+                    event["code"].as_str(),
+                    event["path"].as_str(),
+                    event["line"].as_u64()
+                ),
+                (Some(code.name()), Some(path), Some(3)),
+                "{stderr} {targets} {last}"
+            );
         }
     }
 }

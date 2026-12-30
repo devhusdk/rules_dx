@@ -23,6 +23,23 @@ mod tests {
             .unwrap_or_else(|error| panic!("read fixture srcs: {error}"))
     }
 
+    fn empty_json() -> String {
+        let json = fixture_json();
+        let marker = "\"is_crate\":true,\"items\":[";
+        let start = json.find(marker).expect("crate root module") + marker.len();
+        let list_len = json
+            .get(start..)
+            .expect("string slice within bounds")
+            .find(']')
+            .expect("item list end");
+        let end = start.saturating_add(list_len);
+        format!(
+            "{}{}",
+            json.get(..start).expect("string slice within bounds"),
+            json.get(end..).expect("string slice within bounds")
+        )
+    }
+
     fn scratch(name: &str, json: &str, srcs: &str) -> dx_test_scratch::TempDir {
         let dir = dx_test_scratch::tempdir(name);
         fs::write(dir.path().join("crate.json"), json).expect("write JSON");
@@ -43,22 +60,21 @@ mod tests {
         }
     }
 
+    const STANDARD: [&str; 10] = [
+        "--json",
+        "crate.json",
+        "--package",
+        "docs_fixture",
+        "--crate",
+        "docs_fixture",
+        "--srcs-file",
+        "srcs.tsv",
+        "--out",
+        "shard.ir.pb",
+    ];
+
     fn standard(dir: &Path) -> Run {
-        extract(
-            dir,
-            &[
-                "--json",
-                "crate.json",
-                "--package",
-                "docs_fixture",
-                "--crate",
-                "docs_fixture",
-                "--srcs-file",
-                "srcs.tsv",
-                "--out",
-                "shard.ir.pb",
-            ],
-        )
+        extract(dir, &STANDARD)
     }
 
     fn expect_failure(dir: &Path, run: &Run, detail: &str) {
@@ -181,24 +197,23 @@ mod tests {
 
     #[test]
     fn a_crate_without_public_items_fails_without_a_shard() {
-        let json = fixture_json();
-        let marker = "\"is_crate\":true,\"items\":[";
-        let start = json.find(marker).expect("crate root module") + marker.len();
-        let list_len = json
-            .get(start..)
-            .expect("string slice within bounds")
-            .find(']')
-            .expect("item list end");
-        let end = start.saturating_add(list_len);
-        let empty = format!(
-            "{}{}",
-            json.get(..start).expect("string slice within bounds"),
-            json.get(end..).expect("string slice within bounds")
-        );
-        let dir_tmp = scratch("extract-empty", &empty, &fixture_srcs());
+        let dir_tmp = scratch("extract-empty", &empty_json(), &fixture_srcs());
         let dir = dir_tmp.path();
         let run = standard(dir);
         expect_failure(dir, &run, "crate 'docs_fixture' has no public API");
+    }
+
+    #[test]
+    fn a_c_abi_crate_without_public_items_writes_an_empty_shard() {
+        for crate_type in ["cdylib", "staticlib"] {
+            let dir_tmp = scratch("extract-c-abi", &empty_json(), &fixture_srcs());
+            let dir = dir_tmp.path();
+            let mut args = STANDARD.to_vec();
+            args.extend(["--crate-type", crate_type]);
+            let run = extract(dir, &args);
+            assert_eq!(run.code, 0i32, "{}", run.stderr);
+            assert!(dir.join("shard.ir.pb").exists(), "{crate_type}");
+        }
     }
 
     #[test]

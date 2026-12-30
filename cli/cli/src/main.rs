@@ -63,6 +63,7 @@ use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::process;
 use std::sync::Arc;
+use std::sync::LazyLock;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 use std::time::UNIX_EPOCH;
@@ -94,6 +95,7 @@ impl Write for Captured {
 struct BinaryQueryRunner {
     bazel_runs: AtomicUsize,
     quiet: bool,
+    registries: LazyLock<Option<Client>>,
     runner: BinaryLauncher,
 }
 
@@ -102,12 +104,16 @@ impl QueryRunner for BinaryQueryRunner {
         self.bazel_runs.load(Ordering::Relaxed)
     }
 
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+    fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
         const LIMIT: u64 = 16 * 1024 * 1024;
-        Client::new(Settings::default())
-            .ok()?
-            .bytes(url, &[], LIMIT)
-            .ok()
+        let Some(client) = self.registries.as_ref() else {
+            return vec![None; urls.len()];
+        };
+        client
+            .bytes_of_all(urls, LIMIT)
+            .into_iter()
+            .map(Result::ok)
+            .collect()
     }
 
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
@@ -302,6 +308,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::DeployTool => dx_deploy_tools::deploy_tool_main(&named("deploy_tool", args)),
         Tool::ReleaseTree => release_tree::run_process(&lossy(args)),
         Tool::Capture => capture::run_process(&args.collect::<Vec<_>>()),
+        Tool::CargoRun => cargo_run::run_process(&args.collect::<Vec<_>>()),
         Tool::CompileCheck => dx_compile_check::run_process(&lossy(args)),
         Tool::ApiSpecPreflight => preflight::run_process(&lossy(args)),
         Tool::OapiCodegen => oapi_codegen::run_process(&lossy(args)),
@@ -709,6 +716,7 @@ fn run() -> i32 {
     let bazel_query_runner = BinaryQueryRunner {
         bazel_runs: AtomicUsize::new(0),
         quiet: invocation.quiet,
+        registries: LazyLock::new(|| Client::new(Settings::default()).ok()),
         runner: BinaryLauncher::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();

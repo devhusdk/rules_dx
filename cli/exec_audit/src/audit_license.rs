@@ -58,7 +58,7 @@ pub(super) struct CrateLicenseBuild<'input> {
     pub excludes: &'input [String],
     pub list_all: bool,
     pub nonce: u64,
-    pub registry_manifest: &'input locks::RegistryManifest<'input>,
+    pub registry_manifests: &'input locks::RegistryManifests<'input>,
     pub offline: bool,
     pub pid: u32,
     pub queries: &'input dyn QueryRunner,
@@ -449,7 +449,7 @@ impl Collected {
                     &mut licensed,
                     &gem_locks,
                     &caches,
-                    (!build.offline).then_some(build.registry_manifest),
+                    (!build.offline).then_some(build.registry_manifests),
                 );
                 self.note_unread(unread, &paths.fallback);
                 with_text = locks::gems_with_text(&gem_locks, &caches);
@@ -468,7 +468,7 @@ impl Collected {
                     &mut licensed,
                     &npm_locks,
                     &repository_caches(workspace),
-                    (!build.offline).then_some(build.registry_manifest),
+                    (!build.offline).then_some(build.registry_manifests),
                 );
                 self.note_unread(unread, &paths.fallback);
             }

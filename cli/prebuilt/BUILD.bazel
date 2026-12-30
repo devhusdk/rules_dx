@@ -22,6 +22,7 @@ exports_files(
     visibility = [
         "//fortran/private/toolchain:__pkg__",
         "//ruby/private:__pkg__",
+        "//tools/ci/off_state:__pkg__",
         "//tools/prebuilt:__pkg__",
     ],
 )

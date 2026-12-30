@@ -180,8 +180,8 @@ mod tests {
             seen: RefCell<Vec<Vec<String>>>,
         }
         impl QueryRunner for Capturing {
-            fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-                None
+            fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
+                vec![None; urls.len()]
             }
             fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
                 None
@@ -480,8 +480,8 @@ mod tests {
     fn a_query_that_cannot_launch_is_typed_as_a_launch_failure() {
         struct Missing;
         impl QueryRunner for Missing {
-            fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-                None
+            fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
+                vec![None; urls.len()]
             }
             fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
                 None

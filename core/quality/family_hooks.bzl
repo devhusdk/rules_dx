@@ -10,6 +10,22 @@ def stage(files, inputs, rel, f):
     files.append((rel, f))
     inputs.append(f)
 
+def compiler_log_hook(tool, info, missing):
+    """Returns the context hook that hands `tool` the compiler logs and exit codes that `info` recorded, or the context of `missing` for a target without them."""
+
+    def hook(target, ctx, resolved, _capability, _what, _shared):
+        if info not in target:
+            return missing(ctx, resolved, tool)
+        recorded = target[info]
+        tool_files = []
+        inputs = []
+        for log, name, status in zip(recorded.logs, recorded.names, recorded.statuses):
+            inputs.append(log)
+            stage(tool_files, inputs, "dx-%s/%s/exit" % (tool, name), status)
+        return real_context(upstream = recorded.logs, late_tool_files = tool_files, late_inputs = inputs)
+
+    return hook
+
 LISTED_ONLY = "the target only lists them; put them in a library, binary or test rule of their language to check them"
 
 def not_planned(resolved, tool):

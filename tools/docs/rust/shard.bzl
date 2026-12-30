@@ -125,6 +125,7 @@ def rust_shard_action(ctx, target, crate_info, package, stem, extract_tool):
     args.add("--json", rustdoc_dir.path + "/" + crate_info.name + ".json")
     args.add("--package", package)
     args.add("--crate", crate_info.name)
+    args.add("--crate-type", crate_info.type)
     args.add("--srcs-file", manifest)
     args.add_all(inputs.generated, before_each = "--generated")
     args.add("--out", shard)

@@ -115,7 +115,6 @@
 	"swift/tests/fixtures/cxx_link": 2,
 	"swift/tests/fixtures/fuzz": 2,
 	"swift/tests/fixtures/hello": 4,
-	"swift/tests/fixtures/rust_link": 2,
 	"swift/tests/fixtures/swift_app": 1,
 	"swift/tests/fixtures/swift_app/ledger/cli": 2,
 	"swift/tests/fixtures/swift_app/ledger/core": 1,

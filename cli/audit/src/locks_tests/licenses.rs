@@ -102,9 +102,12 @@ fn a_gem_that_is_not_cached_takes_its_license_from_its_gem_server() {
         set: "ruby".to_owned(),
         version: "2.0.1".to_owned(),
     }];
-    let server = |address: &str| {
-        (address == "https://gems.example/api/v2/rubygems/rack/versions/2.0.1.json")
-            .then(|| br#"{"name":"rack","licenses":["MIT"]}"#.to_vec())
+    let server = |addresses: &[String]| {
+        assert_eq!(
+            addresses,
+            ["https://gems.example/api/v2/rubygems/rack/versions/2.0.1.json"]
+        );
+        vec![Some(br#"{"name":"rack","licenses":["MIT"]}"#.to_vec())]
     };
     let unread = fill_gem_licenses(&mut licensed, &locks, &[], Some(&server));
     assert_eq!(licensed[0].license, "MIT");

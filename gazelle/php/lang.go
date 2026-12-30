@@ -317,7 +317,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 }
 
 func (p packageSources) withAutoloadLibraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
-	libName, err := common.PackageTargetName(args)
+	libName, err := common.PackageLibraryName(args, languageName, kinds)
 	if args.File == nil || err != nil {
 		return result
 	}

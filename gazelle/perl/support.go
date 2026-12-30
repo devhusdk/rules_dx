@@ -25,7 +25,7 @@ func findTestSupport(args language.GenerateArgs, tree common.SourceTree, kinds m
 	if len(tests) == 0 {
 		return testSupport{}, nil
 	}
-	libName, err := common.PackageTargetName(args)
+	libName, err := common.PackageLibraryName(args, languageName, kinds)
 	if err != nil {
 		return testSupport{}, err
 	}

@@ -73,9 +73,12 @@ struct Pin {
 
 type Pins = BTreeMap<String, Pin>;
 
+type Unpublished = BTreeMap<String, BTreeMap<String, u64>>;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct PinFile {
     tools: Pins,
+    unpublished: Unpublished,
     urls: Vec<String>,
 }
 
@@ -162,6 +165,27 @@ fn leave_out(pins: &mut Pins, left_out: &BTreeSet<(String, String)>) -> BTreeSet
     }
     pins.retain(|_, pin| !pin.sha256.is_empty());
     trimmed
+}
+
+fn unpublished_files(unpublished: &Unpublished) -> BTreeSet<(String, String)> {
+    unpublished
+        .iter()
+        .flat_map(|(tool, by_platform)| {
+            by_platform
+                .keys()
+                .map(move |platform| (tool.clone(), platform.clone()))
+        })
+        .collect()
+}
+
+fn drop_published(pins: &mut PinFile) {
+    for (tool, by_platform) in &mut pins.unpublished {
+        if let Some(pin) = pins.tools.get(tool) {
+            by_platform.retain(|platform, _| !pin.sha256.contains_key(platform));
+        }
+    }
+    pins.unpublished
+        .retain(|_, by_platform| !by_platform.is_empty());
 }
 
 fn keep_release_names(built: &mut Pins, pins: &Pins, trimmed: &BTreeSet<String>) {
@@ -328,7 +352,16 @@ fn parse_pins(text: &str) -> Result<PinFile, String> {
             ))
         })
         .collect::<Result<_, _>>()?;
-    Ok(PinFile { tools, urls })
+    let unpublished = match value.get("unpublished") {
+        None => Unpublished::new(),
+        Some(listed) => serde_json::from_value(listed.clone())
+            .map_err(|err| bad(&format!("unpublished: {err}")))?,
+    };
+    Ok(PinFile {
+        tools,
+        unpublished,
+        urls,
+    })
 }
 
 fn render_pins(pins: &PinFile) -> String {
@@ -354,10 +387,22 @@ fn render_pins(pins: &PinFile) -> String {
             (tool.clone(), Value::Object(entry))
         })
         .collect();
-    let file = Map::from_iter([
+    let mut file = Map::from_iter([
         ("tools".to_owned(), Value::Object(tools)),
         ("urls".to_owned(), Value::from(pins.urls.clone())),
     ]);
+    if !pins.unpublished.is_empty() {
+        let unpublished = pins.unpublished.iter().map(|(tool, by_platform)| {
+            let issues = by_platform
+                .iter()
+                .map(|(platform, &issue)| (platform.clone(), Value::from(issue)));
+            (tool.clone(), Value::Object(Map::from_iter(issues)))
+        });
+        drop(file.insert(
+            "unpublished".to_owned(),
+            Value::Object(Map::from_iter(unpublished)),
+        ));
+    }
     dx_atomic_fs::json::render_formatted(&Value::Object(file))
 }
 
@@ -1477,6 +1522,7 @@ fn write_pins(dir: &Path, tools: Pins) -> Result<(), String> {
     }
     let mut pins = read_pins(dir)?;
     pins.tools = tools;
+    drop_published(&mut pins);
     write(&file, &render_pins(&pins))
 }
 
@@ -1693,15 +1739,20 @@ fn run(args: &[String]) -> Result<String, String> {
                 }
                 None => BTreeSet::new(),
             };
+            let mut pins = read_pins(Path::new("."))?;
+            let unpublished = unpublished_files(&pins.unpublished);
             let here: Vec<Asset> = registry
                 .iter()
-                .filter(|asset| !left_out.contains(&(asset.tool.clone(), asset.key.clone())))
+                .filter(|asset| {
+                    let file = (asset.tool.clone(), asset.key.clone());
+                    !left_out.contains(&file) && !unpublished.contains(&file)
+                })
                 .cloned()
                 .collect();
             let mut built = built_twice(&here, &options)?;
             let manifest = required(&options, "manifest")?;
-            let mut pins = read_pins(Path::new("."))?;
-            let trimmed = leave_out(&mut pins.tools, &left_out);
+            let mut trimmed = leave_out(&mut pins.tools, &left_out);
+            trimmed.extend(unpublished.into_iter().map(|(tool, _)| tool));
             keep_release_names(&mut built.pins, &pins.tools, &trimmed);
             let subjects = verify(&registry, &built, &pins.tools)?;
             built.pins.retain(|tool, _| pins.tools.contains_key(tool));

@@ -15,6 +15,7 @@ pub enum Tool {
     BeamExtract,
     CapnpcRustDx,
     Capture,
+    CargoRun,
     CcExtract,
     CloudflareVerify,
     CodegenShardWriter,
@@ -102,6 +103,7 @@ const TOOLS: Table = &[
 
 const SUBCOMMANDS: Table = &[
     ("capture", Tool::Capture, ALL),
+    ("cargo_run", Tool::CargoRun, ALL),
     ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
     ("collect_native", Tool::CollectNative, ALL),
     ("compile_check", Tool::CompileCheck, ALL),

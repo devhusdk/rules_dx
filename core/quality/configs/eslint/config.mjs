@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import astro from "eslint-plugin-astro";
 import svelte from "eslint-plugin-svelte";
@@ -20,8 +21,9 @@ const hasStrictNullChecks = () => {
 	const ts = createRequire(import.meta.resolve("typescript-eslint"))(
 		"typescript",
 	);
+	// Why: typescript remembers the first working directory of the process, and one process lints many folders.
 	const options = ts.getParsedCommandLineOfConfigFile(
-		tsconfig,
+		resolve(tsconfig),
 		{},
 		{ ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined },
 	)?.options;

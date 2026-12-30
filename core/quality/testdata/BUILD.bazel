@@ -1588,10 +1588,10 @@ quality_family(
 
 quality_family(
     name = "tool_override_perl_family",
-    disabled = ["typecheck"],
     family_id = "perl",
     format = ["perltidy"],
     lint = ["perlcritic"],
+    typecheck = ["perlc"],
 )
 
 quality_family(

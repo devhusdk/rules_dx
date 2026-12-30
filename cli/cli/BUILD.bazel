@@ -163,6 +163,7 @@ rust_binary(
         "//haskell/private/tools/cabal_paths:haskell_cabal_paths_lib",
         "//haskell/private/tools/ghc_musl",
         "//qt/private/tools/rust:qt_rust_bridge",
+        "//rust/private/tools/cargo:cargo_run_lib",
         "//tools/coverage/collect:collect_native_lib",
         "//tools/docs/avro/extract:dx_docs_avro_extract",
         "//tools/docs/beam/extract:dx_docs_beam_extract",

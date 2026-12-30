@@ -16,6 +16,7 @@ const SERVER_KEY: &[u8] = include_bytes!("../testdata/server_key.der");
 enum Reply {
     Cut(usize, &'static [u8]),
     Full(u16, &'static [u8]),
+    Limited(u16, &'static str),
     Part(&'static str, &'static [u8]),
     Redirect(&'static str),
     Stall(usize, &'static [u8]),
@@ -42,6 +43,20 @@ struct Requests {
     lines: Mutex<Vec<String>>,
 }
 
+impl Requests {
+    fn once(&self, ready: impl Fn(&[String]) -> bool) -> Vec<String> {
+        self.added
+            .wait_timeout_while(
+                self.lines.lock().expect("log"),
+                dx_test_wait::time_left(),
+                |lines| !ready(lines),
+            )
+            .expect("log")
+            .0
+            .clone()
+    }
+}
+
 struct Server {
     full: Arc<Mutex<Vec<Seen>>>,
     seen: Arc<Requests>,
@@ -54,48 +69,53 @@ impl Server {
     }
 
     fn requests_once(&self, count: usize) -> Vec<String> {
-        self.seen
-            .added
-            .wait_timeout_while(
-                self.seen.lines.lock().expect("log"),
-                dx_test_wait::time_left(),
-                |lines| lines.len() < count,
-            )
-            .expect("log")
-            .0
-            .clone()
+        self.seen.once(|lines| lines.len() >= count)
     }
 
     fn seen(&self) -> Vec<Seen> {
         self.full.lock().expect("log").clone()
     }
 
-    fn start(replies: &[Reply]) -> Self {
+    fn replying(reply: impl Fn(usize, &str, &Requests) -> Reply + Send + Sync + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}", listener.local_addr().expect("address"));
         let seen = Arc::new(Requests::default());
         let log = Arc::clone(&seen);
         let full = Arc::new(Mutex::new(Vec::new()));
         let full_log = Arc::clone(&full);
-        let replies = replies.to_vec();
+        let reply = Arc::new(reply);
         let _unused = thread::spawn(move || {
             for (index, stream) in listener.incoming().enumerate() {
                 let Ok(stream) = stream else { return };
-                let reply = replies
-                    .get(index)
-                    .or_else(|| replies.last())
-                    .cloned()
-                    .expect("a reply");
+                let reply = Arc::clone(&reply);
                 let log = Arc::clone(&log);
                 let full_log = Arc::clone(&full_log);
-                let _unused = thread::spawn(move || answer(stream, &reply, &log, &full_log));
+                let _unused = thread::spawn(move || {
+                    answer(stream, |line| reply(index, line, &log), &log, &full_log);
+                });
             }
         });
         Self { full, seen, url }
     }
+
+    fn start(replies: &[Reply]) -> Self {
+        let replies = replies.to_vec();
+        Self::replying(move |index, _, _| {
+            replies
+                .get(index)
+                .or_else(|| replies.last())
+                .cloned()
+                .expect("a reply")
+        })
+    }
 }
 
-fn answer(stream: TcpStream, reply: &Reply, log: &Requests, full: &Mutex<Vec<Seen>>) {
+fn answer(
+    stream: TcpStream,
+    reply: impl FnOnce(&str) -> Reply,
+    log: &Requests,
+    full: &Mutex<Vec<Seen>>,
+) {
     let mut reader = BufReader::new(stream.try_clone().expect("clone"));
     let mut first = String::new();
     if reader.read_line(&mut first).is_err() {
@@ -131,9 +151,11 @@ fn answer(stream: TcpStream, reply: &Reply, log: &Requests, full: &Mutex<Vec<See
     );
     full.lock().expect("log").push(seen);
     let mut out = stream;
-    let (code, length, body, extra) = match *reply {
+    let reply = reply(first.trim_end());
+    let (code, length, body, extra) = match reply {
         Reply::Full(code, body) => (code, body.len(), body, String::new()),
         Reply::Cut(length, body) | Reply::Stall(length, body) => (200, length, body, String::new()),
+        Reply::Limited(code, after) => (code, 0, &b""[..], format!("{after}\r\n")),
         Reply::Part(range, body) => (206, body.len(), body, format!("Content-Range: {range}\r\n")),
         Reply::Redirect(to) => (302, 0, &b""[..], format!("Location: {to}\r\n")),
     };
@@ -143,7 +165,7 @@ fn answer(stream: TcpStream, reply: &Reply, log: &Requests, full: &Mutex<Vec<See
     drop(out.write_all(head.as_bytes()));
     drop(out.write_all(body));
     drop(out.flush());
-    if matches!(*reply, Reply::Stall(..)) {
+    if matches!(reply, Reply::Stall(..)) {
         drop(out.set_read_timeout(Some(dx_test_wait::time_left())));
         drop(io::copy(&mut reader, &mut io::sink()));
     }
@@ -184,6 +206,181 @@ fn a_body_downloads_in_full() {
         client(quick()).sha256(&url, &[], 1024),
         Ok(dx_digest::sha256_hex(b"alpha"))
     );
+}
+
+fn urls(server: &Server, paths: &[&str]) -> Vec<String> {
+    paths
+        .iter()
+        .map(|path| format!("{}/{path}", server.url))
+        .collect()
+}
+
+const TWO: NonZeroUsize = NonZeroUsize::MIN.saturating_add(1);
+const WORKERS: NonZeroUsize = TWO.saturating_mul(TWO);
+
+#[test]
+fn many_urls_answer_in_order_and_each_failure_stays_with_its_own_url() {
+    let asked = |lines: &[String], path: &str| lines.iter().any(|line| line.contains(path));
+    let server = Server::replying(move |_, line, log| {
+        let (reply, awaited) = match line {
+            "GET /first HTTP/1.1" => (Reply::Full(200, b"first"), "/slow"),
+            "GET /slow HTTP/1.1" => (Reply::Full(200, b"slow"), "/last"),
+            "GET /last HTTP/1.1" => (Reply::Full(200, b"last"), "/last"),
+            _ => (Reply::Full(404, b""), "/gone"),
+        };
+        drop(log.once(|lines| asked(lines, awaited)));
+        reply
+    });
+    let urls = urls(&server, &["first", "slow", "gone", "last"]);
+    assert_eq!(
+        client(quick()).bytes_by(TWO, &urls, 1024),
+        [
+            Ok(b"first".to_vec()),
+            Ok(b"slow".to_vec()),
+            Err(Error::Status {
+                url: urls[2].clone(),
+                code: 404,
+            }),
+            Ok(b"last".to_vec()),
+        ]
+    );
+    assert_eq!(client(quick()).bytes_of_all(&[], 1024), []);
+}
+
+#[test]
+fn a_server_with_a_rate_limit_loses_no_url() {
+    let settings = quick();
+    let refusals = usize::try_from(settings.attempts).expect("small") + 1;
+    let server = Server::replying(move |_, line, log| {
+        let lines = log.lines.lock().expect("log");
+        if lines.iter().filter(|seen| *seen == line).count() <= refusals {
+            Reply::Limited(429, "X-Limit: 1")
+        } else {
+            Reply::Full(200, b"alpha")
+        }
+    });
+    let urls = urls(&server, &["a", "b", "c", "d", "e"]);
+    let answers = client(settings).bytes_by(TWO, &urls, 1024);
+    assert_eq!(answers, vec![Ok(b"alpha".to_vec()); urls.len()]);
+}
+
+#[test]
+fn a_refusal_of_parallel_requests_is_not_a_failed_try() {
+    for code in [429, 503] {
+        let server = Server::replying(move |index, _, log| {
+            if index < TWO.get() {
+                drop(log.once(|lines| lines.len() >= TWO.get()));
+                Reply::Full(code, b"")
+            } else {
+                Reply::Full(200, b"alpha")
+            }
+        });
+        let urls = urls(&server, &["a", "b", "c"]);
+        assert_eq!(
+            client(once()).bytes_by(TWO, &urls, 1024),
+            vec![Ok(b"alpha".to_vec()); urls.len()],
+            "{code}"
+        );
+    }
+}
+
+fn many_urls(server: &Server) -> Vec<String> {
+    (0..64)
+        .map(|path| format!("{}/{path}", server.url))
+        .collect()
+}
+
+#[test]
+fn a_host_that_refused_once_gets_one_request_at_a_time() {
+    let running = Arc::new(AtomicUsize::new(0));
+    let most = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::clone(&most);
+    let server = Server::replying(move |index, _, log| {
+        if index < WORKERS.get() {
+            drop(log.once(|lines| lines.len() >= WORKERS.get()));
+            return Reply::Full(429, b"");
+        }
+        let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+        let _most = most.fetch_max(now, Ordering::SeqCst);
+        thread::yield_now();
+        let _running = running.fetch_sub(1, Ordering::SeqCst);
+        Reply::Full(200, b"alpha")
+    });
+    let urls = many_urls(&server);
+    let answers = client(quick()).bytes_by(WORKERS, &urls, 1024);
+    assert_eq!(answers, vec![Ok(b"alpha".to_vec()); urls.len()]);
+    assert_eq!(peak.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_url_uses_its_tries_before_the_next_url_gets_a_turn() {
+    let server = Server::replying(|index, _, log| {
+        if index < WORKERS.get() {
+            drop(log.once(|lines| lines.len() >= WORKERS.get()));
+            Reply::Full(503, b"")
+        } else if index.is_multiple_of(2) {
+            Reply::Full(503, b"")
+        } else {
+            Reply::Full(200, b"alpha")
+        }
+    });
+    let settings = Settings {
+        attempts: 2,
+        ..quick()
+    };
+    let urls = many_urls(&server);
+    let answers = client(settings).bytes_by(WORKERS, &urls, 1024);
+    assert_eq!(answers, vec![Ok(b"alpha".to_vec()); urls.len()]);
+}
+
+#[test]
+fn one_broken_url_does_not_cost_the_other_urls_of_its_host() {
+    let server = Server::replying(|_, line, _| {
+        if line == "GET /broken HTTP/1.1" {
+            Reply::Full(503, b"")
+        } else {
+            Reply::Full(200, b"alpha")
+        }
+    });
+    let urls = urls(&server, &["a", "broken", "b"]);
+    assert_eq!(
+        client(quick()).bytes_by(NonZeroUsize::MIN, &urls, 1024),
+        [
+            Ok(b"alpha".to_vec()),
+            Err(Error::Status {
+                url: urls[1].clone(),
+                code: 503,
+            }),
+            Ok(b"alpha".to_vec()),
+        ]
+    );
+}
+
+#[test]
+fn a_host_that_asks_for_too_long_a_pause_is_not_asked_again_by_a_later_batch() {
+    for code in [429, 503] {
+        let limited = Server::start(&[
+            Reply::Limited(code, "Retry-After: 18446744073709551615"),
+            Reply::Full(200, b"late"),
+        ]);
+        let open = Server::start(&[Reply::Full(200, b"alpha")]);
+        let mut all = urls(&limited, &["a", "b"]);
+        all.extend(urls(&open, &["c"]));
+        let refused = |url: &String| {
+            Err(Error::Status {
+                url: url.clone(),
+                code,
+            })
+        };
+        let client = client(quick());
+        for _batch in 0..2 {
+            assert_eq!(
+                client.bytes_by(NonZeroUsize::MIN, &all, 1024),
+                [refused(&all[0]), refused(&all[1]), Ok(b"alpha".to_vec())]
+            );
+        }
+        assert_eq!(limited.requests(), ["GET /a HTTP/1.1"]);
+    }
 }
 
 #[test]

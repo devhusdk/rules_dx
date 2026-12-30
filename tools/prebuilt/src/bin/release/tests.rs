@@ -692,6 +692,43 @@ fn pins_round_trip_and_reject_a_bad_entry() {
 }
 
 #[test]
+fn an_unpublished_file_is_listed_until_a_pin_has_it() {
+    let listed = [(
+        "deadnix".to_owned(),
+        [
+            ("linux_arm64".to_owned(), 7),
+            ("linux_x86_64".to_owned(), 7),
+        ]
+        .into(),
+    )]
+    .into();
+    let mut pins = PinFile {
+        unpublished: listed,
+        ..pin_file(Pins::new())
+    };
+    assert_eq!(parse_pins(&render_pins(&pins)).expect("parse"), pins);
+    pins.tools = [(
+        "deadnix".to_owned(),
+        pin("prebuilt-deadnix-1", &[("linux_arm64", "s1")]),
+    )]
+    .into();
+    super::drop_published(&mut pins);
+    assert_eq!(
+        super::unpublished_files(&pins.unpublished),
+        [("deadnix".to_owned(), "linux_x86_64".to_owned())].into()
+    );
+    pins.tools = [(
+        "deadnix".to_owned(),
+        pin("prebuilt-deadnix-2", &[("linux_x86_64", "s2")]),
+    )]
+    .into();
+    super::drop_published(&mut pins);
+    assert_eq!(pins.unpublished, super::Unpublished::new());
+    let bad = r#"{"tools": {}, "unpublished": {"a": {"k": "7"}}, "urls": []}"#;
+    assert!(parse_pins(bad).is_err(), "{bad}");
+}
+
+#[test]
 fn the_registry_names_each_prebuilt_asset_once() {
     let assets = parse_registry(super::REGISTRY).expect("registry");
     let unique: BTreeMap<&str, &Asset> = assets
@@ -709,6 +746,7 @@ fn the_registry_names_each_prebuilt_asset_once() {
 fn pin_file(tools: Pins) -> PinFile {
     PinFile {
         tools,
+        unpublished: super::Unpublished::new(),
         urls: vec![
             "https://b/{release}/{asset}".to_owned(),
             "https://a/{release}/{asset}".to_owned(),

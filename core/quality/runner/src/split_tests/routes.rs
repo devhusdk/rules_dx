@@ -142,6 +142,16 @@ pub(super) const UPSTREAM_ONLY: &[Upstream] = &[
     },
     Upstream {
         capability: "typecheck",
+        class: "perl",
+        file: "lib/a.pm",
+        found: ("error", Severity::Error, "boom", (11, 11)),
+        id: "perlc",
+        log: "dx-perlc: 1 lib/a.pm\nboom at lib/a.pm line 2.\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-perlc/up/exit", "1")],
+    },
+    Upstream {
+        capability: "typecheck",
         class: "cpp",
         file: "src/a.c",
         found: ("", Severity::Error, "unknown type name 'x'", (0, 0)),

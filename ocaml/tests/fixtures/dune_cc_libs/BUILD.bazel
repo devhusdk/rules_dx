@@ -5,6 +5,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on")
 load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
+load("//ocaml/tests:defs_tests.bzl", "ocaml_windows_clang_runtime_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
@@ -45,6 +46,16 @@ sys_cell_test(
     name = "scale_native_test",
     size = "small",
     target = ":scale_test",
+)
+
+ocaml_windows_clang_runtime_test(
+    name = "scale_windows_clang_runtime_test",
+    target_under_test = ":scale",
+)
+
+ocaml_windows_clang_runtime_test(
+    name = "scale_test_windows_clang_runtime_test",
+    target_under_test = ":scale_test_upstream",
 )
 
 rebuilt_identical_test(

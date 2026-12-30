@@ -61,6 +61,7 @@ compile_log = rule(
         "absent": attr.label_list(doc = "Source files the target names that do not exist, left out of the inputs.", allow_files = True),
         "compiler": attr.string(doc = "C++ compiler flag value to build with, or empty to keep the command line value."),
         "mnemonic": attr.string(doc = "Mnemonic of the action to run.", mandatory = True),
+        "platforms": attr.string_list(doc = "Target platform label to build for, or empty to keep the command line value."),
         "target": attr.label(
             doc = "Target with exactly one such action.",
             aspects = [_actions_aspect],
@@ -76,7 +77,7 @@ compile_log = rule(
     },
 )
 
-def compile_failures_test(name, cases, absent = [], compiler = "", target_compatible_with = None):
+def compile_failures_test(name, cases, absent = [], compiler = "", platforms = [], target_compatible_with = None):
     """Checks that each target of cases, a dict from label to (mnemonic, message), fails in that action with that message."""
     messages = {}
     logs = []
@@ -88,6 +89,7 @@ def compile_failures_test(name, cases, absent = [], compiler = "", target_compat
             absent = absent,
             compiler = compiler,
             mnemonic = mnemonic,
+            platforms = platforms,
             target = target,
             target_compatible_with = target_compatible_with,
         )

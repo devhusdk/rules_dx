@@ -20,10 +20,11 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_list", "dx_prepend_flags", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
+load(":warning_copts.bzl", "WARNING_COPTS", "warning_copts")
 
 visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//fortran/private", "//javascript/private", "//ocaml/private", "//python/private", "//qt/private"])
 
@@ -310,21 +311,16 @@ def _werror(kwargs):
         return []
     return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]})
 
-_WARNING_PREFIXES = ("-W", "/clang:-W")
-
-_FORWARDING_PREFIXES = ("-Wa,", "-Wl,", "-Wp,")
-
-def cc_repeated_warnings(copts):
-    """Returns the warning flags of the user's copts to repeat in cxxopts and conlyopts, or the whole value when it is a select()."""
-
-    # Why: rules_cc puts cxxopts and conlyopts after copts, so the warnings dx adds for one language would undo the copts of the user.
-    if type(copts) == "select":
-        return copts
-    return [flag for flag in copts or [] if flag.startswith(_WARNING_PREFIXES) and not flag.startswith(_FORWARDING_PREFIXES)]
-
-def _cc_compile_kwargs(kwargs):
+def _cc_compile_kwargs(name, kwargs, testonly):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    repeated = cc_repeated_warnings(rest.get("copts"))
+    copts = rest.get("copts")
+    repeated = []
+    if copts:
+        # Why: rules_cc puts cxxopts and conlyopts after copts, so the warnings dx adds for one language would undo the copts of the user.
+        repeated = [WARNING_COPTS]
+        toolchains = dx_list(rest.get("toolchains"))
+        warning_copts(name + "_warning_copts", copts, toolchains, testonly = testonly)
+        rest["toolchains"] = toolchains + [":" + name + "_warning_copts"]
     rest = dx_prepend_flags(rest, "copts", _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + _werror(kwargs))
     rest = dx_prepend_flags(rest, "cxxopts", _STRICT_CXX_WARNINGS + repeated)
     rest = dx_prepend_flags(rest, "conlyopts", _STRICT_C_WARNINGS + repeated)
@@ -335,7 +331,7 @@ def _runtime_dlls(runtime_dlls):
 
 def declare_cc_library(name, srcs = None, hdrs = None, textual_hdrs = None, visibility = None, checks = None, outputs = None, **kwargs):
     """Declares a cc_library, with check targets when checks maps each kind to its check rule."""
-    kwargs = _cc_compile_kwargs(kwargs)
+    kwargs = _cc_compile_kwargs(name, kwargs, kwargs.get("testonly"))
     effective_srcs = srcs if srcs != None else []
     headers = {
         "hdrs": hdrs if hdrs != None else [],
@@ -378,7 +374,7 @@ def cc_objc_library(name, visibility = None, **kwargs):
 
 def declare_cc_binary(name, srcs = None, visibility = None, checks = None, runtime_dlls = None, **kwargs):
     """Declares a cc_binary, with check targets when checks maps each kind to its check rule."""
-    kwargs = _cc_compile_kwargs(kwargs)
+    kwargs = _cc_compile_kwargs(name, kwargs, kwargs.get("testonly"))
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
     dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS | _compiler_inputs(kwargs) | _runtime_dlls(runtime_dlls), linkopts = build_id + linkopts, checks = checks, keep_filename = bool(kwargs.get("linkshared")), **kwargs)
@@ -390,7 +386,7 @@ def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
 
 def declare_cc_test(name, srcs = None, visibility = None, checks = None, runtime_dlls = None, **kwargs):
     """Declares a cc_test, with check targets when checks maps each kind to its check rule."""
-    kwargs = _cc_compile_kwargs(kwargs)
+    kwargs = _cc_compile_kwargs(name, kwargs, testonly = True)
     kwargs["env"] = {"GTEST_FAIL_IF_NO_TEST_LINKED": "1"} | (kwargs.get("env") or {})
     if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
         if runtime_dlls != None:

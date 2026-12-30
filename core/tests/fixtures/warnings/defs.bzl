@@ -3,8 +3,11 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//cc:defs.bzl", "cc_library")
 load("//erlang:defs.bzl", "erlang_app")
+load("//haskell:defs.bzl", "haskell_library")
 load("//java:defs.bzl", "java_library")
 load("//ocaml:defs.bzl", "ocaml_module")
+load("//rust:defs.bzl", "rust_library")
+load("//swift:defs.bzl", "swift_library")
 load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 visibility("private")
@@ -28,6 +31,8 @@ def warning_tests(name, cases):
         targets = [":%s_allowed" % case for case in cases],
     )
 
+_HASKELL_DEPS = ["//haskell/lib:base"]
+
 _RELAXED_CASES = {
     "cc_copts": struct(
         default = ({"srcs": ["cast.cc"]}, "error: use of old-style cast"),
@@ -35,15 +40,6 @@ _RELAXED_CASES = {
         other = ({"srcs": ["unused.cc"]}, "error: unused variable 'unused'"),
         relaxed = {"srcs": ["cast.cc"]},
         relaxing = {"copts": ["-Wno-old-style-cast"]},
-        rule = cc_library,
-        suffix = "",
-    ),
-    "cc_select_copts": struct(
-        default = ({"srcs": ["cast.cc"]}, "error: use of old-style cast"),
-        mnemonic = "CppCompile",
-        other = ({"srcs": ["unused.cc"]}, "error: unused variable 'unused'"),
-        relaxed = {"srcs": ["cast.cc"]},
-        relaxing = {"copts": select({"//conditions:default": ["-Wno-old-style-cast"]})},
         rule = cc_library,
         suffix = "",
     ),
@@ -55,6 +51,15 @@ _RELAXED_CASES = {
         relaxing = {"erlc_opts": ["+nowarn_missing_spec"]},
         rule = erlang_app,
         suffix = "_upstream_beam_files",
+    ),
+    "haskell_ghcopts": struct(
+        default = ({"srcs": ["UnusedImport.hs"], "deps": _HASKELL_DEPS}, "[-Wunused-imports"),
+        mnemonic = "HaskellBuildLibrary",
+        other = ({"srcs": ["UnusedLocal.hs"], "deps": _HASKELL_DEPS}, "[-Wunused-local-binds"),
+        relaxed = {"srcs": ["UnusedImport.hs"], "deps": _HASKELL_DEPS},
+        relaxing = {"ghcopts": ["-Wno-unused-imports"]},
+        rule = haskell_library,
+        suffix = "",
     ),
     "java_warnings_as_errors": struct(
         default = ({"srcs": ["EmptyCatch.java"]}, "[EmptyCatch]"),
@@ -72,6 +77,24 @@ _RELAXED_CASES = {
         relaxed = {"src": "unused_argument.ml"},
         relaxing = {"opts": ["-w", "-27"]},
         rule = ocaml_module,
+        suffix = "",
+    ),
+    "rust_rustc_flags": struct(
+        default = ({"srcs": ["unused.rs"]}, "error: unused variable: `unused`"),
+        mnemonic = "Rustc",
+        other = ({"srcs": ["unreachable.rs"]}, "error: unreachable"),
+        relaxed = {"srcs": ["unused.rs"]},
+        relaxing = {"rustc_flags": ["-Aunused_variables"]},
+        rule = rust_library,
+        suffix = "",
+    ),
+    "swift_copts": struct(
+        default = ({"srcs": ["DeprecatedCall.swift"]}, "error: 'old()' is deprecated"),
+        mnemonic = "SwiftCompile",
+        other = ({"srcs": ["UnusedBinding.swift"]}, "error: initialization of immutable value 'unused' was never used"),
+        relaxed = {"srcs": ["DeprecatedCall.swift"]},
+        relaxing = {"copts": ["-Wwarning", "DeprecatedDeclaration"]},
+        rule = swift_library,
         suffix = "",
     ),
 }

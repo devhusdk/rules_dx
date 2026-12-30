@@ -219,6 +219,9 @@ Compiler warnings fail the build. Turn off one on a target with `erlc_opts`, suc
 as `erlc_opts = ["+nowarn_missing_spec"]`. Set `warnings_as_errors = False` to
 only print them.
 
+Leave out debug info with `erlc_opts = ["+{debug_info,false}"]`. `dialyzer` needs
+it, so tag the target `no-typecheck` too.
+
 ### Run or turn off one check
 
 `dx lint //app:kv` checks one target. Tag it `no-format`, `no-lint` or

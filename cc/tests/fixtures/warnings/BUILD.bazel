@@ -2,12 +2,28 @@ load("//core:defs.bzl", "starlark_library")
 
 package(default_testonly = True)
 
-exports_files(["warn.c"])
+exports_files([
+    "cast.cc",
+    "once.c",
+    "once.cc",
+    "once.h",
+    "prototype.c",
+    "unused.cc",
+    "warn.c",
+])
 
 filegroup(
     name = "unchecked",
     testonly = True,
-    srcs = ["warn.c"],
+    srcs = [
+        "cast.cc",
+        "once.c",
+        "once.cc",
+        "once.h",
+        "prototype.c",
+        "unused.cc",
+        "warn.c",
+    ],
     tags = [
         "negative-fixture",
         "no-format",

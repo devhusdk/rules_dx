@@ -48,7 +48,7 @@ def elixir_wrapper_contract_tests(name):
             expect_equal("owned sources reach the compiler", elixir_app_kwargs({"app_name": "a"}, ["lib/a.ex"])["srcs"], ["lib/a.ex"]),
             expect_equal("Erlang warnings can be forced on", "-Werror" in elixir_app_kwargs({"warnings_as_errors": True}, [])["erlc_opts"], True),
             expect_equal("Erlang warnings can be forced off", "-Werror" in elixir_app_kwargs({"warnings_as_errors": False}, [])["erlc_opts"], False),
-            expect_equal("user Erlang options come last", elixir_app_kwargs({"erlc_opts": ["+nowarn_unused_vars"]}, [])["erlc_opts"][-1], "+nowarn_unused_vars"),
+            expect_equal("only debug_info follows the user Erlang options", elixir_app_kwargs({"erlc_opts": ["+nowarn_unused_vars"]}, [])["erlc_opts"][-2:], ["+nowarn_unused_vars", "+debug_info"]),
             expect_equal("app modules are Elixir modules", elixir_app_mod_entry("Stock.Application"), "{mod, {'Elixir.Stock.Application', []}}"),
             expect_equal("app_module becomes the mod entry", elixir_app_kwargs({"app_module": "A"}, [])["app_extra_keys"], "{mod, {'Elixir.A', []}}"),
             expect_equal("app_module keeps other extra keys", elixir_app_kwargs({"app_extra_keys": "{x, 1}", "app_module": "A"}, [])["app_extra_keys"], "{mod, {'Elixir.A', []}},\n{x, 1}"),

@@ -17,11 +17,16 @@ relaxed_warning_tests(name = "relaxed")
 filegroup(
     name = "unchecked",
     srcs = [
+        "DeprecatedCall.swift",
         "EmptyCatch.java",
         "IgnoredResult.java",
+        "UnusedBinding.swift",
+        "UnusedImport.hs",
+        "UnusedLocal.hs",
         "cast.cc",
         "no_spec.erl",
         "relaxed_spec.erl",
+        "unreachable.rs",
         "unused.cc",
         "unused.rs",
         "unused_argument.ml",

@@ -96,7 +96,6 @@ javascript_web_bundle(
         "--outdir={OUT}",
         "--metafile={OUT}/meta.json",
     ],
-    target_compatible_with = [],
 )
 
 rust_test(
@@ -124,7 +123,6 @@ rust_test(
     name = "web_real_bundle_test",
     srcs = ["src/web_real_bundle_test.rs"],
     data = [":bundle_esbuild"],
-    target_compatible_with = [],
     deps = [
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",

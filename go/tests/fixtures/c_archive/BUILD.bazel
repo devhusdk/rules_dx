@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_test")
-load("//core:platform_key.bzl", "only_on")
 load("//go:defs.bzl", "go_binary")
 
 package(default_testonly = True)

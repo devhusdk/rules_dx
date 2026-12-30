@@ -10,7 +10,6 @@ package(default_visibility = [
 cc_import(
     name = "libcxx_msvc",
     static_library = "@llvm//runtimes/libcxx:libcxx.static",
-    target_compatible_with = [],
     visibility = ["//visibility:public"],
 )
 
@@ -33,7 +32,6 @@ cc_import(
     name = "fuzz_asan_runtime_windows",
     interface_library = "@dx_msvc_asan//:asan_import_library_x64",
     shared_library = "@dx_msvc_asan//:asan_dll_x64",
-    target_compatible_with = [],
     visibility = ["//visibility:public"],
 )
 
@@ -41,7 +39,6 @@ cc_import(
     cc_import(
         name = "fuzz_asan_{}_runtime_thunk_windows".format(crt),
         static_library = "@dx_msvc_asan//:asan_{}_runtime_thunk_x64".format(crt),
-        target_compatible_with = [],
         alwayslink = True,
     )
     for crt in [

@@ -1,6 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "except_on")
 load("//make:defs.bzl", "make_library")
 
 filegroup(
@@ -23,7 +22,6 @@ cc_test(
     name = "greet_test",
     size = "small",
     srcs = ["greet_test.cc"],
-    target_compatible_with = [],
     deps = [":greet"],
 )
 

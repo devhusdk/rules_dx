@@ -13,7 +13,6 @@ def cross_lint_fixture(name, target, target_compatible_with = None):
         name = name,
         testonly = True,
         platforms = HOST_PLATFORMS,
-        target_compatible_with = [],
         targets = cross_lint_targets(name, target, target_compatible_with),
     )
     native.filegroup(

@@ -47,7 +47,6 @@ dx_subcommand(
         "--target-framework": "//dotnet:target_framework",
     },
     subcommand = "csharp_import",
-    target_compatible_with = [],
     visibility = ["//:__subpackages__"],
 )
 
@@ -67,7 +66,6 @@ rust_test(
     data = [_SDK],
     env = {"DOTNET": "$(rootpath " + _SDK + ")"},
     tags = ["block-network"],
-    target_compatible_with = [],
     deps = [
         ":csharp_import_lib",
         "//cli/import:dx_import",

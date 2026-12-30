@@ -190,7 +190,6 @@ rust_test(
     srcs = ["crt_link.rs"],
     additional_linker_inputs = ["generated_link.lds"],
     linkopts = ["-Wl,-T,$(execpath generated_link.lds)"],
-    target_compatible_with = [],
 )
 
 path_mapping_unmapped_test(
@@ -425,7 +424,6 @@ rust_test(
         "DX_ONE_HOST_ENV": "$(rlocationpath :lint_one_host_env)",
         "DX_RUNTIME_INPUTS_ENV": "$(rlocationpath :lint_runtime_inputs_env)",
     },
-    target_compatible_with = [],
     deps = [
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",

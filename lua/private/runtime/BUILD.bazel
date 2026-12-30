@@ -4,7 +4,6 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_dx//lua:defs.bzl", "lua_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "except_on")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(["BUILD.bazel"])
@@ -63,7 +62,6 @@ cc_test(
         "launcher_script_helper.lua",
         ":launcher_test_entry",
     ],
-    target_compatible_with = [],
     visibility = ["//visibility:private"],
     deps = [
         "@lua//:liblua",

@@ -6,7 +6,6 @@ load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
 load("@rules_java//java:repositories.bzl", "JAVA_TOOLS_CONFIG")
 load("@rules_java//java/toolchains:java_package_configuration.bzl", "java_package_configuration")
 load("@rules_java//toolchains:default_java_toolchain.bzl", "bootclasspath", "default_java_toolchain")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//java/private/toolchain/hub:versions.bzl", "DX_LANGUAGE_VERSIONS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -104,7 +103,6 @@ alias(
     jdk_without_jmods_test(
         name = "jdk_without_jmods_%s_test" % platform,
         size = "small",
-        target_compatible_with = [],
         target_under_test = "@remotejdk%s_%s//:jdk-jmods" % (JAVA_MAJOR, repo),
     )
     for platform, repo in {

@@ -1,5 +1,4 @@
 load("//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "except_on")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -8,7 +7,6 @@ rust_binary(
     name = "aborted",
     testonly = True,
     srcs = ["aborted.rs"],
-    target_compatible_with = [],
 )
 
 rust_test(

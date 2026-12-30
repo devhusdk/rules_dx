@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_test")
-load("//core:platform_key.bzl", "platform_constraints")
 
 [
     lua_binary(
@@ -34,7 +33,6 @@ lua_test(
         "SYNTAX_ERROR": "$(rlocationpath testdata/syntax_error.lua)",
     },
     main = "negative_test.lua",
-    target_compatible_with = [],
 )
 
 filegroup(

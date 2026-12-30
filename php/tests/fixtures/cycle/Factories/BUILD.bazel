@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_library")
+
+php_library(
+    name = "Factories",
+    testonly = True,
+    srcs = ["UserFactory.php"],
+    deps = ["//php/tests/fixtures/cycle/Models"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -149,7 +149,6 @@ mod tests {
         let config = dir.join("mine.toml");
         let report = dir.join("report.json");
         fs::write(&config, "").unwrap();
-        let missing = dir.join("a \"b\" \\c\td\ne\u{1}ø.jl");
         let mut sources: Vec<PathBuf> = FIXTURES
             .iter()
             .map(|fixture| {
@@ -161,7 +160,7 @@ mod tests {
                 file
             })
             .collect();
-        sources.push(missing);
+        sources.push(dir.join("missing.jl"));
         let mut command = Command::new(env_file("JULIA_LINT"));
         let _command = command.env("TMPDIR", &dir);
         let mut server = ToolServer::start(&mut command);

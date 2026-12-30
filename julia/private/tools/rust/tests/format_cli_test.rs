@@ -76,13 +76,12 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("julia-format-serve");
         let dir = scratch.path().join("ünï 'code'");
         fs::create_dir_all(&dir).unwrap();
-        let missing = dir.join("a \"b\" \\c\td\ne\u{1}ø.jl");
         let mut server = ToolServer::start(&mut Command::new(env_file("JULIA_FORMAT")));
         let cases = [
             (source(&dir, "clean", CLEAN), Some(CLEAN)),
             (source(&dir, "dirty", DIRTY), Some(DIRTY)),
             (source(&dir, "broken", BROKEN), Some(BROKEN)),
-            (missing, None),
+            (dir.join("missing.jl"), None),
         ];
         for (file, written) in &cases {
             for mode in ["--check", "--apply"] {
@@ -107,6 +106,21 @@ mod tests {
                 assert_eq!(reused, fresh, "{mode} {}", file.display());
             }
         }
+    }
+
+    #[test]
+    fn a_server_reads_every_escape_in_a_request() {
+        let scratch = dx_test_scratch::tempdir("julia-format-escape");
+        let missing = scratch.path().join("a \"b\" \\c\td\ne\u{1}ø.jl");
+        let missing = missing.to_str().unwrap();
+        let mut server = ToolServer::start(&mut Command::new(env_file("JULIA_FORMAT")));
+        let answer = server.ask(scratch.path(), &["--check", missing]).unwrap();
+        assert_eq!(answer.code, 2);
+        assert!(
+            answer.stderr.starts_with(&format!("{missing}: error: ")),
+            "{}",
+            answer.stderr
+        );
     }
 
     #[test]

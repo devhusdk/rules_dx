@@ -1,4 +1,4 @@
-Upstream: held (ocaml/dune)
+Upstream: ocaml/dune#19287
 Why: ocamlopt passes -std:c11 to clang-cl, which then has no asm keyword; __asm__ works with every standard
 diff --git a/vendor/sha/bitfn.h b/vendor/sha/bitfn.h
 --- a/vendor/sha/bitfn.h

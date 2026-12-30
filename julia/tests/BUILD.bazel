@@ -319,7 +319,7 @@ julia_runtime_choice_tests(
     downloaded = [
         platform
         for platform in SOURCE_PLATFORMS
-        if platform in PREBUILT["julia_codegen"]["sha256"] and platform in PREBUILT["julia_internal"]["sha256"]
+        if platform in PREBUILT.get("julia_codegen", {}).get("sha256", {}) and platform in PREBUILT.get("julia_internal", {}).get("sha256", {})
     ],
 )
 

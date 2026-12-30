@@ -1,4 +1,4 @@
-Upstream: ocaml/dune#18460
+Upstream: ocaml/dune#19287
 Why: clang-cl rejects the undeclared POSIX names read, write, open and close, which the C stubs use on Windows; md5_stubs.c needs it too, a file the main branch of dune no longer has
 diff --git a/src/dune_pkg/md5_stubs.c b/src/dune_pkg/md5_stubs.c
 --- a/src/dune_pkg/md5_stubs.c

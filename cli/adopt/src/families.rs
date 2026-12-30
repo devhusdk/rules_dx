@@ -14,6 +14,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
+type Marks = (&'static str, Vec<&'static str>);
+
 thread_local! {
     static SNAPSHOT: RefCell<Option<Shared>> = const { RefCell::new(None) };
 }
@@ -143,7 +145,7 @@ pub(crate) fn snapshot_walk<E>(
     Ok(listed)
 }
 
-fn core_marks() -> impl Iterator<Item = (&'static str, Vec<&'static str>)> {
+fn core_marks() -> impl Iterator<Item = Marks> {
     dx_families::core_families().iter().map(|family| {
         (
             family.family.as_str(),
@@ -152,7 +154,12 @@ fn core_marks() -> impl Iterator<Item = (&'static str, Vec<&'static str>)> {
     })
 }
 
-fn language_marks() -> Vec<(&'static str, Vec<&'static str>)> {
+fn language_marks() -> &'static [Marks] {
+    static MARKS: OnceLock<Vec<Marks>> = OnceLock::new();
+    MARKS.get_or_init(own_language_marks)
+}
+
+fn own_language_marks() -> Vec<Marks> {
     let languages = dx_families::quality_marks();
     languages
         .iter()
@@ -310,9 +317,8 @@ pub fn families_of<'path>(paths: impl IntoIterator<Item = &'path str>) -> BTreeS
         }
         let _inserted_2 = names.insert(name.to_owned());
     }
-    let languages = language_marks();
     let mut found: BTreeSet<String> = core_marks()
-        .chain(languages)
+        .chain(language_marks().iter().cloned())
         .filter(|entry| {
             entry.1.iter().any(|mark| {
                 if mark.starts_with('.') {
@@ -766,7 +772,7 @@ mod tests {
     #[test]
     fn every_detectable_family_is_a_language_of_the_tools_tag() {
         let ids = dx_settings::language_ids();
-        for (id, marks) in core_marks().chain(language_marks()) {
+        for (id, marks) in core_marks().chain(language_marks().iter().cloned()) {
             if !marks.is_empty() {
                 assert!(ids.contains(id), "{id} is no language of `dx.tools`");
             }

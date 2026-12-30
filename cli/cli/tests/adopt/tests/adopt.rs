@@ -124,16 +124,6 @@ fn init(root: &Path, home: &Path) {
     assert_eq!(out.code, 0i32, "{}", out.stderr);
 }
 
-fn assert_module_kept(root: &Path, module: &str) {
-    let after = read(&root.join("MODULE.bazel"));
-    let added = after.strip_prefix(module).expect("the module is kept");
-    assert_eq!(
-        added.is_empty(),
-        dx_testing::cli::HOST_LICENSES.is_empty(),
-        "{after}"
-    );
-}
-
 #[test]
 fn init_in_an_empty_dir() {
     let (_guard, root, home) = setup("adopt-empty");
@@ -312,7 +302,7 @@ fn init_in_an_existing_module() {
     write(&root.join("MODULE.bazel"), module);
     write(&root.join("BUILD.bazel"), "");
     init(&root, &home);
-    assert_module_kept(&root, module);
+    assert_eq!(read(&root.join("MODULE.bazel")), module);
     let check = dx(&root, &home, &["init"]);
     assert_eq!(check.code, 0i32, "{}", check.stderr);
 }
@@ -326,7 +316,7 @@ fn init_keeps_existing_module_and_bazelrc_stanzas() {
     write(&root.join("BUILD.bazel"), "");
     write(&root.join(".bazelrc"), bazelrc);
     init(&root, &home);
-    assert_module_kept(&root, module);
+    assert_eq!(read(&root.join("MODULE.bazel")), module);
     let after = read(&root.join(".bazelrc"));
     assert!(after.contains(bazelrc), "{after}");
     let before = snapshot(&root);

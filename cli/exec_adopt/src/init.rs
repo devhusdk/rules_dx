@@ -39,7 +39,7 @@ use dx_error::docs_url;
 use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::GITLAB_CI;
-use dx_module_bazel::{MODULE_BAZEL, ModuleFile, rules_dx_repo};
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile, module_uses_rules_dx, rules_dx_repo};
 use dx_plan::args::Ci;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
@@ -204,6 +204,10 @@ struct Licenses {
     new: BTreeSet<String>,
 }
 
+fn takes_licenses(root: &Path) -> Result<bool, DxError> {
+    Ok(!root.join(MODULE_BAZEL).exists() || module_uses_rules_dx(root)?)
+}
+
 fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Licenses, DxError> {
     let place = Location::new("MODULE.bazel");
     let module = dx_module_bazel::read_module(&root.join("MODULE.bazel"))
@@ -214,8 +218,10 @@ fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Lic
     })?;
     let repo = rules_dx_repo(root)?;
     let accepted = dx_adopt::accepted_license_ids(&parsed, &repo);
+    let takes_licenses = takes_licenses(root)?;
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing = platform
+        .filter(|_| takes_licenses)
         .map(|platform| dx_adopt::needed_licenses(&SourceTree::changing(root), platform))
         .transpose()
         .map_err(|error| from_adopt("", &AdoptError::path_io(root, &error)))?
@@ -315,7 +321,16 @@ fn plan_module(
         ));
         text = moved;
     }
-    text = with_licenses(root, text, licenses)?;
+    if licenses.is_empty()
+        || takes_licenses(root).map_err(|detail| AdoptError::LoadModuleFile { detail })?
+    {
+        text = with_licenses(root, text, licenses)?;
+    } else {
+        plan.notes.push(format!(
+            "{prefix}{MODULE_BAZEL}: no license accepted, because it has no bazel_dep for rules_dx; add bazel_dep(name = \"rules_dx\", version = \"{}\"), then run dx init again",
+            dx_adopt::DX_VERSION
+        ));
+    }
     if let Some(modules) = patches {
         let gitlab =
             root.join(GITLAB_CI).exists() || files.iter().any(|file| file.path == GITLAB_CI);
@@ -1101,6 +1116,39 @@ mod tests {
         assert_eq!(accepted, 0i32, "{errors}");
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
         assert!(module.contains(vs), "{module}");
+    }
+
+    #[test]
+    fn a_module_that_does_not_use_rules_dx_takes_no_license() {
+        let vs = "visual-studio-build-tools";
+        let accept = ["init", "--apply", "--no-generate", "--accept-license", vs];
+        let own = "module(name = \"rules_dx\")\n";
+        let included = "module(name = \"app\")\ninclude(\"//:deps.MODULE.bazel\")\n";
+        for (module, deps, taken) in [
+            ("module(name = \"app\")\n", "", false),
+            (included, "", false),
+            (included, "bazel_dep(name = \"rules_dx\")\n", true),
+            (own, "", true),
+        ] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-no-rules-dx-");
+            let root = scratch.path();
+            fs::write(root.join("MODULE.bazel"), module).expect("module");
+            fs::write(root.join("deps.MODULE.bazel"), deps).expect("include");
+            assert_eq!(
+                license_ids(&[], root, Some("windows_x86_64")).is_err(),
+                taken,
+                "{module}{deps}"
+            );
+            let (code, out, err) = run(&invocation(&accept), root);
+            assert_eq!(code, 0i32, "{out}{err}");
+            let after = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
+            assert_eq!(after != module, taken, "{after}");
+            assert_eq!(
+                format!("{out}{err}").contains("no license accepted"),
+                !taken,
+                "{out}{err}"
+            );
+        }
     }
 
     #[test]

@@ -111,6 +111,13 @@ fn attributes(
             == properties.max_supported_lang_version.trim_end_matches(".0");
     let nullable = properties.nullable.to_ascii_lowercase();
     let mut found = Vec::new();
+    if is_standard(name(chosen)) {
+        found.push(Attribute {
+            name: "target_frameworks".to_owned(),
+            on: Rules::Every(vec![format!("{language}_library")]),
+            value: AttributeValue::Names(vec![name(chosen).to_ascii_lowercase()]),
+        });
+    }
     if !properties.assembly_name.is_empty() {
         found.push(one(
             "out",
@@ -186,15 +193,36 @@ fn attributes(
 }
 
 fn chosen<'all>(framework: &str, all: &'all [Evaluation]) -> Option<&'all Evaluation> {
-    let asked = |evaluation: &&Evaluation| {
-        evaluation
-            .properties
-            .target_framework
-            .split('-')
-            .next()
-            .is_some_and(|name| name.eq_ignore_ascii_case(framework))
+    let asked = all
+        .iter()
+        .find(|evaluation| name(evaluation).eq_ignore_ascii_case(framework));
+    let modern = || all.iter().find(|evaluation| is_modern(name(evaluation)));
+    let standard = || {
+        all.iter()
+            .filter(|evaluation| is_standard(name(evaluation)))
+            .max_by_key(|evaluation| name(evaluation).to_ascii_lowercase())
     };
-    all.iter().find(asked).or_else(|| all.first())
+    asked
+        .or_else(modern)
+        .or_else(standard)
+        .or_else(|| all.first())
+}
+
+fn name(evaluation: &Evaluation) -> &str {
+    let framework = &evaluation.properties.target_framework;
+    framework.split('-').next().unwrap_or_default()
+}
+
+fn is_modern(framework: &str) -> bool {
+    let framework = framework.to_ascii_lowercase();
+    framework.starts_with("netcoreapp")
+        || framework
+            .strip_prefix("net")
+            .is_some_and(|version| version.starts_with(char::is_numeric) && version.contains('.'))
+}
+
+fn is_standard(framework: &str) -> bool {
+    framework.to_ascii_lowercase().starts_with("netstandard")
 }
 
 fn some(files: &[String]) -> String {

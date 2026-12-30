@@ -666,6 +666,7 @@ func TestResolveGoModTargetNames(t *testing.T) {
 		name, module, imp, want string
 	}{
 		{"module gazelle names go_default_library", "", "github.com/google/cel-go/cel", "@com_github_google_cel_go//cel:go_default_library"},
+		{"renamed module gazelle names go_default_library", "", "cel.dev/cel-go/cel", "@dev_cel_cel_go//cel:go_default_library"},
 		{"override asks for go_default_library", `go_deps.gazelle_override(path = "example.org/old", directives = ["gazelle:go_naming_convention go_default_library"])`, "example.org/old/pkg", "@org_example_old//pkg:go_default_library"},
 		{"override drops the default", `go_deps.gazelle_override(path = "github.com/google/cel-go", directives = ["gazelle:proto disable"])`, "github.com/google/cel-go/cel", "@com_github_google_cel_go//cel"},
 	}
@@ -674,7 +675,7 @@ func TestResolveGoModTargetNames(t *testing.T) {
 			l := newLang()
 			cfg := fixture.ResolverConfig(t, nil)
 			cfg.RepoRoot = t.TempDir()
-			fixture.Write(t, cfg.RepoRoot, "go.mod", "module example.test\n\ngo 1.22\n\nrequire (\n\tgithub.com/google/cel-go v0.26.1\n\texample.org/old v1.0.0\n)\n")
+			fixture.Write(t, cfg.RepoRoot, "go.mod", "module example.test\n\ngo 1.22\n\nrequire (\n\tcel.dev/cel-go v0.32.0\n\tgithub.com/google/cel-go v0.26.1\n\texample.org/old v1.0.0\n)\n")
 			fixture.Write(t, cfg.RepoRoot, "MODULE.bazel", "go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\n"+c.module+"\n")
 			l.Configure(cfg, "", nil)
 			r := rule.NewRule(LibraryKind, "app")

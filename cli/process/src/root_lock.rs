@@ -284,7 +284,7 @@ fn tidy_check(
     workspace: &Path,
     head: &BazelHead,
 ) -> Result<Tidiness, RefreshError> {
-    let argv = mod_tidy(head, &["--diff", "--lockfile_mode=error"]);
+    let argv = mod_tidy(head, &["--diff"]);
     match exit_code(runner, workspace, &argv)? {
         0i32 => Ok(Tidiness::Tidy),
         NEEDS_TIDY_EXIT => Ok(Tidiness::Untidy),

@@ -15,14 +15,13 @@ load("//core/quality:coverage_sources.bzl", "library_coverage_info")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//deploy/private:sbom.bzl", "dx_sbom")
+load("//javascript/private:browser.bzl", "BROWSER_DATA", "browser_compatible_with", "browser_env", "browser_test")
 load("//javascript/private:defs.bzl", "javascript_fuzz_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:jest.bzl", "javascript_jest_config")
 load("//javascript/private:source_specs.bzl", "JSON_SPECS", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_EXTS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "TYPESCRIPT_CHECKS", "TYPESCRIPT_CONFIG_CHECKS")
 load("//tools/docs/typescript:aspect.bzl", "TYPESCRIPT_DOCS_ATTRS", "typescript_library_docs")
-load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
-load("//typescript/private/playwright:pins.bzl", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
 load(":kwargs.bzl", "typescript_inner_kwargs")
 load(":sources.bzl", "typescript_sources")
@@ -502,22 +501,22 @@ def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, de
             size = size,
         )
 
-def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, extends = None, transpiler = None, declaration = None, isolated_typecheck = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, angular = False, globals = False, **kwargs):
-    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest", for TypeScript sources. runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; tsconfig defaults to //:tsconfig; declaration and isolated typecheck are on by default. declaration_srcs holds declaration files, which dx checks too. With vitest, globals injects describe, it and expect, and angular also compiles components from their TypeScript sources and sets up TestBed."""
+def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, extends = None, transpiler = None, declaration = None, isolated_typecheck = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, angular = False, globals = False, browser = False, **kwargs):
+    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest", for TypeScript sources. runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; tsconfig defaults to //:tsconfig; declaration and isolated typecheck are on by default. declaration_srcs holds declaration files, which dx checks too. With vitest, globals injects describe, it and expect, angular also compiles components from their TypeScript sources and sets up TestBed, and browser adds the pinned Chromium for browser mode."""
     srcs = srcs or []
     _require_project_srcs("typescript_test", name, srcs, declaration_srcs)
     runner_rejection = typescript_test_rejection(name, runner, node_modules, main, kwargs)
     if runner_rejection != None:
         fail(runner_rejection)
-    if runner != "vitest" and (angular or globals):
-        fail("typescript_test //%s:%s: angular and globals need runner = \"vitest\"" % (native.package_name(), name))
+    if runner != "vitest" and (angular or globals or browser):
+        fail("typescript_test //%s:%s: angular, browser and globals need runner = \"vitest\"" % (native.package_name(), name))
     inputs = node_test_inputs(runner, node_modules, package_json)
     _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, isolated_typecheck, declaration_srcs, kwargs, is_test = True)
     if runner == "node":
         upstream = _js_test
         upstream_kwargs = {"entry_point": main}
     elif runner == "vitest":
-        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), [":" + name + "_ts_upstream"], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), dx_list(deps) + dx_list(data))
+        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), [":" + name + "_ts_upstream"], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), dx_list(deps) + dx_list(data), browser_test() if browser else None)
         upstream = _js_test
         upstream_kwargs = vitest.attrs
         kwargs["env"] = vitest.env | ({"DX_VITEST_GLOBALS": "1"} if globals else {}) | ({"DX_VITEST_ANGULAR": "1"} if angular else {})
@@ -599,26 +598,22 @@ def typescript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
         **kwargs,
     )
 
-_PLAYWRIGHT_BROWSER = [Label("@dx_playwright_chromium//:" + name) for name in ("browsers", "closure", "marker")]
-
 _playwright_test = node_test_forward_rule("typescript_playwright_test", TS_SOURCE_EXTS, TS_SOURCE_SPECS)
 
 def typescript_playwright_test(name, *, srcs, config, node_modules = ROOT_NODE_MODULES, app = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs Playwright tests in a pinned headless Chromium; app is started by the config's webServer from DX_PLAYWRIGHT_APP."""
     _require_source_kinds("typescript_playwright_test", srcs)
-    env = {}
+    env = browser_env()
     env["DX_PLAYWRIGHT_CONFIG"] = "$(rlocationpath %s)" % config
-    env["DX_PLAYWRIGHT_MARKER"] = "$(rlocationpath %s)" % Label("@dx_playwright_chromium//:marker")
-    env["DX_PLAYWRIGHT_CLOSURE_DIR"] = CLOSURE_DIR
-    kwargs["target_compatible_with"] = (kwargs.pop("target_compatible_with", None) or []) + playwright_compatible_with()
-    upstream_data = [config, Label("//typescript/private/playwright:chromium_env"), Label("//typescript/private/playwright:pins"), Label("//typescript/private/playwright:runfiles_links")] + _PLAYWRIGHT_BROWSER + [node_modules] + dx_list(srcs) + dx_list(data)
+    kwargs["target_compatible_with"] = (kwargs.pop("target_compatible_with", None) or []) + browser_compatible_with()
+    upstream_data = [config, Label("//javascript/private:browser_env"), Label("//typescript/private/playwright:pins"), Label("//typescript/private/playwright:runfiles_links")] + BROWSER_DATA + [node_modules] + dx_list(srcs) + dx_list(data)
     if app != None:
         env["DX_PLAYWRIGHT_APP"] = "$(rlocationpath %s)" % app
         upstream_data.append(app)
     kwargs["env"] = dx_dict(kwargs.pop("env", None)) | env
     upstream_kwargs = {
         "entry_point": Label("//typescript/private/playwright:runner"),
-        "no_copy_to_bin": _PLAYWRIGHT_BROWSER,
+        "no_copy_to_bin": BROWSER_DATA,
     }
     a = node_test_wrap_args(name, srcs, upstream_data, package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, _js_test, _playwright_test, None, visibility = visibility, checks = TYPESCRIPT_CHECKS, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)

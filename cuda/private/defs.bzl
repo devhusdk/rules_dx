@@ -1,5 +1,6 @@
 """Minimal CUDA wrappers that compile with the pinned nvcc."""
 
+load("@dx_cuda_license//:accepted.bzl", "ACCEPTED")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cuda//cuda:defs.bzl", _cuda_library = "cuda_library", _cuda_objects = "cuda_objects")
 load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
@@ -25,7 +26,8 @@ visibility(["//cuda", "//cuda/private/gpu", "//cuda/tests", "//cuda/tests/confor
 
 cuda_component_library = _cuda_component_library
 
-CUDA_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT) + NEEDS_TOOLCHAIN_ON_WINDOWS
+# Why: the Windows settings resolve the toolchain, which fetches the toolkit, so no gate reads them until the EULA is accepted.
+CUDA_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT) + NEEDS_TOOLCHAIN_ON_WINDOWS if ACCEPTED else unsupported("cuda_without_eula")
 
 _CUDA_SRCS = [".cu"]
 _CUDA_HDRS = [".cuh", ".h", ".hh", ".hpp", ".hxx"]
@@ -68,7 +70,7 @@ _HOST_COMPILER = on_windows("msvc", "")
 MSVC_LINK_ON_WINDOWS = select({
     Label("//cuda/private/toolchain:windows_toolchain_without_msvc"): unsupported("cuda_library_without_msvc"),
     "//conditions:default": [],
-})
+}) if ACCEPTED else []
 
 _CUDA_HOST = dx_language_spec(what = "cuda_*", quality_specs = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")], allow_files = True)
 
@@ -102,7 +104,7 @@ _cuda_forward_test = dx_executable_forward_rule(
 
 _EMPTY_SRCS = on_windows([Label("//cuda/private/toolchain:empty.cu")], [])
 
-_UPSTREAM_ONLY_UNDER_TRANSITION = only_on([Label("//cuda/private/settings:static_runtime_enabled")])
+_UPSTREAM_ONLY_UNDER_TRANSITION = only_on([Label("//cuda/private/settings:static_runtime_enabled")]) if ACCEPTED else []
 
 _ALLOW_UNSUPPORTED_COMPILER = select({
     Label("//cc:gcc_selected"): [],
@@ -133,7 +135,7 @@ def _cuda_library_compatible_with(target_compatible_with):
 
 def cuda_target_compatible_with(target_compatible_with):
     """Returns the target constraints of a dx CUDA target."""
-    return (target_compatible_with or []) + CUDA_COMPATIBLE_WITH
+    return (target_compatible_with or []) + CUDA_COMPATIBLE_WITH if ACCEPTED else CUDA_COMPATIBLE_WITH
 
 def _is_header(src):
     path = src.name if type(src) == "Label" else src
@@ -278,7 +280,7 @@ _GPU_TAGS = ["requires-gpu", "resources:gpu:1"]
 GPU_DECLARED = select({
     Label("//cuda:gpu_undeclared"): unsupported("cuda_without_gpu"),
     "//conditions:default": [],
-})
+}) if ACCEPTED else []
 
 def cuda_gpu_env(min_compute_capability, min_driver):
     """Returns the env a GPU cuda_test binary reads its declared requirements from."""

@@ -126,6 +126,10 @@ dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["cuda-eula"])
 ```
 
+Until you accept it, CUDA targets are incompatible: `bazel build //...` and
+`bazel test //...` skip them, and building one by name fails with
+`cuda_without_eula_unsupported`.
+
 ### Errors
 
 | Message                                                                                                                                                                       | Fix                                                                             |

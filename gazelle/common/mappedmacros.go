@@ -72,51 +72,36 @@ func macroFiles(c *config.Config, pkg, load string) []label.Label {
 func macroFile(c *config.Config, pkg, load string) label.Label {
 	files := macroFiles(c, pkg, load)
 	for _, file := range files {
-		if found, err := FindFile(c, path.Join(file.Pkg, file.Name)); file.Repo == "" && (found || err != nil) {
+		if !missingMacro(c, file) {
 			return file
 		}
 	}
 	return files[0]
 }
 
-func macroProblem(c *config.Config, pkg, load string) string {
-	for _, file := range macroFiles(c, pkg, load) {
-		if loadProblem(c, file) == "" {
-			return ""
-		}
-	}
-	return loadProblem(c, macroFile(c, pkg, load))
+func missingMacro(c *config.Config, file label.Label) bool {
+	found, err := FindFile(c, path.Join(file.Pkg, file.Name))
+	return file.Repo == "" && !file.Relative && !found && err == nil
 }
 
-func loadProblem(c *config.Config, file label.Label) string {
-	if file.Repo != "" || file.Relative {
+func macroProblem(c *config.Config, pkg, load string) string {
+	problem := func(file label.Label) string {
+		name := path.Join(file.Pkg, file.Name)
+		if file.Repo != "" || file.Relative {
+			return ""
+		} else if missingMacro(c, file) {
+			return name + " does not exist; create it, or correct the label"
+		} else if _, err := FindFile(c, name); err != nil {
+			return fmt.Sprintf("dx cannot read %s: %v", name, err)
+		} else if !BazelPackage(c, file.Pkg) {
+			return fmt.Sprintf("%s has no BUILD file, so Bazel cannot load %s; create one, or correct the label", cmp.Or(file.Pkg, "the root folder"), name)
+		}
 		return ""
 	}
-	name := path.Join(file.Pkg, file.Name)
-	if found, err := FindFile(c, name); err != nil {
-		return fmt.Sprintf("dx cannot read %s: %v", name, err)
-	} else if !found {
-		return name + " does not exist; create it, or correct the label"
+	if slices.ContainsFunc(macroFiles(c, pkg, load), func(file label.Label) bool { return problem(file) == "" }) {
+		return ""
 	}
-	if !IsPackage(c, file.Pkg) {
-		return fmt.Sprintf("%s has no BUILD file, so Bazel cannot load %s; create one, or correct the label", cmp.Or(file.Pkg, "the root folder"), name)
-	}
-	for dir := range Parents(name) {
-		if dir == file.Pkg {
-			break
-		}
-		if IsPackage(c, dir) {
-			return fmt.Sprintf("%s belongs to the package in %s; correct the label", name, dir)
-		}
-	}
-	return ""
-}
-
-func missingMacro(c *config.Config, pkg, load string) bool {
-	return !slices.ContainsFunc(macroFiles(c, pkg, load), func(file label.Label) bool {
-		found, err := FindFile(c, path.Join(file.Pkg, file.Name))
-		return file.Repo != "" || file.Relative || found || err != nil
-	})
+	return problem(macroFile(c, pkg, load))
 }
 
 func loadedMacros(c *config.Config, f *rule.File) []loadedMacro {
@@ -187,7 +172,7 @@ func FollowMappedMacros(c *config.Config, f *rule.File) {
 			continue
 		}
 		now := macro.mappings(c, f, seen)
-		if len(now) == 0 && missingMacro(c, f.Pkg, macro.load.Name()) {
+		if len(now) == 0 && missingMacro(c, macro.from) {
 			now = macro.sameName(c, seen)
 		}
 		if len(now) == 1 && !macro.is(c, f, now[0]) && !macro.taken(c, f, now[0]) {
@@ -283,73 +268,86 @@ func namesSymbol(f *rule.File, name string) bool {
 	return named
 }
 
-func NoticeKeptMacros(c *config.Config, f *rule.File) {
-	if c == nil || f == nil {
+func MacroLoadCheck(args language.GenerateArgs, gen []*rule.Rule, languageName string, fail FailFunc) func() {
+	c, f := args.Config, args.File
+	if c == nil || len(As[[]mappedMacro](c.Exts[mappedMacrosKey])) == 0 {
+		return func() {}
+	}
+	written := make(map[string]config.MappedKind)
+	var content []byte
+	if f != nil {
+		content = f.Content
+	} else {
+		for _, r := range gen {
+			if to, ok := finalMapping(c.KindMap, r.Kind()); ok {
+				written[to.KindLoad] = to
+			}
+		}
+	}
+	return func() {
+		if f != nil {
+			before, err := rule.LoadData(f.Path, f.Pkg, content)
+			if err != nil {
+				fail(InPackage(args.Rel), "%s: %v", languageName, err)
+				return
+			}
+			for _, load := range f.Loads {
+				if slices.ContainsFunc(before.Loads, func(old *rule.Load) bool {
+					return macroFile(c, f.Pkg, old.Name()) == macroFile(c, f.Pkg, load.Name())
+				}) {
+					noticeLoad(c, f, load)
+					continue
+				}
+				for _, kind := range slices.Sorted(maps.Keys(c.KindMap)) {
+					if to, _ := finalMapping(c.KindMap, kind); to.KindLoad == load.Name() && load.Has(to.KindName) {
+						written[to.KindLoad] = to
+					}
+				}
+			}
+		}
+		for load, to := range written {
+			if problem := macroProblem(c, args.Rel, load); problem != "" {
+				fail(InPackage(args.Rel), "%s: # gazelle:map_kind %s %s %s applies to //%s, but %s", languageName, to.FromKind, to.KindName, load, args.Rel, problem)
+			}
+		}
+	}
+}
+
+func noticeLoad(c *config.Config, f *rule.File, load *rule.Load) {
+	notice := func(format string, args ...any) {
+		depNotices.add(BuildNotice{Path: fileBuildPath(f), Message: fmt.Sprintf(format, args...)})
+	}
+	if problem := macroProblem(c, f.Pkg, load.Name()); problem != "" {
+		notice("%s loads %s from %s, but %s", fileBuildPath(f), strings.Join(load.Symbols(), ", "), load.Name(), problem)
 		return
 	}
 	seen := As[[]mappedMacro](c.Exts[mappedMacrosKey])
-	if len(seen) == 0 {
-		return
-	}
+	var kept, users, given []string
 	for _, macro := range loadedMacros(c, f) {
-		var users []string
-		for _, r := range f.Rules {
-			if macro.usedBy(r) {
-				users = append(users, label.New("", f.Pkg, r.Name()).String())
-			}
-		}
-		if len(users) == 0 {
+		if macro.load != load || !slices.ContainsFunc(f.Rules, macro.usedBy) {
 			continue
 		}
 		now := macro.mappings(c, f, seen)
 		if len(now) == 0 && macro.from.Repo == "" {
 			now = macro.sameName(c, seen)
 		}
-		if len(now) > 0 && !slices.ContainsFunc(now, func(to config.MappedKind) bool { return macro.is(c, f, to) }) {
-			noticeKeptMacro(f, fmt.Sprintf("%s: %s from %s", strings.Join(users, ", "), macro.name, macro.from), now)
+		now = slices.DeleteFunc(now, func(to config.MappedKind) bool { return macroProblem(c, f.Pkg, to.KindLoad) != "" })
+		if len(now) == 0 || slices.ContainsFunc(now, func(to config.MappedKind) bool { return macro.is(c, f, to) }) {
+			continue
 		}
-	}
-}
-
-func MacroFileCheck(args language.GenerateArgs, gen []*rule.Rule, languageName string, fail FailFunc) func() {
-	c, f := args.Config, args.File
-	if c == nil || len(As[[]mappedMacro](c.Exts[mappedMacrosKey])) == 0 {
-		return func() {}
-	}
-	rules := gen
-	if f != nil {
-		rules = slices.Concat(f.Rules, gen)
-	}
-	used := make(map[string]config.MappedKind)
-	for _, kind := range slices.Sorted(maps.Keys(c.KindMap)) {
-		to, _ := finalMapping(c.KindMap, kind)
-		if slices.ContainsFunc(rules, func(r *rule.Rule) bool {
-			return loadedMacro{name: kind}.usedBy(r) || loadedMacro{name: to.KindName}.usedBy(r)
-		}) {
-			used[to.KindLoad] = to
-		}
-	}
-	return func() {
-		for _, load := range slices.Sorted(maps.Keys(used)) {
-			if problem := macroProblem(c, args.Rel, load); problem != "" {
-				fail(InPackage(args.Rel), "%s: # gazelle:map_kind %s %s %s applies to //%s, but %s", languageName, used[load].FromKind, used[load].KindName, load, args.Rel, problem)
+		kept = append(kept, macro.name)
+		for _, r := range f.Rules {
+			if macro.usedBy(r) {
+				users = append(users, label.New("", f.Pkg, r.Name()).String())
 			}
 		}
-		if f == nil {
-			return
-		}
-		for _, load := range f.Loads {
-			if problem := macroProblem(c, f.Pkg, load.Name()); problem != "" {
-				depNotices.add(BuildNotice{Path: fileBuildPath(f), Message: fmt.Sprintf("%s loads %s from %s, but %s", fileBuildPath(f), strings.Join(load.Symbols(), ", "), load.Name(), problem)})
+		for _, to := range now {
+			if name := to.KindName + " from " + to.KindLoad; !slices.Contains(given, name) {
+				given = append(given, name)
 			}
 		}
 	}
-}
-
-func noticeKeptMacro(f *rule.File, uses string, now []config.MappedKind) {
-	var macros []string
-	for _, to := range now {
-		macros = append(macros, to.KindName+" from "+to.KindLoad)
+	if len(kept) > 0 {
+		notice("%s: %s from %s stays, but # gazelle:map_kind gives this folder %s; to use that, change the target and its load", strings.Join(users, ", "), strings.Join(kept, ", "), load.Name(), strings.Join(given, " or "))
 	}
-	depNotices.add(BuildNotice{Path: fileBuildPath(f), Message: fmt.Sprintf("%s stays, but # gazelle:map_kind gives this folder %s; to use that, change the target and its load", uses, strings.Join(macros, " or "))})
 }

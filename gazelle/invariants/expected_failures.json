@@ -1,21 +1,6 @@
 {
 	"refusals": [
 		{
-			"reason": "the change removes the file that a map_kind line names",
-			"says": "does not exist; create it, or correct the label",
-			"steps": {
-				"java/mapped_kinds": [
-					"deleting tools/java.bzl",
-					"renaming tools/java.bzl"
-				],
-				"ownership/script_files": [
-					"deleting tools/defs.bzl",
-					"renaming tools/defs.bzl"
-				],
-				"rust/merge": ["deleting defs.bzl", "renaming defs.bzl"]
-			}
-		},
-		{
 			"reason": "the change removes a schema that a file still names",
 			"says": "which does not exist",
 			"steps": {

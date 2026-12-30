@@ -203,11 +203,39 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				},
 				{
 					write:   files{app: mapKind("cc_library", "laxer", "//p/c:gone.bzl") + target("//p/c:gone.bzl", "laxer")},
-					failure: "# gazelle:map_kind cc_library laxer //p/c:gone.bzl applies to //p/c, but p/c/gone.bzl does not exist; create it, or correct the label",
+					want:    files{app: mapKind("cc_library", "laxer", "//p/c:gone.bzl") + target("//p/c:gone.bzl", "laxer")},
+					notices: []string{"p/c/BUILD.bazel loads laxer from //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
 				},
 				{
 					write: files{app: mapKind("cc_library", "laxer", "@other//p:gone.bzl") + target("//p:defs.bzl", "lax")},
 					want:  files{app: mapKind("cc_library", "laxer", "@other//p:gone.bzl") + target("@other//p:gone.bzl", "laxer")},
+				},
+			},
+		},
+		{
+			name: "a target whose source and macro file are gone",
+			steps: []step{
+				{write: files{"p/c/defs.bzl": macro("laxer"), app: mapKind("cc_library", "laxer", "//p/c:defs.bzl")}},
+				{
+					remove: []string{"p/c/defs.bzl", "p/c/a.cc"},
+					want:   files{app: "# gazelle:map_kind cc_library laxer //p/c:defs.bzl\n"},
+				},
+			},
+		},
+		{
+			name: "a handwritten load beside a mapping that names a missing file",
+			steps: []step{
+				{
+					write: files{
+						"p/BUILD.bazel": mapKind("cc_library", "lax", ":defs.bzl"),
+						app:             "load(\"//p:defs.bzl\", \"lax\")\n\nlax(name = \"own\")\n",
+					},
+					remove: []string{"p/c/a.cc"},
+					want:   files{app: "load(\"//p:defs.bzl\", \"lax\")\n\nlax(name = \"own\")\n"},
+				},
+				{
+					write: files{app: "load(\"@other//:defs.bzl\", \"lax\")\n\nlax(name = \"own\")\n"},
+					want:  files{app: "load(\"@other//:defs.bzl\", \"lax\")\n\nlax(name = \"own\")\n"},
 				},
 			},
 		},
@@ -223,12 +251,12 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 					want:  files{app: mapKind("cc_library", "laxer", "//:tools/defs.bzl") + target("//:tools/defs.bzl", "laxer")},
 				},
 				{
-					write:   files{"tools/BUILD.bazel": ""},
-					failure: "# gazelle:map_kind cc_library laxer //:tools/defs.bzl applies to //p/c, but tools/defs.bzl belongs to the package in tools; correct the label",
+					write: files{"tools/BUILD": "", "BUILD.bazel": "# gazelle:lang dx_dispatch,cc\n# gazelle:build_file_name BUILD.bazel\n", app: mapKind("cc_library", "laxer", "//tools:defs.bzl") + target("//p:defs.bzl", "lax")},
+					want:  files{app: mapKind("cc_library", "laxer", "//tools:defs.bzl") + target("//tools:defs.bzl", "laxer")},
 				},
 				{
 					write:  files{"tools/tool.cc": "#include \"q/q.h\"\n", app: mapKind("cc_library", "laxer", "//tools:defs.bzl") + target("//p:defs.bzl", "lax")},
-					remove: []string{"tools/BUILD.bazel"},
+					remove: []string{"tools/BUILD"},
 					want:   files{app: mapKind("cc_library", "laxer", "//tools:defs.bzl") + target("//tools:defs.bzl", "laxer")},
 				},
 			},
@@ -247,6 +275,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				},
 				{write: files{"third_party/foo/tools/defs.bzl": macro("laxer")}},
 				{
+					write:   files{"third_party/foo/BUILD.bazel": ""},
 					remove:  []string{"tools/defs.bzl", "third_party/foo/tools/defs.bzl"},
 					failure: "# gazelle:map_kind cc_library laxer //tools:defs.bzl applies to //third_party/foo, but third_party/foo/tools/defs.bzl does not exist; create it, or correct the label",
 				},
@@ -267,7 +296,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 					want:  files{app: mapKind("cc_library", "laxer", "//tools:defs.bzl") + target("//tools:defs.bzl", "mine")},
 				},
 				{
-					write:   files{app: mapKind("cc_library", "laxer", "//tools:defs.bzl") + target("//tools:defs.bzl", "laxer")},
+					write:   files{app: mapKind("cc_library", "laxer", "//tools:defs.bzl") + target("//p:defs.bzl", "lax")},
 					remove:  []string{"p/c/tools/defs.bzl"},
 					failure: "# gazelle:map_kind cc_library laxer //tools:defs.bzl applies to //p/c, but p/c/tools/defs.bzl does not exist; create it, or correct the label",
 				},

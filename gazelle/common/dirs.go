@@ -260,7 +260,15 @@ func MarkPackage(c *config.Config, rel string) {
 }
 
 func IsPackage(c *config.Config, rel string) bool {
-	return HasBuildFile(c, rel) || Cached(c, packageKind, rel, func() bool { return false })
+	return HasBuildFile(c, rel) || markedPackage(c, rel)
+}
+
+func BazelPackage(c *config.Config, rel string) bool {
+	return IsFile(c, path.Join(rel, "BUILD.bazel")) || IsFile(c, path.Join(rel, "BUILD")) || markedPackage(c, rel)
+}
+
+func markedPackage(c *config.Config, rel string) bool {
+	return Cached(c, packageKind, rel, func() bool { return false })
 }
 
 func WalkDir(c *config.Config, rel string, fn fs.WalkDirFunc) error {

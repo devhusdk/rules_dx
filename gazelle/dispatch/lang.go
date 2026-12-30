@@ -129,11 +129,7 @@ func (l *dispatchLang) Before(context.Context) {
 	}
 }
 
-func (l *dispatchLang) DoneGeneratingRules() {
-	for _, check := range l.macros {
-		check()
-	}
-}
+func (*dispatchLang) DoneGeneratingRules() {}
 
 func (l *dispatchLang) RegisterFlags(*flag.FlagSet, string, *config.Config) {}
 
@@ -334,6 +330,9 @@ func (l *dispatchLang) collectUsedIgnores() []common.IgnoredImport {
 }
 
 func (l *dispatchLang) AfterResolvingDeps(context.Context) {
+	for _, check := range l.macros {
+		check()
+	}
 	common.Errors.Add(l.errors...)
 	if l.filter != nil {
 		common.Errors.Add(l.filter(l.updated, common.Errors.Drain())...)
@@ -404,8 +403,7 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 	}
 	checkAndroid(args, l.fail)
 	result := l.finishPackage(args)
-	common.NoticeKeptMacros(args.Config, args.File)
-	l.macros = append(l.macros, common.MacroFileCheck(args, slices.Concat(args.OtherGen, result.Gen), languageName, l.fail))
+	l.macros = append(l.macros, common.MacroLoadCheck(args, slices.Concat(args.OtherGen, result.Gen), languageName, l.fail))
 	checkRemoved(args, result.Empty, l.fail)
 	common.MarkRemoved(args, composedKinds(), slices.Concat(args.OtherEmpty, result.Empty), slices.Concat(args.OtherGen, result.Gen))
 	if args.Config != nil {

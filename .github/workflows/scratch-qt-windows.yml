@@ -22,13 +22,23 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           build-dx: "true"
-      - run: printf 'int   dx_planted( ){int unused;return 0 ;}\n' >> qt/private/windows_test_console.cc
       - if: always()
-        run: dx format --output=json qt/private/windows_test_console.cc; echo "exit $?"
+        run: dx format --output=json //qt/tests:windows_test_console_check; echo "exit $?"
         shell: bash --noprofile --norc {0}
       - if: always()
-        run: dx lint --output=json qt/private/windows_test_console.cc; echo "exit $?"
+        run: dx lint --output=json //qt/tests:windows_test_console_check; echo "exit $?"
         shell: bash --noprofile --norc {0}
       - if: always()
-        run: dx typecheck --output=json qt/private/windows_test_console.cc; echo "exit $?"
+        run: dx typecheck --output=json //qt/tests:windows_test_console_check; echo "exit $?"
+        shell: bash --noprofile --norc {0}
+      - if: always()
+        run: printf 'int   dx_planted( ){int unused;return 0 ;}\n' >> qt/private/windows_test_console.cc
+      - if: always()
+        run: dx format --output=json //qt/tests:windows_test_console_check; echo "exit $?"
+        shell: bash --noprofile --norc {0}
+      - if: always()
+        run: dx lint --output=json //qt/tests:windows_test_console_check; echo "exit $?"
+        shell: bash --noprofile --norc {0}
+      - if: always()
+        run: dx typecheck --output=json //qt/tests:windows_test_console_check; echo "exit $?"
         shell: bash --noprofile --norc {0}

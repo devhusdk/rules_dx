@@ -688,9 +688,9 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 		}
 		result.Imports[i] = current
 	}
-	setCoverageLib(args.Config, args.File, result.Gen)
 	common.MarkFixtureTestonly(args, result.Gen...)
 	left := withoutStale(args, walked, defaults, names, result.Gen)
+	l.setCoverageLib(args, left, result.Gen)
 	result = yieldBinaries(args, left, result)
 	l.setCargoBinaries(args, result.Gen)
 	err = common.CheckClaims(left.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
@@ -805,10 +805,12 @@ func testSubjects(gen []*rule.Rule) map[*rule.Rule]*rule.Rule {
 	return subjects
 }
 
-func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
-	_, mapped := c.KindMap[testKind]
-	libs := make(map[string]bool)
+func (l *rustLang) setCoverageLib(args, left language.GenerateArgs, gen []*rule.Rule) {
+	_, mapped := args.Config.KindMap[testKind]
+	mayExist := common.MayBeOutput(left, l.Kinds())
+	libs, made := make(map[string]bool), make(map[string]bool)
 	for _, r := range gen {
+		made[r.Name()] = true
 		if isLibraryKind(r.Kind()) {
 			libs[r.Name()] = true
 		}
@@ -817,10 +819,15 @@ func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 		if of := unitTestOf(r); of != "" && r.Attr("crate") == nil && libs[of] {
 			r.SetAttr("coverage_lib", ":"+of)
 		}
-		if !mapped || file == nil || r.Kind() != testKind {
+		if !mapped || args.File == nil || r.Kind() != testKind {
 			continue
 		}
-		if old := matchingRule(file.Rules, r); old != nil && old.Attr("coverage_lib") != nil {
+		old := matchingRule(args.File.Rules, r)
+		if old == nil || old.Attr("coverage_lib") == nil {
+			continue
+		}
+		name, local := common.SiblingName(args.Config, args.Rel, old.AttrString("coverage_lib"))
+		if !local || name == "" || made[name] || mayExist(name) {
 			r.SetAttr("coverage_lib", old.Attr("coverage_lib"))
 		}
 	}

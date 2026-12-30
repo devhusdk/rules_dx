@@ -74,8 +74,6 @@ var leftoverFamilies = []family{
 	{kind: "yaml_library", target: "yaml_files", defs: "core:defs.bzl", isSource: isYAML, schemas: true},
 }
 
-var workspaceFiles = []string{"MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"}
-
 const moduleLockFile = "MODULE.bazel.lock"
 
 type leftovers struct {
@@ -249,7 +247,7 @@ func (l *leftovers) closed(rel string) bool {
 
 func (l *leftovers) foreign(rel string) bool {
 	return path.Base(rel) == "node_modules" || l.ignored.Has(rel) ||
-		slices.ContainsFunc(workspaceFiles, func(name string) bool { return common.Exists(l.args.Config, path.Join(rel, name)) })
+		common.StartsWorkspace(l.args.Config, rel)
 }
 
 func (l *leftovers) anyFolder(name string, match func(folder string) bool) bool {

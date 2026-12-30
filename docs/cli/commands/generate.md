@@ -385,6 +385,12 @@ Good to know:
 - Template fragments that a tool copies into a new project, such as the `template` folder of `create-vue`, cannot build on their own. Leave them out with `ignore_directories(["template"])` in `REPO.bazel`.
 - A page with no template tag skips `djlint`. To keep it, list it in your own `html_template_library`, which also works for names such as `base.jinja`.
 
+### Macros in place of rules
+
+`# gazelle:map_kind cc_library my_cc_library //app:defs.bzl` makes dx write `my_cc_library` for `cc_library` in that directory and below. A line in a subdirectory replaces it there, and existing targets move to the nearest line. The run fails when a line names a `.bzl` file that does not exist.
+
+When you remove a line, change its targets back yourself if the macro has a different name than the one above and its `.bzl` file still exists.
+
 ### Rules you write yourself
 
 dx writes no `text_library`; add one for `*.txt` files you want checked:

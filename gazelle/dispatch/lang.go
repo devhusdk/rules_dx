@@ -397,8 +397,8 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 		l.configs = append(l.configs, args.Config)
 	}
 	checkAndroid(args, l.fail)
-	common.CheckMappedMacros(args, languageName, l.fail)
 	result := l.finishPackage(args)
+	common.CheckMappedMacros(args, slices.Concat(args.OtherGen, result.Gen), languageName, l.fail)
 	checkRemoved(args, result.Empty, l.fail)
 	common.MarkRemoved(args, composedKinds(), slices.Concat(args.OtherEmpty, result.Empty), slices.Concat(args.OtherGen, result.Gen))
 	if args.Config != nil {

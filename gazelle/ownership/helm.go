@@ -49,7 +49,7 @@ func inChart(c *config.Config, root, folder string) bool {
 	if nested, ok := chartRoot(c, rel); !ok || nested != root {
 		return false
 	}
-	return !common.HasBuildFile(c, rel) && !slices.ContainsFunc(workspaceFiles, func(name string) bool { return common.Exists(c, path.Join(rel, name)) })
+	return !common.HasBuildFile(c, rel) && !common.StartsWorkspace(c, rel)
 }
 
 func chartOwner(c *config.Config, rel string) (string, bool) {
@@ -78,7 +78,7 @@ func chartFiles(args language.GenerateArgs, rep common.Reporter) (srcs, subchart
 		base := path.Base(name)
 		rel := path.Join(args.Rel, name)
 		switch {
-		case slices.Contains(args.Config.ValidBuildFileNames, base), slices.Contains(workspaceFiles, name), name == moduleLockFile, strings.HasPrefix(base, ".") && base != ".helmignore":
+		case slices.Contains(args.Config.ValidBuildFileNames, base), slices.Contains(common.WorkspaceFiles, name), name == moduleLockFile, strings.HasPrefix(base, ".") && base != ".helmignore":
 		case common.Excluded(args.Config, rel), common.GitIgnored(args.Config, rel, false, languageName, rep.Fail):
 		case isSubchartArchive(name):
 			subcharts = append(subcharts, name)

@@ -1,5 +1,7 @@
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use alloc::borrow::Cow;
+
+use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Deserializer};
 
 use super::common::{
     FileFinding, ParseError, UnconfiguredPath, checked_source, code_name, external_source, finding,
@@ -29,13 +31,38 @@ struct LinkedSources {
 
 #[derive(Debug, Deserialize)]
 struct ClippyMessage {
-    #[serde(default)]
-    children: Vec<serde_json::Value>,
+    #[serde(default, deserialize_with = "readable_children")]
+    children: Vec<Self>,
     code: Option<ClippyCode>,
     level: String,
     message: String,
     #[serde(default)]
     spans: Vec<ClippySpan>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Child {
+    Read(Box<ClippyMessage>),
+    Unread(IgnoredAny),
+}
+
+fn readable_children<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<ClippyMessage>, D::Error> {
+    Ok(Vec::<Child>::deserialize(deserializer)?
+        .into_iter()
+        .filter_map(|child| match child {
+            Child::Read(message) => Some(*message),
+            Child::Unread(_) => None,
+        })
+        .collect())
+}
+
+#[derive(Deserialize)]
+struct MessageHeader<'a> {
+    #[serde(borrow, default, rename = "$message_type")]
+    message_type: Option<Cow<'a, str>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -199,24 +226,18 @@ fn messages<T: DeserializeOwned>(
         if line.trim().is_empty() {
             continue;
         }
-        let value: serde_json::Value =
+        let header: MessageHeader<'_> =
             serde_json::from_str(line).map_err(|err| ParseError::Shape {
                 tool,
                 detail: format!("unparsable line: {err}"),
             })?;
-        if value
-            .get("$message_type")
-            .and_then(serde_json::Value::as_str)
-            != Some(message_type)
-        {
+        if header.message_type.as_deref() != Some(message_type) {
             continue;
         }
-        found.push(
-            serde_json::from_value(value).map_err(|err| ParseError::Shape {
-                tool,
-                detail: format!("malformed {message_type}: {err}"),
-            })?,
-        );
+        found.push(serde_json::from_str(line).map_err(|err| ParseError::Shape {
+            tool,
+            detail: format!("malformed {message_type}: {err}"),
+        })?);
     }
     Ok(found)
 }
@@ -254,16 +275,21 @@ fn parse_rust_diagnostics(
             skipped.push(diagnostic.message);
             continue;
         };
-        let children = lenient_children(&diagnostic.children);
         let mut suggestions = Vec::new();
-        collect_suggestions(tool, &children, checked, &mut 0, &mut suggestions)?;
+        collect_suggestions(
+            tool,
+            &diagnostic.children,
+            checked,
+            &mut 0,
+            &mut suggestions,
+        )?;
         let rule_id = diagnostic.code.map_or_else(String::new, |rule| rule.code);
         if RULES_WITH_BREAKING_FIXES.contains(&rule_id.as_str()) {
             for suggestion in &mut suggestions {
                 suggestion.applicability = FixApplicability::Unsafe;
             }
         }
-        let related = collect_related(&diagnostic.spans, &children, files);
+        let related = collect_related(&diagnostic.spans, &diagnostic.children, files);
         findings.push(FileFinding {
             file: checked.to_owned(),
             finding: Finding {
@@ -292,13 +318,6 @@ fn parse_rust_diagnostics(
         return Err(ParseError::Shape { tool, detail });
     }
     Ok(findings)
-}
-
-fn lenient_children(children: &[serde_json::Value]) -> Vec<ClippyMessage> {
-    children
-        .iter()
-        .filter_map(|child| serde_json::from_value(child.clone()).ok())
-        .collect()
 }
 
 fn related_location(span: &ClippySpan, files: &[&str]) -> RelatedLocation {
@@ -354,7 +373,7 @@ fn push_children(children: &[ClippyMessage], files: &[&str], out: &mut Vec<Relat
                 out.push(item);
             }
         }
-        push_children(&lenient_children(&child.children), files, out);
+        push_children(&child.children, files, out);
     }
 }
 
@@ -409,13 +428,7 @@ fn collect_suggestions(
             out.append(&mut group);
             *groups += 1;
         }
-        collect_suggestions(
-            tool,
-            &lenient_children(&message.children),
-            file,
-            groups,
-            out,
-        )?;
+        collect_suggestions(tool, &message.children, file, groups, out)?;
     }
     Ok(())
 }

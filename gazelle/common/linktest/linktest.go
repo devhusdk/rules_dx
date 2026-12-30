@@ -19,7 +19,10 @@ func Link(t testing.TB, target, link string) {
 	if runtime.GOOS != "windows" {
 		t.Fatal(err)
 	}
-	abs := filepath.Join(filepath.Dir(link), filepath.FromSlash(target))
+	abs := filepath.FromSlash(target)
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(filepath.Dir(link), abs)
+	}
 	info, statErr := os.Stat(abs)
 	if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
 		t.Fatal(statErr)

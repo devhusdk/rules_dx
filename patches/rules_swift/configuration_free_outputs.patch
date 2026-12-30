@@ -393,7 +393,7 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
 +#endif  // BUILD_BAZEL_RULES_SWIFT_TOOLS_WORKER_MODULE_HASH_H_
 --- a/tools/worker/swift_runner.cc
 +++ b/tools/worker/swift_runner.cc
-@@ -698,6 +698,21 @@ bool SwiftRunner::ProcessArgument(
+@@ -698,6 +698,32 @@ bool SwiftRunner::ProcessArgument(
        add_prefix_map_flags("-file-prefix-map");
        return true;
      }
@@ -404,10 +404,21 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
 +    }
 +    if (absl::ConsumePrefix(&wrapped_arg, "-file-prefix-map-in-pwd=")) {
 +      // The compiler makes some search paths absolute and keeps others as they
-+      // were given, so map both spellings.
++      // were given, so map both spellings. On Windows the absolute ones use
++      // backslashes.
 +      const std::string map(wrapped_arg);
++      const size_t separator = map.find('=');
++      const std::filesystem::path root =
++          std::filesystem::current_path() / map.substr(0, separator);
++      const std::string replacement = map.substr(separator);
++      std::filesystem::path native_root = root;
++      native_root.make_preferred();
 +      consumer("-file-prefix-map");
-+      consumer((std::filesystem::current_path() / map).string());
++      consumer(root.string() + replacement);
++      if (native_root.string() != root.string()) {
++        consumer("-file-prefix-map");
++        consumer(native_root.string() + replacement);
++      }
 +      consumer("-file-prefix-map");
 +      consumer(map);
 +      return true;

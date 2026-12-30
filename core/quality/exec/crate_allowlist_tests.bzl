@@ -23,6 +23,7 @@ QUALITY_PARSE_CRATES = _SHARED_CRATES + [
     "dx_path_core",
     "dx_sarif",
     "dx_subcommand",
+    "dx_uri",
     "quality_adapter",
     "quality_finding",
     "quality_parse",

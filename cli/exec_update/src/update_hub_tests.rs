@@ -4,7 +4,7 @@ use crate::update_prune::prune;
 use crate::update_unused::{emit_missing_text, emit_text, find, find_missing};
 use core::iter;
 use dx_adopt::dependency_sets::ResolvedTarget;
-use dx_ecosystems::{Ecosystem, Language};
+use dx_ecosystems::Ecosystem;
 use dx_plan::resolve::QueryRunner;
 use dx_test_scratch::{read_file, write_file};
 use std::fs;
@@ -408,7 +408,7 @@ fn canonical(label: &str) -> String {
 fn every_ecosystem_with_a_manifest_parser_has_a_row() {
     for ecosystem in Ecosystem::ALL {
         let is_listed = ROWS.iter().any(|row| row.ecosystem == ecosystem);
-        let is_parsed = Language::of_ecosystem(ecosystem).is_some();
+        let is_parsed = dx_depcheck::manifest_language(ecosystem).is_some();
         assert_eq!(is_listed, is_parsed, "{ecosystem:?}");
     }
 }
@@ -508,7 +508,7 @@ fn prune_removes_the_unused_package_or_nothing() {
             continue;
         }
         assert_eq!(pruned.removed, found.unused, "{context}");
-        let language = Language::of_ecosystem(row.ecosystem).expect("a language");
+        let language = dx_depcheck::manifest_language(row.ecosystem).expect("a language");
         let left: Vec<String> = dx_depcheck::declared(language, &root.join(row.manifest.0))
             .expect(&context)
             .into_iter()

@@ -1,4 +1,6 @@
-use super::{GIB, Machine, NESTED_RC, SYSTEM_RC};
+#[cfg(unix)]
+use super::NESTED_RC;
+use super::{GIB, Machine, SYSTEM_RC};
 use crate::rc::{BazelRcPolicy, choose_sandbox_base, nested_root_dir, nested_shared_dir};
 use dx_path::host::Os;
 use std::fs;
@@ -89,7 +91,6 @@ fn a_command_line_sandbox_base_keeps_dx_from_adding_its_own() {
     assert_eq!(policy.verb_options("query", &[]), Vec::<String>::new());
 }
 
-#[cfg(unix)]
 fn nested_options(policy: &BazelRcPolicy, verb: &str, user: &[String]) -> Vec<String> {
     policy
         .verb_options(verb, user)

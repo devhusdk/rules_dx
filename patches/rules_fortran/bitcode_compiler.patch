@@ -1,0 +1,71 @@
+Upstream: held (miinso/rules_fortran)
+Why: lld-link cannot run the sancov pass at link time, so a toolchain names a Clang that instruments the emitted bitcode
+diff --git a/fortran/private/compile.bzl b/fortran/private/compile.bzl
+index b530a7f..bbee386 100644
+--- a/fortran/private/compile.bzl
++++ b/fortran/private/compile.bzl
+@@ -468,6 +468,11 @@ def compile_fortran(ctx, toolchain, src, modules, copts, defines = [], includes
+         "{}_modules/{}".format(ctx.label.name, src_base),
+     )
+ 
++    bitcode_compiler = getattr(toolchain, "bitcode_compiler", None)
++    compiled = obj
++    if bitcode_compiler:
++        compiled = ctx.actions.declare_file("{}_objs/{}.bc".format(ctx.label.name, src_base))
++
+     # Build arguments
+     args = ctx.actions.args()
+ 
+@@ -493,7 +498,7 @@ def compile_fortran(ctx, toolchain, src, modules, copts, defines = [], includes
+     # Compile command
+     args.add("-c")
+     args.add(_source_arg(src))
+-    args.add("-o", obj.path)
++    args.add("-o", compiled.path)
+     # args.add("-###")
+ 
+     # Use param file to avoid "Argument list too long" errors on Windows/Linux
+@@ -509,13 +514,29 @@ def compile_fortran(ctx, toolchain, src, modules, copts, defines = [], includes
+             direct = [src] + hdrs,
+             transitive = [modules, toolchain.all_files],
+         ),
+-        outputs = [obj, module_output_dir],
++        outputs = [compiled, module_output_dir],
+         env = {"PWD": "/proc/self/cwd"},
+         mnemonic = "FortranCompile",
+         progress_message = "Compiling Fortran {}".format(src.short_path),
+         toolchain = "@rules_fortran//fortran:toolchain_type",
+     )
+ 
++    if bitcode_compiler:
++        bitcode_args = ctx.actions.args()
++        bitcode_args.add_all(toolchain.bitcode_compiler_flags)
++        bitcode_args.add_all(["-c", "-x", "ir"])
++        bitcode_args.add(compiled)
++        bitcode_args.add("-o", obj)
++        ctx.actions.run(
++            executable = bitcode_compiler,
++            arguments = [bitcode_args],
++            inputs = [compiled],
++            outputs = [obj],
++            mnemonic = "FortranBitcodeCompile",
++            progress_message = "Compiling Fortran bitcode of {}".format(src.short_path),
++            toolchain = "@rules_fortran//fortran:toolchain_type",
++        )
++
+     return CompileResultInfo(
+         object = obj,
+         module = module_output_dir,  # Return directory instead of specific file
+diff --git a/fortran/private/providers.bzl b/fortran/private/providers.bzl
+index 78fef74..2cd2264 100644
+--- a/fortran/private/providers.bzl
++++ b/fortran/private/providers.bzl
+@@ -22,6 +22,8 @@ FortranToolchainInfo = provider(
+     fields = {
+         "all_files": "All toolchain files",
+         "archiver": "The archiver executable (ar)",
++        "bitcode_compiler": "Optional Clang executable that turns the bitcode the compiler emits into an object",
++        "bitcode_compiler_flags": "Flags of bitcode_compiler, set with it",
+         "compiler": "The Fortran compiler executable",
+         "compiler_flags": "Default compiler flags",
+         "linker": "The linker executable",

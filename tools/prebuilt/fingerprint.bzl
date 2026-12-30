@@ -14,7 +14,8 @@ _DISCOVERING = ["CppCompile"]
 _DECLARING_ATTRS = ["additional_compiler_inputs", "hdrs", "srcs", "textual_hdrs"]
 
 def _declared(target, ctx):
-    headers = [target[CcInfo].compilation_context.headers] if CcInfo in target else []
+    compiled_against = [target] + getattr(ctx.rule.attr, "implementation_deps", [])
+    headers = [dep[CcInfo].compilation_context.headers for dep in compiled_against if CcInfo in dep]
     return depset(
         [file for name in _DECLARING_ATTRS for file in getattr(ctx.rule.files, name, [])],
         transitive = headers,

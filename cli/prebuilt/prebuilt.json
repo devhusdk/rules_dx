@@ -87,28 +87,6 @@
 				"linux_arm64": "3ff5fbcb18cd703e88fb6b7043098977849c518229bdf4b543d3967c6ff7393a"
 			}
 		},
-		"julia_codegen": {
-			"fingerprint": {
-				"linux_arm64": "1861903cf9d7de627c231b9ca55bd34631e6b756bd8d19a7201a300ce002a86b",
-				"linux_x86_64": "152e7088dba2517b2eab7459008598b937a881fb2e35649b82903c8980b32df6"
-			},
-			"release": "prebuilt-julia_codegen-7f1facfd1a04",
-			"sha256": {
-				"linux_arm64": "3be505f28f4d8242b3552a653fcfe31eac37fb9942af58b00d8fe08fa524ebf2",
-				"linux_x86_64": "0bb17f072443231870150855c1ecc7a04a73e962fd1e143fb14463d8a40b5fa3"
-			}
-		},
-		"julia_internal": {
-			"fingerprint": {
-				"linux_arm64": "2724d9a5d5223519e9963ed2eb1367dbf08aaded640d2917ff90ca669f0a13bc",
-				"linux_x86_64": "928d7a8210e3897bf6a359804fafa9f88b3de0980087ad32c5a12a727f978e4d"
-			},
-			"release": "prebuilt-julia_internal-a324558702de",
-			"sha256": {
-				"linux_arm64": "383868077a92454df1e26975ba36a368648a9811f62856ebdc8acc39f4f46701",
-				"linux_x86_64": "730775cf858141c11ce6c28a7abbb8204cb3bdb6738bc5c88997d7cb0796ce95"
-			}
-		},
 		"kcov": {
 			"fingerprint": {
 				"linux_arm64": "56be69401146fa4c635bdc946fe05126a69a6b5b9411fa1bf1d85ef5f3bcd4b8",
@@ -202,17 +180,6 @@
 				"linux_x86_64": "72a387896c05d5f0e8506b1fb6d29c9cb73d46e33921184f0a4c2353fbde2c28",
 				"windows_arm64": "7a2623be2f147a04079919d08ee72cc496072ccbbb3af0327a16a8638cbf3030",
 				"windows_x86_64": "7d6aa4136e5f04bcc69ac9af56ced11c48d5ea46696487c2523dd3680de3b9c6"
-			}
-		},
-		"odoc": {
-			"fingerprint": {
-				"linux_arm64": "976e35e19575d0c7c009e9fbc87cd27b84ff762a91809551d00a14b0166d8089",
-				"linux_x86_64": "b66a6629dfba135c43606144a691636a0c7e133cfa3e0d47f14541663de5b3f8"
-			},
-			"release": "prebuilt-odoc-07d2e35c3f85",
-			"sha256": {
-				"linux_arm64": "545e432af3e1fd9b9c90a4cc2c64ee47c1834a5039ba328a7f5de9839128dd39",
-				"linux_x86_64": "d1ff3a05a084bae87a3a0dd5a59e52fc9c24fbc9c663637ff822736f6274a561"
 			}
 		},
 		"ormolu": {
@@ -364,20 +331,27 @@
 				"linux_x86_64": "e37747daa2bfb4dc769b55939eb90c2cc9925c012cd71abfee6cd57135aa4804",
 				"windows_x86_64": "8da7b2f808d376692f35fdfc64e878f3a37edd841927bfe6dfa3268cc4a54852"
 			}
-		},
-		"zanuda": {
-			"fingerprint": {
-				"linux_arm64": "404fc7cf755d270d15f8d1bdcb339e470b20993c46f49e07b933f7934cb8835b",
-				"linux_x86_64": "cab0cba0b751a9f63c33414e5f56bf71145a268f27783afefed056ba77b36ab4"
-			},
-			"release": "prebuilt-zanuda-66b17d385823",
-			"sha256": {
-				"linux_arm64": "aee8d330487d5cbf1f4dfcdeef8e738c3bdeeffee6d46975256805c654a19421",
-				"linux_x86_64": "ded41f7a0d5203e5817e1b5a6366aac144c2f7cba9015ab1989a9e63efb59d6f"
-			}
 		}
 	},
 	"urls": [
 		"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
-	]
+	],
+	"unpublished": {
+		"julia_codegen": {
+			"linux_x86_64": 23384,
+			"linux_arm64": 23384
+		},
+		"julia_internal": {
+			"linux_x86_64": 23384,
+			"linux_arm64": 23384
+		},
+		"zanuda": {
+			"linux_x86_64": 23384,
+			"linux_arm64": 23384
+		},
+		"odoc": {
+			"linux_x86_64": 23384,
+			"linux_arm64": 23384
+		}
+	}
 }

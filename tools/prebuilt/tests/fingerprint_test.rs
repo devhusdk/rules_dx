@@ -94,6 +94,7 @@ compiled = rule(
     attrs = {
         "discovered": attr.label_list(allow_files = True),
         "hdrs": attr.label_list(allow_files = True),
+        "implementation_deps": attr.label_list(),
         "srcs": attr.label_list(allow_files = True),
     },
     toolchains = [_TYPE],
@@ -156,6 +157,12 @@ compiled(
     srcs = ["main.c"],
     hdrs = ["declared.h"],
     discovered = [],
+    implementation_deps = [":private"],
+)
+
+compiled(
+    name = "private",
+    hdrs = ["private.h"],
 )
 
 fingerprint(
@@ -188,6 +195,7 @@ impl Proof {
             ("main.c", "main\n"),
             ("declared.h", "declared 1\n"),
             ("system/system.h", "system\n"),
+            ("private.h", "private 1\n"),
             (
                 "proof_cc/MODULE.bazel",
                 "module(name = \"proof_cc\", version = \"1\")\n",
@@ -302,9 +310,16 @@ fn headers_a_compiler_discovered_do_not_change_the_fingerprint_and_declared_ones
     let fresh = object(&proof);
     proof.rewrite_build(
         "discovered = [],",
-        "discovered = [\"declared.h\", \"system/system.h\"],",
+        "discovered = [\"declared.h\", \"private.h\", \"system/system.h\"],",
     );
     assert_eq!(object(&proof), fresh, "after header discovery");
     proof.case.write("declared.h", "declared 2\n");
-    assert_ne!(object(&proof), fresh, "a declared header");
+    let changed = object(&proof);
+    assert_ne!(changed, fresh, "a declared header");
+    proof.case.write("private.h", "private 2\n");
+    assert_ne!(
+        object(&proof),
+        changed,
+        "a header of an implementation dependency"
+    );
 }

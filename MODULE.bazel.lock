@@ -257,8 +257,8 @@
     "https://bcr.bazel.build/modules/zlib/1.4/source.json": "3a869205fbe8067cc5f9cea1b5510d8c3576cf741ea3434af6cf03b5e1d7142e",
     "https://bcr.bazel.build/modules/zopfli/1.0.3.bcr.2/MODULE.bazel": "144a074aa4217aacec5214ad0cfa34d1f9b05907eadb497e63616f4690afa873",
     "https://bcr.bazel.build/modules/zopfli/1.0.3.bcr.2/source.json": "3904e9aa4a1c71057d65d8f4af274b609c801b03e13ebf4f3abfc22d1307acd2",
-    "https://bcr.bazel.build/modules/zstd/1.5.7.bcr.1/MODULE.bazel": "c5977176dd8555be7a9d598512ae0cae11831259c06f00a5e5e0037d5db4e3f5",
-    "https://bcr.bazel.build/modules/zstd/1.5.7.bcr.1/source.json": "aa95e0b5aac9d80195b9047d223beaf26b1948be55d49f0e803e180e9ccc6e75"
+    "https://bcr.bazel.build/modules/zstd/1.6.0/MODULE.bazel": "2fc095b3db71630595f40dd58d0ed3a6cb7a14476bd6676994892531e02f5d55",
+    "https://bcr.bazel.build/modules/zstd/1.6.0/source.json": "7f96366fc0efb728ca21223776e58f3e2958d6bee5bfe2168da68bd394710ac9"
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {

@@ -169,4 +169,5 @@ _deno_test = rule(
 
 def deno_test(name, srcs, **kwargs):
     """Runs the tests of srcs with deno test; args adds flags such as --allow-read."""
+    kwargs.setdefault("size", "small")
     _declare(_deno_test, name, srcs, testonly = True, **kwargs)

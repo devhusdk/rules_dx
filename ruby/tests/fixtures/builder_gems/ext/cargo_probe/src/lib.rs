@@ -2,7 +2,7 @@ use std::ffi::{c_char, c_int};
 
 type Value = usize;
 
-extern "C" {
+unsafe extern "C" {
     fn rb_define_module(name: *const c_char) -> Value;
     fn rb_define_singleton_method(
         object: Value,
@@ -18,11 +18,10 @@ extern "C" fn builder(_module: Value) -> Value {
     unsafe { rb_utf8_str_new_cstr(c"cargo".as_ptr()) }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn Init_cargo_probe() {
     // SAFETY: Ruby calls this while it loads the extension, with its lock held.
-    unsafe {
-        let module = rb_define_module(c"CargoProbe".as_ptr());
-        rb_define_singleton_method(module, c"builder".as_ptr(), builder, 0);
-    }
+    let module = unsafe { rb_define_module(c"CargoProbe".as_ptr()) };
+    // SAFETY: the module is live and the function takes the receiver alone, as arity 0 says.
+    unsafe { rb_define_singleton_method(module, c"builder".as_ptr(), builder, 0) };
 }

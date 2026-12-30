@@ -2357,6 +2357,7 @@ dx_pins.archive(
         "//patches/rules_cuda:configuration_free_debug_info.patch",
         "//patches/rules_cuda:windows_component_dlls.patch",
         "//patches/rules_cuda:profiler_api_component.patch",
+        "//patches/rules_cuda:msvc_path_map.patch",
     ],
     pins = "//cuda:pins.json",
     starlark = "cuda/BUILD.bazel",

@@ -18,9 +18,9 @@ const BUF_EXCLUDE_PATH_FLAG: &str = "--exclude-path";
 
 const BUF_CONFIG_FLAG: &str = "--config";
 
-const QMLFORMAT_CHECK_ARGS: &[&str] = &[];
+const QMLFORMAT_CHECK_ARGS: &[&str] = &["--newline", "unix"];
 
-const QMLFORMAT_FIX_ARGS: &[&str] = &["-i"];
+const QMLFORMAT_FIX_ARGS: &[&str] = &["--newline", "unix", "-i"];
 
 const QMLLINT_ARGS: &[&str] = &["-W", "0", "--json", "-"];
 

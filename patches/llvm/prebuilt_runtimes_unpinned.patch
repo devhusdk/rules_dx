@@ -1,0 +1,93 @@
+Upstream: none (rules_dx only: `//config:prebuilt` and the fingerprint in `cli/prebuilt/prebuilt.json` are rules_dx's)
+Why: While the index holds no runtimes of the current key, `prebuilt_select` read no setting, so Bazel left the main repository out of a tool's `.repo_mapping`. `prebuilt.yml` builds in that state, so it pinned fingerprints that no longer matched once they were pinned. Now a build reads `//config:prebuilt` with an empty index too. This only adds a branch that takes the source and can't change the runtimes, so it is no input of their key
+
+diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
+--- a/runtimes/prebuilt.bzl
++++ b/runtimes/prebuilt.bzl
+@@ -99,14 +99,19 @@ def prebuilt_runtimes_settings(platforms = PREBUILT_RUNTIMES):
+ 
+     settings = [":prebuilt_" + platform for platform in platforms]
+     if len(settings) == 0:
+-        native.alias(
++        selects.config_setting_group(
+             name = "prebuilt_enabled",
+-            actual = ":prebuilt_never",
++            match_all = [
++                "//runtimes:prebuilt_eligible",
++                ":prebuilt_never",
++            ],
++            visibility = ["//visibility:public"],
+         )
+     else:
+         selects.config_setting_group(
+             name = "prebuilt_enabled",
+             match_any = settings,
++            visibility = ["//visibility:public"],
+         )
+ 
+ def prebuilt_select(name, source, platforms = PREBUILT_RUNTIMES, prebuilt = "@llvm_prebuilt_runtimes//{platform}:{name}", settings = "//runtimes:prebuilt_"):
+@@ -123,6 +128,6 @@ def prebuilt_select(name, source, platforms = PREBUILT_RUNTIMES, prebuilt = "@ll
+         settings + platform + ("_or_newer" if "_gnu." in platform and name not in _PER_GLIBC_VERSION else ""): prebuilt.format(platform = platform, name = name)
+         for platform, names in platforms.items()
+         if name in names
+-    }
++    } or {settings + "enabled": source}
+     branches["//conditions:default"] = source
+     return select(branches)
+diff --git a/tests/prebuilt_runtimes/unpinned/BUILD.bazel b/tests/prebuilt_runtimes/unpinned/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/tests/prebuilt_runtimes/unpinned/BUILD.bazel
+@@ -0,0 +1,52 @@
++load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
++load("@bazel_skylib//rules:write_file.bzl", "write_file")
++load("//runtimes:prebuilt.bzl", "prebuilt_runtimes_settings", "prebuilt_select")
++
++prebuilt_runtimes_settings({})
++
++write_file(
++    name = "source_probe",
++    out = "source.txt",
++    content = [""],
++    tags = ["manual"],
++)
++
++alias(
++    name = "probe",
++    actual = prebuilt_select(
++        "probe",
++        ":source_probe",
++        platforms = {},
++        settings = ":prebuilt_",
++    ),
++    tags = ["manual"],
++)
++
++genquery(
++    name = "read_setting",
++    expression = "deps(//tests/prebuilt_runtimes/unpinned:probe) intersect @@//config:prebuilt",
++    scope = [
++        ":probe",
++        "@@//config:prebuilt",
++    ],
++    tags = ["manual"],
++)
++
++write_file(
++    name = "prebuilt_setting",
++    out = "prebuilt_setting.txt",
++    content = [
++        "//config:prebuilt",
++        "",
++    ],
++    newline = "unix",
++    tags = ["manual"],
++)
++
++diff_test(
++    name = "unpinned_test",
++    size = "small",
++    failure_message = "A build reads other settings before its runtimes are pinned, so its fingerprint changes with the pin",
++    file1 = ":prebuilt_setting",
++    file2 = ":read_setting",
++)

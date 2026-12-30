@@ -152,7 +152,7 @@
 				"windows_x86_64_msvc": "50d9b432b462bced8241bc1cdd61ace512f4470129d6c8e9ecd68724c3d567b0",
 				"windows_x86_64_msvc_static_crt": "4ca1e9a710f2d0d115822983b6c1ce440cca8216f7c002c6dba96a0f8125cff3"
 			},
-			"inputs_sha256": "91257e0603976f468168d7b9397f0cfd94e9aa957375cf07d077df335fb4ed68",
+			"inputs_sha256": "b916c4d45efe71e0e676d200d0958f740597bed8566acfc25764a0a2906eb195",
 			"release": "prebuilt-llvm_runtimes-cafff4ce0035",
 			"sha256": {
 				"linux_aarch64_gnu.2.28": "f063e7fd67d65c62fe520f5af6d18cea10c2beed594d059333fefee1f4fd1f17",

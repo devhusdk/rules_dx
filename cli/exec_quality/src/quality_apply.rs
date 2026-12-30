@@ -117,6 +117,42 @@ impl ApplyOutcome {
             .collect()
     }
 
+    pub(crate) fn absorb_step(
+        &mut self,
+        changes: &mut Vec<FileChange>,
+        mut step: Self,
+        stepped: &[FileChange],
+    ) {
+        for change in stepped {
+            let Some(SourceRead::Bytes(before)) = step.sources.remove(&change.path) else {
+                continue;
+            };
+            if step.applied.get(&change.path) != Some(&true) {
+                continue;
+            }
+            let Some(after) = apply_to_bytes(&before, &change.edits) else {
+                continue;
+            };
+            let original = match self.sources.remove(&change.path) {
+                Some(SourceRead::Bytes(original))
+                    if self.applied.get(&change.path) == Some(&true) =>
+                {
+                    original
+                }
+                _ => before,
+            };
+            changes.retain(|held| held.path != change.path);
+            if let Some(merged) = single_edit(&change.path, &original, &after) {
+                changes.push(merged);
+                let _written = self.applied.insert(change.path.clone(), true);
+            }
+            let _read = self
+                .sources
+                .insert(change.path.clone(), SourceRead::Bytes(original));
+        }
+        changes.sort_by(|first, second| first.path.as_bytes().cmp(second.path.as_bytes()));
+    }
+
     pub(crate) fn put_back<'changes>(
         &mut self,
         fs: &WriteAtomic,
@@ -166,6 +202,35 @@ impl ApplyOutcome {
         }
         fs(&file, original).map_err(|error| error.to_string())
     }
+}
+
+fn single_edit(path: &str, original: &[u8], after: &[u8]) -> Option<FileChange> {
+    let before = str::from_utf8(original).ok()?;
+    let after = str::from_utf8(after).ok()?;
+    let mut start = before
+        .bytes()
+        .zip(after.bytes())
+        .take_while(|(old, new)| old == new)
+        .count();
+    while !(before.is_char_boundary(start) && after.is_char_boundary(start)) {
+        start -= 1;
+    }
+    let mut kept = before
+        .bytes()
+        .rev()
+        .zip(after.bytes().rev())
+        .take(before.len().min(after.len()) - start)
+        .take_while(|(old, new)| old == new)
+        .count();
+    while !before.is_char_boundary(before.len() - kept) {
+        kept -= 1;
+    }
+    let replacement = after.get(start..after.len() - kept)?.to_owned();
+    Some(FileChange {
+        edits: vec![(start as u64, (before.len() - kept) as u64, replacement)],
+        original_digest: dx_digest::blake3(original),
+        path: path.to_owned(),
+    })
 }
 
 fn reappears(initial: &DiagnosticEvent, terminal: &[DiagnosticEvent], used: &mut [bool]) -> bool {

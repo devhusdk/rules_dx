@@ -134,11 +134,9 @@ function run(manifestPath) {
 		env: {
 			...process.env,
 			DELETED: JSON.stringify(deleted),
-			DX_PLAYWRIGHT_CHROMIUM_REVISION: revision,
 			DX_PLAYWRIGHT_CLOSURE_DIR: "closure",
 			DX_PLAYWRIGHT_CONFIG: "playwright.config.ts",
 			DX_PLAYWRIGHT_MARKER: marker,
-			DX_PLAYWRIGHT_VERSION: "1.0.0",
 			JS_BINARY__PATCH_NODE_FS: "0",
 			JS_BINARY__RUNFILES: tree,
 			LISTED: listed,

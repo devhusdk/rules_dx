@@ -5,7 +5,7 @@ load("@dart_analyzer_source_files_upstream//:source_packages.bzl", DART_ANALYZER
 load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
-load("//cli/prebuilt:tools.bzl", "ANY_HOST", "ARCHIVES", "JAR_TOOLS", "PREBUILT_TOOLS", "TOOLS", "archive_host", "asset_name", "deploy_jar")
+load("//cli/prebuilt:tools.bzl", "ANY_HOST", "ARCHIVES", "JAR_TOOLS", "PREBUILT_TOOLS", "TOOLS", "archive_host", "asset_name", "deploy_jar", "released")
 load("//config:runtime_reset.bzl", "transition_settings")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -346,7 +346,7 @@ def _host_set(name, by_key, suffix):
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    Each recipe also gets <recipe>_fingerprint, listed for the host in <name>_fingerprints, and <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
+    Each recipe also gets <recipe>_fingerprint, listed for the host in <name>_fingerprints, and <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file; a platform without released prebuilts gets no pin test.
 
     Args:
         name: Name of the target that holds the host's recipes.
@@ -388,14 +388,15 @@ def prebuilt_recipes(name):
                 target_compatible_with = platform_constraints(key),
             )
             _fingerprint(recipe, asset_name(tool, platform), platform_constraints(key))
-            _pin_test(
-                recipe = recipe,
-                asset = asset_name(tool, platform),
-                pin_name = tool,
-                platform = platform,
-                # Why: a prebuilt is built only on the platform it is for.
-                target_compatible_with = platform_constraints(key),
-            )
+            if released(key):
+                _pin_test(
+                    recipe = recipe,
+                    asset = asset_name(tool, platform),
+                    pin_name = tool,
+                    platform = platform,
+                    # Why: a prebuilt is built only on the platform it is for.
+                    target_compatible_with = platform_constraints(key),
+                )
             by_key.setdefault(key, {})[":" + recipe] = tool
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
@@ -421,15 +422,16 @@ def prebuilt_recipes(name):
                 target_compatible_with = platform_constraints(host),
             )
             _fingerprint(recipe, entry.asset.format(platform = platform), platform_constraints(host))
-            _pin_test(
-                recipe = recipe,
-                asset = entry.asset.format(platform = platform),
-                key = ARCHIVE_BUILDS[archive].key,
-                pin_name = archive,
-                platform = platform,
-                # Why: a prebuilt is built only on the platform it is for.
-                target_compatible_with = platform_constraints(host),
-            )
+            if released(host):
+                _pin_test(
+                    recipe = recipe,
+                    asset = entry.asset.format(platform = platform),
+                    key = ARCHIVE_BUILDS[archive].key,
+                    pin_name = archive,
+                    platform = platform,
+                    # Why: a prebuilt is built only on the platform it is for.
+                    target_compatible_with = platform_constraints(host),
+                )
             by_key.setdefault(host, {})[":" + recipe] = archive
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))

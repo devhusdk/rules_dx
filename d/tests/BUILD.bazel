@@ -181,7 +181,7 @@ macos_minimum_tests(
 no_build_paths_test(
     name = "d_compile_paths_test",
     size = "small",
-    target_compatible_with = D_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_compatible_with = D_COMPATIBLE_WITH,
     targets = [
         "//d/tests/conformance:runfiles_hello",
         "@dx_d_libdparse//:dparse",
@@ -208,7 +208,7 @@ rebuilt_identical_test(
     name = "d_compile_rebuilt_identical_test",
     size = "small",
     compiles = ["Dcompile"],
-    target_compatible_with = D_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_compatible_with = D_COMPATIBLE_WITH,
     targets = ["@dx_d_libdparse//:dparse"],
     tools = ["//d/tests/fixtures/d_app/diagnostics:compiler"],
 )

@@ -5,7 +5,6 @@ use alloc::collections::BTreeSet;
 use core::cell::RefCell;
 use core::fmt::Write as _;
 use dx_adopt::dependency_sets::Ecosystem;
-use dx_adopt::preflight::RULES_DX_DEPS;
 use dx_adopt::user_patches;
 use dx_cli_testing::{
     FakeRunner, bazel_argv, change_effects, dx_notes, event, event_codes, events_of_kind,
@@ -14,6 +13,7 @@ use dx_cli_testing::{
     json_events, plan_summaries, refused_change, settled_witness, stderr_diagnostics,
     without_bep_file,
 };
+use dx_module_deps::RULES_DX_DEPS;
 use dx_plan::resolve::QueryResult;
 use dx_testing::cli;
 use dx_update::backend;

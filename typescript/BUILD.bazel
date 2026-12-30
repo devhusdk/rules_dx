@@ -40,6 +40,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "extensions.bzl",
         "proto.bzl",
     ],
     visibility = ["//visibility:public"],

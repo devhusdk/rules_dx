@@ -69,6 +69,20 @@ swift_test(
 )
 ```
 
+A test can also start the program. `programs` puts each listed executable in the
+folder of the test executable, where SwiftPM puts it, under its target name:
+
+```starlark
+swift_test(
+    name = "app_tests",
+    srcs = ["Tests/AppTests/AppTests.swift"],
+    programs = [":app"],
+)
+```
+
+In a `Package.swift` package, `dx generate` lists every executable target of the
+package in `programs` of each test target.
+
 A library that needs UIKit sets `target_compatible_with = ["@platforms//os:ios"]`
 (not inside a `select`). On a Mac `dx check` then checks it on the arm64 iOS
 simulator; set `min_os` if it needs a newer iOS.

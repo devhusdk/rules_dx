@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
+      actions: write  # Why: a scheduled run that waited starts a run of the newest commit instead.
       checks: read  # Why: the job looks for an earlier full check of the commit.
       contents: read  # Why: the job checks out the repository.
     outputs:

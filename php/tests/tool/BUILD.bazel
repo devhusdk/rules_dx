@@ -2,6 +2,17 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//php:defs.bzl", "php_test")
 
 php_test(
+    name = "declarations_test",
+    size = "small",
+    srcs = ["DeclarationsTest.php"],
+    data = ["//php/private:declarations.php"],
+    deps = [
+        "//php:runfiles",
+        "//php/private:declarations",
+    ],
+)
+
+php_test(
     name = "write_failure_test",
     size = "small",
     srcs = ["WriteFailureTest.php"],

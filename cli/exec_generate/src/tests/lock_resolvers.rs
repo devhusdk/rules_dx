@@ -4,6 +4,8 @@ use dx_output::ColorMode;
 use dx_plan::args::{CommonOptions, OperationMode};
 use dx_update::backend::{UV_VERSION_LINE, UvClosure};
 
+const CARGO_LABEL: &str = "@rules_dx//rust:cargo";
+
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
@@ -32,7 +34,7 @@ fn generate_apply_seeds_cargo_lock_with_the_hermetic_cargo() {
     let builds = harness.build_argv.borrow();
     let run = builds
         .iter()
-        .position(|argv| argv.contains(&backend::cargo_label("rules_dx")))
+        .position(|argv| argv.iter().any(|arg| arg == CARGO_LABEL))
         .expect("cargo run");
     let manifest = harness
         .workspace
@@ -45,7 +47,7 @@ fn generate_apply_seeds_cargo_lock_with_the_hermetic_cargo() {
             "run",
             &[],
             &[
-                &backend::cargo_label("rules_dx"),
+                CARGO_LABEL,
                 "--",
                 "generate-lockfile",
                 "--manifest-path",
@@ -986,7 +988,7 @@ fn generate_check_says_which_lock_it_would_create() {
             .build_argv
             .borrow()
             .iter()
-            .any(|argv| argv.contains(&backend::cargo_label("rules_dx")))
+            .any(|argv| argv.iter().any(|arg| arg == CARGO_LABEL))
     );
     harness.bazel_code = 2i32;
     let (failed, out_bazel, _) = harness.run(&["generate", "--output=json"]);
@@ -1186,7 +1188,7 @@ fn generate_seeds_the_cargo_lock_of_a_folder_in_that_folder() {
             "run",
             &[],
             &[
-                &backend::cargo_label("rules_dx"),
+                CARGO_LABEL,
                 "--",
                 "generate-lockfile",
                 "--manifest-path",

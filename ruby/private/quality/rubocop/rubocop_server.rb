@@ -66,6 +66,7 @@ module DxRubocopServer
     replies = $stdout.dup.binmode
     replies.sync = true
     $stdout.reopen($stderr)
+    STDERR.puts "trace fds replies=#{replies.fileno} #{replies.stat.ftype} stdout=#{$stdout.fileno} #{$stdout.stat.ftype}"
     serve($stdin, replies)
     0
   end

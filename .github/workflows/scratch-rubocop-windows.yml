@@ -31,13 +31,14 @@ jobs:
       - if: always()
         timeout-minutes: 8
         run: |
-          server="$PWD/bazel-bin/ruby/private/quality/rubocop/rubocop_server.exe"
+          server="$PWD/bazel-bin/ruby/private/quality/rubocop/rubocop_server.cmd"
           ls -L bazel-bin/ruby/private/quality/rubocop/
           mkdir -p "$RUNNER_TEMP/probe" && cd "$RUNNER_TEMP/probe"
           printf 'puts 1\n' > a.rb
-          echo '--- version'; timeout 90 "$server" --version; echo "exit $?"
-          echo '--- serve, stdin closed'; printf '{"argv":["--version"],"cwd":"."}\n' | timeout 90 "$server" --dx-serve; echo "exit $?"
-          echo '--- serve, stdin open'; (printf '{"argv":["--version"],"cwd":"."}\n'; sleep 60) | timeout 80 "$server" --dx-serve; echo "exit $?"
+          req='{"argv":["--version"],"cwd":"."}'
+          echo '--- version'; timeout 90 "$server" --version | od -c | head -5; echo "exit $?"
+          echo '--- serve, stdin closed'; printf '%s\n' "$req" | timeout 90 "$server" --dx-serve | od -c | head -8; echo "exit $?"
+          echo '--- serve, stdin open'; (printf '%s\n' "$req"; sleep 45) | timeout 60 "$server" --dx-serve > out.txt; echo "exit $?"; od -c out.txt | head -8
       - if: always()
         timeout-minutes: 15
         run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel test --lockfile_mode=error "${options[@]}" --test_output=streamed //ruby/tests:rubocop_server_test

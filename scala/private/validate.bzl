@@ -14,15 +14,25 @@ _ALIASES = {
     "-Xfatal-warnings": "-Werror",
 }
 
-def _canonical(option):
-    name, colon, value = option.partition(":")
-    return _ALIASES.get(name, name) + colon + value
+def _without_aliases(options):
+    """Returns options with each alias under its canonical name, or left out when another option sets that name."""
+    names = [option.partition(":")[0] for option in options]
+    canonical = []
+    for option in options:
+        name, colon, value = option.partition(":")
+        if name in _ALIASES:
+            name = _ALIASES[name]
+            if name in names:
+                continue
+            names.append(name)
+        canonical.append(name + colon + value)
+    return canonical
 
 def scalac_options(defaults, own):
     """Returns own after those defaults it doesn't set. Scala 3 rejects a switch that is set twice, while an option with a value, such as -Wconf:, adds to the earlier ones."""
 
     # Why: the scalac worker of rules_scala takes an option that starts with -- for one of its own and loses those after it.
-    own = [_canonical(option) for option in own]
+    own = _without_aliases(own)
     switches = [option.partition(":")[0] for option in own]
     return [option for option in defaults if option not in own and option not in switches] + own
 

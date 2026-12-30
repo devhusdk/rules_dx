@@ -25,6 +25,10 @@ _VERSIONS = ["3.3.9", "3.10.0"]
 
 _CLEAN = {
     "aliases": ["--deprecation", "--feature", "-Xfatal-warnings"],
+    "alias_after": ["-deprecation", "--deprecation"],
+    "alias_before": ["--feature", "-feature"],
+    "alias_other_value": ["-deprecation:false", "--deprecation"],
+    "alias_twice": ["--deprecation", "--deprecation"],
     "other_values": ["-deprecation:false", "-feature:false"],
     "repeats": ["-deprecation", "-feature", "-Werror"],
     "unused_kind": ["-Wunused:imports"],

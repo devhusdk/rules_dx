@@ -12,10 +12,11 @@ use crate::{
 
 const MAX_RELATED: usize = 32;
 
-const RULES_WITH_BREAKING_FIXES: [&str; 3] = [
+const RULES_WITH_BREAKING_FIXES: [&str; 4] = [
     "clippy::allow_attributes",
     "clippy::assert_is_empty",
     "clippy::deref_by_slicing",
+    "clippy::string_lit_as_bytes",
 ];
 
 const LINKED_MESSAGE_TYPE: &str = "dx_linked_sources";
@@ -648,6 +649,7 @@ mod tests {
             ("clippy::allow_attributes", FixApplicability::Unsafe),
             ("clippy::assert_is_empty", FixApplicability::Unsafe),
             ("clippy::deref_by_slicing", FixApplicability::Unsafe),
+            ("clippy::string_lit_as_bytes", FixApplicability::Unsafe),
         ] {
             let line = CLIPPY_LINT.replace("clippy::len_zero", rule);
             let findings =

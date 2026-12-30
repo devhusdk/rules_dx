@@ -84,6 +84,7 @@ typescript_config(
     deps = [
         "//:node_modules/@types/node",
         "//vue/tests/fixtures/nuxt:node_modules/nuxt",
+        "//vue/tests/fixtures/nuxt:node_modules/vue-router",
     ],
 )
 
@@ -96,6 +97,7 @@ typescript_config(
     deps = [
         "//:node_modules/@types/node",
         "//vue/tests/fixtures/nuxt:node_modules/nuxt",
+        "//vue/tests/fixtures/nuxt:node_modules/vue-router",
     ],
 )
 

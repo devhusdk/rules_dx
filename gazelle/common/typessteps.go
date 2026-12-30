@@ -29,7 +29,8 @@ type TypesStep struct {
 	Aliases map[string][]string        `json:"aliases"`
 	Scopes  map[string]json.RawMessage `json:"scopes"`
 
-	TypesPackages bool `json:"types_packages"`
+	TypesPackages    bool     `json:"types_packages"`
+	TSConfigPackages []string `json:"tsconfig_packages"`
 }
 
 var typesSteps = func() []TypesStep {

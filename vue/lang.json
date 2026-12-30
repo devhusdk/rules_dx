@@ -38,6 +38,7 @@
 			],
 			"configs": ["nuxt.config"],
 			"tsconfig": ".nuxt/tsconfig.app.json",
+			"tsconfig_packages": ["vue-router"],
 			"scopes": {
 				"server": {
 					"tsconfig": ".nuxt/tsconfig.server.json",

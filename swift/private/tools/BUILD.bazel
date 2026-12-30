@@ -1,8 +1,8 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "on_aarch64", "on_os", "platform_constraints", "platform_name")
+load("//core:platform_key.bzl", "on_aarch64", "platform_constraints", "platform_name")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":host_swift.bzl", "swift_host_launcher")
+load(":host_swift.bzl", "swift_host_launcher", "swift_windows_launcher")
 load(":swift_tool.bzl", "swift_format_tool", "swift_format_windows")
 load(":swift_tool_tests.bzl", "swift_format_link_test")
 load(":xcode_swift.bzl", "swift_xcode_launcher")
@@ -108,12 +108,29 @@ swift_host_launcher(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+[
+    swift_windows_launcher(
+        name = "swift_windows_" + cpu,
+        data = ["@dx_swift_windows_%s//:files" % cpu],
+        swift = "@dx_swift_windows_%s//:usr/bin/swift.exe" % cpu,
+        # Why: each wraps the files of the Windows Swift archive of its cpu.
+        target_compatible_with = platform_constraints(key),
+    )
+    for key in [
+        "windows_arm64",
+        "windows_x86_64",
+    ]
+    for cpu in [platform_name(key, "swift")]
+]
+
 alias(
     name = "swift",
-    actual = on_os(
-        ":swift_linux",
-        macos = ":swift_macos",
-    ),
+    actual = select({
+        "//swift/private/platforms:is_windows_aarch64": ":swift_windows_aarch64",
+        "//swift/private/platforms:is_windows_x86_64": ":swift_windows_x86_64",
+        "@platforms//os:macos": ":swift_macos",
+        "//conditions:default": ":swift_linux",
+    }),
 )
 
 module_srcs(

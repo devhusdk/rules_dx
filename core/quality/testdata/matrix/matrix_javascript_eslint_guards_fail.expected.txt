@@ -8,8 +8,4 @@ initial 3
 initial WARNING eslint no-eval core/quality/testdata/eslint_guards/a.js 143 147 fixable=false "`eval` can be harmful."
 initial WARNING eslint no-restricted-syntax core/quality/testdata/eslint_guards/a.js 156 184 fixable=false "Remove .only and .skip before committing; every test runs."
 initial WARNING eslint no-restricted-syntax core/quality/testdata/eslint_guards/a.js 188 210 fixable=false "Remove .only and .skip before committing; every test runs."
-terminal 3
-terminal WARNING eslint no-eval core/quality/testdata/eslint_guards/a.js 143 147 fixable=false "`eval` can be harmful."
-terminal WARNING eslint no-restricted-syntax core/quality/testdata/eslint_guards/a.js 156 184 fixable=false "Remove .only and .skip before committing; every test runs."
-terminal WARNING eslint no-restricted-syntax core/quality/testdata/eslint_guards/a.js 188 210 fixable=false "Remove .only and .skip before committing; every test runs."
 replacements 0

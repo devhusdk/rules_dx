@@ -51,7 +51,7 @@ def _clean_report(producer, capability, stages):
     return "\n".join(
         ["producer " + producer, "capability " + capability.upper(), "stages %d" % len(stages)] +
         ["stage %s classes=%s sources=%s" % (s["tool"], ",".join(s["classes"]), ",".join(s["sources"])) for s in stages] +
-        ["completed_rounds 1", "convergence STABLE", "initial 0", "terminal 0", "replacements 0", ""],
+        ["completed_rounds 1", "convergence STABLE", "initial 0", "replacements 0", ""],
     )
 
 def _scratch_rel(f):
@@ -404,7 +404,7 @@ _runner_matrix_test = rule(
             doc = "Files written, by relative path, into the directory the runner's scratch dirs live under.",
         ),
         "_runner": attr.label(
-            default = "//core/quality/runner:matrix_runner",
+            default = "//core/quality/live:matrix_runner",
             executable = True,
             cfg = config.exec(exec_group = "test"),
         ),
@@ -420,7 +420,7 @@ _runner_matrix_test = rule(
             cfg = config.exec(exec_group = "test"),
         ),
         "_harness": attr.label(
-            default = "//core/quality/runner:matrix_harness",
+            default = "//core/quality/live:matrix_harness",
             executable = True,
             cfg = config.exec(exec_group = "test"),
         ),

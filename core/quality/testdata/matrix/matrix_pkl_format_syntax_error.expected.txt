@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR pkl - matrix/pkl_broken.pkl 8 8 fixable=false "Unexpected token `=`"
-terminal 1
-terminal ERROR pkl - matrix/pkl_broken.pkl 8 8 fixable=false "Unexpected token `=`"
 replacements 0

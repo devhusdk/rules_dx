@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR helm invalid matrix/helm_dirty/templates/configmap.yaml - - fixable=false "/data/key: got number, want string"
-terminal 1
-terminal ERROR helm invalid matrix/helm_dirty/templates/configmap.yaml - - fixable=false "/data/key: got number, want string"
 replacements 0

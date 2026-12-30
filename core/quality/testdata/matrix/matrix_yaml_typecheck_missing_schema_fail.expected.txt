@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR schema_check schema-missing matrix/yaml_schema_missing_schema_fail.yaml 0 0 fixable=false "not validated: the schema matrix/never-staged.json is not an input; check that the file exists and add it to the schemas of the target that owns matrix/yaml_schema_missing_schema_fail.yaml"
-terminal 1
-terminal ERROR schema_check schema-missing matrix/yaml_schema_missing_schema_fail.yaml 0 0 fixable=false "not validated: the schema matrix/never-staged.json is not an input; check that the file exists and add it to the schemas of the target that owns matrix/yaml_schema_missing_schema_fail.yaml"
 replacements 0

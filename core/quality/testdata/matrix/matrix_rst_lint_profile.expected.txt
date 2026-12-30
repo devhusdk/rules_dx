@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING vale Vale.Repetition matrix/vale_profile.rst 25 32 fixable=false "'the' is repeated!"
-terminal 1
-terminal WARNING vale Vale.Repetition matrix/vale_profile.rst 25 32 fixable=false "'the' is repeated!"
 replacements 0

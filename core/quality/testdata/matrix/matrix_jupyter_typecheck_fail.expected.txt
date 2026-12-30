@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR ty invalid-assignment core/quality/testdata/jupyter/typecheck_dirty.ipynb 158 158 fixable=false "cell 1, line 1: Object of type `Literal[\"two\"]` is not assignable to `int`"
-terminal 1
-terminal ERROR ty invalid-assignment core/quality/testdata/jupyter/typecheck_dirty.ipynb 158 158 fixable=false "cell 1, line 1: Object of type `Literal[\"two\"]` is not assignable to `int`"
 replacements 0

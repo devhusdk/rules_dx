@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR phpstan phpstan/return.type matrix/phpstan_root.php 121 121 fixable=false "Function Dx\\Stan\\second() should return int but returns string."
-terminal 1
-terminal ERROR phpstan phpstan/return.type matrix/phpstan_root.php 121 121 fixable=false "Function Dx\\Stan\\second() should return int but returns string."
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR thrift error matrix/thrift_semantic.thrift - - fixable=false "Type \"Nope\" not defined"
-terminal 1
-terminal ERROR thrift error matrix/thrift_semantic.thrift - - fixable=false "Type \"Nope\" not defined"
 replacements 0

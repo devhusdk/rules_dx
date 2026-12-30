@@ -8,8 +8,4 @@ initial 3
 initial ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_0/a.graphql 47 52 fixable=false "Cannot query field \"email\" on type \"User\"."
 initial ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_1/a.graphql 42 47 fixable=false "Cannot query field \"email\" on type \"User\"."
 initial ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_2/a.graphql 43 48 fixable=false "Cannot query field \"email\" on type \"User\"."
-terminal 3
-terminal ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_0/a.graphql 47 52 fixable=false "Cannot query field \"email\" on type \"User\"."
-terminal ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_1/a.graphql 42 47 fixable=false "Cannot query field \"email\" on type \"User\"."
-terminal ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_2/a.graphql 43 48 fixable=false "Cannot query field \"email\" on type \"User\"."
 replacements 0

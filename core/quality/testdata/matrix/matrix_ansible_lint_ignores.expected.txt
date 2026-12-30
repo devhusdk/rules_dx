@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING ansible_lint name[casing] matrix/ignores/ansible_lint/plain_0/playbooks/site.yml 58 58 fixable=false "Task/Handler: lower case"
-terminal 1
-terminal WARNING ansible_lint name[casing] matrix/ignores/ansible_lint/plain_0/playbooks/site.yml 58 58 fixable=false "Task/Handler: lower case"
 replacements 0

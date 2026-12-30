@@ -1,0 +1,5 @@
+filegroup(
+    name = "gone.cc.included",
+    srcs = ["gone.cc"],
+    visibility = ["//visibility:public"],
+)

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING regal style/prefer-snake-case matrix/regal_profile_strict/policy.rego 37 37 fixable=false "Prefer snake_case for names"
-terminal 1
-terminal WARNING regal style/prefer-snake-case matrix/regal_profile_strict/policy.rego 37 37 fixable=false "Prefer snake_case for names"
 replacements 0

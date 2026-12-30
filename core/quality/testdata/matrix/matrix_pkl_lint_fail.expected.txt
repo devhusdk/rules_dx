@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING pkl_lsp - matrix/pkl_lint_dirty.pkl 6 6 fixable=false "Unused property"
-terminal 1
-terminal WARNING pkl_lsp - matrix/pkl_lint_dirty.pkl 6 6 fixable=false "Unused property"
 replacements 0

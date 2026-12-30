@@ -13,20 +13,15 @@ load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "nif_priv")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangAppInfo", "ErlangNifInfo", "flat_deps")
 load("//tools/docs/beam:aspect.bzl", "BEAM_DOCS_ATTRS", "beam_library_docs")
-load(":binary.bzl", _elixir_binary = "elixir_binary")
 load(":checks.bzl", "ELIXIR_CHECKS", "ELIXIR_SOURCE_SPECS")
 load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
-load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
+load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs")
 load(":library.bzl", _elixir_library = "elixir_library")
 load(":providers.bzl", "ElixirRunInfo", "ElixirTestInfo")
 load(":sources.bzl", "ELIXIR_SOURCE_GLOBS")
 
 visibility("public")
-
-ELIXIR_COMPATIBLE_WITH = _ELIXIR_COMPATIBLE_WITH
-
-elixir_binary = _elixir_binary
 
 def escript_headers(main_module):
     """Returns the escript headers that start one Elixir module in a UTF-8 VM."""

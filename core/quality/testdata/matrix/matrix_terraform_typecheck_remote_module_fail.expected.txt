@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR terraform dx/terraform-module-source matrix/terraform_tc_remote/main.tf 20 20 fixable=false "module source \"hashicorp/consul/aws\" is not a local ./ or ../ path: dx never downloads Terraform modules"
-terminal 1
-terminal ERROR terraform dx/terraform-module-source matrix/terraform_tc_remote/main.tf 20 20 fixable=false "module source \"hashicorp/consul/aws\" is not a local ./ or ../ path: dx never downloads Terraform modules"
 replacements 0

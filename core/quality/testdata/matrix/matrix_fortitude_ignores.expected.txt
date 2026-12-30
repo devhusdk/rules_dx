@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR fortitude C001 matrix/ignores/fortitude/plain_0/a.f90 1 11 fixable=false "program uses implicit typing"
-terminal 1
-terminal ERROR fortitude C001 matrix/ignores/fortitude/plain_0/a.f90 1 11 fixable=false "program uses implicit typing"
 replacements 0

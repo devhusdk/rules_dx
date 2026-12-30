@@ -56,23 +56,26 @@ def raw_build_script_coverage_env_test(name, target_under_test, size, **kwargs):
     """Fails when the CargoBuildScriptRun action of target_under_test sets GCOV_GCNO_FILE under coverage."""
     _raw_build_script_coverage_env_test(name = name, target_under_test = target_under_test, size = size, **kwargs)
 
-def _pkg_config_impl(ctx):
+def _env_impl(ctx):
     env = analysistest.begin(ctx)
     runs = build_script_runs(env)
     asserts.equals(env, 1, len(runs), "CargoBuildScriptRun actions")
     for action in runs:
-        asserts.equals(env, ctx.attr.expected, build_script_env(action).get("PKG_CONFIG"), "PKG_CONFIG of CargoBuildScriptRun")
+        asserts.equals(env, ctx.attr.expected, build_script_env(action).get(ctx.attr.variable, ""), ctx.attr.variable + " of CargoBuildScriptRun")
     return analysistest.end(env)
 
-_raw_build_script_pkg_config_test = analysistest.make(
-    _pkg_config_impl,
-    attrs = {"expected": attr.string(mandatory = True)},
+_raw_build_script_env_test = analysistest.make(
+    _env_impl,
+    attrs = {
+        "expected": attr.string(mandatory = True),
+        "variable": attr.string(mandatory = True),
+    },
     extra_target_under_test_aspects = [build_script_runs_aspect],
 )
 
-def raw_build_script_pkg_config_test(name, target_under_test, expected, size, **kwargs):
-    """Fails when the CargoBuildScriptRun action of target_under_test does not set PKG_CONFIG to expected."""
-    _raw_build_script_pkg_config_test(name = name, target_under_test = target_under_test, expected = expected, size = size, **kwargs)
+def raw_build_script_env_test(name, target_under_test, variable, expected, size, **kwargs):
+    """Fails when the CargoBuildScriptRun action of target_under_test does not set variable to expected, where "" means unset."""
+    _raw_build_script_env_test(name = name, target_under_test = target_under_test, variable = variable, expected = expected, size = size, **kwargs)
 
 def _prefix_map_impl(ctx):
     env = analysistest.begin(ctx)

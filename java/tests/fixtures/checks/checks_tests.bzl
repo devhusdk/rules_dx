@@ -5,7 +5,7 @@ load("//java/tests:jvm_checks_tests.bzl", "jvm_checks_tests")
 
 visibility(["//java/tests/fixtures/checks"])
 
-_SHARDS = {"format": ["jvm"], "lint": ["jvm", "text"], "typecheck": ["jvm"]}
+_SHARDS = {"format": ["jvm"], "lint": ["bytecode", "jvm", "text"], "typecheck": ["jvm"]}
 
 def java_checks_tests(name):
     """Declares one target of each macro and the tests of their check targets."""

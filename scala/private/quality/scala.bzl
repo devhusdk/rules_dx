@@ -4,8 +4,8 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
 load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member")
-load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
+load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member")
+load("//java/private/quality:jvm.bzl", "jvm_check_hook")
 load(":dialect.bzl", "ScalaDialectInfo", "ScalafixToolInfo", "scala_dialect_aspect", "scalafix_tool_aspect")
 load(":scalac_check.bzl", "ScalacCheckInfo", "scalac_check_aspect")
 
@@ -58,6 +58,13 @@ def _scalafix_context(target, what):
         fail(what + ": scalafix found no compiled jar for this target")
     return sorted(owned.values(), key = lambda f: f.path)
 
+def _scalafix_classpath(java_info, owned):
+    """The owned jars and the jars scalac compiled them against, so an edit that keeps a dependency's compile jar leaves the lint cached."""
+    compile = [java_info.transitive_compile_time_jars]
+    if java_info.compilation_info != None:
+        compile.append(java_info.compilation_info.compilation_classpath)
+    return real_classpath(owned = owned, compile = compile)
+
 def _scalafix_hook(target, ctx, resolved, _capability, what, _shared):
     if JavaInfo not in target:
         return without(resolved, "scalafix", LISTED_ONLY)
@@ -72,7 +79,7 @@ def _scalafix_hook(target, ctx, resolved, _capability, what, _shared):
         tool = target[ScalafixToolInfo].tool,
         tool_files = tool_files,
         inputs = inputs,
-        classpath = jvm_classpath(target[JavaInfo], owned),
+        classpath = _scalafix_classpath(target[JavaInfo], owned),
         options = {"args": target[ScalaDialectInfo].scalafix_args},
     )
 

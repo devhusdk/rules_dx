@@ -264,7 +264,10 @@ fn check(
             Ok(problems)
         }
         Err(_) if decides && problems.is_empty() => Ok(problems),
-        Err(err) => Err(failed(err)),
+        Err(err) => {
+            problems.push(Problem::error(failed(err)));
+            Ok(problems)
+        }
     }
 }
 
@@ -606,7 +609,7 @@ mod tests {
             "mnemonic": "Make",
             "first": {"outputs": [[FIRST, false]]},
             "second": {"outputs": [[SECOND, false]]},
-            "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "outputs": [[FIRST, false]]},
+            "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "mnemonic": "Make", "outputs": [[FIRST, false]]},
         });
         let mut manifest = json!({"builds": [build]});
         manifest["staged"] = json!(scratch.path());
@@ -619,7 +622,8 @@ mod tests {
 
     #[test]
     fn a_replay_that_cannot_run_matters_only_when_the_builds_differ() {
-        for (second, passes) in [("a", true), ("b", false)] {
+        for (second, expected, errors) in [("a", vec![], 0), ("b", vec!["Make:out".to_owned()], 1)]
+        {
             let scratch = tempdir("rebuilt-decides");
             write_file(scratch.path(), FIRST, "a");
             write_file(scratch.path(), SECOND, second);
@@ -629,16 +633,14 @@ mod tests {
                 "first": {"outputs": [[FIRST, false]]},
                 "second": {"outputs": [[SECOND, false]]},
                 "replay_decides": true,
-                "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "outputs": [[FIRST, false]]},
+                "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "mnemonic": "Make", "outputs": [[FIRST, false]]},
             });
             let manifest = json!({"builds": [build], "staged": scratch.path(), "cpus": 1});
             let found = check_all(&manifest, &scratch.path().join("runs"), None).unwrap();
-            let maybe = BTreeMap::from([("Make:out".to_owned(), "a difference".to_owned())]);
-            assert_eq!(
-                verdict("#1", &[], &maybe, found).is_ok(),
-                passes,
-                "{second}"
-            );
+            let failures = verdict("#1", &expected, &BTreeMap::new(), found)
+                .err()
+                .unwrap_or_default();
+            assert_eq!(failures.len(), errors, "{second}: {failures:?}");
         }
     }
 

@@ -6,11 +6,10 @@ use dx_exec_core::common::emit_started;
 use dx_import::{Attribute, AttributeValue, Attributes, Rules};
 use dx_module_bazel::{Call, ModuleFile, NewAttribute, starlark_string};
 use dx_output::{FileWrite, OutputMode};
+use dx_path::bazel_package::package_file;
 use dx_plan::args::Invocation;
 
 use crate::import::Done;
-
-const BUILD_FILES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 
 #[must_use]
 pub fn execute_attributes(
@@ -155,19 +154,18 @@ fn add(root: &Path, folder: &str, wanted: &[Attribute]) -> Result<Option<String>
 }
 
 fn build_file(root: &Path, folder: &str) -> Result<Option<(String, String)>, String> {
-    for name in BUILD_FILES {
-        let file = if folder.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{folder}/{name}")
-        };
-        match fs::read_to_string(root.join(&file)) {
-            Ok(text) => return Ok(Some((file, text))),
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("{file}: {error}")),
-        }
-    }
-    Ok(None)
+    let Some(name) =
+        package_file(&root.join(folder)).map_err(|error| format!("{folder}: {error}"))?
+    else {
+        return Ok(None);
+    };
+    let file = if folder.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{folder}/{name}")
+    };
+    let text = fs::read_to_string(root.join(&file)).map_err(|error| format!("{file}: {error}"))?;
+    Ok(Some((file, text)))
 }
 
 fn absent(build: &ModuleFile, attribute: &Attribute) -> Vec<NewAttribute> {
@@ -227,7 +225,7 @@ fn starlark(value: &AttributeValue) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Attribute, AttributeValue, Attributes, Rules, execute_attributes};
+    use super::{Attribute, AttributeValue, Attributes, Rules, build_file, execute_attributes};
     use crate::test_support::{events_of_kind, invocation, json_events};
     use dx_test_scratch::{TempDir, tempdir, write};
     use std::fs;
@@ -257,6 +255,16 @@ mod tests {
             &mut err,
         );
         (code, String::from_utf8(out).expect("utf8"))
+    }
+
+    #[test]
+    fn a_build_directory_is_not_a_build_file() {
+        let dir = tempdir("dx-adopt-attributes-");
+        fs::create_dir_all(dir.path().join("app/build")).expect("mkdir");
+        fs::create_dir_all(dir.path().join("lib/BUILD")).expect("mkdir");
+        for folder in ["app", "lib"] {
+            assert_eq!(build_file(dir.path(), folder).expect("read"), None);
+        }
     }
 
     #[test]

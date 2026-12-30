@@ -8,7 +8,6 @@ java_library(
         "PriceTest.java",
         "TestData.java",
         "TestSuite.java",
-        "Testimony.java",
     ],
     visibility = ["//visibility:public"],
 )
@@ -59,6 +58,13 @@ java_test(
     name = "test_suite",
     srcs = ["TestSuite.java"],
     test_class = "shop.TestSuite",
+    deps = [":shop"],
+)
+
+java_test(
+    name = "testimony",
+    srcs = ["Testimony.java"],
+    test_class = "shop.Testimony",
     deps = [":shop"],
 )
 

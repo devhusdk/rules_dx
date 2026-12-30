@@ -27,7 +27,7 @@ func (p *ProjectFolders) joinedTests(c *config.Config, project string) []string 
 	return Cached(c, "joinedtests"+p.Exts[0], project, func() []string {
 		roots := p.joinable(c, project, p.sets.TestRoots(c, project))
 		files := p.setSources(c, project, roots).files
-		if p.listsJoinedTest(c, project, files) || len(roots) > 1 && p.closesRoots(c, project, roots, p.circles.sharedTests(absPath(c, project), files, p.Exts)) {
+		if p.listsJoinedTest(c, project, files) || len(roots) > 1 && p.closesRoots(c, project, roots, p.circles.sharedTests(absPath(c, project), files, p.Exts, func(file string) bool { return testsByContent(c, path.Join(project, file)) })) {
 			return roots
 		}
 		return nil

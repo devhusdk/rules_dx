@@ -194,7 +194,7 @@ pub fn plan_init_files_at(
     if !root.join(RELEASE_CALLER).exists() && !deployments.exist(&tree)? {
         files.retain(|file| file.path != RELEASE_CALLER);
     }
-    if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {
+    if !dx_path::bazel_package::is_package_dir(root) {
         files.push(ScaffoldFile {
             content: with_header(Ownership::Once, ROOT_BUILD, ""),
             kind: FileKind::WriteOnce,

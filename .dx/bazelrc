@@ -390,6 +390,8 @@ build --@rules_dx//config:toolchain_linker_wrapper=@rules_dx//rust:toolchain_lin
 build --@rules_dx//config:msvc_librarian=@rules_dx//rust:msvc_librarian
 build --@rules_dx//config:transitive_srcs_in_inputs=true
 build --@rules_dx//config:cc_common_supports_path_mapping=true
+build:linux --@rules_dx//config:use_default_shell_env=true
+build:macos --@rules_dx//config:use_default_shell_env=true
 
 # The zig setup flags.
 common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache

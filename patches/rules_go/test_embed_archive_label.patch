@@ -1,5 +1,5 @@
-Upstream: held (bazel-contrib/rules_go)
-Why: a `go_test` that embeds a forwarding target, one that returns another target's `GoArchive`, recompiles no helper that imports the library under test, so the linker sees two copies of it. The archive label, not the label written in `embed`, is what dependencies record. `//go/tests/fixtures/xtest_helper:xtest_helper_test` checks it (held for bazel-contrib/rules_go)
+Upstream: bazel-contrib/rules_go#4900
+Why: a go_test that embeds a target forwarding another library's GoInfo did not recompile packages that import that library, so the link got two copies. Archives record GoInfo.label, not the label in embed. //go/tests/fixtures/xtest_helper:xtest_helper_test checks it
 --- a/go/private/rules/test.bzl
 +++ b/go/private/rules/test.bzl
 @@ -103,7 +103,7 @@
@@ -7,7 +7,7 @@ Why: a `go_test` that embeds a forwarding target, one that returns another targe
          testfilter = "only",
      )
 -    external_go_info, internal_archive = _recompile_external_deps(go, external_go_info, internal_archive, [t.label for t in ctx.attr.embed])
-+    external_go_info, internal_archive = _recompile_external_deps(go, external_go_info, internal_archive, [t[GoArchive].data.label if GoArchive in t else t.label for t in ctx.attr.embed])
++    external_go_info, internal_archive = _recompile_external_deps(go, external_go_info, internal_archive, [t[GoInfo].label for t in ctx.attr.embed])
      external_archive = go.archive(go, external_go_info, is_external_pkg = True)
      if external_archive.data._validation_output:
          validation_outputs.append(external_archive.data._validation_output)

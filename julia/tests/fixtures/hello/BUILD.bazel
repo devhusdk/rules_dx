@@ -98,6 +98,7 @@ julia_test(
     name = "data_dir_test",
     srcs = ["data_dir_test.jl"],
     tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [":DataDir"],
 )
 

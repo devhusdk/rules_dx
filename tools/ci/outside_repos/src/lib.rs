@@ -646,9 +646,12 @@ impl Runner {
         let mut steps = vec![self.clone_repo(repo, workspace)?];
         save(&steps)?;
         if passed(&steps) {
+            let host = cfg!(windows).then_some("visual-studio-build-tools");
             let accepted: Vec<String> = repo
                 .accept_licenses
                 .iter()
+                .map(String::as_str)
+                .chain(host)
                 .map(|id| format!("--accept-license={id}"))
                 .collect();
             let mut init = vec!["init", "--apply", "--no-generate"];

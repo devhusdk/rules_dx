@@ -1513,8 +1513,8 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("crate_root", packageRelative(pkg, root))
 	r.SetAttr("crate_name", crateName)
 	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
-	if kind == testKind || kind == benchmarkKind {
-		setManifestUse(r, tree)
+	if kind != scriptKind {
+		setManifestUse(r, tree, kind == testKind || kind == benchmarkKind)
 	}
 	if kind == testKind {
 		allowEmptyWhenGated(r, tree[root])
@@ -1680,7 +1680,7 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
 		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
-		setManifestUse(t, tree)
+		setManifestUse(t, tree, true)
 		allowEmptyWhenGated(t, tree[root])
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)

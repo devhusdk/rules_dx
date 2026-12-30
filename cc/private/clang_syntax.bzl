@@ -367,24 +367,27 @@ CcHeaderLanguageInfo = provider(
 _CPP_EXTENSIONS = ["C", "H", "c++", "cc", "cpp", "cu", "cuh", "cxx", "h++", "hh", "hpp", "hxx", "ipp", "tcc"]
 _CPP_STD_PREFIXES = ("-std=c++", "-std=gnu++", "--std=c++", "--std=gnu++", "/std:c++", "-std:c++")
 
-def _literal_copts(rule):
-    """Returns the copts of a rule that need no make variable expansion."""
+def _literal_copts(rule, features):
+    """Returns the copts of a rule that need no make variable expansion, split the way the rule splits them."""
     copts = getattr(rule.attr, "copts", [])
 
     # Why: the copts of a Swift library are flags of swiftc.
     if rule.kind == "swift_library" or type(copts) != "list":
         return []
     literals = [opt for opt in copts if type(opt) == "string" and "$" not in opt]
-    if "no_copts_tokenization" in getattr(rule.attr, "features", []):
+
+    # Why: only the rules of rules_cc have conlyopts, and only they split copts like a shell. Zig and CUDA rules pass each one as it is.
+    # An objc_library splits them even with no_copts_tokenization.
+    if not hasattr(rule.attr, "conlyopts") or ("no_copts_tokenization" in features and rule.kind != "objc_library"):
         return literals
     tokens = []
     for opt in literals:
         cc_helper.tokenize(tokens, opt)
     return tokens
 
-def _cpp_std_copts(rule):
+def _cpp_std_copts(rule, features):
     """Returns the copts of a rule that select a C++ standard."""
-    return [opt for opt in _literal_copts(rule) if opt.startswith(_CPP_STD_PREFIXES)]
+    return [opt for opt in _literal_copts(rule, features) if opt.startswith(_CPP_STD_PREFIXES)]
 
 def _target_warnings(rule, action_name):
     """Returns the warning flags a rule sets for the language of an action, which follow all others."""
@@ -394,7 +397,7 @@ def _target_warnings(rule, action_name):
             return info.c if action_name == ACTION_NAMES.c_compile else info.cpp
     return []
 
-def _holds_cpp(rule):
+def _holds_cpp(rule, features):
     if "c++" in getattr(rule.attr, "tags", []):
         return True
     for name in ["srcs", "hdrs", "textual_hdrs"]:
@@ -403,10 +406,10 @@ def _holds_cpp(rule):
                 return True
             if name != "srcs" and f.extension == "" and not f.is_directory:
                 return True
-    return len(_cpp_std_copts(rule)) > 0
+    return len(_cpp_std_copts(rule, features)) > 0
 
 def _header_language_impl(_target, ctx):
-    cpp = _holds_cpp(ctx.rule)
+    cpp = _holds_cpp(ctx.rule, ctx.features)
     for name in ["upstream", "deps"]:
         value = getattr(ctx.rule.attr, name, None)
         deps = value if type(value) == "list" else [value]
@@ -513,7 +516,7 @@ def _csrcs_actions(ctx):
         return []
     context = cc_common.merge_cc_infos(direct_cc_infos = [dep[CcInfo] for dep in getattr(ctx.rule.attr, "deps", []) if CcInfo in dep]).compilation_context
     compiler = _compiler(ctx, cc_toolchain, context, ctx.rule.files.csrcs + getattr(ctx.rule.files, "extra_srcs", []))
-    copts = _literal_copts(ctx.rule)
+    copts = _literal_copts(ctx.rule, ctx.features)
     return [_compile_action(compiler, _C_SOURCE_ACTIONS[src.extension], src, copts, context.defines) for src in srcs]
 
 def _header_parse_actions(target, ctx, identity):
@@ -540,7 +543,7 @@ def _header_parse_actions(target, ctx, identity):
         # Why: a header of these rules can declare Objective-C, which is an error in C. Every C header is also an Objective-C header.
         class_id = "objc" if class_id == "c" and ctx.rule.kind in _OBJC_KINDS else class_id
         language = _HEADER_LANGUAGES[class_id]
-        user_flags = ctx.fragments.cpp.copts + (ctx.fragments.cpp.conlyopts + _literal_copts(ctx.rule) if language.action == ACTION_NAMES.c_compile else ctx.fragments.cpp.cxxopts + _cpp_std_copts(ctx.rule))
+        user_flags = ctx.fragments.cpp.copts + (ctx.fragments.cpp.conlyopts + _literal_copts(ctx.rule, ctx.features) if language.action == ACTION_NAMES.c_compile else ctx.fragments.cpp.cxxopts + _cpp_std_copts(ctx.rule, ctx.features))
         actions.append(_compile_action(compiler, language.action, hdr, user_flags + _target_warnings(ctx.rule, language.action) + header_language_flags(class_id, identity), defines))
     return actions
 

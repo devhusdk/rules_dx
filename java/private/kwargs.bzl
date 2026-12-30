@@ -7,12 +7,12 @@ visibility(["//java/tests", "//kotlin/private", "//scala/private"])
 
 JAVA_LINT = "all,-processing,-serial"
 
+# Why: ReturnValueIgnored also sets CheckReturnValue. A second entry for that name would undo an OFF of the user for either one.
 JAVA_ERROR_PRONE_CHECKS = [
     "EmptyCatch",
     "CatchAndPrintStackTrace",
     "InterruptedExceptionSwallowed",
     "ReturnValueIgnored",
-    "CheckReturnValue",
     "FutureReturnValueIgnored",
     "ReferenceEquality",
     "UnusedVariable",
@@ -27,7 +27,7 @@ JAVA_ERROR_PRONE_CHECKS = [
     "ThrowSpecificExceptions",
 ]
 
-_ERROR_PRONE_DEFAULT_ERRORS = ["ReturnValueIgnored", "CheckReturnValue"]
+_ERROR_PRONE_DEFAULT_ERRORS = ["ReturnValueIgnored"]
 
 def java_javacopts_with_warnings_as_errors(kwargs):
     """Returns kwargs with -Xlint:all, the Error Prone checks and -Werror on javacopts, before the user's own javacopts. warnings_as_errors = False drops -Werror and reports those checks as warnings, except the ones Error Prone itself makes errors."""

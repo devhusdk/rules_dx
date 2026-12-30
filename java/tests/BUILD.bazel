@@ -1278,6 +1278,8 @@ test_suite(
         "//java/tests/fixtures/bench:incompatible_bench_inner_test",
         "//java/tests/fixtures/bench:sum_bench_flag_test",
         "//java/tests/fixtures/exec_java_level:exec_java_level_build_test",
+        "//java/tests/fixtures/ignored_result:ignored_result_build_test",
+        "//java/tests/fixtures/ignored_result:ignored_result_fail_test",
         "//java/tests/fixtures/junit/src/test/java/tests/fixtures/junit:InferredMainTest",
         "//java/tests/fixtures/junit/src/test/java/tests/fixtures/junit:hello_jupiter_test",
         "//java/tests/fixtures/no_srcs:AllTests",

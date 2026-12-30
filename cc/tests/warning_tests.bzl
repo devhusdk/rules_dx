@@ -18,9 +18,10 @@ _NO_CAST = ["-Wno-old-style-cast"]
 _NO_PROTOTYPE = ["-Wno-missing-declarations", "-Wno-missing-prototypes"]
 _NO_CONVERSION = ["-Wno-conversion", "-Wno-float-conversion"]
 _UNRELATED = ["-DDX_UNRELATED"]
+_ONCE = _SOURCES + "once.h"
 _INCLUDE_ONCE = select({
-    "@rules_cc//cc/compiler:clang-cl": ["/FI", "$(execpath %sonce.h)" % _SOURCES],
-    "//conditions:default": ["-include", "$(execpath %sonce.h)" % _SOURCES],
+    "@rules_cc//cc/compiler:clang-cl": ["/FI", "$(execpath %s)" % _ONCE],
+    "//conditions:default": ["-include", "$(execpath %s)" % _ONCE],
 })
 
 _FAILING = {
@@ -40,12 +41,14 @@ _BUILDING = {
     "cast_make_variable": ("cast.cc", {"copts": ["$(DX_RELAX)"], "toolchains": [":warnings_relax"]}),
     "cast_one_string": ("cast.cc", {"copts": [" ".join(_UNRELATED + _NO_CAST)]}),
     "cast_select": ("cast.cc", {"copts": select({"//conditions:default": _NO_CAST})}),
-    "include_once_c": ("once.c", {"copts": _INCLUDE_ONCE}),
-    "include_once_cc": ("once.cc", {"copts": select({"//conditions:default": _NO_CAST}) + _INCLUDE_ONCE}),
+    "include_once_c": ("once.c", {"additional_compiler_inputs": [_ONCE], "copts": _INCLUDE_ONCE}),
+    "include_once_cc": ("once.cc", {"additional_compiler_inputs": [_ONCE], "copts": select({"//conditions:default": _NO_CAST}) + _INCLUDE_ONCE}),
+    "include_source": ("once.c", {"srcs": [_ONCE], "copts": _INCLUDE_ONCE}),
     "prototype_conlyopts": ("prototype.c", {"conlyopts": _NO_PROTOTYPE}),
     "prototype_conlyopts_after_copts": ("prototype.c", {"copts": ["-Wmissing-prototypes"], "conlyopts": _NO_PROTOTYPE}),
     "prototype_select": ("prototype.c", {"copts": select({"//conditions:default": _NO_PROTOTYPE})}),
     "quoted_define": ("warn_free.c", {"copts": ["-DDX_FLAGS='\"-O2 -Wall\"'"]}),
+    "raw_define": ("warn_free.c", {"copts": ["-DDX_FLAGS=\"it's\""], "features": ["no_copts_tokenization"]}),
 }
 
 _HEADERS = {
@@ -55,6 +58,10 @@ _HEADERS = {
     "c_one_string": ("narrow.h", {"copts": [" ".join(_NO_CONVERSION)]}, 0),
     "cpp": ("unused.hpp", {"copts": ["-Werror=unused-variable"]}, 1),
     "cpp_cxxopts": ("unused.hpp", {"copts": ["-Werror=unused-variable"], "cxxopts": ["-Wno-unused-variable"]}, 0),
+}
+
+_FIXTURE_HEADERS = {
+    "raw_package": "//cc/tests/fixtures/raw_copts",
 }
 
 _COMPILERS = {
@@ -85,14 +92,16 @@ _header_status = rule(
 )
 
 def cc_warning_tests(name):
-    """Builds each source of _BUILDING, checks the message of each of _FAILING and the exit code of the typecheck of each of _HEADERS, with every compiler of _COMPILERS."""
+    """Builds each source of _BUILDING, checks the message of each of _FAILING and the exit code of the typecheck of each of _HEADERS and _FIXTURE_HEADERS, with every compiler of _COMPILERS."""
     _relax(name = name + "_relax")
     for case, (src, flags, _) in _FAILING.items():
         cc_library(name = "%s_%s" % (name, case), srcs = [_SOURCES + src], tags = _TAGS, **flags)
     for case, (src, flags) in _BUILDING.items():
-        cc_library(name = "%s_%s" % (name, case), srcs = [_SOURCES + src], additional_compiler_inputs = [_SOURCES + "once.h"], tags = _TAGS, **flags)
+        cc_library(name = "%s_%s" % (name, case), tags = _TAGS, **(flags | {"srcs": [_SOURCES + src] + flags.get("srcs", [])}))
     for case, (hdr, flags, _) in _HEADERS.items():
         cc_library(name = "%s_header_%s" % (name, case), hdrs = [_SOURCES + hdr], tags = _TAGS, **flags)
+    headers = {case: ("%s_header_%s" % (name, case), code) for case, (_, _, code) in _HEADERS.items()}
+    headers |= {case: (library, 0) for case, library in _FIXTURE_HEADERS.items()}
     for code in [0, 1]:
         write_file(name = "%s_exit_%d" % (name, code), out = "%s_exit_%d.txt" % (name, code), content = [str(code), ""], newline = "unix")
     for key, compiler in _COMPILERS.items():
@@ -117,12 +126,12 @@ def cc_warning_tests(name):
             size = "small",
             targets = ["%s_%s_files" % (name, key)],
         )
-        for case, (_, _, code) in _HEADERS.items():
+        for case, (library, code) in headers.items():
             _header_status(
                 name = "%s_%s_header_%s_status" % (name, key, case),
                 testonly = True,
                 compiler = compiler.compiler,
-                library = "%s_header_%s" % (name, case),
+                library = library,
                 platforms = compiler.platforms,
                 tags = ["manual"],
                 target_compatible_with = compiler.target_compatible_with,

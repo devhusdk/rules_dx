@@ -16,8 +16,14 @@ def zig_skip_notes_tests(name, **kwargs):
         **kwargs,
     )
     _notes_test(
+        name = name + "_build_script",
+        notes = ["zig on zig/tests/fixtures/build_runner/build.zig: skipped, only `zig build` compiles a build.zig; nothing to do\n"],
+        target_under_test = "//zig/tests/fixtures/build_runner:build_script",
+        **kwargs,
+    )
+    _notes_test(
         name = name + "_binary",
         target_under_test = "//zig/tests/fixtures/hello",
         **kwargs,
     )
-    native.test_suite(name = name, tests = [name + "_library", name + "_binary"])
+    native.test_suite(name = name, tests = [name + "_library", name + "_build_script", name + "_binary"])

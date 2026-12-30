@@ -6,6 +6,7 @@ load("//core:platform_key.bzl", "except_on", "only_on")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//php/private:php.bzl", "descriptor_line", "ini_flags", "rf_prefixed")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
+load(":repos.bzl", "COVERAGE_EXTENSIONS", "COVERAGE_LIBRARIES")
 
 visibility(["//php/private", "//php/tests"])
 
@@ -87,10 +88,10 @@ def php_pcov_runtimes(name, coverage_cells, target_compatible_with):
         setting = cell_setting("//php/private/toolchain", cell)
         php_pcov_runtime(
             name = name + "_" + cell,
-            extensions = [repo + "//:ext/php_mbstring.dll"],
+            extensions = [repo + "//:" + extension for extension in COVERAGE_EXTENSIONS],
             files = repo + "//:files",
             interpreter = repo + "//:php.exe",
-            libraries = [repo + "//:php8.dll", Label("//cc/private/toolchain:msvc_vcruntime")],
+            libraries = [repo + "//:" + library for library in COVERAGE_LIBRARIES] + [Label("//cc/private/toolchain:msvc_vcruntime")],
             pcov = repo + "//:php_pcov.dll",
             target_compatible_with = only_on([setting]),
             visibility = visibility,

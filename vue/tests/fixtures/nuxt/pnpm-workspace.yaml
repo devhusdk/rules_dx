@@ -3,3 +3,5 @@ allowBuilds: {}
 hoist: false
 packages:
   - .
+overrides:
+  tar@<8.2.1: ^8.2.1

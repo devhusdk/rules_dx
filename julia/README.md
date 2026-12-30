@@ -38,7 +38,8 @@ without them, so call extension-dependent code inside a function, not in a `cons
 
 A library finds its own files with `@__DIR__` or `pkgdir(@__MODULE__)`. On
 macOS and Windows, and in a `julia_standalone_binary`, use `pkgdir`. List the
-files in `data`:
+files in `data`. A file error under a `use-pkgdir(@__MODULE__)` directory means a
+`@__DIR__` path was kept from the build:
 
 ```python
 julia_library(

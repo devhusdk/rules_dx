@@ -387,9 +387,11 @@ Good to know:
 
 ### Macros in place of rules
 
-`# gazelle:map_kind cc_library my_cc_library //app:defs.bzl` makes dx write `my_cc_library` for `cc_library` in that directory and below. A line in a subdirectory replaces it there, and existing targets move to the nearest line. The run fails when a line names a `.bzl` file that does not exist.
+`# gazelle:map_kind cc_library my_cc_library //app:defs.bzl` makes dx write `my_cc_library` for `cc_library` in that directory and below. A line in a subdirectory replaces it there, and existing targets move to the nearest line. The run fails and writes nothing when a line that a target uses names a `.bzl` file that Bazel cannot load: the file does not exist, or its label does not name the package it is in.
 
-When you remove a line, change its targets back yourself if the macro has a different name than the one above and its `.bzl` file still exists.
+When you remove a line and its `.bzl` file still exists, its targets keep the macro. Change them back yourself.
+
+In these directories, dx prints a notice and goes on when a `BUILD.bazel` file already loads some other `.bzl` file that Bazel cannot load.
 
 ### Rules you write yourself
 
@@ -423,7 +425,7 @@ Reports: none.
 
 With `--output json`: `command_started` (`mode` `check`, or `default` with `--apply`), one `change` per file (`path`, `kind` `create` or `modify`, `edit_count`, `effect` `proposed`, `applied` or `refused` with a `reason`) and `command_finished` with `results_complete`, `exit_code` and `changes`.
 
-`info` notices with a `path`: `ignored_import`, `ancestor_owned`, `name_taken`, `missing_main`, `lost_deps`, `dep_notice` (unneeded, unplaced or cycle dependencies, or a target that keeps a macro other than the `map_kind` one; unplaced dependencies carry `fix`), `skipped_file`, `third_party_file`, `foreign_schema`. Others are `unreadable_sources` and `unused_directive` (`warning` when it fails the run) and the lock steps `wiring`, `wiring_pending` and `wiring_failed`. Errors are `bazel_failed` and one `generation_failed` per extension error, with `language`; an unresolved or ambiguous import also has `kind`, `import` and `fix`.
+`info` notices with a `path`: `ignored_import`, `ancestor_owned`, `name_taken`, `missing_main`, `lost_deps`, `dep_notice` (unneeded, unplaced or cycle dependencies, a target that keeps a macro other than the `map_kind` one, or a load of a `.bzl` file that Bazel cannot load; unplaced dependencies carry `fix`), `skipped_file`, `third_party_file`, `foreign_schema`. Others are `unreadable_sources` and `unused_directive` (`warning` when it fails the run) and the lock steps `wiring`, `wiring_pending` and `wiring_failed`. Errors are `bazel_failed` and one `generation_failed` per extension error, with `language`; an unresolved or ambiguous import also has `kind`, `import` and `fix`.
 
 ## Unused directives
 

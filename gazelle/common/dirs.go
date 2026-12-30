@@ -101,15 +101,6 @@ func StartsWorkspace(c *config.Config, dir string) bool {
 	return slices.ContainsFunc(WorkspaceFiles, func(name string) bool { return Exists(c, path.Join(dir, name)) })
 }
 
-func WorkspaceRoot(c *config.Config, pkg string) string {
-	for dir := range Ancestors(pkg) {
-		if dir != "" && StartsWorkspace(c, dir) {
-			return dir
-		}
-	}
-	return ""
-}
-
 func NearestDir(c *config.Config, rel, file string) (string, bool) {
 	for dir := range Ancestors(rel) {
 		if IsFile(c, path.Join(dir, file)) {

@@ -85,6 +85,7 @@ type dispatchLang struct {
 	configs  []*config.Config
 	snapshot common.BuildSnapshot
 	deleted  []func()
+	macros   []func()
 	updated  []string
 	filter   Filter
 }
@@ -112,6 +113,7 @@ func (l *dispatchLang) Before(context.Context) {
 	common.TakeSkippedFiles()
 	common.TakeUncheckedFiles()
 	l.deleted = nil
+	l.macros = nil
 	l.updated = nil
 	l.snapshot.Reset()
 	l.configs = nil
@@ -127,7 +129,11 @@ func (l *dispatchLang) Before(context.Context) {
 	}
 }
 
-func (*dispatchLang) DoneGeneratingRules() {}
+func (l *dispatchLang) DoneGeneratingRules() {
+	for _, check := range l.macros {
+		check()
+	}
+}
 
 func (l *dispatchLang) RegisterFlags(*flag.FlagSet, string, *config.Config) {}
 
@@ -398,7 +404,8 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 	}
 	checkAndroid(args, l.fail)
 	result := l.finishPackage(args)
-	common.CheckMappedMacros(args, slices.Concat(args.OtherGen, result.Gen), languageName, l.fail)
+	common.NoticeKeptMacros(args.Config, args.File)
+	l.macros = append(l.macros, common.MacroFileCheck(args, slices.Concat(args.OtherGen, result.Gen), languageName, l.fail))
 	checkRemoved(args, result.Empty, l.fail)
 	common.MarkRemoved(args, composedKinds(), slices.Concat(args.OtherEmpty, result.Empty), slices.Concat(args.OtherGen, result.Gen))
 	if args.Config != nil {

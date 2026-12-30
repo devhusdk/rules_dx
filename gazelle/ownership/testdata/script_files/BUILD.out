@@ -5,7 +5,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "WORKSPACE",
-        "tools/defs.bzl",
     ],
     visibility = ["//visibility:public"],
 )

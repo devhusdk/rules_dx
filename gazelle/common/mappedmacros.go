@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path"
@@ -50,24 +51,72 @@ func inheritMappedMacros(c *config.Config, f *rule.File) []mappedMacro {
 	return seen
 }
 
-func macroFile(c *config.Config, pkg, load string) label.Label {
-	root, repo := WorkspaceRoot(c, pkg), c.RepoName
-	if root != "" {
-		repo = ""
+func macroFiles(c *config.Config, pkg, load string) []label.Label {
+	var files []label.Label
+	for root := range Ancestors(pkg) {
+		repo := ""
+		if root == "" {
+			repo = c.RepoName
+		} else if !StartsWorkspace(c, root) {
+			continue
+		}
+		file := CanonicalLabel(label.New(repo, strings.TrimPrefix(strings.TrimPrefix(pkg, root), "/"), ""), load)
+		if file.Repo == "" {
+			file.Pkg = path.Join(root, file.Pkg)
+		}
+		files = append(files, file)
 	}
-	file := CanonicalLabel(label.New(repo, strings.TrimPrefix(strings.TrimPrefix(pkg, root), "/"), ""), load)
-	if file.Repo == "" {
-		file.Pkg = path.Join(root, file.Pkg)
-	}
-	return file
+	return files
 }
 
-func missingMacroFile(c *config.Config, file label.Label) (bool, error) {
-	if file.Repo != "" || file.Relative {
-		return false, nil
+func macroFile(c *config.Config, pkg, load string) label.Label {
+	files := macroFiles(c, pkg, load)
+	for _, file := range files {
+		if found, err := FindFile(c, path.Join(file.Pkg, file.Name)); file.Repo == "" && (found || err != nil) {
+			return file
+		}
 	}
-	found, err := FindFile(c, path.Join(file.Pkg, file.Name))
-	return !found && err == nil, err
+	return files[0]
+}
+
+func macroProblem(c *config.Config, pkg, load string) string {
+	for _, file := range macroFiles(c, pkg, load) {
+		if loadProblem(c, file) == "" {
+			return ""
+		}
+	}
+	return loadProblem(c, macroFile(c, pkg, load))
+}
+
+func loadProblem(c *config.Config, file label.Label) string {
+	if file.Repo != "" || file.Relative {
+		return ""
+	}
+	name := path.Join(file.Pkg, file.Name)
+	if found, err := FindFile(c, name); err != nil {
+		return fmt.Sprintf("dx cannot read %s: %v", name, err)
+	} else if !found {
+		return name + " does not exist; create it, or correct the label"
+	}
+	if !IsPackage(c, file.Pkg) {
+		return fmt.Sprintf("%s has no BUILD file, so Bazel cannot load %s; create one, or correct the label", cmp.Or(file.Pkg, "the root folder"), name)
+	}
+	for dir := range Parents(name) {
+		if dir == file.Pkg {
+			break
+		}
+		if IsPackage(c, dir) {
+			return fmt.Sprintf("%s belongs to the package in %s; correct the label", name, dir)
+		}
+	}
+	return ""
+}
+
+func missingMacro(c *config.Config, pkg, load string) bool {
+	return !slices.ContainsFunc(macroFiles(c, pkg, load), func(file label.Label) bool {
+		found, err := FindFile(c, path.Join(file.Pkg, file.Name))
+		return file.Repo != "" || file.Relative || found || err != nil
+	})
 }
 
 func loadedMacros(c *config.Config, f *rule.File) []loadedMacro {
@@ -138,10 +187,8 @@ func FollowMappedMacros(c *config.Config, f *rule.File) {
 			continue
 		}
 		now := macro.mappings(c, f, seen)
-		if len(now) == 0 {
-			if missing, err := missingMacroFile(c, macro.from); missing && err == nil {
-				now = macro.sameName(c, seen)
-			}
+		if len(now) == 0 && missingMacro(c, f.Pkg, macro.load.Name()) {
+			now = macro.sameName(c, seen)
 		}
 		if len(now) == 1 && !macro.is(c, f, now[0]) && !macro.taken(c, f, now[0]) {
 			macro.replace(c, f, now[0])
@@ -236,17 +283,12 @@ func namesSymbol(f *rule.File, name string) bool {
 	return named
 }
 
-func CheckMappedMacros(args language.GenerateArgs, gen []*rule.Rule, languageName string, fail FailFunc) {
-	c, f := args.Config, args.File
-	if c == nil {
+func NoticeKeptMacros(c *config.Config, f *rule.File) {
+	if c == nil || f == nil {
 		return
 	}
 	seen := As[[]mappedMacro](c.Exts[mappedMacrosKey])
 	if len(seen) == 0 {
-		return
-	}
-	checkMacroFiles(args, gen, languageName, fail)
-	if f == nil {
 		return
 	}
 	for _, macro := range loadedMacros(c, f) {
@@ -269,52 +311,38 @@ func CheckMappedMacros(args language.GenerateArgs, gen []*rule.Rule, languageNam
 	}
 }
 
-func checkMacroFiles(args language.GenerateArgs, gen []*rule.Rule, languageName string, fail FailFunc) {
+func MacroFileCheck(args language.GenerateArgs, gen []*rule.Rule, languageName string, fail FailFunc) func() {
 	c, f := args.Config, args.File
-	checked := make(map[label.Label]bool)
-	check := func(file label.Label, problem string) {
-		if checked[file] {
-			return
-		}
-		checked[file] = true
-		if missing, err := missingMacroFile(c, file); err != nil {
-			fail(InPackage(args.Rel), "%s: %s: %v", languageName, file, err)
-		} else if missing {
-			fail(InPackage(args.Rel), "%s: %s", languageName, problem)
-		}
-	}
-	checkMapping := func(to config.MappedKind) {
-		file := macroFile(c, args.Rel, to.KindLoad)
-		check(file, fmt.Sprintf("# gazelle:map_kind %s %s %s applies to //%s, but %s does not exist; create the file or change the line", to.FromKind, to.KindName, to.KindLoad, args.Rel, path.Join(file.Pkg, file.Name)))
+	if c == nil || len(As[[]mappedMacro](c.Exts[mappedMacrosKey])) == 0 {
+		return func() {}
 	}
 	rules := gen
 	if f != nil {
 		rules = slices.Concat(f.Rules, gen)
 	}
-	for _, r := range rules {
-		kinds := []string{r.Kind()}
-		if first := r.Args(); len(first) > 0 {
-			if ident := As[*build.Ident](first[0]); ident != nil {
-				kinds = append(kinds, ident.Name)
-			}
-		}
-		for _, kind := range kinds {
-			if to, ok := finalMapping(c.KindMap, kind); ok {
-				checkMapping(to)
-			}
+	used := make(map[string]config.MappedKind)
+	for _, kind := range slices.Sorted(maps.Keys(c.KindMap)) {
+		to, _ := finalMapping(c.KindMap, kind)
+		if slices.ContainsFunc(rules, func(r *rule.Rule) bool {
+			return loadedMacro{name: kind}.usedBy(r) || loadedMacro{name: to.KindName}.usedBy(r)
+		}) {
+			used[to.KindLoad] = to
 		}
 	}
-	if f == nil {
-		return
-	}
-	for _, load := range f.Loads {
-		file := macroFile(c, f.Pkg, load.Name())
-		for _, kind := range slices.Sorted(maps.Keys(c.KindMap)) {
-			if to, ok := finalMapping(c.KindMap, kind); ok && load.Has(to.KindName) && macroFile(c, f.Pkg, to.KindLoad) == file {
-				checkMapping(to)
+	return func() {
+		for _, load := range slices.Sorted(maps.Keys(used)) {
+			if problem := macroProblem(c, args.Rel, load); problem != "" {
+				fail(InPackage(args.Rel), "%s: # gazelle:map_kind %s %s %s applies to //%s, but %s", languageName, used[load].FromKind, used[load].KindName, load, args.Rel, problem)
 			}
 		}
-		check(file, fmt.Sprintf("%s loads %s from %s, which does not exist; restore the file, or delete the load and write the rules its macros called, and dx applies the # gazelle:map_kind lines", fileBuildPath(f), strings.Join(load.Symbols(), ", "), file))
+		if f == nil {
+			return
+		}
+		for _, load := range f.Loads {
+			if problem := macroProblem(c, f.Pkg, load.Name()); problem != "" {
+				depNotices.add(BuildNotice{Path: fileBuildPath(f), Message: fmt.Sprintf("%s loads %s from %s, but %s", fileBuildPath(f), strings.Join(load.Symbols(), ", "), load.Name(), problem)})
+			}
+		}
 	}
 }
 

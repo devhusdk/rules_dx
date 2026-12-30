@@ -8,7 +8,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "WORKSPACE",
-        "tools/java.bzl",
     ],
     visibility = ["//visibility:public"],
 )

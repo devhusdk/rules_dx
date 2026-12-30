@@ -180,7 +180,7 @@ func (l *leftovers) addFileGroups(merged language.GenerateArgs, entries *common.
 	for _, group := range fileGroups {
 		taken := nameTaken(rules, group)
 		var files []string
-		if !taken && len(rules) > 0 && common.WorkspaceRoot(l.args.Config, l.args.Rel) == "" {
+		if !taken && len(rules) > 0 && !inNestedWorkspace(l.args.Config, l.args.Rel) {
 			files = slices.DeleteFunc(l.members(group), func(name string) bool { return shadowed[name] })
 		}
 		switch {
@@ -355,10 +355,19 @@ func nameIn(pkg, file string) string {
 func packageHolding(c *config.Config, file string) (string, bool) {
 	for dir := range common.Parents(file) {
 		if common.IsPackage(c, dir) {
-			return dir, common.WorkspaceRoot(c, dir) == ""
+			return dir, !inNestedWorkspace(c, dir)
 		}
 	}
 	return "", false
+}
+
+func inNestedWorkspace(c *config.Config, pkg string) bool {
+	for dir := range common.Ancestors(pkg) {
+		if dir != "" && common.StartsWorkspace(c, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 func (l *leftovers) gitIgnored(rel string, dir bool) bool {

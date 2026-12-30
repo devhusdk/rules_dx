@@ -1,4 +1,4 @@
-use dx_host::Os;
+use dx_host::{Os, drive_prefix};
 use dx_path_core::percent_decoded;
 use dx_tool_sys::text::strip_ansi;
 use std::path::Path;
@@ -788,17 +788,23 @@ pub fn rubocop_json(
         .lines()
         .map(|line| strip_ansi(line).trim().to_owned())
         .collect();
-    if !matches!(code, Some(0i32 | 1i32)) {
-        let first = lines
-            .iter()
-            .find(|line| !line.is_empty())
-            .map_or("no stderr", String::as_str);
-        let hint = lines
-            .iter()
-            .find_map(|line| rubocop_missing(line))
-            .map_or_else(String::new, |missing| format!("; {missing}"));
+    let missing = lines
+        .iter()
+        .find_map(|line| Some((line, rubocop_missing(line)?)));
+    let never_ran = missing.is_some() && stdout.trim_ascii().is_empty();
+    if never_ran || !matches!(code, Some(0i32 | 1i32)) {
+        let reason = missing.map_or_else(
+            || {
+                lines
+                    .iter()
+                    .find(|line| !line.is_empty())
+                    .map_or("no stderr", String::as_str)
+                    .to_owned()
+            },
+            |(line, hint)| format!("{line}; {hint}"),
+        );
         return Err(ParseError::Shape {
-            detail: format!("exit {} : {first}{hint}", code_name(code)),
+            detail: format!("exit {} : {reason}", code_name(code)),
             tool,
         });
     }
@@ -862,17 +868,57 @@ pub fn rubocop_crash(stderr: &[u8]) -> Option<String> {
 
 fn rubocop_missing(line: &str) -> Option<String> {
     let name = match line.split_once("cannot load such file -- ") {
-        Some((_, name)) => name.trim(),
+        Some((_, name)) => {
+            let name = name.trim();
+            name.strip_suffix(" (LoadError)").unwrap_or(name)
+        }
         None => line.strip_prefix("Unable to find gem ")?.split_once(';')?.0,
     };
-    if name.starts_with(['.', '/']) {
+    if name.starts_with(['.', '/']) || drive_prefix(name) {
         return Some(format!(
             "the check does not have the file {name}: list it below `require` in your RuboCop config, with a path that starts with `./`"
         ));
     }
     Some(format!(
-        "the RuboCop of dx does not have the gem `{name}`: to use the RuboCop of your Gemfile.lock, add `common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop` to .bazelrc"
+        "RuboCop does not have the gem `{name}`: add it to your Gemfile.lock, and use the RuboCop from there with `common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop` in .bazelrc"
     ))
+}
+
+#[inline]
+#[must_use]
+pub fn rubocop_shown_stderr(stderr: &[u8], cwd: &Path) -> Vec<u8> {
+    let decoded = String::from_utf8_lossy(stderr);
+    let text = strip_ansi(&decoded);
+    let project = format!("{}/", cwd.to_string_lossy().replace('\\', "/"));
+    let mut shown: Vec<&str> = text
+        .lines()
+        .map(|line| line.strip_prefix("\tfrom ").unwrap_or(line))
+        .filter(|line| !is_ruby_frame(line) || line.replace('\\', "/").starts_with(&project))
+        .collect();
+    let Some(at) = shown
+        .iter()
+        .position(|line| rubocop_missing(line).is_some())
+    else {
+        return stderr.to_vec();
+    };
+    let mut error = shown.split_off(at);
+    error.sort_by_key(|line| !is_ruby_frame(line));
+    shown.append(&mut error);
+    shown.join("\n").into_bytes()
+}
+
+fn is_ruby_frame(line: &str) -> bool {
+    let Some((place, method)) = line.split_once(":in ") else {
+        return false;
+    };
+    let numbered = place
+        .rsplit_once(':')
+        .is_some_and(|(_, number)| number.parse::<u32>().is_ok());
+    let quoted = method
+        .strip_prefix(['\'', '`'])
+        .and_then(|name| name.strip_suffix('\''))
+        .is_some_and(|name| !name.contains('\''));
+    numbered && quoted
 }
 
 fn rubocop_error_summary(line: &str) -> bool {

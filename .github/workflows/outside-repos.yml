@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        repo: [okio, spring-petclinic]
+        repo: [okio]
     env:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
@@ -83,6 +83,17 @@ jobs:
             du -sm /c/bz/cache/repos/v1/contents/*/* | sort -rn | head -60 || true
             echo "== output bases"
             du -sm /c/bz/*/external /c/bz/*/execroot/_main/bazel-out/* /c/bz/*/external/* | sort -rn | head -60 || true
+            echo "== biggest repositories"
+            du -sm /c/bz/cache/repos/v1/contents/*/* | sort -rn | head -5 | while read -r _ dir; do
+              echo "-- $dir"; ls "$dir" | head -20; du -m -d 3 "$dir" | sort -rn | head -25
+            done
+            echo "== bazel-out"
+            du -m -d 6 /c/bz/*/execroot/_main/bazel-out | sort -rn | head -80
+            echo "== big files"
+            find /c/bz -xdev -type f -size +20M -printf '%s\t%p\n' | sort -rn > "$RUNNER_TEMP/big.txt" || true
+            head -80 "$RUNNER_TEMP/big.txt"
+            echo "== same name and size, more than once"
+            awk -F'\t' '{n=split($2,p,"/"); k=$1" "p[n]; c[k]++; s[k]=$1} END {for (k in c) if (c[k]>1) printf "%d\t%d\t%s\n", s[k]*(c[k]-1)/1048576, c[k], k}' "$RUNNER_TEMP/big.txt" | sort -rn | head -40
             echo "== linked or copied"
             for base in /c/bz/*/; do
               [ -d "$base/external" ] || continue

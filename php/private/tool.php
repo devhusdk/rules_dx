@@ -470,7 +470,7 @@ function package(array $args): void
     }
 }
 
-function reuseRunningLoader(string $file, string $suffix): void
+function prepareLoader(string $file, string $suffix): void
 {
     $source = (string) file_get_contents($file);
     $require = "require_once __DIR__ . '/composer/autoload_real.php';\n";
@@ -486,7 +486,48 @@ function reuseRunningLoader(string $file, string $suffix): void
         "', false)) {\n    return " .
         $class .
         "::getLoader();\n}\n\n";
-    writeFile($file, str_replace($require, $guard . $require, $source));
+    $return = "return " . $class . "::getLoader();\n";
+    if (!str_ends_with($source, $return)) {
+        fail("composer wrote an autoload.php that does not end in " . $return);
+    }
+    $source = substr($source, 0, -strlen($return));
+    writeFile(
+        $file,
+        str_replace($require, $guard . $require, $source) .
+            <<<'PHP'
+            return (static function (\Composer\Autoload\ClassLoader $loader) {
+                if (DIRECTORY_SEPARATOR !== '\\') {
+                    return $loader;
+                }
+                // Why: on Windows without symlinks a vendor folder is a junction to a
+                // junction. An autoloaded file keeps the path behind the first, and
+                // include_once of the same file follows both and declares it again.
+                $folders = [];
+                $classes = [];
+                foreach ($loader->getClassMap() as $class => $path) {
+                    if (preg_match('~^(.+/\.\./[^/]+/[^/]+)(/.+)$~', $path, $parts) !== 1) {
+                        continue;
+                    }
+                    [, $folder, $rest] = $parts;
+                    if (!isset($folders[$folder])) {
+                        $next = $folder;
+                        do {
+                            $last = $next;
+                            $next = realpath($last) ?: $last;
+                        } while ($next !== $last);
+                        $folders[$folder] = $next;
+                    }
+                    $classes[$class] = $folders[$folder] . $rest;
+                }
+                $loader->addClassMap($classes);
+
+                return $loader;
+            })(
+            PHP
+            .
+            $class .
+            "::getLoader());\n",
+    );
 }
 
 function stageAutoloader(string $work, string $out): void
@@ -735,7 +776,7 @@ function autoload(array $args): void
         removeTree($work);
         fail("composer dump-autoload failed:\n" . trim($output));
     }
-    reuseRunningLoader($work . "/vendor/autoload.php", $suffix);
+    prepareLoader($work . "/vendor/autoload.php", $suffix);
     stageAutoloader($work, $out);
     foreach ($data as $target => $path) {
         stage($path, $out . "/" . $target);

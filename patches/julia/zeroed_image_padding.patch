@@ -1,4 +1,4 @@
-Upstream: held (JuliaLang/julia)
+Upstream: JuliaLang/julia#65950
 Why: Zeroes the padding of the structs that an image stores inline: in an array, in another struct, or as a constant in the compressed IR of a method. Compiled code copies those bytes from its stack, so they can hold addresses and leftovers that depend on timing.
 --- a/src/ircode.c
 +++ b/src/ircode.c

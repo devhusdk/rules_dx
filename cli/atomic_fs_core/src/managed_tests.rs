@@ -41,11 +41,20 @@ fn hard_file_pointer_resolves_relative_targets_without_a_symlink() {
     scratch.close().expect("cleanup");
 }
 
+#[cfg(windows)]
+const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+
 fn symlink_to_file(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
     return std::os::unix::fs::symlink(target, link);
     #[cfg(windows)]
-    return std::os::windows::fs::symlink_file(target, link);
+    return std::os::windows::fs::symlink_file(target, link).or_else(|error| {
+        if error.raw_os_error() != Some(ERROR_PRIVILEGE_NOT_HELD) {
+            return Err(error);
+        }
+        let parent = link.parent().ok_or(error)?;
+        fs::hard_link(parent.join(target), link)
+    });
 }
 
 #[test]

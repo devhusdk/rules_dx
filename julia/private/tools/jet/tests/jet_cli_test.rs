@@ -244,7 +244,8 @@ mod tests {
             fs::read_to_string(&evaluated).unwrap()
         };
         let compiled = check(&build, "yes", &build.join("dx-jet/rf"));
-        fs::rename(build.join("dx-jet"), moved.join("dx-jet")).unwrap();
+        dx_testing::copy_tree(&build.join("dx-jet"), &moved.join("dx-jet"));
+        fs::remove_dir_all(&build).unwrap();
         let reused = check(&moved, "existing", &moved);
         assert_eq!(reused, compiled);
     }

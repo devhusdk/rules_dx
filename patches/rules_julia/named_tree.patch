@@ -1,0 +1,25 @@
+Upstream: held (periareon/rules_julia)
+Why: where the tree cannot be anchored the baked @__DIR__ is a dead path, so the path itself says to use pkgdir
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -142,14 +142,17 @@
+ function install_beside(manifest::String, output::String)
+     launcher = dirname(dirname(Sys.BINDIR))
+     dir = !isfile(lock_path(launcher)) ? dirname(output) : joinpath(launcher, "out")
+-    tree = joinpath(dir, basename(output) * ".tree")
+-    rm(tree; force = true, recursive = true)
++    root = basename(output) * ".tree"
++    tree = joinpath(dir, root, UNANCHORED_HINT)
++    rm(joinpath(dir, root); force = true, recursive = true)
+     mkpath(tree)
+     install_tree(manifest, tree)
+     cd(dir)
+-    return stable_path(basename(tree))
++    return stable_path(joinpath(root, UNANCHORED_HINT))
+ end
+ 
++const UNANCHORED_HINT = "use-pkgdir(@__MODULE__)"
++
+ """
+     fixed_slug!(compiled)
+ 

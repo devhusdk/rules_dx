@@ -41,6 +41,7 @@ php_binary(
     main = "Answer.php",
     tags = [
         "manual",
+        "negative-fixture",
         "no-typecheck",
     ],
 )

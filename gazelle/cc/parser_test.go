@@ -257,7 +257,7 @@ func TestLexSourceSharedWalk(t *testing.T) {
 	}
 }
 
-func TestParseSystemIncludesGuards(t *testing.T) {
+func TestParseSystemIncludesConditions(t *testing.T) {
 	in := `#ifndef DEMO_H
 #define DEMO_H
 #include <stdio.h>
@@ -281,10 +281,10 @@ const char* s = R"(
 `
 	want := []SystemInclude{
 		{Path: "stdio.h"},
-		{Path: "android/log.h", Guarded: true},
-		{Path: "android/else.h", Guarded: true},
-		{Path: "foo.h"},
-		{Path: "android/elif.h", Guarded: true},
+		{Path: "android/log.h", Conditional: true},
+		{Path: "android/else.h", Conditional: true},
+		{Path: "foo.h", Conditional: true},
+		{Path: "android/elif.h", Conditional: true},
 		{Path: "android/native_activity.h"},
 	}
 	for name, src := range map[string]string{"parsed": in, "scanned": in + "char c = 'a\n"} {

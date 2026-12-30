@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_jsonc_lint_fail
+capability LINT
+stages 1
+stage biome classes=jsonc sources=matrix/jsonc_dup.jsonc
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING biome lint/suspicious/noDuplicateObjectKeys matrix/jsonc_dup.jsonc 14 17 fixable=false "The key a was already declared."
+terminal 1
+terminal WARNING biome lint/suspicious/noDuplicateObjectKeys matrix/jsonc_dup.jsonc 14 17 fixable=false "The key a was already declared."
+replacements 0

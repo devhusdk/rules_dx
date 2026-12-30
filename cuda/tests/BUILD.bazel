@@ -250,8 +250,7 @@ rust_test(
         "DX_CUDA_BINARY": "$(rootpath //cuda/tests/fixtures/cublas:cublas_app)",
         "DX_CUDA_MAJOR": CUDA_VERSION.split(".")[0],
     },
-    # Why: asserts ELF sonames and .a archives; Windows is untested (#23349).
-    target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
     deps = [
         "//tools/testing/image:dx_testing_image",
     ],

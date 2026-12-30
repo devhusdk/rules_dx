@@ -19,7 +19,7 @@ load("//cmake:defs.bzl", "cmake_library")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "starlark_test")
 load("//csharp:defs.bzl", "csharp_bench", "csharp_binary", "csharp_fuzz_test", "csharp_library", "csharp_test")
 load("//csharp:proto.bzl", "csharp_proto_library")
-load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_test")
+load("//cuda:defs.bzl", "cuda_bench", "cuda_binary", "cuda_library", "cuda_objects", "cuda_test")
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
 load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_fuzz_test", "dart_library", "dart_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
@@ -134,6 +134,7 @@ ENTRY_MACROS = {
     "csharp_library": _takes(csharp_library, srcs = ["A.cs"]),
     "csharp_proto_library": _takes(csharp_proto_library, proto = ":a_proto", deps = [":a"]),
     "csharp_test": _takes(csharp_test, srcs = ["A.cs"]),
+    "cuda_bench": _takes(cuda_bench, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.cu"], gpu_archs = ["sm_89"]),
     "cuda_binary": _takes(cuda_binary, variants = [".debug_symbols"], srcs = ["a.cc"], gpu_archs = ["sm_89"]),
     "cuda_library": _takes(cuda_library, srcs = ["a.cu"], gpu_archs = ["sm_89"]),
     "cuda_objects": _takes(cuda_objects, srcs = ["a.cu"], gpu_archs = ["sm_89"]),

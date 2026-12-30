@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_typescript_format_fail
+capability FORMAT
+stages 1
+stage biome classes=typescript sources=matrix/typescript_dirty.ts
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING biome - matrix/typescript_dirty.ts - - fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/typescript_dirty.ts 21 41 "): number {\n\treturn 1;\n"

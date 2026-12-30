@@ -434,7 +434,7 @@ mod tests {
     }
 
     fn calls(fx: &Fixture) -> String {
-        fs::read_to_string(fx.dir.path().join("calls.txt")).unwrap_or_default()
+        dx_testing::read_if_present(&fx.dir.path().join("calls.txt")).unwrap_or_default()
     }
 
     #[test]

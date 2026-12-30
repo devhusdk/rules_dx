@@ -3,7 +3,7 @@
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary")
 load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
-load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//cli/launcher:defs.bzl", "ImageLaunchInfo", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:entry.bzl", "dx_rejection", "dx_require_plain_list", "dx_require_srcs")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test", "dx_public_tags")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
@@ -24,7 +24,7 @@ load(":ct.bzl", _ct_test = "ct_test")
 load(":escript.bzl", _escript_archive = "escript_archive")
 load(":eunit.bzl", _eunit_test = "eunit_test")
 load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_priv", "release_priv_path", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
-load(":launch.bzl", "otp_launch_descriptor")
+load(":launch.bzl", "escript_image_lines", "otp_launch_descriptor")
 load(":xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 
 visibility("public")
@@ -129,6 +129,10 @@ def _escript_binary_impl(ctx):
     runfiles = launcher_runfiles.merge_all([ctx.runfiles([archive]), erlang_runfiles] + data_runfiles)
     return [
         DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
+        ImageLaunchInfo(
+            interpreter = otp_root + "/bin/escript",
+            lines = escript_image_lines(otp_root, version_key, archive_key),
+        ),
         dx_run_environment(ctx, None),
         coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"], dependency_attributes = ["upstream"]),
         dx_quality_sources(ctx.files.srcs, ERLANG_SOURCE_SPECS, str(ctx.label)),

@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
@@ -54,12 +56,72 @@ func includePaths(pkg string, r *rule.Rule, headers []string) []string {
 
 const stripIncludePrefix = "strip_include_prefix"
 
-func setIncludeRoot(file *rule.File, rel string, r *rule.Rule) {
-	root := includeRoot(rel)
-	if root == "" || r.Attr("hdrs") == nil || common.ExistingRule(file, r.Kind(), r.Name()) != nil {
+func setIncludeRoot(args language.GenerateArgs, rep common.Reporter, r *rule.Rule) {
+	if r.Attr("hdrs") == nil || common.ExistingRule(args.File, r.Kind(), r.Name()) != nil {
 		return
 	}
-	r.SetAttr(stripIncludePrefix, root)
+	root := includeRoot(args.Rel)
+	if root == "" {
+		root = namedIncludeRoot(args, rep)
+	}
+	if root != "" {
+		r.SetAttr(stripIncludePrefix, root)
+	}
+}
+
+func namedIncludeRoot(args language.GenerateArgs, rep common.Reporter) string {
+	parent := path.Dir(args.Rel)
+	if args.Config == nil || args.Rel == "" || parent == "." {
+		return ""
+	}
+	return common.Cached(args.Config, "include root", parent, func() string {
+		named, err := childrenNameThemselves(args.Config.RepoRoot, parent)
+		if err != nil {
+			common.FailRead(rep.Fail, languageName, args.Rel, parent, err)
+		}
+		if !named {
+			return ""
+		}
+		return "/" + parent
+	})
+}
+
+func childrenNameThemselves(repoRoot, parent string) (bool, error) {
+	at := func(file string) string { return filepath.Join(repoRoot, filepath.FromSlash(file)) }
+	isFile := func(file string) bool {
+		info, err := os.Stat(at(file))
+		return err == nil && info.Mode().IsRegular()
+	}
+	children, err := os.ReadDir(at(parent))
+	if err != nil {
+		return false, err
+	}
+	for _, child := range children {
+		if !child.IsDir() {
+			continue
+		}
+		dir := path.Join(parent, child.Name())
+		files, listErr := os.ReadDir(at(dir))
+		if listErr != nil {
+			return false, listErr
+		}
+		for _, file := range files {
+			if !file.Type().IsRegular() || !IsHeader(file.Name()) && !IsSource(file.Name()) {
+				continue
+			}
+			content, readErr := common.ReadOptional(at(path.Join(dir, file.Name())))
+			if readErr != nil {
+				return false, readErr
+			}
+			parsed := lex(content)
+			if slices.ContainsFunc(slices.Concat(parsed.quoted, parsed.systemPaths()), func(include string) bool {
+				return strings.HasPrefix(include, child.Name()+"/") && isFile(path.Join(parent, include)) && !isFile(path.Join(dir, include)) && !isFile(include)
+			}) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 func includeRoot(rel string) string {

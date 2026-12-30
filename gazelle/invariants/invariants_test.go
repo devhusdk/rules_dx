@@ -2,7 +2,9 @@ package invariants
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -23,9 +25,27 @@ const (
 	marker       = "//hand/written:marker"
 	markerTag    = "hand-written"
 	renameSuffix = "_renamed"
+	listing      = "DX_GENERATE_LIST_UNRESOLVED=1"
 )
 
 var dependencyAttrs = []string{"deps", "runtime_deps", "exports"}
+
+type refusal struct {
+	Reason string
+	Says   string
+	Steps  map[string][]string
+}
+
+type staleReference struct {
+	Issue  int
+	Listed bool
+	Steps  map[string][]string
+}
+
+type expectation struct {
+	refused map[string]refusal
+	stale   map[string]staleReference
+}
 
 type testCase struct {
 	name  string
@@ -37,6 +57,102 @@ type testCase struct {
 type workspace struct {
 	gazelle string
 	args    []string
+}
+
+type steps struct {
+	name     string
+	expected expectation
+	lines    []string
+	refusals map[string]bool
+	stale    map[string]bool
+}
+
+func loadExpected(t *testing.T) map[string]expectation {
+	file := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), "gazelle", "invariants", "expected_failures.json")
+	content, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed struct {
+		Refusals []refusal
+		Stale    []staleReference
+	}
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.DisallowUnknownFields()
+	if err = decoder.Decode(&listed); err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]expectation{}
+	of := func(name string) expectation {
+		if _, ok := found[name]; !ok {
+			found[name] = expectation{refused: map[string]refusal{}, stale: map[string]staleReference{}}
+		}
+		return found[name]
+	}
+	for _, entry := range listed.Refusals {
+		for name, steps := range entry.Steps {
+			for _, step := range steps {
+				of(name).refused[step] = entry
+			}
+		}
+	}
+	for _, entry := range listed.Stale {
+		for name, steps := range entry.Steps {
+			for _, step := range steps {
+				of(name).stale[step] = entry
+			}
+		}
+	}
+	return found
+}
+
+func (s *steps) ran(step string) {
+	s.lines = append(s.lines, "ran     "+step)
+}
+
+func (s *steps) skipped(step, why string) {
+	s.lines = append(s.lines, "skipped "+step+": "+why)
+}
+
+func (s *steps) refused(t *testing.T, step, output string, err error) {
+	entry, listed := s.expected.refused[step]
+	s.refusals[step] = true
+	if !listed || !strings.Contains(output, entry.Says) {
+		t.Errorf("[%s] %s: gazelle failed: %v\n%s", s.name, step, err, output)
+		s.skipped(step, "gazelle failed unexpectedly")
+		return
+	}
+	s.skipped(step, "gazelle refuses: "+entry.Reason)
+}
+
+func (s *steps) checked(t *testing.T, step string, listed bool, problems []string) {
+	entry, known := s.expected.stale[step]
+	if known && entry.Listed != listed {
+		t.Errorf("[%s] %s needs %s: %t, listed with #%d as %t", s.name, step, listing, listed, entry.Issue, entry.Listed)
+	}
+	switch {
+	case !known:
+		for _, problem := range problems {
+			t.Errorf("[%s] %s: %s", s.name, step, problem)
+		}
+	case len(problems) > 0:
+		s.stale[step] = true
+		s.lines = append(s.lines, fmt.Sprintf("known   %s: #%d: %s", step, entry.Issue, strings.Join(problems, "; ")))
+	}
+}
+
+func (s *steps) finish(t *testing.T) {
+	for _, step := range slices.Sorted(maps.Keys(s.expected.refused)) {
+		if !s.refusals[step] {
+			t.Errorf("[%s] %s is listed as refused but was not", s.name, step)
+		}
+	}
+	for _, step := range slices.Sorted(maps.Keys(s.expected.stale)) {
+		if !s.stale[step] {
+			t.Errorf("[%s] %s is listed with #%d but leaves no stale reference", s.name, step, s.expected.stale[step].Issue)
+		}
+	}
+	t.Logf("%s\n%s", s.name, strings.Join(s.lines, "\n"))
 }
 
 type target struct {
@@ -130,7 +246,7 @@ func isBuildFile(file string) bool {
 	return base == "BUILD" || base == "BUILD.bazel"
 }
 
-func (w workspace) run(t *testing.T, files map[string]string) (map[string]string, string, error) {
+func (w workspace) run(t *testing.T, files map[string]string, env ...string) (map[string]string, string, error) {
 	dir := t.TempDir()
 	for file, content := range files {
 		full := filepath.Join(dir, filepath.FromSlash(file))
@@ -145,7 +261,7 @@ func (w workspace) run(t *testing.T, files map[string]string) (map[string]string
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &output
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "BUILD_WORKSPACE_DIRECTORY="+dir)
+	cmd.Env = append(append(os.Environ(), "BUILD_WORKSPACE_DIRECTORY="+dir), env...)
 	runErr := cmd.Run()
 	var exit *exec.ExitError
 	if runErr != nil && !errors.As(runErr, &exit) {
@@ -282,7 +398,16 @@ func reported(output string, at target) bool {
 	return strings.Contains(output, `"`+at.name+`" in `+path.Join(at.pkg, "BUILD"))
 }
 
-func checkGone(t *testing.T, change, file, output string, written, before, after map[target]*build.Rule) {
+func unchanged(t *testing.T, step string, before, after map[string]string) {
+	for _, file := range slices.Sorted(maps.Keys(merged(before, after))) {
+		if isBuildFile(file) && before[file] != after[file] {
+			t.Errorf("%s: gazelle failed and still changed %s from\n%s\nto\n%s", step, file, before[file], after[file])
+		}
+	}
+}
+
+func staleReferences(file, output string, written, before, after map[target]*build.Rule) []string {
+	var problems []string
 	for _, at := range sortedTargets(after) {
 		rule := after[at]
 		if _, byHand := written[at]; byHand || reported(output, at) {
@@ -291,29 +416,34 @@ func checkGone(t *testing.T, change, file, output string, written, before, after
 		for _, key := range rule.AttrKeys() {
 			for _, value := range literals(rule.Attr(key)) {
 				if key != "name" && references(at.pkg, value, file) {
-					t.Errorf("%s: //%s:%s still names it in %s", change, at.pkg, at.name, key)
+					problems = append(problems, fmt.Sprintf("//%s:%s still names it in %s", at.pkg, at.name, key))
 				}
 				dep, local := localTarget(at.pkg, value)
 				if !local || !slices.Contains(dependencyAttrs, key) {
 					continue
 				}
 				if _, existed := before[dep]; existed && after[dep] == nil {
-					t.Errorf("%s: //%s:%s still depends on the removed %s", change, at.pkg, at.name, value)
+					problems = append(problems, fmt.Sprintf("//%s:%s still depends on the removed %s", at.pkg, at.name, value))
 				}
 			}
 		}
 	}
+	return problems
 }
 
-func checkCase(t *testing.T, gazelle string, c testCase) {
+func checkCase(t *testing.T, gazelle string, c testCase, expected expectation) {
+	done := &steps{name: c.name, expected: expected, refusals: map[string]bool{}, stale: map[string]bool{}}
+	defer done.finish(t)
 	w := workspace{gazelle: gazelle, args: c.args}
 	builds, output, err := w.run(t, c.files)
 	if err != nil {
 		if c.fails {
+			done.skipped("every step", "the case declares a non-zero exit code")
 			return
 		}
 		t.Fatalf("first run: %v\n%s", err, output)
 	}
+	done.ran("first run")
 	settled := merged(c.files, builds)
 	written := map[string]string{}
 	for file, content := range c.files {
@@ -328,6 +458,7 @@ func checkCase(t *testing.T, gazelle string, c testCase) {
 	if err != nil {
 		t.Fatalf("second run: %v\n%s", err, output)
 	}
+	done.ran("second run")
 	for _, file := range slices.Sorted(maps.Keys(merged(builds, again))) {
 		if builds[file] != again[file] {
 			t.Errorf("second run changed %s from\n%s\nto\n%s", file, builds[file], again[file])
@@ -339,6 +470,7 @@ func checkCase(t *testing.T, gazelle string, c testCase) {
 	if err != nil {
 		t.Fatalf("run after hand edits: %v\n%s", err, output)
 	}
+	done.ran("run after hand edits")
 	survived := rules(t, kept)
 	for at, values := range added {
 		var all []string
@@ -357,7 +489,11 @@ func checkCase(t *testing.T, gazelle string, c testCase) {
 	for _, file := range slices.Sorted(maps.Keys(c.files)) {
 		content := c.files[file]
 		base := path.Base(file)
-		if isBuildFile(file) || base == "WORKSPACE" || base == "MODULE.bazel" || !utf8.ValidString(content) {
+		if isBuildFile(file) || base == "WORKSPACE" || base == "MODULE.bazel" {
+			continue
+		}
+		if !utf8.ValidString(content) {
+			done.skipped("damaging, deleting and renaming "+file, "not text")
 			continue
 		}
 		named := false
@@ -369,16 +505,20 @@ func checkCase(t *testing.T, gazelle string, c testCase) {
 			}
 		}
 
-		for where, mangled := range map[string]string{
-			"start": "\")]}>{[(<<< '''\n" + content,
-			"end":   content + "\n\")]}>{[(<<< '''\n",
+		for _, damage := range []struct{ where, content string }{
+			{"start", "\")]}>{[(<<< '''\n" + content},
+			{"end", content + "\n\")]}>{[(<<< '''\n"},
 		} {
+			step := "syntax error at the " + damage.where + " of " + file
 			damaged := maps.Clone(settled)
-			damaged[file] = mangled
+			damaged[file] = damage.content
 			after, _, runErr := w.run(t, damaged)
 			if runErr != nil {
+				unchanged(t, "["+c.name+"] "+step, damaged, after)
+				done.ran(step + " (refused, no BUILD file changed)")
 				continue
 			}
+			done.ran(step)
 			rerun := rules(t, after)
 			for _, at := range sortedTargets(generated) {
 				for _, key := range dependencyAttrs {
@@ -388,7 +528,7 @@ func checkCase(t *testing.T, gazelle string, c testCase) {
 					}
 					for _, dep := range literals(generated[at].Attr(key)) {
 						if !slices.Contains(now, dep) {
-							t.Errorf("["+c.name+"] syntax error at the %s of %s: //%s:%s lost %s from %s", where, file, at.pkg, at.name, dep, key)
+							t.Errorf("["+c.name+"] %s: //%s:%s lost %s from %s", step, at.pkg, at.name, dep, key)
 						}
 					}
 				}
@@ -396,20 +536,35 @@ func checkCase(t *testing.T, gazelle string, c testCase) {
 		}
 
 		if !named {
+			done.skipped("deleting and renaming "+file, "no generated rule names it")
 			continue
 		}
 		ext := path.Ext(file)
 		renamed := maps.Clone(without(settled, file))
 		renamed[strings.TrimSuffix(file, ext)+renameSuffix+ext] = content
-		for change, files := range map[string]map[string]string{
-			"deleting " + file: without(settled, file),
-			"renaming " + file: renamed,
+		for _, change := range []struct {
+			step  string
+			files map[string]string
+		}{
+			{"deleting " + file, without(settled, file)},
+			{"renaming " + file, renamed},
 		} {
-			after, said, runErr := w.run(t, files)
+			after, said, runErr := w.run(t, change.files)
+			step := change.step
 			if runErr != nil {
-				continue
+				unchanged(t, "["+c.name+"] "+step, change.files, after)
+				var listed string
+				var listErr error
+				after, listed, listErr = w.run(t, change.files, listing)
+				if listErr != nil {
+					done.refused(t, change.step, listed, listErr)
+					continue
+				}
+				step += " (unresolved imports listed)"
+				said += listed
 			}
-			checkGone(t, "["+c.name+"] "+change, file, said, byHand, generated, rules(t, after))
+			done.ran(step)
+			done.checked(t, change.step, runErr != nil, staleReferences(file, said, byHand, generated, rules(t, after)))
 		}
 	}
 }
@@ -419,10 +574,17 @@ func TestInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range loadCases(t) {
+	expected := loadExpected(t)
+	cases := loadCases(t)
+	for name := range expected {
+		if !slices.ContainsFunc(cases, func(c testCase) bool { return c.name == name }) {
+			t.Errorf("expected_failures.json names the unknown case %s", name)
+		}
+	}
+	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			checkCase(t, gazelle, c)
+			checkCase(t, gazelle, c, expected[c.name])
 		})
 	}
 }

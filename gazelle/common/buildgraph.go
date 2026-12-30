@@ -342,9 +342,31 @@ func (g *buildGraph) reachable(starts map[label.Label]bool) []label.Label {
 	return out
 }
 
-func (g *buildGraph) withoutCycles(c *config.Config, from label.Label, deps []string) []string {
+type CycleBorrower func(members []label.Label) bool
+
+func (g *buildGraph) cycleThrough(start, self label.Label) (members, outside []label.Label) {
+	order := func(a, b label.Label) int { return strings.Compare(a.String(), b.String()) }
+	for _, node := range g.reachable(map[label.Label]bool{start: true}) {
+		if node != self && g.reaches(node, self, map[label.Label]bool{}) {
+			members = append(members, node)
+		}
+	}
+	for _, member := range members {
+		for _, dep := range g.edges[member] {
+			if !slices.Contains(outside, dep) && !g.reaches(dep, self, map[label.Label]bool{}) {
+				outside = append(outside, dep)
+			}
+		}
+	}
+	slices.SortFunc(members, order)
+	slices.SortFunc(outside, order)
+	return members, outside
+}
+
+func (g *buildGraph) withoutCycles(c *config.Config, from label.Label, deps []string, borrow CycleBorrower) []string {
 	self := inRepo(from)
 	passed := make(map[label.Label]bool)
+	var borrowed []label.Label
 	kept := slices.DeleteFunc(slices.Clone(deps), func(dep string) bool {
 		target := CanonicalLabel(from, dep)
 		if !slices.ContainsFunc(g.actual(target), func(l label.Label) bool { return l != self }) {
@@ -354,12 +376,24 @@ func (g *buildGraph) withoutCycles(c *config.Config, from label.Label, deps []st
 			return false
 		}
 		passed = make(map[label.Label]bool)
+		if borrow != nil {
+			if members, outside := g.cycleThrough(inRepo(target), self); borrow(members) {
+				borrowed = append(borrowed, outside...)
+				return true
+			}
+		}
 		depNotices.add(BuildNotice{Path: BuildFilePath(c, from.Pkg), Message: fmt.Sprintf(
 			"%[1]s needs %[2]s, but %[2]s already depends on %[1]s, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third",
 			self, target,
 		)})
 		return true
 	})
+	for _, dep := range borrowed {
+		if written := dep.Rel(from.Repo, from.Pkg).String(); !slices.ContainsFunc(kept, func(held string) bool { return CanonicalLabel(from, held) == CanonicalLabel(from, written) }) {
+			kept = append(kept, written)
+		}
+	}
+	slices.Sort(kept)
 	g.add(from, kept)
 	return kept
 }

@@ -16,6 +16,7 @@ load(":mode_tests.bzl", "zig_cache_dirs_test", "zig_macos_links_tests", "zig_mod
 load(":opt_files.bzl", "opt_files")
 load(":resolution_tests.bzl", "zig_resolution_tests")
 load(":skip_notes_tests.bzl", "zig_skip_notes_tests")
+load(":translate_c_cache.bzl", "translate_c_cache")
 load(":typecheck_outputs.bzl", "typecheck_outputs")
 
 package(default_visibility = ["//visibility:private"])
@@ -238,6 +239,20 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+translate_c_cache(
+    name = "resolved_translate_c_cache",
+    testonly = True,
+)
+
+rust_test(
+    name = "translate_c_cache_test",
+    size = "small",
+    srcs = ["translate_c_cache_test.rs"],
+    data = [":resolved_translate_c_cache"],
+    env = {"TRANSLATE_C_CACHE": "$(rlocationpath :resolved_translate_c_cache)"},
+    deps = ["//tools/testing:dx_testing"],
+)
+
 zig_shared_configuration_test(
     name = "binary_shared_configuration_test",
     size = "small",
@@ -356,6 +371,7 @@ starlark_library(
         "opt_files.bzl",
         "resolution_tests.bzl",
         "skip_notes_tests.bzl",
+        "translate_c_cache.bzl",
         "translate_c_tests.bzl",
         "typecheck_outputs.bzl",
     ],

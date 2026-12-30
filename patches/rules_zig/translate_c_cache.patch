@@ -1,5 +1,5 @@
 Upstream: held (hermeticbuild/rules_zig)
-Why: translate-c compiles its translator on every run with an empty cache, 40 to 90 seconds, so the toolchain builds that cache once for all configurations
+Why: translate-c compiles its translator on every run with an empty cache, 40 to 90 seconds, so the toolchain builds that cache once for all configurations; it keeps the tool and a manifest without inode or mtime, so another machine builds the same bytes
 
 diff --git a/zig/private/common/translate_c.bzl b/zig/private/common/translate_c.bzl
 --- a/zig/private/common/translate_c.bzl
@@ -68,7 +68,7 @@ diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/provider
 diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
 --- a/zig/private/zig_toolchain.bzl
 +++ b/zig/private/zig_toolchain.bzl
-@@ -159,6 +159,27 @@ def _validate_zig_version(ctx, *, zig_exe, tools, zig_version):
+@@ -159,6 +159,45 @@ def _validate_zig_version(ctx, *, zig_exe, tools, zig_version):
      )
      return output
  
@@ -87,7 +87,25 @@ diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
 +        tools = [zig_exe],
 +        arguments = [args],
 +        execution_requirements = {"supports-path-mapping": "1"},
-+        command = 'ZIG_GLOBAL_CACHE_DIR="$4" ZIG_LOCAL_CACHE_DIR="$4" "$1" translate-c --zig-lib-dir "$2" -target x86_64-freestanding-none "$3" > /dev/null',
++        command = "\n".join([
++            "set -eu",
++            'ZIG_GLOBAL_CACHE_DIR="$4" ZIG_LOCAL_CACHE_DIR="$4" "$1" translate-c --zig-lib-dir "$2" -target x86_64-freestanding-none "$3" > /dev/null',
++            'rm -rf "$4/z" "$4/tmp" "$4/h/timestamp"',
++            'for o in "$4"/o/*; do',
++            '  if [ -e "$o/translate-c" ] || [ -e "$o/translate-c.exe" ]; then',
++            '    for f in "$o"/*; do case "$f" in */translate-c | */translate-c.exe) ;; *) rm -rf "$f" ;; esac; done',
++            "  else",
++            '    rm -rf "$o"',
++            "  fi",
++            "done",
++            'for m in "$4"/h/*; do',
++            '  if ! grep -qa "translate-c.main[.]zig" "$m"; then rm "$m"; continue; fi',
++            "  offsets=$(od -An -v -tu1 \"$m\" | awk '{ for (f = 1; f <= NF; f++) b[n++] = $f } END { for (i = 0; i + 41 < n; i = j + 1) { for (j = i + 41; j < n && b[j] != 0; j++); if (j == n) exit 1; at[k++] = i + 8 } if (i != n - 1) exit 1; for (e = 0; e < k; e++) print at[e] }')",
++            "  for at in $offsets; do",
++            '    dd if=/dev/zero of="$m" bs=1 seek="$at" count=16 conv=notrunc 2> /dev/null',
++            "  done",
++            "done",
++        ]),
 +        mnemonic = "ZigTranslateCCache",
 +        progress_message = "build the Zig translate-c tool for toolchain %{label}",
 +    )

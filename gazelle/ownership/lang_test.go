@@ -357,7 +357,15 @@ func TestTheBuildFileIsListedLikeOtherFiles(t *testing.T) {
 			}
 			args := fixture.Args(t, "pkg", files, []string{"BUILD.bazel", "defs.bzl"})
 			if tc.linked {
-				linktest.Link(t, filepath.Join("..", "shared", "BUILD.bazel"), filepath.Join(args.Dir, "BUILD.bazel"))
+				build := filepath.Join(args.Dir, "BUILD.bazel")
+				linktest.Link(t, filepath.Join("..", "shared", "BUILD.bazel"), build)
+				info, err := os.Lstat(build)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if info.Mode().IsRegular() {
+					tc.want = []string{"BUILD.bazel", "defs.bzl"}
+				}
 			}
 			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, nil)
 			if err != nil {

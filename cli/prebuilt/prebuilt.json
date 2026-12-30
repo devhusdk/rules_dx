@@ -230,9 +230,12 @@
 			}
 		},
 		"source_files": {
-			"release": "prebuilt-source_files-b3edc6c59573",
+			"fingerprint": {
+				"any": "084c2fd1cc533da13901489303ffb33c4389f8b6a646789c89dc8567499cd654"
+			},
+			"release": "prebuilt-source_files-f24456b18451",
 			"sha256": {
-				"any": "7d614d7146c5dd04dc3f2bc7ba5580f15f7ea47649c6f969249c614194f02d0d"
+				"any": "fc4f176fa667f2c2d1872932d3c8a748d68c955e5330704ec6237c05820672db"
 			}
 		},
 		"taplo": {

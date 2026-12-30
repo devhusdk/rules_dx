@@ -6,8 +6,11 @@ data = json.load(open(dump, encoding="utf-8"))
 acts = {}
 for a in data["actions"]:
     out = a["arguments"][a["arguments"].index("-o") + 1]
-    if out.endswith(("/greet.obj", "/scale.rdc.obj", "/scale_upstream_dlink.rdc.obj")):
-        acts.setdefault(out.rsplit("/", 1)[1], a)
+    name = out.rsplit("/", 1)[1].replace(".pic.obj", ".obj")
+    missing = [x for x in a["arguments"] if x.endswith(".obj") and x != out and not x.startswith("-") and not os.path.exists(x)]
+    if name in ("greet.obj", "scale.rdc.obj", "scale_upstream_dlink.rdc.obj") and not missing:
+        acts.setdefault(name, a)
+print("found", sorted(acts))
 
 def run(tag, a, extra=(), sub=None, env2=None, ccbin=None, show=False):
     args = list(a["arguments"])

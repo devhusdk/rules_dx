@@ -1,0 +1,35 @@
+name: pytest-config-tmp
+on:
+  push:
+    branches: [claude/pytest-config-windows-tmp]
+    paths: [.github/workflows/pytest-config-tmp.yml]
+permissions: {}
+jobs:
+  walk:
+    name: pytest config (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      MSYS2_ARG_CONV_EXCL: "//"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
+      - name: Test the pytest runner
+        run: |
+          if [[ -n ${BB_ARGS-} ]]; then printf 'common %s\n' "${BB_ARGS}" >>"$(cygpath -u "${USERPROFILE}")/.bazelrc"; fi
+          bazel test ${BAZEL_CONFIG} --test_output=all //python/tests:test_pytest_config //python/tests/pytest_named:all

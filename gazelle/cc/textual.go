@@ -17,6 +17,7 @@ import (
 
 const (
 	textualHdrs  = "textual_hdrs"
+	extraInputs  = "additional_compiler_inputs"
 	buildFile    = "BUILD"
 	bazelBuild   = "BUILD.bazel"
 	sourcesField = "srcs"
@@ -53,12 +54,36 @@ func inSubpackage(dir, name string) bool {
 	return false
 }
 
-func expandTextual(args language.GenerateArgs, parsed lexCache, content []byte) (files, imports []string) {
+func includedSource(args language.GenerateArgs, from, include string) (string, bool) {
+	if !IsSource(include) || !strings.HasPrefix(path.Join(from, include), "../") {
+		return "", false
+	}
+	target := path.Join(args.Rel, from, include)
+	if strings.HasPrefix(target, "../") {
+		return "", false
+	}
+	info, err := os.Stat(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(target)))
+	return target, err == nil && info.Mode().IsRegular()
+}
+
+func expandTextual(args language.GenerateArgs, parsed lexCache, content []byte) (files, imports, inputs []string) {
 	seen := make(map[string]bool)
 	var visit func(content []byte, from string)
 	visit = func(content []byte, from string) {
 		lex := parsed.get(content)
 		for _, include := range lex.resolvableIncludes(args.Config) {
+			if target, ok := includedSource(args, from, include); ok && slices.Contains(lex.quoted, include) {
+				input := includedLabel(target)
+				if !slices.Contains(inputs, input) {
+					inputs = append(inputs, input)
+					if nested, err := common.ReadSource(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(target))); err != nil {
+						common.ReportUnread(languageName, args.Rel, target, err)
+					} else {
+						visit(nested, path.Join(from, path.Dir(include)))
+					}
+				}
+				continue
+			}
 			if isTextual(include) {
 				file, ok := "", false
 				if slices.Contains(lex.quoted, include) {
@@ -86,27 +111,44 @@ func expandTextual(args language.GenerateArgs, parsed lexCache, content []byte) 
 	}
 	visit(content, ".")
 	slices.Sort(imports)
+	slices.Sort(inputs)
 	for file := range seen {
 		files = append(files, file)
 	}
 	slices.Sort(files)
-	return files, imports
+	return files, imports, inputs
 }
 
 func textualFiles(args language.GenerateArgs, parsed lexCache, contents map[string][]byte) []string {
 	var all []string
 	for _, content := range contents {
-		files, _ := expandTextual(args, parsed, content)
+		files, _, _ := expandTextual(args, parsed, content)
 		all = common.UnionStrings(all, files)
 	}
 	return all
 }
 
-func addTextualSources(args language.GenerateArgs, r *rule.Rule, parsed lexCache, content []byte) {
-	if files, _ := expandTextual(args, parsed, content); len(files) > 0 {
+func addIncludedSources(args language.GenerateArgs, r *rule.Rule, parsed lexCache, content []byte) {
+	files, _, inputs := expandTextual(args, parsed, content)
+	if len(files) > 0 {
 		r.SetAttr(sourcesField, common.UnionStrings(r.AttrStrings(sourcesField), files))
 	}
+	if len(inputs) > 0 {
+		r.SetAttr(extraInputs, common.UnionStrings(r.AttrStrings(extraInputs), inputs))
+	}
 }
+
+func setCompilerInputs(args language.GenerateArgs, r *rule.Rule, parsed lexCache, contents map[string][]byte) {
+	var all []string
+	for _, content := range contents {
+		_, _, inputs := expandTextual(args, parsed, content)
+		all = common.UnionStrings(all, inputs)
+	}
+	slices.Sort(all)
+	setListed(args, r, extraInputs, all, goneInput)
+}
+
+func goneInput(name string) bool { return strings.HasSuffix(name, includedSuffix) }
 
 func setTextualHeaders(args language.GenerateArgs, r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 	setListed(args, r, textualHdrs, textualFiles(args, parsed, contents), goneTextual(args))

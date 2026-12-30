@@ -171,7 +171,8 @@ platform_transition_filegroup(
 rust_test(
     name = "musl_library_runpath_test",
     srcs = ["library_runpath_test.rs"],
-    args = ["names_no_directory"],
+    # Why: a musl executable is static, so it loads no library from its runfiles.
+    args = ["--skip=cabal_executable"],
     crate_root = "library_runpath_test.rs",
     data = [
         ":musl_cabal_library",

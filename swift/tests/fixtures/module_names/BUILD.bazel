@@ -87,6 +87,18 @@ dx_hello_output_test(
 )
 
 swift_binary(
+    name = "snippet",
+    srcs = ["snippet.swift"],
+    features = ["swift.top_level_code"],
+)
+
+dx_hello_output_test(
+    name = "top_level_code_test",
+    binary = ":snippet",
+    expected = "top level",
+)
+
+swift_binary(
     name = "counter",
     srcs = ["count.swift"],
     module_name = "Counter",

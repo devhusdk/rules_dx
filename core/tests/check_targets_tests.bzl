@@ -119,6 +119,8 @@ _TAG_ERRORS = [
     ("a tool written with a hyphen", ["no-lint-clang-tidy"], "x: the tag no-lint-clang-tidy names no tool that dx knows; write the tool as dx lint prints it in [tool/rule], or use no-lint to skip every linter"),
     ("a tool with an underscore", ["no-lint-clang_tidy"], None),
     ("a tool that only formats", ["no-lint-rustfmt"], None),
+    ("the marker of a private target", ["dx:no-lint-pdm"], None),
+    ("a private binary", ["no-lint-pdm", "dx-public-bench", "dx-public-bench_bin"], "bench: the tag no-lint-pdm names no tool that dx knows; write the tool as dx lint prints it in [tool/rule], or use no-lint to skip every linter"),
     ("another tag", ["gpu"], None),
     ("no tags", None, None),
 ]

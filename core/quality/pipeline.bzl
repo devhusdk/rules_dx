@@ -8,7 +8,7 @@ _SKIP_TAGS = ["no-" + capability for capability in CAPABILITIES]
 
 _SKIP_LINTER_PREFIX = "no-lint-"
 
-_UPSTREAM_SKIP_PREFIX = "dx:"
+UPSTREAM_SKIP_PREFIX = "dx:"
 
 HAS_CHECKS_TAG = "dx-has-checks"
 
@@ -47,11 +47,11 @@ def resolve_pipeline(target_classes, direct_sources, capability, family_selectio
 def aspect_capability_blocked(rule_attr, capability):
     """Reports whether no-<capability> or its upstream marker blocks the aspect."""
     tags = getattr(rule_attr, "tags", [])
-    return ("no-" + capability) in tags or (_UPSTREAM_SKIP_PREFIX + "no-" + capability) in tags
+    return ("no-" + capability) in tags or (UPSTREAM_SKIP_PREFIX + "no-" + capability) in tags
 
 def skipped_linters(tags):
     """Returns the tool of each no-lint-<tool> tag, and of its upstream marker, in order and once."""
-    written = [tag.removeprefix(_UPSTREAM_SKIP_PREFIX) for tag in tags or []]
+    written = [tag.removeprefix(UPSTREAM_SKIP_PREFIX) for tag in tags or []]
     return list({tag.removeprefix(_SKIP_LINTER_PREFIX): True for tag in written if tag.startswith(_SKIP_LINTER_PREFIX)}.keys())
 
 def aspect_skipped_tools(rule_attr, capability):
@@ -76,7 +76,7 @@ def upstream_tags(tags):
     """Keeps user tags in order and rewrites no-<capability> and no-lint-<tool> into upstream markers."""
     if tags == None:
         return []
-    return [_UPSTREAM_SKIP_PREFIX + tag if tag in _SKIP_TAGS or tag.startswith(_SKIP_LINTER_PREFIX) else tag for tag in tags]
+    return [UPSTREAM_SKIP_PREFIX + tag if tag in _SKIP_TAGS or tag.startswith(_SKIP_LINTER_PREFIX) else tag for tag in tags]
 
 def aspect_direct_maps_or_error(direct_sources, what):
     """Splits provider sources into class/file/path maps, keeping main-repository files only; returns the error instead of failing."""

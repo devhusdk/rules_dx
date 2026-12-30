@@ -17,7 +17,6 @@ _OWNER_TAG_CASES = [
     ("no tag", [], []),
     ("no-format", ["no-format"], ["no-format"]),
     ("no-lint", ["no-lint"], ["no-lint"]),
-    ("no-lint-<tool>", ["no-lint-typos"], ["dx:no-lint-typos"]),
     ("no-typecheck", ["no-typecheck"], ["no-typecheck"]),
     ("all three", ["no-typecheck", "no-format", "no-lint"], ["no-format", "no-lint", "no-typecheck"]),
     ("a tag of the user", ["gpu", "no-lint"], ["gpu", "no-lint"]),

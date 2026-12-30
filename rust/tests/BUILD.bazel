@@ -451,7 +451,10 @@ rust_test(
         "PROCESS_WRAPPER": "$(rlocationpath @rules_rust//util/process_wrapper)",
     },
     toolchains = ["@rules_rust//rust/toolchain:current_clippy_toolchain"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 test_suite(

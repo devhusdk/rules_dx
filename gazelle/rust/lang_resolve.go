@@ -993,6 +993,16 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	for _, macro := range imports.macroDeps {
 		macros[common.CanonicalLabel(from, macro)] = true
 	}
+	if l.linksDevVariants(r) {
+		l.useDevVariants(from, deps, androidDeps)
+		l.useDevVariants(from, slices.Collect(maps.Values(platformDeps))...)
+		imports.macroDeps = slices.Clone(imports.macroDeps)
+		for i, macro := range imports.macroDeps {
+			variant := l.devVariantLabel(from, macro)
+			imports.macroDeps[i] = variant
+			macros[common.CanonicalLabel(from, variant)] = true
+		}
+	}
 	placed := func(dep string, set bool) bool { return itself(dep, set) || macros[common.CanonicalLabel(from, dep)] }
 	maps.DeleteFunc(deps, placed)
 	maps.DeleteFunc(androidDeps, placed)

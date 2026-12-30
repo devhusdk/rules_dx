@@ -1,5 +1,6 @@
 """Interpreted/file-family cohort matrix cells."""
 
+load("//core/quality:adapters.bzl", "CHECK_ONLY_CLASSES")
 load(":runner_matrix_tests.bzl", "matrix_case")
 
 visibility("private")
@@ -107,6 +108,108 @@ _HASKELL_MODULE = "core/quality/tests/fixtures/consumer_policy/haskell_module/"
 _PKL_MODULE = "core/quality/tests/fixtures/consumer_policy/pkl_module/"
 
 _TERRAFORM_MODULE = "core/quality/tests/fixtures/consumer_policy/terraform_module/"
+
+_TYPOS_FILES = {
+    "ansible": "playbook.yml",
+    "api_spec": "openapi.yaml",
+    "api_spec_ref": "components.yaml",
+    "asciidoc": "page.adoc",
+    "astro": "page.astro",
+    "avro": "record.avsc",
+    "bicep": "main.bicep",
+    "c": "main.c",
+    "capnp": "schema.capnp",
+    "cloudformation": "stack.template.yaml",
+    "cmake": "CMakeLists.txt",
+    "cpp": "main.cpp",
+    "csharp": "Program.cs",
+    "css": "site.css",
+    "cuda": "kernel.cu",
+    "cue": "schema.cue",
+    "d": "app.d",
+    "dart": "main.dart",
+    "dockerfile": "Dockerfile",
+    "elixir": "main.ex",
+    "erlang": "main.erl",
+    "flatbuffers": "schema.fbs",
+    "fortran": "main.f90",
+    "fsharp": "Program.fs",
+    "gherkin": "login.feature",
+    "github_workflow": "ci.yml",
+    "go_module": "go.mod",
+    "graphql": "schema.graphql",
+    "haskell": "Main.hs",
+    "helm": "values.yaml",
+    "html": "page.html",
+    "html_template": "template.html",
+    "java": "Main.java",
+    "javascript": "main.js",
+    "json5": "data.json5",
+    "jsonc": "data.jsonc",
+    "jsonnet": "data.jsonnet",
+    "jsx": "view.jsx",
+    "julia": "main.jl",
+    "jupyter": "notebook.ipynb",
+    "kotlin": "Main.kt",
+    "kubernetes": "deployment.yaml",
+    "latex": "paper.tex",
+    "less": "site.less",
+    "lua": "main.lua",
+    "make": "Makefile",
+    "markdown": "README.md",
+    "mdx": "page.mdx",
+    "nix": "default.nix",
+    "objc": "main.m",
+    "objcpp": "main.mm",
+    "ocaml": "main.ml",
+    "perl": "main.pl",
+    "pkl": "config.pkl",
+    "powershell": "main.ps1",
+    "protobuf": "greet.proto",
+    "python": "main.py",
+    "python_stub": "main.pyi",
+    "qml": "view.qml",
+    "rego": "policy.rego",
+    "rst": "page.rst",
+    "ruby": "main.rb",
+    "scala": "Main.scala",
+    "scss": "site.scss",
+    "shell": "run.sh",
+    "sql": "query.sql",
+    "starlark": "rules.bzl",
+    "svelte": "view.svelte",
+    "swift": "main.swift",
+    "terraform": "main.tf",
+    "thrift": "greet.thrift",
+    "toml": "data.toml",
+    "tsx": "view.tsx",
+    "typescript": "main.ts",
+    "typst": "paper.typ",
+    "vue": "view.vue",
+    "xml": "page.xml",
+    "yaml": "data.yaml",
+    "zig": "main.zig",
+}
+
+def _typos_classes_case(name, check_only):
+    files = {
+        class_id: file
+        for class_id, file in _TYPOS_FILES.items()
+        if (class_id in CHECK_ONLY_CLASSES["typos"]["lint"]) == check_only
+    }
+    return matrix_case(
+        name = "matrix_%s_fail" % name,
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = ",".join(sorted(files)),
+        generated = {
+            "matrix/%s/%s/%s" % (name, class_id, file): "say the word\n".replace("he", "eh")
+            for class_id, file in files.items()
+        },
+        drop_messages = True,
+        rewrites = not check_only,
+    )
 
 FILE_FAMILY_CASES = [
     matrix_case(
@@ -3894,6 +3997,8 @@ FILE_FAMILY_CASES = [
         },
         drop_messages = True,
     ),
+    _typos_classes_case("typos_fixed_classes", check_only = False),
+    _typos_classes_case("typos_check_only_classes", check_only = True),
     matrix_case(
         name = "matrix_api_spec_openapi_pass",
         capability = "lint",

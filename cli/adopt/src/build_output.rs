@@ -20,10 +20,16 @@ pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
 pub(crate) const BAZEL_LOCK: &str = "MODULE.bazel.lock";
 
-pub const BUILD_OUTPUT_DIRS: [&str; 5] =
-    ["target", "node_modules", "__pycache__", ".gradle", ".venv"];
+pub const BUILD_OUTPUT_DIRS: [&str; 6] = [
+    "target",
+    "node_modules",
+    "__pycache__",
+    ".gradle",
+    ".venv",
+    ".dart_tool",
+];
 
-pub const IGNORE_LINES: [&str; 11] = [
+pub const IGNORE_LINES: [&str; 12] = [
     "target/",
     "/bazel-*",
     "node_modules/",
@@ -31,6 +37,7 @@ pub const IGNORE_LINES: [&str; 11] = [
     "*.pyc",
     ".gradle/",
     ".venv/",
+    ".dart_tool/",
     "/build/",
     "/.cache/dx/",
     "/.vscode/.rules_rust_analyzer/",

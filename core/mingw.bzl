@@ -6,7 +6,7 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 visibility("public")
 
 _MINGW_PLATFORMS = {str(Label("//tools/platforms:windows_msvc_host")): str(Label("//tools/platforms:windows_mingw_host"))} | {
-    str(Label("//tools/platforms:" + name)): str(Label("//tools/platforms:" + name + "_mingw"))
+    str(Label("//tools/platforms:" + name)): str(Label("//tools/platforms:" + name + "_no_msvc"))
     for name in HOST_PLATFORMS
     if PLATFORMS[name]["os"] == "windows"
 }

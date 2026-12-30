@@ -636,7 +636,7 @@ impl Inherited {
 
 // Why: a member can belong to another set, so its packages count as declared but are never judged.
 fn declared_in(workspace: &Path, set: &DependencySet) -> Result<Vec<DeclaredDep>, DxError> {
-    let Some(language) = Language::of_ecosystem(set.ecosystem) else {
+    let Some(language) = dx_depcheck::manifest_language(set.ecosystem) else {
         return Ok(Vec::new());
     };
     let mut manifests = package_manifests(workspace, set.ecosystem, &set.manifests)?;

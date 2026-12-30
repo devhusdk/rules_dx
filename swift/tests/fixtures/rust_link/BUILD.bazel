@@ -35,9 +35,48 @@ rust_test(
 cc_test(
     name = "cc_link",
     srcs = ["cc_link.cc"],
-    # Why: #23380, a cc_test has no runtime_dlls for Windows and no macOS link has been tried.
-    target_compatible_with = ["@platforms//os:linux"],
+    runtime_dlls = select({
+        "//swift/private/platforms:is_windows_aarch64": ["@dx_swift_windows_aarch64//:runtime_dlls"],
+        "//swift/private/platforms:is_windows_x86_64": ["@dx_swift_windows_x86_64//:runtime_dlls"],
+        "//conditions:default": [],
+    }),
+    # Why: #23380, no macOS link has been tried.
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:windows": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     deps = [":add"],
+)
+
+swift_library(
+    name = "foundation",
+    srcs = ["foundation.swift"],
+    # Why: the LLVM 21 in Swift writes 64-byte profile records and the LLVM 23 in rustc writes 72-byte ones, and llvm-profdata cannot read a file that holds both, so only the Rust side is instrumented.
+    features = ["-swift.coverage"],
+    module_name = "Foundations",
+    # Why: /bin/true and the glibc 2.35 platform exist on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+rust_test(
+    name = "rust_foundation_link",
+    srcs = ["foundation_link.rs"],
+    allow_unsafe_code = True,
+    edition = "2024",
+    link_deps = [":foundation"],
+    platforms = ["//swift:linux_host"],
+    # Why: //swift:linux_host takes its OS from the host, and glibc exists on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+cc_test(
+    name = "cc_foundation_link",
+    srcs = ["foundation_link.cc"],
+    platforms = ["//swift:linux_host"],
+    # Why: //swift:linux_host takes its OS from the host, and glibc exists on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":foundation"],
 )
 
 starlark_library(

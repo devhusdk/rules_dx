@@ -170,7 +170,7 @@ rules_dx ships. `haskell_binary` and `haskell_test` carry `libgmp.so.10` in thei
 runfiles, so ship it with any binary you distribute. It is LGPL-3.0-or-later or
 GPL-2.0-or-later; `@rules_dx//haskell:licenses` has the texts. On Linux, a program
 that loads a `haskell_library` shared library needs
-`@rules_dx//haskell:ghc_files` in its `data`. The host needs glibc 2.28 or newer.
+`@rules_dx//haskell:ghc_libraries` in its `data`. The host needs glibc 2.28 or newer.
 
 GHC reads sources as UTF-8 but runs in the `C` locale, so a path with non-ASCII
 characters fails. Programs you run use your environment's locale.

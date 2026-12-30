@@ -789,6 +789,20 @@ const vueRules = [
 	},
 ];
 
+// Why: these name a route or a layout, never a tag, so they cannot collide with an HTML element.
+const vueRouteFiles = [
+	"**/pages/**/*.vue",
+	"**/layouts/**/*.vue",
+	"**/error.vue",
+];
+
+const vueRouteRules = [
+	{
+		files: vueRouteFiles,
+		rules: { "vue/multi-word-component-names": "off" },
+	},
+];
+
 const vueStrict = [
 	{
 		files: ["**/*.vue"],
@@ -850,6 +864,7 @@ export default defineConfig(
 	reactRules,
 	svelteRules,
 	vueRules,
+	vueRouteRules,
 	astroStrict,
 	mdxStrict,
 	reactStrict,

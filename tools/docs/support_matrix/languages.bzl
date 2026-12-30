@@ -296,7 +296,7 @@ LANGUAGES = [
     ),
     _language(
         "cuda",
-        bench = _unbuilt("nvbench"),
+        bench = "cuda_bench",
         fuzz = _unbuilt("cuFuzz"),
         deps = "none: the CUDA toolkit is a pinned download",
         doc = struct(tool = "doxygen", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
@@ -551,6 +551,7 @@ LANGUAGES = [
     ),
     _language(
         "rego",
+        bench = "rego_bench",
         dead_code = {"opa": ["unused imports", "unused local assignments"], "regal": ["unused-output-variable"]},
     ),
     _language(

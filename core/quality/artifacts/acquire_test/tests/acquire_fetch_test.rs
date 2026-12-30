@@ -51,7 +51,7 @@ mod tests {
             "MODULE.bazel",
             &module.replace(
                 "{fixtures}",
-                &dx_testing::must(dx_path::uri(fixtures), "spell the fixtures as a URL"),
+                &dx_testing::must(dx_uri::uri(fixtures), "spell the fixtures as a URL"),
             ),
         );
         case.write_sources("DX_ACQUIRE_SOURCES");

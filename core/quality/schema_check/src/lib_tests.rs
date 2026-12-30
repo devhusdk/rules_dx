@@ -868,3 +868,66 @@ fn every_schema_that_generation_lists_is_asked_for() {
         }
     }
 }
+
+const ACTION: &str = "name: a\ndescription: b\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n";
+const DEPENDABOT: &str = "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n    schedule:\n      interval: weekly\n";
+const COMPOSE: &str = "services:\n  web:\n    image: nginx\n";
+
+#[test]
+fn a_known_file_is_checked_against_its_pinned_schema_at_its_usual_path() {
+    for (path, good, broken, pointer) in [
+        (
+            "action.yml",
+            ACTION,
+            ACTION.replace("      shell: bash\n", ""),
+            "/runs/steps/0",
+        ),
+        (
+            ".github/actions/x/action.yaml",
+            ACTION,
+            ACTION.replace("description: b\n", ""),
+            "description",
+        ),
+        (
+            ".github/dependabot.yml",
+            DEPENDABOT,
+            DEPENDABOT.replace("weekly", "sometimes"),
+            "/updates/0/schedule/interval",
+        ),
+        (
+            "compose.yaml",
+            COMPOSE,
+            COMPOSE.replace("image:", "imag:"),
+            "/services/web/imag",
+        ),
+        (
+            "deploy/docker-compose.override.yml",
+            COMPOSE,
+            "services:\n  web:\n    ports: 80\n".to_owned(),
+            "/services/web/ports",
+        ),
+    ] {
+        assert_eq!(check(path, good.as_bytes()), [], "{path}");
+        let found = check(path, broken.as_bytes());
+        assert!(
+            found
+                .iter()
+                .any(|problem| problem.kind == MISMATCH && problem.message.contains(pointer)),
+            "{path}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_known_name_elsewhere_and_a_declared_schema_are_not_checked_against_the_pinned_copy() {
+    for path in [
+        "tools/action.yml",
+        ".github/actionsx/action.yml",
+        "dependabot.yml",
+        "compose.json",
+    ] {
+        assert_eq!(check(path, b"nonsense: true\n"), [], "{path}");
+    }
+    let declared = b"# yaml-language-server: $schema=shared/any.json\nnonsense: true\n";
+    assert_eq!(check("compose.yaml", declared), []);
+}

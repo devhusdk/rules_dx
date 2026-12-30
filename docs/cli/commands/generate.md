@@ -270,8 +270,8 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 
 - Each source with a `main` gets a `cc_binary` or `qt_cc_binary` named after the file (`<file>_bin` if the library has the name). `.cu` files get `cuda_binary` with your `dx_cuda_gpu_archs`.
 - `*_test` sources get a `cc_test`; `test_*` ones need a `main` or GoogleTest, Catch2 or doctest. `QTEST_MAIN` gets `qt_cc_test`, and `Q_OBJECT` sources with their own `.moc` go in `moc_srcs`. See [C and C++ tests](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#tests).
-- Each folder gets a library; circles collapse into the source root. Quoted includes give dependencies; for angle brackets see [Headers under `include/`](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#headers-under-include).
-- `<capnp/...>` and `<kj/...>` use the schema runtime (`@rules_dx//capnproto:capnp`). Local `.inc` files go to `textual_hdrs`. Android headers and JNI entry points set `target_compatible_with`, `linkopts` or `alwayslink`.
+- Each folder gets a library; circles collapse into the source root. Quoted includes give dependencies. One under `#if` that nothing provides is skipped. Folders that include each other as `folder/header.h` get their parent as include root. For angle brackets see [Headers under `include/`](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#headers-under-include).
+- `<capnp/...>` and `<kj/...>` use the schema runtime (`@rules_dx//capnproto:capnp`). Local `.inc` files go to `textual_hdrs`. Android headers (outside `#if`) and JNI entry points set `target_compatible_with`, `linkopts` or `alwayslink`.
 
 ### C# and F#
 
@@ -303,6 +303,7 @@ A test in another folder sees `internal` types only when you add its target name
 
 - A `deps` entry that points into a deleted directory is removed, so you can delete a crate and run `dx generate --apply`. Entries marked `# keep` stay.
 - With a `Cargo.toml`, targets get its default features in `crate_features`; lists you wrote stay, so update them when features change. A target with unmet `required-features` gets no rule.
+- When `[dev-dependencies]` turn on more features of a workspace crate, the crate also gets a `testonly` library named `<name>_dev_features`, and the tests that need those features depend on it. This follows `cargo test --workspace`. Testing one package with `cargo test -p <package>` turns on only that package's own dev-dependencies, so a test that needs another member's can fail to compile there.
 - `src/bin/` files become `rust_binary` targets, with a `_bin_test` when they have unit tests.
 - Integration tests live in a `tests/` folder, as in Cargo. Each `tests/*.rs` file with a test gets a `rust_test`; put shared test code in `tests/<name>/mod.rs`. `dx generate` fails on a `*_test.rs` test root outside `tests/` and names the `git mv` to run. Unit tests stay in the file they test.
 

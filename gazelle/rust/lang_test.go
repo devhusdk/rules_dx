@@ -1844,7 +1844,7 @@ func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
 		return f, []*rule.Rule{gen, wrapper}
 	}
 	f, gen := setup(nil)
-	crates, err := inheritCrateAttrs(f, gen)
+	crates, err := inheritCrateAttrs(f, gen, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1858,11 +1858,11 @@ func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
 		t.Errorf("crate= wrapper got crate_features copied")
 	}
 	f, gen = setup([]string{"std"})
-	if _, inheritErr := inheritCrateAttrs(f, gen); inheritErr != nil {
+	if _, inheritErr := inheritCrateAttrs(f, gen, nil); inheritErr != nil {
 		t.Errorf("equal value rejected: %v", inheritErr)
 	}
 	f, gen = setup([]string{"alloc"})
-	if _, inheritErr := inheritCrateAttrs(f, gen); inheritErr == nil || !strings.Contains(inheritErr.Error(), "crate_features") {
+	if _, inheritErr := inheritCrateAttrs(f, gen, nil); inheritErr == nil || !strings.Contains(inheritErr.Error(), "crate_features") {
 		t.Errorf("mismatch error = %v, want a crate_features error", inheritErr)
 	}
 }
@@ -3002,11 +3002,11 @@ func TestGenerateTurnsOnFeaturesThatOtherMembersAskFor(t *testing.T) {
 func TestGenerateGivesUnitTestsTheFeaturesOfADevDependencyOnItself(t *testing.T) {
 	const manifest = "[package]\nname = \"demo\"\nedition = \"2024\"\n[features]\ndefault = []\nregex = [\"log\"]\nlog = []\n"
 	for _, tc := range []struct {
-		name, root, deps, library, unitTest string
+		name, root, deps, library, variant, unitTest string
 	}{
-		{"by path", "", "demo = { path = \".\", features = [\"regex\"] }\n", "default", "default log regex"},
-		{"in a workspace", "[workspace]\nmembers = [\"crates/*\"]\n", "demo = { path = \".\", features = [\"regex\"] }\n", "default", "default log regex"},
-		{"another crate", "", "other = { version = \"1\", features = [\"regex\"] }\n", "default", "default"},
+		{"by path", "", "demo = { path = \".\", features = [\"regex\"] }\n", "default", "default log regex", "default log regex"},
+		{"in a workspace", "[workspace]\nmembers = [\"crates/*\"]\n", "demo = { path = \".\", features = [\"regex\"] }\n", "default", "default log regex", "default log regex"},
+		{"another crate", "", "other = { version = \"1\", features = [\"regex\"] }\n", "default", "", "default"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{
@@ -3023,10 +3023,10 @@ func TestGenerateGivesUnitTestsTheFeaturesOfADevDependencyOnItself(t *testing.T)
 			}
 			got := map[string]string{}
 			for _, r := range result.Gen {
-				got[r.Kind()] = strings.Join(r.AttrStrings("crate_features"), " ")
+				got[r.Name()] = strings.Join(r.AttrStrings("crate_features"), " ")
 			}
-			if got["rust_library"] != tc.library || got["rust_test"] != tc.unitTest {
-				t.Errorf("crate_features = %q, want library %q and test %q", got, tc.library, tc.unitTest)
+			if got["demo"] != tc.library || got["demo_dev_features"] != tc.variant || got["demo_test"] != tc.unitTest {
+				t.Errorf("crate_features = %q, want library %q, variant %q and test %q", got, tc.library, tc.variant, tc.unitTest)
 			}
 		})
 	}

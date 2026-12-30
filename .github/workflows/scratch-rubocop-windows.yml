@@ -26,14 +26,12 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           build-dx: "true"
-      - run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel test --lockfile_mode=error "${options[@]}" --keep_going --test_output=errors //ruby/... //core/quality/runner/... //core/quality/exec/...
+      - run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel test --lockfile_mode=error "${options[@]}" --test_output=all //ruby/tests:rubocop_server_test
+        timeout-minutes: 30
       - if: always()
         timeout-minutes: 8
-        run: dx lint --output=json ruby/...
+        run: dx lint --output=json ruby/tests/conformance/greet.rb
       - if: always()
-        run: tasklist | grep -iE 'ruby|quality|bazel|java|dx' || true
+        run: tasklist | grep -iE 'ruby|quality|cmd' || true
       - if: always()
-        timeout-minutes: 8
-        run: dx format --output=json ruby/...
-      - if: always()
-        run: tasklist | grep -iE 'ruby|quality|bazel|java|dx' || true
+        run: tail -n 40 "$(bazel info output_base)"/bazel-workers/*.log || true

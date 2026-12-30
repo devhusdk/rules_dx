@@ -339,6 +339,21 @@ func (l *SingleLang) sourceImports(c *config.Config, r *rule.Rule, f *rule.File)
 			packages[ids[0]] = true
 		}
 	}
+	if f != nil && l.spec.Source != nil {
+		for _, src := range ExprSources(f, r.Attr(l.spec.ImportAttr)) {
+			file, ok := foreignFile(src)
+			if !ok || !isSource(file) {
+				continue
+			}
+			ids, err := l.indexSource(filepath.Join(c.RepoRoot, filepath.FromSlash(file)))
+			if err != nil {
+				l.FailRead(f.Pkg, src, err)
+			}
+			for _, id := range ids {
+				add(id)
+			}
+		}
+	}
 	if l.spec.PackageClass != nil && f != nil && len(packages) == 1 {
 		for name := range packages {
 			for _, src := range GeneratedSources(f, r, l.spec.ImportAttr) {

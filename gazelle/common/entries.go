@@ -135,11 +135,17 @@ func (e *Entries) from() label.Label {
 
 func (e *Entries) handwritten(item build.Expr, owns EntryOwner) bool {
 	kind := e.Classify(item)
+	if kind == LabelEntry && exportedSource(MustAs[*build.StringExpr](item).Value) {
+		return false
+	}
 	return kind == KeptEntry || kind == ComputedEntry || kind == MissingEntry && !e.Gone(MustAs[*build.StringExpr](item).Value) || !owns(MustAs[*build.StringExpr](item).Value, kind)
 }
 
 func (e *Entries) generated(src string) bool {
 	kind := e.classify(src)
+	if exportedSource(src) {
+		return false
+	}
 	if kind != LabelEntry {
 		return kind == GeneratedEntry || kind == UnknownEntry
 	}

@@ -881,11 +881,9 @@ fn path_dir_puts_the_directory_of_a_runfile_first_on_the_path() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn a_test_gets_its_scripts_as_files_and_keeps_every_other_link() {
-    use crate::own_tree::enter;
-    use std::os::unix::fs::symlink;
+    use crate::own_tree::{enter, symlink};
 
     let scratch = dx_test_scratch::tempdir("exec_launcher_own_tree_");
     let dir = |name: &str| {
@@ -904,8 +902,8 @@ fn a_test_gets_its_scripts_as_files_and_keeps_every_other_link() {
     ] {
         fs::write(checkout.join(name), name).unwrap();
         symlink(
-            checkout.join(name),
-            dir(&format!("x.runfiles/{repo}")).join(name),
+            &checkout.join(name),
+            &dir(&format!("x.runfiles/{repo}")).join(name),
         )
         .unwrap();
     }

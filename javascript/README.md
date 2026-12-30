@@ -405,22 +405,26 @@ Put a `deno.json` or `deno.jsonc` in a folder that has no nearer `package.json`.
 The sources below it run with Deno, not Node.
 
 1. Write `deno.lock` with your own Deno, for example `deno install`.
-2. Declare the lock in `MODULE.bazel`. It downloads the `jsr:`, `npm:` and
-   `https:` modules by the checksums in the lock:
-
-   ```starlark
-   deno = use_extension("@rules_dx//javascript:extensions.bzl", "deno")
-   deno.lock(name = "deno_deps", lock = "//:deno.lock")
-   use_repo(deno, "deno_deps")
-   ```
-
-3. Generate, test and check:
+2. Generate, test and check:
 
    ```sh
    dx generate --apply
    dx test //:all
    dx check
    ```
+
+`dx init` and `dx generate --apply` declare each folder's `deno.lock` in
+`MODULE.bazel`. The hub downloads the `jsr:`, `npm:` and `https:` modules by the
+checksums in the lock. For a lock at the root, they write:
+
+```starlark
+deno = use_extension("@rules_dx//javascript:extensions.bzl", "deno")
+deno.lock(
+    name = "deno",
+    lock = "//:deno.lock",
+)
+use_repo(deno, "deno")
+```
 
 `dx generate` writes a `deno_library` for the sources of each folder and a
 `deno_test` for each `*_test.*` and `*.test.*` file. `deno_config` holds

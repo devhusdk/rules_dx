@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//perl:defs.bzl", "perl_library")
+load("//core:platform_key.bzl", "except_on")
 load("//perl/private/lock:package.bzl", "cpan_package")
 
 cpan_package(
@@ -15,8 +16,12 @@ perl_library(
         "lib/DxNativeUser.pm",
     ],
     includes = ["lib"],
-    tags = ["no-typecheck"],  # Why: it uses DxNative, whose C code only the cpan_package build compiles.
-    deps = ["//perl/tests/fixtures/cpan_xs/cpan/DxNative:module_sources"],
+    # Why: cpan_xs_build compiles no C code for Windows, and typechecking this module loads DxNative.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = [
+        "//perl/tests/fixtures/cpan_xs/cpan/DxNative",
+        "//perl/tests/fixtures/cpan_xs/cpan/DxNative:module_sources",
+    ],
 )
 
 starlark_library(

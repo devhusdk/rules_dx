@@ -11,14 +11,20 @@ const PACKAGIST: &str = "Packagist";
 
 #[inline]
 pub fn parse_snapshot(text: &str) -> Result<Vec<Advisory>, DxError> {
-    if let Ok(vulns) = serde_json::from_str::<Vec<schema::Vulnerability>>(text) {
-        return Ok(project_osv_snapshot(&vulns));
+    match serde_json::from_str(text) {
+        Ok(advisories) => Ok(advisories),
+        Err(error) => parse_osv_snapshot(text)
+            .ok_or_else(|| DxError::failure(format!("invalid advisory snapshot: {error}"))),
     }
-    if let Ok(advisories) = parse_with_unmodelled_ecosystems(text) {
-        return Ok(advisories);
+}
+
+fn parse_osv_snapshot(text: &str) -> Option<Vec<Advisory>> {
+    let entries: Vec<serde_json::Value> = serde_json::from_str(text).ok()?;
+    let mut out = Vec::new();
+    for entry in entries {
+        out.extend(project_osv_entry(entry).ok()?);
     }
-    serde_json::from_str(text)
-        .map_err(|error| DxError::failure(format!("invalid advisory snapshot: {error}")))
+    Some(out)
 }
 
 fn is_packagist_repository(ecosystem: &str) -> bool {
@@ -27,43 +33,39 @@ fn is_packagist_repository(ecosystem: &str) -> bool {
         .is_some_and(|rest| rest.starts_with(':'))
 }
 
-fn parse_with_unmodelled_ecosystems(text: &str) -> serde_json::Result<Vec<Advisory>> {
-    let entries: Vec<serde_json::Value> = serde_json::from_str(text)?;
-    let mut out = Vec::new();
-    for mut entry in entries {
-        let opam: Vec<serde_json::Value> = entry
-            .get_mut("affected")
-            .and_then(serde_json::Value::as_array_mut)
-            .map(|affected| {
-                for ecosystem in affected
-                    .iter_mut()
-                    .filter_map(|item| item.pointer_mut("/package/ecosystem"))
-                {
-                    if ecosystem.as_str().is_some_and(is_packagist_repository) {
-                        *ecosystem = serde_json::Value::from(PACKAGIST);
-                    }
+pub(crate) fn project_osv_entry(mut entry: serde_json::Value) -> serde_json::Result<Vec<Advisory>> {
+    let opam: Vec<serde_json::Value> = entry
+        .get_mut("affected")
+        .and_then(serde_json::Value::as_array_mut)
+        .map(|affected| {
+            for ecosystem in affected
+                .iter_mut()
+                .filter_map(|item| item.pointer_mut("/package/ecosystem"))
+            {
+                if ecosystem.as_str().is_some_and(is_packagist_repository) {
+                    *ecosystem = serde_json::Value::from(PACKAGIST);
                 }
-                let (opam, rest) = std::mem::take(affected).into_iter().partition(|item| {
-                    item.pointer("/package/ecosystem")
-                        .and_then(serde_json::Value::as_str)
-                        == Some(OPAM_SET)
-                });
-                *affected = rest;
-                opam
-            })
-            .unwrap_or_default();
-        let vuln: schema::Vulnerability = serde_json::from_value(entry)?;
-        out.extend(project_osv_snapshot(std::slice::from_ref(&vuln)));
-        if vuln.withdrawn.is_some() {
-            continue;
-        }
-        for mut item in opam {
-            if let Some(ecosystem) = item.pointer_mut("/package/ecosystem") {
-                *ecosystem = serde_json::Value::from("GHC");
             }
-            let affected: schema::Affected = serde_json::from_value(item)?;
-            out.extend(project_osv_affected(&vuln, &affected, OPAM_SET));
+            let (opam, rest) = std::mem::take(affected).into_iter().partition(|item| {
+                item.pointer("/package/ecosystem")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(OPAM_SET)
+            });
+            *affected = rest;
+            opam
+        })
+        .unwrap_or_default();
+    let vuln: schema::Vulnerability = serde_json::from_value(entry)?;
+    let mut out = project_osv_snapshot(std::slice::from_ref(&vuln));
+    if vuln.withdrawn.is_some() {
+        return Ok(out);
+    }
+    for mut item in opam {
+        if let Some(ecosystem) = item.pointer_mut("/package/ecosystem") {
+            *ecosystem = serde_json::Value::from("GHC");
         }
+        let affected: schema::Affected = serde_json::from_value(item)?;
+        out.extend(project_osv_affected(&vuln, &affected, OPAM_SET));
     }
     Ok(out)
 }

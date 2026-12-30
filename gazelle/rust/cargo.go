@@ -87,28 +87,30 @@ func (m *cargoManifest) libCrateName() string {
 }
 
 type cargoManifest struct {
-	packageName   string
-	edition       string
-	version       string
-	description   string
-	targets       []cargoTarget
-	auto          map[string]*bool
-	normalDeps    map[string]cargoDependency
-	devDeps       map[string]cargoDependency
-	buildDeps     map[string]cargoDependency
-	virtual       bool
-	workspaceRoot bool
-	workspaceDeps map[string]cargoDependency
-	build         *cargoBuild
-	features      map[string]bool
-	defaultCfgs   []string
-	testCfgs      []string
-	selfDevCfgs   []string
-	featureTable  map[string][]string
-	builtDeps     []featureDep
-	pathDeps      []featureDep
-	sharedDeps    []featureDep
-	optionalDeps  map[string]bool
+	packageName    string
+	edition        string
+	version        string
+	description    string
+	targets        []cargoTarget
+	auto           map[string]*bool
+	normalDeps     map[string]cargoDependency
+	devDeps        map[string]cargoDependency
+	buildDeps      map[string]cargoDependency
+	virtual        bool
+	workspaceRoot  bool
+	workspaceDeps  map[string]cargoDependency
+	build          *cargoBuild
+	features       map[string]bool
+	defaultCfgs    []string
+	testCfgs       []string
+	selfDevCfgs    []string
+	featureTable   map[string][]string
+	builtDeps      []featureDep
+	devFeatureDeps []featureDep
+	devVariant     bool
+	pathDeps       []featureDep
+	sharedDeps     []featureDep
+	optionalDeps   map[string]bool
 
 	declaresEdition  bool
 	inheritVersion   bool
@@ -639,9 +641,10 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		return nil, buildErr
 	}
 	manifest.builtDeps = featureDeps(depFields, "dependencies", "build-dependencies")
+	manifest.devFeatureDeps = featureDeps(depFields, "dev-dependencies")
 	manifest.pathDeps = featureDeps(depFields, "dependencies", "build-dependencies", "dev-dependencies")
 	manifest.sharedDeps = featureDeps(depFields, "workspace")
-	manifest.selfDevCfgs = selfFeatures(manifest.packageName, featureDeps(depFields, "dev-dependencies"))
+	manifest.selfDevCfgs = selfFeatures(manifest.packageName, manifest.devFeatureDeps)
 	manifest.setTestCfgs(enabled)
 	manifest.optionalDeps = make(map[string]bool)
 	for _, table := range []string{"dependencies", "build-dependencies"} {

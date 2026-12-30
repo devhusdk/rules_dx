@@ -52,6 +52,36 @@ fn deploy_empty_and_multiple_are_pre_exec() {
     );
 }
 
+#[test]
+fn deploy_without_one_label_lists_the_labels_of_the_repo() {
+    for (words, problem) in [
+        (
+            &["deploy"][..],
+            "dx deploy needs exactly one label, got 0: pass a deploy label such as //deploy:production",
+        ),
+        (
+            &["deploy", "--apply", "//..."][..],
+            "unsupported deploy scope \"//...\": pass exactly one deploy label such as //deploy:production (a pattern like //... only dry runs, and files and directories are not deployable)",
+        ),
+    ] {
+        let harness = harness_with_queries(
+            "deploy-hint",
+            vec![
+                deploy_query_output("//deploy:production\n//deploy:staging\n"),
+                deploy_query_output("//deploy:production\n"),
+            ],
+        );
+        let (code, _, err) = harness.run(words);
+        assert_eq!(code, 2i32, "{err}");
+        assert_eq!(
+            err,
+            invalid_scope(&format!(
+                "{problem}\ndeploy labels in this repo:\n  //deploy:production (release)\n  //deploy:staging"
+            ))
+        );
+    }
+}
+
 fn invalid_scope(message: &str) -> String {
     format!(
         "dx: invalid_scope: {message}\n{}\nnext: check the target or path scope and run the command again.\n",
@@ -698,4 +728,5 @@ fn deploy_json_pattern_reports_packages_that_do_not_load() {
         error.to_string().contains("name 'x' is not defined"),
         "{error}"
     );
+    assert_eq!(error["truncated"], json!(false), "{error}");
 }

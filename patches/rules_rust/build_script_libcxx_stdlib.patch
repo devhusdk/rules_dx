@@ -1,0 +1,29 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: cc-rs before 1.0.89 links libstdc++ on linux, which a libc++ toolchain does not have.
+
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -537,6 +537,12 @@
+ def _env_arg(entry):
+     return "--env={}={}".format(entry.key, _lazy_env_value(entry.value))
+ 
++def _links_libcxx_on_linux(toolchain, linker_config):
++    triple = toolchain.target_triple
++    if not triple or triple.system != "linux":
++        return False
++    return "-nostdlib++" in get_linker_args(linker_config)
++
+ def _cargo_build_script_impl(ctx):
+     """The implementation for the `cargo_build_script` rule.
+ 
+@@ -667,6 +673,10 @@
+     else:
+         env["LDFLAGS"] = " ".join(_pwd_flags(get_linker_args(linker_config), vfs_overlays, runfiles_dir.path))
+ 
++    if _links_libcxx_on_linux(toolchain, linker_config):
++        # cc-rs before 1.0.89 links libstdc++ on linux unless told otherwise.
++        env["CXXSTDLIB"] = "c++"
++
+     # Defaults for cxx flags.
+     env["ARFLAGS"] = ""
+     env["CFLAGS"] = ""

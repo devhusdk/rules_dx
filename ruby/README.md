@@ -62,9 +62,9 @@ On Linux you can also build native gems for another CPU:
 dx build --platform linux_arm64
 ```
 
-Rust gems that use `rb-sys` cross-compile too. A gem that runs a program it just
-compiled does not, and neither does one that builds from a `Rakefile`,
-`CMakeLists.txt` or `Cargo.toml` instead of an `extconf.rb`.
+Gems that build with `extconf.rb`, `Rakefile`, `mkrf_conf`, `CMakeLists.txt` or
+`Cargo.toml` cross-compile, `rb-sys` gems included. A gem that runs a program it
+just compiled does not.
 
 ### Prebuilt platform gems
 

@@ -53,6 +53,45 @@ fn a_nested_lock_beside_an_aspect_npm_binding_gets_its_own_binding() {
 }
 
 #[test]
+fn each_deno_project_with_a_lock_gets_one_hub_once() {
+    let dir = tempdir("lock_hubs_deno");
+    write(dir.path(), MODULE_FILE, MODULE).unwrap();
+    write(dir.path(), "deno.json", "{}").unwrap();
+    write(dir.path(), "deno.lock", "{}").unwrap();
+    write(dir.path(), "tools/check/deno.jsonc", "{}").unwrap();
+    write(dir.path(), "tools/check/deno.lock", "{}").unwrap();
+    write(dir.path(), "web/deno.json", "{}").unwrap();
+    write(dir.path(), "web/deno.lock", "{}").unwrap();
+    write(dir.path(), "web/package.json", "{}").unwrap();
+    write(dir.path(), "stray/deno.lock", "{}").unwrap();
+    let first = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    let lock = |name: &str, label: &str| {
+        tag(
+            "lock",
+            vec![("name", string(name)), ("lock", string(label))],
+        )
+    };
+    assert_eq!(
+        planned(&first),
+        [block(
+            "deno",
+            &hub_block("npm", vec![], &[]).extension,
+            "deno",
+            vec![
+                lock("deno", "//:deno.lock"),
+                lock("deno_tools_check", "//tools/check:deno.lock"),
+            ],
+            &["deno", "deno_tools_check"]
+        )]
+    );
+    write(dir.path(), MODULE_FILE, &first.edit.expect("an edit").new).unwrap();
+    assert_eq!(
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan"),
+        LockHubs::default()
+    );
+}
+
+#[test]
 fn a_nested_module_keeps_its_own_locks() {
     let hubs = plan(&[
         ("sub/MODULE.bazel", ""),

@@ -3,13 +3,14 @@
 require "digest"
 require "fileutils"
 require "json"
+require "pathname"
 require "rubygems/package"
 require "shellwords"
 require "zlib"
 
 settings = {settings}
 root = __FILE__.delete_suffix(settings.fetch("path"))
-home = File.join(root, "dx_cargo")
+home = File.join(root, "dx_cargo_#{Digest::SHA256.hexdigest(ENV.fetch("BUNDLE_PATH"))[0, 8]}")
 
 unless ENV["DX_CARGO_HOME"] == home
   FileUtils.rm_rf(home)
@@ -146,13 +147,27 @@ unless ENV["DX_CARGO_HOME"] == home
   ENV["PATH"] = [bin, ENV["PATH"]].join(File::PATH_SEPARATOR)
 end
 
-target_rbconfig = ENV["RULES_RUBY_TARGET_RBCONFIG"]
-extension = File.dirname($PROGRAM_NAME)
+if defined?(Gem::VERSION)
+  require "rubygems/installer"
 
-# Why: rb_sys writes its Makefile from the RbConfig of the Ruby that runs, not from --target-rbconfig.
-if target_rbconfig && File.basename($PROGRAM_NAME) == "extconf.rb" && File.file?(File.join(extension, "Cargo.toml"))
-  target = Module.new
-  Kernel.load(target_rbconfig, target)
-  RbConfig::CONFIG.replace(target::RbConfig::CONFIG.merge("srcdir" => extension, "CROSS_COMPILING" => "yes"))
-  RbConfig::MAKEFILE_CONFIG.replace(target::RbConfig::MAKEFILE_CONFIG.merge("srcdir" => extension))
+  # Why: Cargo looks for a workspace in every directory above a crate, and an install without a sandbox runs below the Cargo.toml of the workspace that Bazel builds.
+  Gem::Installer.prepend(Module.new do
+    def build_extensions
+      originals = dx_crates_without_workspace.to_h { |manifest| [manifest, File.binread(manifest)] }
+      originals.each { |manifest, text| File.binwrite(manifest, "#{text}\n[workspace]\n") }
+      super
+    ensure
+      originals&.each { |manifest, text| File.binwrite(manifest, text) }
+    end
+
+    private
+
+    def dx_crates_without_workspace
+      spec.extensions.filter_map do |extension|
+        directories = Pathname(extension).dirname.ascend.to_a | [Pathname(".")]
+        manifests = directories.map { |directory| File.join(gem_dir, directory, "Cargo.toml") }.select { |path| File.file?(path) }
+        manifests.first if manifests.none? { |path| File.read(path).match?(/^\s*(\[workspace[\].]|workspace\s*=)/) }
+      end.uniq
+    end
+  end)
 end

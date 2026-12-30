@@ -1,10 +1,14 @@
 use crate::Failure;
 use crate::delegated::{Upstream, clippy};
 use alloc::collections::{BTreeMap, BTreeSet};
+use quality_adapter::PlacementText;
 use quality_finding::common::FileFinding;
 use quality_finding::{ColumnEncoding, FixApplicability, Suggestion, TextPosition};
 
 type AppliedClippy = (String, String, u64, u64);
+
+const ANONYMIZE: &str = "clippy::unused_trait_names";
+const UNQUALIFY: &str = "unused_qualifications";
 
 #[derive(Debug, Default)]
 pub struct ClippyFixes {
@@ -93,9 +97,14 @@ impl ClippyFixes {
 
     pub(crate) fn remaining(&self, mut findings: Vec<FileFinding>) -> Vec<FileFinding> {
         findings.retain(|found| !self.applied.contains(&clippy_key(found)));
+        let moves: BTreeMap<&str, Moves<'_>> = self
+            .spliced
+            .iter()
+            .map(|(path, spliced)| (path.as_str(), Moves::new(spliced)))
+            .collect();
         for found in &mut findings {
-            if let Some(spliced) = self.spliced.get(&found.file) {
-                spliced.rebase(found);
+            if let Some(moved) = moves.get(found.file.as_str()) {
+                moved.rebase(found);
             }
         }
         findings
@@ -111,7 +120,21 @@ fn clippy_key(found: &FileFinding) -> AppliedClippy {
     )
 }
 
-impl Spliced {
+struct Moves<'a> {
+    after_lines: Vec<usize>,
+    before: Option<PlacementText<'a>>,
+    spliced: &'a Spliced,
+}
+
+impl<'a> Moves<'a> {
+    fn new(spliced: &'a Spliced) -> Self {
+        Self {
+            after_lines: line_starts(&spliced.after),
+            before: PlacementText::new(&spliced.before).ok(),
+            spliced,
+        }
+    }
+
     fn rebase(&self, found: &mut FileFinding) {
         let FileFinding { file, finding } = found;
         let encoding = finding.encoding;
@@ -130,12 +153,23 @@ impl Spliced {
     }
 
     fn moved(&self, position: TextPosition, edge: Edge, encoding: ColumnEncoding) -> TextPosition {
-        quality_adapter::line_col_to_byte(&self.before, position.line, position.column, encoding)
+        self.before
+            .as_ref()
+            .and_then(|before| before.line_col_to_byte(position.line, position.column, encoding))
             .and_then(|old| usize::try_from(old).ok())
-            .and_then(|old| position_at(&self.after, self.moved_byte(old, edge), encoding))
+            .and_then(|old| {
+                position_at(
+                    &self.spliced.after,
+                    &self.after_lines,
+                    self.spliced.moved_byte(old, edge),
+                    encoding,
+                )
+            })
             .unwrap_or(position)
     }
+}
 
+impl Spliced {
     fn moved_byte(&self, old: usize, edge: Edge) -> usize {
         let (mut old_cursor, mut new_cursor) = (0, 0);
         for edit in &self.edits {
@@ -158,11 +192,23 @@ impl Spliced {
     }
 }
 
-fn position_at(text: &str, byte: usize, encoding: ColumnEncoding) -> Option<TextPosition> {
+fn line_starts(text: &str) -> Vec<usize> {
+    core::iter::once(0)
+        .chain(text.match_indices('\n').map(|(newline, _)| newline + 1))
+        .collect()
+}
+
+fn position_at(
+    text: &str,
+    lines: &[usize],
+    byte: usize,
+    encoding: ColumnEncoding,
+) -> Option<TextPosition> {
     let head = text.get(..byte)?;
-    let line_start = head.rfind('\n').map_or(0, |newline| newline + 1);
+    let line = lines.partition_point(|&start| start <= byte);
+    let line_start = *lines.get(line.checked_sub(1)?)?;
     Some(TextPosition {
-        line: head.bytes().filter(|&each| each == b'\n').count() as u64 + 1,
+        line: line as u64,
         column: quality_adapter::column_width(head.get(line_start..)?, encoding) + 1,
     })
 }
@@ -180,14 +226,14 @@ fn splice_suggestions(
     let mut spliced: BTreeSet<AppliedClippy> = BTreeSet::new();
     let mut accepted: Vec<(Splice, String)> = Vec::new();
     let mut seen: Vec<Vec<(u64, u64, Vec<u8>)>> = Vec::new();
+    let unqualified = unqualified_names(text, &groups, unsafe_fixes);
     for (key, group) in groups {
         let shape: Vec<(u64, u64, Vec<u8>)> = group
             .iter()
             .map(|item| (item.start, item.end, item.replacement.clone()))
             .collect();
-        let allowed = group
-            .iter()
-            .all(|item| unsafe_fixes || item.applicability == FixApplicability::Safe);
+        let allowed = applicable(&group, unsafe_fixes)
+            && !hides_unqualified_name(text, &key, &group, &unqualified);
         if allowed && seen.contains(&shape) {
             let _unused = spliced.insert(key);
             continue;
@@ -217,6 +263,67 @@ fn splice_suggestions(
     (out, applied, edits)
 }
 
+fn applicable(group: &[Suggestion], unsafe_fixes: bool) -> bool {
+    group
+        .iter()
+        .all(|item| unsafe_fixes || item.applicability == FixApplicability::Safe)
+}
+
+fn identifier_char(each: char) -> bool {
+    each.is_alphanumeric() || each == '_'
+}
+
+fn unqualified_names<'text>(
+    text: &'text str,
+    groups: &[(AppliedClippy, Vec<Suggestion>)],
+    unsafe_fixes: bool,
+) -> BTreeSet<&'text str> {
+    groups
+        .iter()
+        .filter(|(key, group)| key.1 == UNQUALIFY && applicable(group, unsafe_fixes))
+        .flat_map(|(_, group)| group)
+        .filter(|item| item.replacement.is_empty())
+        .filter_map(|item| text.get(usize::try_from(item.end).ok()?..))
+        .filter_map(|rest| rest.split(|each| !identifier_char(each)).next())
+        .collect()
+}
+
+fn hides_unqualified_name(
+    text: &str,
+    key: &AppliedClippy,
+    group: &[Suggestion],
+    unqualified: &BTreeSet<&str>,
+) -> bool {
+    key.1 == ANONYMIZE
+        && group
+            .iter()
+            .filter_map(|item| text.get(..usize::try_from(item.end).ok()?))
+            .filter_map(|head| head.rsplit(|each| !identifier_char(each)).next())
+            .any(|name| unqualified.contains(name))
+}
+
+fn without_redundant_parens<'fix>(head: &str, replacement: &'fix str, tail: &str) -> &'fix str {
+    let delimited = head.ends_with('(') && tail.starts_with(')');
+    if !delimited || replacement.contains([',', '"', '\'']) {
+        return replacement;
+    }
+    let mut inner = replacement;
+    while let Some(next) = unwrapped(inner) {
+        inner = next;
+    }
+    inner
+}
+
+fn unwrapped(text: &str) -> Option<&str> {
+    let inner = text.strip_prefix('(')?.strip_suffix(')')?;
+    let depth = inner.chars().try_fold(0usize, |depth, each| match each {
+        '(' => Some(depth + 1),
+        ')' => depth.checked_sub(1),
+        _ => Some(depth),
+    })?;
+    (depth == 0 && !inner.trim().is_empty()).then_some(inner)
+}
+
 fn group_edits(
     text: &str,
     group: &[Suggestion],
@@ -228,6 +335,8 @@ fn group_edits(
         let end = usize::try_from(item.end).ok()?;
         let replacement = core::str::from_utf8(&item.replacement).ok()?;
         let _span = text.get(start..end)?;
+        let replacement =
+            without_redundant_parens(text.get(..start)?, replacement, text.get(end..)?);
         let overlaps = accepted
             .iter()
             .chain(&edits)
@@ -264,6 +373,91 @@ mod tests {
 
     fn key(rule: &str) -> AppliedClippy {
         ("a.rs".to_owned(), rule.to_owned(), 1, 1)
+    }
+
+    fn at(start: usize, end: usize, replacement: &str) -> Vec<Suggestion> {
+        vec![Suggestion {
+            applicability: FixApplicability::Safe,
+            end: end as u64,
+            group: 0,
+            replacement: replacement.as_bytes().to_vec(),
+            start: start as u64,
+        }]
+    }
+
+    #[test]
+    fn a_trait_named_by_an_unqualifying_fix_is_not_anonymized() {
+        let text = "use io::{Read, Write}; fn f(r: impl io::Read) {}";
+        let (read, write) = (
+            text.find("Read").expect("Read"),
+            text.find("Write").expect("Write"),
+        );
+        let path = text.find("io::Read").expect("path");
+        for (anonymize_read, anonymize_write) in [
+            (
+                at(read, read + 4, "Read as _"),
+                at(write, write + 5, "Write as _"),
+            ),
+            (
+                at(read + 4, read + 4, " as _"),
+                at(write + 5, write + 5, " as _"),
+            ),
+        ] {
+            let (fixed, applied, _) = splice_suggestions(
+                text,
+                vec![
+                    (key(ANONYMIZE), anonymize_read),
+                    (
+                        ("a.rs".to_owned(), ANONYMIZE.to_owned(), 1, 2),
+                        anonymize_write,
+                    ),
+                    (key(UNQUALIFY), at(path, path + 4, "")),
+                ],
+                false,
+            );
+            assert_eq!(fixed, "use io::{Read, Write as _}; fn f(r: impl Read) {}");
+            assert_eq!(
+                applied,
+                BTreeSet::from([
+                    ("a.rs".to_owned(), ANONYMIZE.to_owned(), 1, 2),
+                    key(UNQUALIFY)
+                ])
+            );
+        }
+    }
+
+    #[test]
+    fn a_replacement_inside_parentheses_adds_no_second_pair() {
+        for (before, replaced, replacement, after) in [
+            (
+                "Some(1 * (1 << 20))",
+                "1 * (1 << 20)",
+                "(1 << 20)",
+                "Some(1 << 20)",
+            ),
+            (
+                "Some(1 * (1 << 20))",
+                "1 * (1 << 20)",
+                "((1 << 20))",
+                "Some(1 << 20)",
+            ),
+            (
+                "let x = 1 * (1 + 2);",
+                "1 * (1 + 2)",
+                "(1 + 2)",
+                "let x = (1 + 2);",
+            ),
+            ("f(pair)", "pair", "(a, b)", "f((a, b))"),
+            ("f(both)", "both", "(a) + (b)", "f((a) + (b))"),
+            ("f(unit)", "unit", "()", "f(())"),
+        ] {
+            let (fixed, _, _) = splice_suggestions(
+                before,
+                vec![(key("rule"), vec![suggestion(before, replaced, replacement)])],
+                false,
+            );
+            assert_eq!(fixed, after, "{replacement}");
+        }
     }
 
     #[test]

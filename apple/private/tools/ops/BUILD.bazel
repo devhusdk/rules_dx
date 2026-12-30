@@ -1,9 +1,13 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core:platform_key.bzl", "except_on")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//apple:__subpackages__"])
+
+# Why: the tool drives Xcode through Unix process groups, signals and inherited descriptors.
+_NOT_WINDOWS = except_on(["@platforms//os:windows"])
 
 rust_library(
     name = "ops",
@@ -27,6 +31,7 @@ rust_library(
     ],
     allow_unsafe_code = True,
     crate_name = "dx_apple_ops",
+    target_compatible_with = _NOT_WINDOWS,
     visibility = [
         "//apple:__subpackages__",
         "//cli/cli:__pkg__",
@@ -56,6 +61,7 @@ rust_library(
 rust_binary(
     name = "apple_ops",
     srcs = ["src/main.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     visibility = ["//visibility:public"],
     deps = [
         ":ops",
@@ -67,24 +73,28 @@ dx_subcommand(
     name = "claim_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["claim-test-simulator"],
+    target_compatible_with = _NOT_WINDOWS,
 )
 
 dx_subcommand(
     name = "create_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["create-test-simulator"],
+    target_compatible_with = _NOT_WINDOWS,
 )
 
 dx_subcommand(
     name = "delete_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["delete-test-simulator"],
+    target_compatible_with = _NOT_WINDOWS,
 )
 
 dx_subcommand(
     name = "release_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["release-test-simulator"],
+    target_compatible_with = _NOT_WINDOWS,
 )
 
 rust_library(
@@ -92,12 +102,14 @@ rust_library(
     testonly = True,
     srcs = ["fake.rs"],
     crate_name = "dx_apple_ops_fake",
+    target_compatible_with = _NOT_WINDOWS,
     deps = [":ops"],
 )
 
 rust_test(
     name = "interrupt_test",
     srcs = ["tests/interrupt_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":ops",
         "//cli/os_sys_core:dx_os_sys_core",
@@ -107,6 +119,7 @@ rust_test(
 rust_test(
     name = "app_check_test",
     srcs = ["tests/app_check_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -120,6 +133,7 @@ rust_test(
 rust_test(
     name = "codesign_test",
     srcs = ["tests/codesign_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -131,6 +145,7 @@ rust_test(
 rust_test(
     name = "export_test",
     srcs = ["tests/export_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -144,6 +159,7 @@ rust_test(
 rust_test(
     name = "library_check_test",
     srcs = ["tests/library_check_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -154,6 +170,7 @@ rust_test(
 rust_test(
     name = "notarize_test",
     srcs = ["tests/notarize_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -167,6 +184,7 @@ rust_test(
     srcs = ["tests/run_macos_test.rs"],
     data = ["//tools/testing/process_probe"],
     env = {"DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)"},
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -178,6 +196,7 @@ rust_test(
 rust_test(
     name = "simctl_test",
     srcs = ["tests/simctl_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -198,6 +217,7 @@ rust_test(
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
         "DX_SIMULATOR_ENTER": "$(rootpath //apple/private/tools/simulator_enter)",
     },
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -207,6 +227,7 @@ rust_test(
 rust_test(
     name = "spawn_test",
     srcs = ["tests/spawn_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -217,6 +238,7 @@ rust_test(
 rust_test(
     name = "swift_test",
     srcs = ["tests/swift_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -228,6 +250,7 @@ rust_test(
     srcs = ["tests/test_sim_test.rs"],
     data = ["//tools/testing/process_probe"],
     env = {"DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)"},
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -239,6 +262,7 @@ rust_test(
 rust_test(
     name = "xcode_test",
     srcs = ["tests/xcode_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",
@@ -249,6 +273,7 @@ rust_test(
 rust_test(
     name = "xcframework_check_test",
     srcs = ["tests/xcframework_check_test.rs"],
+    target_compatible_with = _NOT_WINDOWS,
     deps = [
         ":fake",
         ":ops",

@@ -1,15 +1,21 @@
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "platform_constraints")
+
+# Why: the fixture is a macOS app's library and its test asserts it was compiled for macOS.
+_MACOS_ARM64 = platform_constraints("macos_arm64")
 
 cc_library(
     name = "ledger",
     srcs = ["ledger.c"],
     hdrs = ["ledger.h"],
+    target_compatible_with = _MACOS_ARM64,
 )
 
 cc_binary(
     name = "ledger_cli",
     srcs = ["main.c"],
+    target_compatible_with = _MACOS_ARM64,
     deps = [":ledger"],
 )
 
@@ -17,6 +23,7 @@ cc_test(
     name = "ledger_test",
     srcs = ["ledger_test.c"],
     tags = ["row:apple"],
+    target_compatible_with = _MACOS_ARM64,
     deps = [":ledger"],
 )
 

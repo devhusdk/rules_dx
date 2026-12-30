@@ -288,7 +288,7 @@ pub(super) fn phpstan_setup(
 ) -> PhpstanSetup {
     let work = root.join(".dx-phpstan");
     let tmp_dir = work.join("tmp");
-    let scan_dirs: Vec<PathBuf> = ["dx-phpstan/scan", "dx-phpstan/pkg"]
+    let scan_dirs: Vec<PathBuf> = ["dx-phpstan/scan", "dx-phpstan/decl", "dx-phpstan/pkg"]
         .iter()
         .filter(|dir| staged.iter().any(|rel| rel.starts_with(&format!("{dir}/"))))
         .map(|dir| staged_path(root, dir))

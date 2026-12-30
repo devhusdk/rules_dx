@@ -1,0 +1,2 @@
+[libraries]
+scalatest = "org.scalatest:scalatest_3:3.2.19"

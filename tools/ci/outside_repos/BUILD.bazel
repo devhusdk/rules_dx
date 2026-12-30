@@ -25,7 +25,10 @@ rust_library(
 rust_binary(
     name = "outside_repos_bin",
     srcs = ["src/main.rs"],
-    deps = [":outside_repos"],
+    deps = [
+        ":outside_repos",
+        "//cli/path_core:dx_path_core",
+    ],
 )
 
 rust_test(

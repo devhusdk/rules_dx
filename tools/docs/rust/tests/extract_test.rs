@@ -61,16 +61,16 @@ mod tests {
     }
 
     const STANDARD: [&str; 10] = [
-                "--json",
-                "crate.json",
-                "--package",
-                "docs_fixture",
-                "--crate",
-                "docs_fixture",
-                "--srcs-file",
-                "srcs.tsv",
-                "--out",
-                "shard.ir.pb",
+        "--json",
+        "crate.json",
+        "--package",
+        "docs_fixture",
+        "--crate",
+        "docs_fixture",
+        "--srcs-file",
+        "srcs.tsv",
+        "--out",
+        "shard.ir.pb",
     ];
 
     fn standard(dir: &Path) -> Run {

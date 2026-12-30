@@ -7,7 +7,7 @@
 				"windows_arm64": "cc3b35888f1986f0fef9b3be1ece57371b0a09c3a8fc9c6d826dadfa63b7a578",
 				"windows_x86_64": "681a81c53cf1d6b64794c1fead5dc1c31f892523d45a79002bb5915a28fecef3"
 			},
-			"release": "prebuilt-capnp-2a8d520e18af",
+			"release": "prebuilt-capnp-1cf168658a1b",
 			"sha256": {
 				"linux_arm64": "5d97b57600e48157520d4ed820d998117ef2879f8619680b553726b4353ebb23",
 				"linux_x86_64": "c342fab3adc897f690c1703b154713c043641535bf8c07be4919dc42291e771c",
@@ -31,7 +31,7 @@
 				"linux_x86_64": "dce966ce8356fac7aba03dcbfbe5f4aec8411066ccfd717c239d7595d36ad014",
 				"windows_x86_64": "95237c86963990b206ad5fa866056a0e17d4d79117385e162c7e13e2a891848e"
 			},
-			"release": "prebuilt-deadnix-bfa2d6e1693e",
+			"release": "prebuilt-deadnix-09c426fe945d",
 			"sha256": {
 				"linux_arm64": "a8a5b88c3267350035de92734cb2fa45620441e9725218e15ec88129632edf0c",
 				"linux_x86_64": "c23990be4e32e51ee615539393cc0da214dad5875b8df5e66db4cbd5f1634368",
@@ -55,7 +55,7 @@
 				"windows_arm64": "ff92018434288703865457ba97a3dce3983aca3797d8e43480d53e14518e0791",
 				"windows_x86_64": "209946a3d36b13c7ff2bed9fed6189a45eade8a313be33152c82cbd4c632d7c0"
 			},
-			"release": "prebuilt-flatc-76ac7023abb3",
+			"release": "prebuilt-flatc-9d4073ac9a98",
 			"sha256": {
 				"linux_arm64": "51e97b787555dcf9e77564f060f72a4583fdca9df905d47b6a0d4c2d74a56bc2",
 				"linux_x86_64": "d0ef7179d61d25161f6e6d36593ee44b9b9d187a311ff3d8b4f6bd8925ed81b1",
@@ -70,7 +70,7 @@
 				"windows_arm64": "477be76ec09ebbd98f28fa6715bb17ffece0c461b6a830900a2b9d4eb0c658a0",
 				"windows_x86_64": "6d477ab991c6dbb7e0e88c2f8e09518f39f54f40861184520bdb30fa9b7560e7"
 			},
-			"release": "prebuilt-gopackagesdriver-bdcc804193a7",
+			"release": "prebuilt-gopackagesdriver-3af4f492f02a",
 			"sha256": {
 				"linux_arm64": "f1e2d0d2a994f6c3d8637e2fb3f9fa4ba77d83724f46989d7afdb37cfec4b5bc",
 				"linux_x86_64": "ab14dfa15b953e588664fccbdf79bb179f146b25a8ad65e7a692c017e82aa40c",
@@ -82,7 +82,7 @@
 			"fingerprint": {
 				"linux_arm64": "d55312e23dd305f7dd1919e3c297a1ed339d100deb288da80df65551117b3011"
 			},
-			"release": "prebuilt-hlint-d10f65447f1e",
+			"release": "prebuilt-hlint-4d7652a03232",
 			"sha256": {
 				"linux_arm64": "3ff5fbcb18cd703e88fb6b7043098977849c518229bdf4b543d3967c6ff7393a"
 			}
@@ -124,9 +124,9 @@
 			"fingerprint": {
 				"linux_arm64": "df11088387931dbc73f1ba286afe06bb24b54c11c0b47b81fa7554ad0f46583c",
 				"linux_x86_64": "dc2c8c6a99acb94a797a333830d68275f92ba457e9bdfa1ad1e5308459bfb13a",
-				"windows_x86_64": "fb93d5224dc0556b42a29fbbe21182673ef4cdd4b7ac23309e66e6b6cea39430"
+				"windows_x86_64": "ee6f10cf48964a7bac7dc2c0161a0fa47c2dde94d51b2af5d822dfc5a8ecf925"
 			},
-			"release": "prebuilt-ldc2-7de58053ad25",
+			"release": "prebuilt-ldc2-3f308ccbab96",
 			"sha256": {
 				"linux_arm64": "0696ef78aea67d867d0f2c62a83c9d253ade55673edfda39f27abaa3c3655735",
 				"linux_x86_64": "188a1652a7d18242a5d317a0c109c26acb7d0d2cc7ea07de09ff37ade49f2062",
@@ -140,7 +140,7 @@
 				"windows_x86_64": "7d25760bcc5f2f4ce00d06531a7ede5d2a1c0dde1043898deb3c75a834010c4a"
 			},
 			"inputs_sha256": "35805db60f47fd1a162b2035da84d96beec37e6d1e7b1edf60498a90acfaedce-5e332349c784d4e0b1c4622284803880f89d97ef1ef97c6b25aa4d6b094c5fed-60ae3d5e34287aa25433c7550520060a52f9f212e3d5ff6472a9067d8d17e47e-f2b24edc254d4b9944234f641de3c4b3a36d5752639ec30cb2bbe122931b2283--434111915",
-			"release": "prebuilt-ldc_runtime-e561006ab7c7",
+			"release": "prebuilt-ldc_runtime-e4cbdcad5d06",
 			"sha256": {
 				"linux_arm64": "582ea6b269884bcd1ad7aabb2a2140b17c26f099c1caddf7a55ebc7bb8bcf227",
 				"linux_x86_64": "8b33589e2246dcf3a3cd8af48f2eef139dfb0d4b94a3acb7277fc5f05f98fe2c",
@@ -149,17 +149,17 @@
 		},
 		"llvm_runtimes": {
 			"fingerprint": {
-				"linux_aarch64_gnu.2.28": "f780ba29a955e11a73b43e2a3b270d2cb8f142b3ca9252713d28b6ea133aa250",
-				"linux_aarch64_musl": "5c4e446d5f380045352e41383069eba14a2230dc0016c8ff53bf31a1b2826cbf",
-				"linux_x86_64_gnu.2.28": "731398cf1ce496533a7137c795112c4b2d3c33cb068c90061cbf1abedf91374f",
-				"linux_x86_64_musl": "8961d0170822fdf8b7c4258fa325b14eada2440b94c3910f426d1053dadfea0a",
-				"windows_aarch64_msvc": "df2cb6c98155bcdbd2e92b2f4d542c547cd1ce76d85b6400deb7ae158260453d",
-				"windows_aarch64_msvc_static_crt": "0ad42d469ecf14e2ba4a134a8614048b60e752045ede0394ce7c7829daa7224e",
-				"windows_x86_64_msvc": "1d7de55ffb3d5ef1a09646aa5ca9659de161446d0beb6dd605507b45190f8c93",
-				"windows_x86_64_msvc_static_crt": "0af930fe13b66f69c56ce53a70e96a78c3ec7c03f156eacd01c3f43ff21bbd0f"
+				"linux_aarch64_gnu.2.28": "127a189c5a8a6282251eb1d2b90c64429cac8a7285e0397adc8196b6f07f5968",
+				"linux_aarch64_musl": "93350e8b89bf5af361892bad50288e9a2516f552c1b73901d8244670afc28859",
+				"linux_x86_64_gnu.2.28": "c74df45ffe3ef007254c508ca003689a656cec6a960fb767393ffc1a156b75a6",
+				"linux_x86_64_musl": "c8af56b0d12c9fcc9428fe6d142988a28dab4fb850bfb90ef71c1d1e9f430ba8",
+				"windows_aarch64_msvc": "fa9772563de5690d2199e660b0ca68a75e55f02f7fb3277fb6cce0b70a29622a",
+				"windows_aarch64_msvc_static_crt": "9c5cfb4e75154d52e5c8e2afa4066a449fc3bbe22318691f181b544f9931f2e7",
+				"windows_x86_64_msvc": "5cde55bfa71d2d4417cc3e242d790b868f374eb684b3c94bca34d8277060e72c",
+				"windows_x86_64_msvc_static_crt": "792645ddde4ca7e164c44ce514d719af3539c08bc86df11460bf9313b44b4045"
 			},
 			"inputs_sha256": "91257e0603976f468168d7b9397f0cfd94e9aa957375cf07d077df335fb4ed68",
-			"release": "prebuilt-llvm_runtimes-03b99e196ccc",
+			"release": "prebuilt-llvm_runtimes-cafff4ce0035",
 			"sha256": {
 				"linux_aarch64_gnu.2.28": "f063e7fd67d65c62fe520f5af6d18cea10c2beed594d059333fefee1f4fd1f17",
 				"linux_aarch64_musl": "60177a440e99fedd5db85380c838b448b95719b0338be154b15e5ece78b8c676",
@@ -173,7 +173,7 @@
 		},
 		"maven_resolver": {
 			"fingerprint": {
-				"any": "e6c22098c3ba1a19f1dada06f3628bd70b10306487069c12be351aad866d3d67"
+				"any": "c43fb3fa2e4d2cd5779822e1beda368ce5415ebc3238ef55db8f0fedbd443656"
 			},
 			"release": "prebuilt-maven_resolver-ba5ae3f79221",
 			"sha256": {
@@ -184,7 +184,7 @@
 			"fingerprint": {
 				"linux_arm64": "8f146c8c897cd5145a0ee7f2886722acb6147336a6a1e1fe06ba6950f76cf8fa"
 			},
-			"release": "prebuilt-nixfmt-474f625a17f7",
+			"release": "prebuilt-nixfmt-7e3bfc3e9dc9",
 			"sha256": {
 				"linux_arm64": "0ac881b5229d99bc0f0517bc19c13d27a08bbfa16ef2bf5d6b952c093139c100"
 			}
@@ -196,7 +196,7 @@
 				"windows_arm64": "fc676b61d5ad7b4409e2e342f5b4bca52dc1d92a60863a52e9c34e7efc677b13",
 				"windows_x86_64": "c4ba11bc28a1233c9a411b67b29e32b7734ffc2f1978212adee2950063c52ff5"
 			},
-			"release": "prebuilt-oapi_codegen-490e8fe644c7",
+			"release": "prebuilt-oapi_codegen-308d6ba3f4b0",
 			"sha256": {
 				"linux_arm64": "bb9fe694d775c8a4d21e0df23928e187bdaa94be3bd047744a9b458bb2fcc77f",
 				"linux_x86_64": "72a387896c05d5f0e8506b1fb6d29c9cb73d46e33921184f0a4c2353fbde2c28",
@@ -206,10 +206,10 @@
 		},
 		"odoc": {
 			"fingerprint": {
-				"linux_arm64": "048368017b1c1e16b3fbf6669f8a12cc046416620d02ed0ac9b3fb892ebf0257",
-				"linux_x86_64": "ef62b06e3c80d1f2ce4ebffecae008b136c54f132bf9f666506485a61ac03e17"
+				"linux_arm64": "dedac322a0c173f8504102417cb5822e63b992d2be9c1c76e02acaefb3824fa2",
+				"linux_x86_64": "472229c4b2028e5bcd82d75161da66d8461af5971c20c603dd05c125ccd4cf15"
 			},
-			"release": "prebuilt-odoc-2d8aca3ea4e6",
+			"release": "prebuilt-odoc-07d2e35c3f85",
 			"sha256": {
 				"linux_arm64": "545e432af3e1fd9b9c90a4cc2c64ee47c1834a5039ba328a7f5de9839128dd39",
 				"linux_x86_64": "d1ff3a05a084bae87a3a0dd5a59e52fc9c24fbc9c663637ff822736f6274a561"
@@ -229,7 +229,7 @@
 				"linux_arm64": "5baf3882e68a057697533a1de46784b4120a26bd5376ae076a4c6db36f2eb1ef",
 				"linux_x86_64": "633687deffa7204f3ce46e88081929facfccede5b94033dbdd997795f43cacd7"
 			},
-			"release": "prebuilt-pcov-dd4d8fd65d6e",
+			"release": "prebuilt-pcov-8967af543efb",
 			"sha256": {
 				"linux_arm64": "ce7657a2c3a5e05196effba9184d6ca25a8d4db6e104ddefe2a5a74184053173",
 				"linux_x86_64": "9fc60a465db49e45d8d07a76b95f5f1b987c2d9c9a9bcf4c6530a79c16c60467"
@@ -237,7 +237,7 @@
 		},
 		"pmd_patch": {
 			"fingerprint": {
-				"any": "a8adc63c4c17bd01f4c9aba363f55cdce6472966fa6dad91ec95de189bbee3b6"
+				"any": "45f35442dea23d510cd840f67c8f9725d65e12a41d751c4f96a4ae5979a1fae2"
 			},
 			"release": "prebuilt-pmd_patch-1416ad598402",
 			"sha256": {
@@ -246,8 +246,8 @@
 		},
 		"portable_ruby": {
 			"fingerprint": {
-				"linux_arm64": "c48dd0f3786d3dbc1d16b4c504dbe711c0cb7d04ebcccbb98a25d60f4a95f1df",
-				"linux_x86_64": "e3d895432e3de2fe642ec5e606dd0fa28eeac01007bbbb2c31adf33ab81f6605"
+				"linux_arm64": "0caa9b00aeefc75ab6fd8f8b6f16175d2a4db897a116869b467a3d463bd00027",
+				"linux_x86_64": "b6df52b772c7520c7c97733367cda07ee1e1c07d124d10562a500e435753bcb4"
 			},
 			"inputs_sha256": "e36011c92255185e2e76f409cc1011bb652425bec6bb6e2800aadfb2e1494566-885185fabbc01bf695550d7375e610ae85084f5340474c837e5d00ec6c6cc234",
 			"release": "prebuilt-portable_ruby-82175096a34d",
@@ -262,7 +262,7 @@
 				"linux_x86_64": "1245ca72543eba1f4720ec9fef4bb1c5128722e8c9827aff20430865f1dcf8fd",
 				"windows_x86_64": "f8c1588c4b7b4efd2194b8b3ef968226834a00ba60a733647856ca76fec72fd6"
 			},
-			"release": "prebuilt-progenitor-40495e338b74",
+			"release": "prebuilt-progenitor-19c5987d690c",
 			"sha256": {
 				"linux_arm64": "0ab88d58a7e07abf061b7566540436309a297b878161e6e520c95baad03838a0",
 				"linux_x86_64": "ab42bd1b142d6acabf7ebb3ca6849905eda26900f2cab2f15ba8f026b12ce12d",
@@ -275,7 +275,7 @@
 				"linux_x86_64": "92eb507cf8cf8927ae2e23d5753189c49bcd928481d665b53c735575dc4cc254",
 				"windows_x86_64": "580bac5ec14a93374287258e41c6a28dcd0a526ca336d9069f77aff22c4e0b54"
 			},
-			"release": "prebuilt-selene-166a09f4afa7",
+			"release": "prebuilt-selene-01961d7de8c7",
 			"sha256": {
 				"linux_arm64": "b5285ae0056babd8567fda3070aab6e2100deb3c3ae59b1aeb67a45491b0c6f8",
 				"linux_x86_64": "1ed077784d709c1997d56f6346ff6e8e4be81fb00de456b52e151c7f4e067c81",
@@ -298,7 +298,7 @@
 				"windows_arm64": "c14d349167d26b081e751a2a5af0ff384e81446ef77fccbec08385851ce7c62c",
 				"windows_x86_64": "13fc8d60fc3028e07cd61d8cfa9e5e1b2a78c3421a845bcc9d3b145ada65b41f"
 			},
-			"release": "prebuilt-taplo-c0b8067311b4",
+			"release": "prebuilt-taplo-114325437f5f",
 			"sha256": {
 				"linux_arm64": "d6179d7d3c2b039e8061dc6d3deb529558bd6b12beb7fbad5307c8af0bcef842",
 				"linux_x86_64": "48eed57f5aac96aafb5704247e77647f628f9348eb969950520328afe5418bdc",
@@ -313,7 +313,7 @@
 				"windows_arm64": "8b4432b0b38de1d7bca9495c39b5d8ea5812e3f3fab90e09c853881247dd2485",
 				"windows_x86_64": "ceef4100d1fee708d25cde3a7b14c9074e20b31d426caad2252ca45923a21e4b"
 			},
-			"release": "prebuilt-thrift-e4ac0d081ec8",
+			"release": "prebuilt-thrift-ee46c36734ce",
 			"sha256": {
 				"linux_arm64": "ec9131808c230cea991adb93292e10b0c218ca0e584039abcc335da005ca76f8",
 				"linux_x86_64": "8859d3c6c5f421fa4bd216580c185f0e1a314237807ba79206773856bbb99ed0",
@@ -327,7 +327,7 @@
 				"linux_x86_64": "d0ddbcca377894baf17e321e02c88c5c8cea02824831bdae309b35eeb0cc6cb3",
 				"windows_x86_64": "1202c3d7adb0c50d6c7091df41de72fe54aae697a8beac0cc494b7a05df8a3bd"
 			},
-			"release": "prebuilt-topiary-cafffa9433c7",
+			"release": "prebuilt-topiary-93ca1c1d037d",
 			"sha256": {
 				"linux_arm64": "dda3ea4f8d820446cd08e69dd84b0795ea31a43f64d8f7b4d216b919c58c7588",
 				"linux_x86_64": "ee1ac517cc4227aa60a5fdaf1aec7f1f280cc5fe6d70fa25da8b34fe88252ea2",
@@ -358,7 +358,7 @@
 				"linux_x86_64": "2af17f7674a7cfc0fc2b45f8f3044c19d2763feb56adcb62c032a77c41700ec1",
 				"windows_x86_64": "f8ad3904f1fb1e74361b2ab2424cfcfa842134f34a1ce26b8c3c70c2bcc7e480"
 			},
-			"release": "prebuilt-weeder-57a9cacff421",
+			"release": "prebuilt-weeder-2b6d922d6b48",
 			"sha256": {
 				"linux_arm64": "ad3eb84d7061d2bc0c1ee537a769b485fb580bd6c5886bc4e75261b595356773",
 				"linux_x86_64": "e37747daa2bfb4dc769b55939eb90c2cc9925c012cd71abfee6cd57135aa4804",
@@ -367,10 +367,10 @@
 		},
 		"zanuda": {
 			"fingerprint": {
-				"linux_arm64": "ccb8bfc11eb0e17d547c349ce840295c91f6a1101fadff9f1eac8b1edc5bb162",
-				"linux_x86_64": "55c00658ac4a386dd1afcd32664767942606e00a1722282a0fa1bfe10954771a"
+				"linux_arm64": "b22a4f693d32a03d066ae02ab2a1e1170e3c7cc93fed9e32bb4d93709b70b950",
+				"linux_x86_64": "1f4430931e5abd82e2976b4a6fe3282882fa47e1e65d9e5bc2dd9f985533d03a"
 			},
-			"release": "prebuilt-zanuda-c4949d5f2e73",
+			"release": "prebuilt-zanuda-66b17d385823",
 			"sha256": {
 				"linux_arm64": "aee8d330487d5cbf1f4dfcdeef8e738c3bdeeffee6d46975256805c654a19421",
 				"linux_x86_64": "ded41f7a0d5203e5817e1b5a6366aac144c2f7cba9015ab1989a9e63efb59d6f"

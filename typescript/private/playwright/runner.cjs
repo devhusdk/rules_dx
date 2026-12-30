@@ -3,43 +3,21 @@
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const browser = require("../../../javascript/private/browser_env.cjs");
 const pins = require("./pins.cjs");
 
 const extra = process.argv.slice(2);
-const {
-	DX_PLAYWRIGHT_CONFIG: configPath,
-	DX_PLAYWRIGHT_MARKER: markerPath,
-	DX_PLAYWRIGHT_APP: appPath,
-} = process.env;
+const { DX_PLAYWRIGHT_CONFIG: configPath, DX_PLAYWRIGHT_APP: appPath } =
+	process.env;
 const runfiles = process.env.JS_BINARY__RUNFILES || process.env.RUNFILES_DIR;
 const resolve = (rlocation) => path.resolve(runfiles, rlocation);
-
-function fetched(rlocation) {
-	const manifest =
-		process.env.RUNFILES_MANIFEST_FILE || path.join(runfiles, "MANIFEST");
-	if (fs.existsSync(manifest)) {
-		const entry = fs
-			.readFileSync(manifest, "utf8")
-			.split(/\r?\n/)
-			.find((line) => line.startsWith(`${rlocation} `));
-		const source = entry?.slice(rlocation.length + 1);
-		if (source && fs.existsSync(source)) {
-			return path.resolve(source);
-		}
-	}
-	return fs.realpathSync(resolve(rlocation));
-}
 
 function main() {
 	const cli = require.resolve("@playwright/test/cli", {
 		paths: [process.cwd()],
 	});
 	const config = resolve(configPath);
-	const marker = fetched(markerPath);
-	const rejection = pins.mismatch(
-		pins.revision(marker),
-		pins.installed(process.cwd()),
-	);
+	const { added, rejection } = browser.browserEnv(process.env, process.cwd());
 	if (rejection) {
 		process.stderr.write(`${rejection}\n`);
 		process.exit(1);
@@ -47,20 +25,14 @@ function main() {
 	const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR;
 	const env = {
 		...process.env,
-		PLAYWRIGHT_BROWSERS_PATH: path.dirname(path.dirname(marker)),
+		...added,
 		PLAYWRIGHT_JUNIT_OUTPUT_FILE: process.env.XML_OUTPUT_FILE,
 	};
-	const closure = path.join(
-		path.dirname(path.dirname(path.dirname(marker))),
-		process.env.DX_PLAYWRIGHT_CLOSURE_DIR,
-		"lib",
-	);
-	if (fs.existsSync(closure)) {
-		env.DX_PLAYWRIGHT_CLOSURE = closure;
+	if (added.DX_PLAYWRIGHT_CLOSURE) {
 		env.NODE_OPTIONS = [
 			process.env.NODE_OPTIONS,
 			"--require",
-			JSON.stringify(path.join(__dirname, "chromium_env.cjs")),
+			JSON.stringify(browser.CHROMIUM_ENV),
 		]
 			.filter(Boolean)
 			.join(" ");

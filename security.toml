@@ -631,3 +631,19 @@ set = "bazel"
 versions = "1.3.3"
 reason = "The only build that reaches it is grpc's xds protos, a dev dependency, which use validate.proto and none of the Java, Python or C++ validator code. The fixed 1.3.4 is not in the Bazel Central Registry."
 expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-g3hv-75wg-m249"
+package = "minimatch"
+set = "dx_nuxt_fixture"
+versions = "=10.2.6"
+reason = "Build tools of nuxt need minimatch 10; the fix is minimatch 11.0.1. The patterns come from the checked repository itself. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-c859-jr93-m5j4"
+package = "minimatch"
+set = "dx_nuxt_fixture"
+versions = "=10.2.6"
+reason = "Build tools of nuxt need minimatch 10; the fix is minimatch 11.0.8. Only affects matching escaped file names, and the names come from the checked repository. Not shipped."
+expires = "2027-06-01"

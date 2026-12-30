@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
     use dx_testing_action_replay::{
-        Outputs, Surroundings, different, flag, keep_pair, list, replay, same_output, short_base,
-        staged_outputs, text,
+        Outputs, Sandboxes, Surroundings, different, flag, keep_pair, list, replay, same_output,
+        short_base, staged_outputs, text,
     };
     use serde_json::Value;
     use std::env;
@@ -15,28 +15,32 @@ mod tests {
     const PARTS: usize = 4;
 
     // Why: Bazel links a repository file to the place the repository cache holds it, and a tool that resolves its own path can write that place into an output.
-    fn replay_twice(action: &Value, manifest: &Value, root: &Path) -> Compared {
-        let linked = replay(
-            action,
-            manifest,
-            &root.join("linked"),
-            &Surroundings::AsBuilt,
-        )?;
-        let repositories = root.join("repositories");
+    fn replay_twice(
+        action: &Value,
+        manifest: &Value,
+        sandboxes: &Sandboxes<'_>,
+        repositories: &Path,
+    ) -> Compared {
+        let linked = replay(action, manifest, sandboxes, &Surroundings::AsBuilt)?;
         let moved = replay(
             action,
             manifest,
-            &root.join("moved"),
-            &Surroundings::MovedRepositories(&repositories),
+            sandboxes,
+            &Surroundings::MovedRepositories(repositories),
         )?;
         Ok([linked, moved])
     }
 
-    fn compared(action: &Value, manifest: &Value, root: &Path) -> Compared {
+    fn compared(
+        action: &Value,
+        manifest: &Value,
+        sandboxes: &Sandboxes<'_>,
+        repositories: &Path,
+    ) -> Compared {
         if relocated(manifest) {
-            return replay_twice(action, manifest, root);
+            return replay_twice(action, manifest, sandboxes, repositories);
         }
-        let replayed = replay(action, manifest, root, &Surroundings::AsBuilt)?;
+        let replayed = replay(action, manifest, sandboxes, &Surroundings::AsBuilt)?;
         Ok([staged_outputs(action, manifest)?, replayed])
     }
 
@@ -76,6 +80,7 @@ mod tests {
         }
         let replay_scratch = dx_test_scratch::tempdir("replay");
         let base = short_base(replay_scratch.path()).unwrap();
+        let sandboxes = Sandboxes::new(base.path());
         let actions = part_of(&manifest, "actions", part);
         let kept = env::var_os("TEST_UNDECLARED_OUTPUTS_DIR").map(PathBuf::from);
         let mut problems = Vec::new();
@@ -86,7 +91,8 @@ mod tests {
         };
         for (index, action) in actions.iter().enumerate() {
             let name = format!("{} {}", text(&action["label"]), text(&action["mnemonic"]));
-            let outputs = match compared(action, &manifest, &base.path().join(index.to_string())) {
+            let repositories = base.path().join(format!("repositories-{index}"));
+            let outputs = match compared(action, &manifest, &sandboxes, &repositories) {
                 Ok(outputs) => outputs,
                 Err(err) => {
                     problems.push(format!("{name}: {err}"));

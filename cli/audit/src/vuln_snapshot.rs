@@ -253,6 +253,18 @@ pub(crate) fn interval_to_scope(
     }
 }
 
+fn first_unaffected(affected: &schema::Affected) -> Option<String> {
+    affected
+        .database_specific
+        .as_ref()
+        .and_then(|value| value.get("last_known_affected_version_range"))
+        .and_then(serde_json::Value::as_str)
+        .and_then(|range| range.trim().strip_prefix('<'))
+        .filter(|version| !version.starts_with('='))
+        .map(|version| version.trim().to_owned())
+        .filter(|version| !version.is_empty())
+}
+
 fn project_osv_affected(
     vuln: &schema::Vulnerability,
     affected: &schema::Affected,
@@ -310,7 +322,8 @@ fn project_osv_affected(
             if matches!(range.range_type, RangeType::Git) {
                 continue;
             }
-            for (lower, upper, inclusive) in range_events_to_intervals(&range.events) {
+            for (lower, closed, inclusive) in range_events_to_intervals(&range.events) {
+                let upper = closed.or_else(|| first_unaffected(affected));
                 if let Some(scope) =
                     interval_to_scope(set, lower.as_ref(), upper.as_ref(), inclusive)
                     && !scope.trim().is_empty()

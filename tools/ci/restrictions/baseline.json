@@ -55,8 +55,6 @@
 	"csharp/private/tools/lock": 2,
 	"csharp/tests": 1,
 	"csharp/tests/fixtures/fuzz": 1,
-	"cuda/tests": 19,
-	"cuda/tests/fixtures/cuda_app/checks": 1,
 	"dart/tests/fixtures/fuzz": 1,
 	"deploy/private": 10,
 	"deploy/private/install": 1,

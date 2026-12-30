@@ -262,8 +262,9 @@ fn the_resolved_compiler_tree_maps_to_its_path_below_the_root() {
     assert_eq!(
         c_prefix_flags("-ffile-prefix-map", &prefixes),
         format!(
-            " -ffile-prefix-map={}=/dx/root -ffile-prefix-map=/scratch=/dx/scratch -ffile-prefix-map={}=/dx/root/external/ocaml",
+            " -ffile-prefix-map={}=/dx/root -ffile-prefix-map=/scratch=/dx/scratch -ffile-prefix-map={}=/dx/root/external/ocaml -ffile-prefix-map={}=/dx/root/external/ocaml",
             root.display(),
+            root.join("external/ocaml").display(),
             real.display()
         )
     );

@@ -602,6 +602,7 @@ test_suite(
         ":prebuilt_runtimes_sha256_test",
         "@llvm//tests/prebuilt_runtimes:prebuilt_runtimes_test",
         "@llvm//tests/prebuilt_runtimes/consumer:consumer_test",
+        "@llvm//tests/prebuilt_runtimes/unpinned:unpinned_test",
     ],
 )
 

@@ -1277,6 +1277,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "/scratch/src/Hello.java",
                 "--format",
                 "sarif",
+                "--threads",
+                "0",
                 "--rulesets",
                 "/scratch/pmd.xml",
             ],

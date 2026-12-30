@@ -109,7 +109,7 @@ fn export(
             .arg(&merged),
         &profdata,
     )?;
-    if !merge.success() {
+    if !merge.status.success() {
         return Err(format!(
             "llvm-profdata merge failed:\n{}",
             String::from_utf8_lossy(&merge.stderr)
@@ -128,7 +128,7 @@ fn export(
         cov,
     )?;
     crate::remove_scratch(&merged);
-    if !exported.success() {
+    if !exported.status.success() {
         let stderr = String::from_utf8_lossy(&exported.stderr);
         if stderr.contains("no coverage data found") {
             crate::warn("dx apple coverage: llvm-cov found no coverage data");

@@ -6,6 +6,40 @@ require "stringio"
 
 module DxRubocopServer
   SERVE = "--dx-serve"
+  PLUGINS = %w[minitest performance rspec sorbet].to_h do |name|
+    [{ "rspec" => "RSpec" }.fetch(name, name.capitalize), "rubocop-#{name}"]
+  end.freeze
+
+  def self.config_path(argv)
+    given = argv.index("--config")
+    given ? argv[given + 1] : RuboCop::ConfigFinder.find_config_path(Dir.pwd)
+  end
+
+  def self.parsed(path)
+    RuboCop::ConfigLoader.load_yaml_configuration(path)
+  rescue StandardError
+    {}
+  end
+
+  def self.chain(path, seen = {})
+    return [] if seen.key?(path) || !File.file?(path)
+
+    hash = parsed(seen[path] = path)
+    parents = Array(hash["inherit_from"]).map { |parent| File.expand_path(parent.to_s, File.dirname(path)) }
+    [hash, *parents.flat_map { |parent| chain(parent, seen) }]
+  end
+
+  def self.with_named_plugins(argv)
+    configs = chain(File.expand_path(config_path(argv)))
+    declared = configs.flat_map { |hash| Array(hash["plugins"]) + Array(hash["require"]) }
+    departments = configs.flat_map(&:keys).map { |key| key.to_s.split("/").first }
+    named = PLUGINS.values_at(*departments.uniq).compact - declared.grep(String)
+    named.flat_map { |plugin| ["--plugin", plugin] } + argv
+  end
+
+  def self.run(argv)
+    RuboCop::CLI.new.run(with_named_plugins(argv))
+  end
 
   def self.forget
     RuboCop::ConfigLoader.clear_options
@@ -34,7 +68,7 @@ module DxRubocopServer
     home = Dir.pwd
     Dir.chdir(request.fetch("cwd"))
     forget
-    captured { RuboCop::CLI.new.run(request.fetch("argv")) }
+    captured { run(request.fetch("argv")) }
   ensure
     Dir.chdir(home)
   end
@@ -58,7 +92,7 @@ module DxRubocopServer
   end
 
   def self.main(argv)
-    return RuboCop::CLI.new.run(argv) unless argv.first == SERVE
+    return run(argv) unless argv.first == SERVE
 
     replies = $stdout.dup.binmode
     $stdout.reopen($stderr)

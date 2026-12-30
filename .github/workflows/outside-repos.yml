@@ -1,33 +1,29 @@
 ---
 name: outside-repos
 on:
-  workflow_dispatch:
-    inputs:
-      only:
-        description: Run only these projects, as names separated by spaces.
-        type: string
-        default: ""
+  push:
+    branches: [claude/outside-repos-windows-tmp2]
 permissions:
   contents: read
-concurrency:
-  group: outside-repos-${{ inputs.only }}
-  cancel-in-progress: false
 env:
-  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_COUNT: "2"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
+  GIT_CONFIG_KEY_1: core.longpaths
+  GIT_CONFIG_VALUE_1: "true"
 jobs:
-  build:
-    name: build (dx, the runner and the source archive)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
-    outputs:
-      repos: ${{ steps.bundle.outputs.repos }}
+  run:
+    name: run (${{ matrix.repo }})
+    runs-on: windows-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [okio, spring-petclinic]
     env:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      MSYS2_ARG_CONV_EXCL: "//"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -38,45 +34,29 @@ jobs:
           build-dx-targets: //tools/ci/outside_repos:outside_repos_bin //deploy/private/release:source_archive
       - name: Use the BuildBuddy remote cache
         run: bash tools/ci/remote_cache_rc.sh
-      - name: Put dx, the runner, Bazelisk and the source archive in one folder
-        id: bundle
-        env:
-          ONLY: ${{ inputs.only }}
-        run: bash tools/ci/outside_repos/bundle.sh
-      - uses: ./.github/actions/upload-scanned
-        with:
-          name: outside-repos-bundle
-          path: ${{ runner.temp }}/bundle
-  run:
-    name: run (${{ matrix.repo }})
-    needs: [build]
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        repo: ${{ fromJSON(needs.build.outputs.repos) }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: outside-repos-bundle
-          path: ${{ runner.temp }}/bundle
-      - name: Unpack the source archive
-        run: tar -xzf "${RUNNER_TEMP}/bundle/rules_dx.tar.gz" --one-top-level="${RUNNER_TEMP}/rules_dx" --strip-components=1
       - name: Run dx in the repository
-        timeout-minutes: 330
+        shell: bash
         env:
           REPO: ${{ matrix.repo }}
-        run: bash "${RUNNER_TEMP}/rules_dx/tools/ci/outside_repos/run.sh"
+        run: |
+          set -euo pipefail
+          temp="$(cygpath -u "$RUNNER_TEMP")"
+          version="$(dx --version)"
+          version="v${version#dx }"
+          bazel run //deploy/private/release:source_archive -- "$version" "$GITHUB_SHA" "$(cygpath -m "$temp/source")"
+          mkdir -p "$temp/rules_dx" "$temp/out" /c/s
+          tar -xzf "$temp/source/rules_dx-${version#v}.tar.gz" -C "$temp/rules_dx" --strip-components=1
+          bazel build //tools/ci/outside_repos:outside_repos_bin
+          cp bazel-bin/tools/ci/outside_repos/outside_repos_bin.exe "$temp/runner.exe"
+          "$temp/runner.exe" --list tools/ci/outside_repos/repos.json --dx "$(cygpath -m "$(command -v dx)")" \
+            --rules-dx "$(cygpath -m "$temp/rules_dx")" --out "$(cygpath -m "$temp/out")" --scratch C:/s --only "$REPO"
       - name: Show the result
         if: ${{ !cancelled() }}
-        run: cat "${RUNNER_TEMP}/out/report.md" >> "${GITHUB_STEP_SUMMARY}"
+        shell: bash
+        run: cat "$(cygpath -u "$RUNNER_TEMP")/out/report.md" >> "${GITHUB_STEP_SUMMARY}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: outside-repo-${{ matrix.repo }}
           path: ${{ runner.temp }}/out
-          if-no-files-found: error
           retention-days: 7

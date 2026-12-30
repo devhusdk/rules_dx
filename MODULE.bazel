@@ -2215,6 +2215,7 @@ dx_pins.archive(
         "//patches:rules_haskell/shared_link_no_pie.patch",
         "//patches:rules_haskell/preprocessor_path.patch",
         "//patches:rules_haskell/unversioned_version_macros.patch",
+        "//patches:rules_haskell/relative_libdir.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",

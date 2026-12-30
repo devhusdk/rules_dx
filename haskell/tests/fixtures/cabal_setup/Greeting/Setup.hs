@@ -2,6 +2,8 @@
 
 module Greeting.Setup (greeting, greetingEnding, greetingLength) where
 
+#include "HsBaseConfig.h"
+
 import Control.Monad.Punctuation (punctuate)
 import Foreign.C.String (CString, withCString)
 import Foreign.C.Types (CInt (..))

@@ -77,20 +77,24 @@ fn qmlformat_output_parses_through_the_adapter() {
     let dir_guard = dx_test_scratch::tempdir("qt-adapter");
     let dir = dir_guard.path();
     let formatted = dir.join("Formatted.qml");
-    std::fs::write(&formatted, &out.stdout).expect("write formatted source");
+    std::fs::write(&formatted, &input).expect("write source copy");
+    let fixed = run(&qmlformat_fix(
+        &env_file("DX_QMLFORMAT"),
+        &[formatted.as_path()],
+        None,
+    ))
+    .expect("run tool");
+    assert_eq!(fixed.status.code(), Some(0i32), "{}", fixed.combined());
+    let written = std::fs::read(&formatted).expect("fixed source");
+    assert!(!written.contains(&b'\r'), "{written:?}");
     let again = run(&qmlformat_check(
         &env_file("DX_QMLFORMAT"),
         &[formatted.as_path()],
         None,
     ))
     .expect("run tool");
-    let clean = parse_qmlformat(
-        again.stdout.as_bytes(),
-        again.status.code(),
-        out.stdout.as_bytes(),
-        name,
-    )
-    .expect("parsed");
+    let clean = parse_qmlformat(again.stdout.as_bytes(), again.status.code(), &written, name)
+        .expect("parsed");
     assert_eq!(clean, []);
 }
 

@@ -83,7 +83,7 @@ What a consumer writes beyond its sources:
 | CUDA                 | `cuda-eula`                 | `gpu_archs`                     |
 | Qt                   | nothing                     | `modules`                       |
 | MSIX                 | `windows-sdk-buildtools`    | identity and signing attributes |
-| C and C++ with MSVC  | `visual-studio-build-tools` | nothing                         |
+| Any, on Windows      | `visual-studio-build-tools` | nothing                         |
 | Every other language | nothing                     | nothing                         |
 
 - An app macro declares its own provisioning target. One call builds one app.

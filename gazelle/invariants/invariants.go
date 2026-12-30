@@ -67,7 +67,7 @@ type steps struct {
 	stale    map[string]bool
 }
 
-func loadExpected(t *testing.T) map[string]expectation {
+func loadExpected(t *testing.T, language string, languages []string) map[string]expectation {
 	file := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), "gazelle", "invariants", "expected_failures.json")
 	content, err := os.ReadFile(file)
 	if err != nil {
@@ -84,6 +84,10 @@ func loadExpected(t *testing.T) map[string]expectation {
 	}
 	found := map[string]expectation{}
 	of := func(name string) expectation {
+		owner, _, _ := strings.Cut(name, "/")
+		if !slices.Contains(languages, owner) {
+			t.Errorf("expected_failures.json names the case %s of an unknown language", name)
+		}
 		if _, ok := found[name]; !ok {
 			found[name] = expectation{refused: map[string]refusal{}, stale: map[string]staleReference{}}
 		}
@@ -103,6 +107,7 @@ func loadExpected(t *testing.T) map[string]expectation {
 			}
 		}
 	}
+	maps.DeleteFunc(found, func(name string, _ expectation) bool { return !strings.HasPrefix(name, language+"/") })
 	return found
 }
 
@@ -159,34 +164,23 @@ type target struct {
 	pkg, name string
 }
 
-func loadCases(t *testing.T) []testCase {
-	root := os.Getenv("TEST_SRCDIR")
-	root = filepath.Join(root, os.Getenv("TEST_WORKSPACE"), "gazelle")
-	var cases []testCase
-	languages, err := os.ReadDir(root)
+func loadCases(t *testing.T, language string) []testCase {
+	testdata := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), "gazelle", language, "testdata")
+	entries, err := os.ReadDir(testdata)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, language := range languages {
-		testdata := filepath.Join(root, language.Name(), "testdata")
-		entries, listErr := os.ReadDir(testdata)
-		if errors.Is(listErr, fs.ErrNotExist) || !language.IsDir() {
+	var cases []testCase
+	for _, entry := range entries {
+		if !entry.IsDir() {
 			continue
 		}
-		if listErr != nil {
-			t.Fatal(listErr)
+		c := readCase(t, filepath.Join(testdata, entry.Name()))
+		if c.files == nil {
+			continue
 		}
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				continue
-			}
-			c := readCase(t, filepath.Join(testdata, entry.Name()))
-			if c.files == nil {
-				continue
-			}
-			c.name = language.Name() + "/" + entry.Name()
-			cases = append(cases, c)
-		}
+		c.name = language + "/" + entry.Name()
+		cases = append(cases, c)
 	}
 	if len(cases) == 0 {
 		t.Fatal("no cases found")
@@ -569,13 +563,13 @@ func checkCase(t *testing.T, gazelle string, c testCase, expected expectation) {
 	}
 }
 
-func TestInvariants(t *testing.T) {
+func Check(t *testing.T, language string, languages []string) {
 	gazelle, err := runfiles.Rlocation(os.Getenv("GAZELLE"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := loadExpected(t)
-	cases := loadCases(t)
+	expected := loadExpected(t, language, languages)
+	cases := loadCases(t, language)
 	for name := range expected {
 		if !slices.ContainsFunc(cases, func(c testCase) bool { return c.name == name }) {
 			t.Errorf("expected_failures.json names the unknown case %s", name)

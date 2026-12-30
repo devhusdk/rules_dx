@@ -41,6 +41,7 @@ pub(crate) use dx_exec_core::common::{operational, pre_exec};
 
 pub struct AdoptEnv<'input> {
     pub err: &'input mut dyn Write,
+    pub host: Option<&'input str>,
     pub out: &'input mut dyn Write,
     pub query_runner: &'input dyn QueryRunner,
     pub refresh_ide: &'input dyn Fn(&str) -> Option<DxError>,

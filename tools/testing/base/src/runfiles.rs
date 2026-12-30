@@ -61,6 +61,13 @@ pub fn runfile_link_target(key: &str) -> IoResult<PathBuf> {
     in_runfiles_tree(key, |path| fs::read_link(path))
 }
 
+#[inline]
+pub fn runfile_in_tree(key: &str) -> IoResult<PathBuf> {
+    in_runfiles_tree(key, |path| {
+        fs::metadata(path).map(|_metadata| path.to_path_buf())
+    })
+}
+
 #[must_use]
 #[inline]
 pub fn rlocation_key(rel: &str) -> String {

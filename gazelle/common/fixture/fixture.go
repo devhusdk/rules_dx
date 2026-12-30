@@ -325,19 +325,28 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 	}
 	var merged *rule.File
 	var written string
+	files := map[string]string{}
 	for i, step := range steps {
-		WriteAll(t, dir, step.Write)
+		maps.Copy(files, step.Write)
 		for _, name := range step.Remove {
-			if err := os.Remove(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
-				t.Fatal(err)
+			if _, exists := files[name]; !exists {
+				t.Fatalf("step %d: no step wrote %s, so it cannot be removed", i, name)
 			}
+			delete(files, name)
+		}
+		if len(step.Remove) == 0 {
+			WriteAll(t, dir, step.Write)
+		} else {
+			root = t.TempDir()
+			dir = filepath.Join(root, filepath.FromSlash(rel))
+			WriteAll(t, dir, files)
 		}
 		if !strings.Contains(build, step.Replace) {
 			t.Fatalf("step %d: %q is not in\n%s", i, step.Replace, build)
 		}
 		build = strings.Replace(build, step.Replace, step.New, 1)
 		makeNamedFolders(t, root, build)
-		if i == 0 || build != written {
+		if i == 0 || len(step.Remove) > 0 || build != written {
 			Write(t, dir, "BUILD.bazel", build)
 			written = build
 		}

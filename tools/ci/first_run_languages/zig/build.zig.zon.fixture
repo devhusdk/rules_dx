@@ -1,0 +1,7 @@
+.{
+    .name = .greet,
+    .version = "0.1.0",
+    .fingerprint = 0x2a1f9c3b5d7e8a41,
+    .paths = .{ "build.zig.zon", "src" },
+    .dependencies = .{},
+}

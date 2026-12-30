@@ -64,13 +64,13 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			if r.Kind() == plan.ProgramKind {
 				return lostProgram(r)
 			}
-			return byName(r) || losesSupportFiles(args, plan.SupportSuffix, r)
+			return byName(r) || losesSupportFiles(args, plan, kinds, r)
 		}
 	}
 	if len(srcs) == 0 && len(tests) == 0 && len(programs) == 0 {
 		return MergeStaleOwned(args, language.GenerateResult{}, kinds, owns(""))
 	}
-	libName, err := PackageTargetName(args)
+	libName, err := PackageLibraryName(args, plan.Language, kinds)
 	if err != nil {
 		return fail(err)
 	}
@@ -115,7 +115,8 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	return MergeStaleOwned(args, result, kinds, owns(libName))
 }
 
-func losesSupportFiles(args language.GenerateArgs, suffix string, r *rule.Rule) bool {
-	libName, err := PackageTargetName(args)
+func losesSupportFiles(args language.GenerateArgs, plan PackagePlan, kinds map[string]rule.KindInfo, r *rule.Rule) bool {
+	libName, err := PackageLibraryName(args, plan.Language, kinds)
+	suffix := plan.SupportSuffix
 	return suffix != "" && err == nil && r.Name() == libName+suffix && r.Attr("data") != nil && len(ruleSources(args.File, r)) == 0
 }

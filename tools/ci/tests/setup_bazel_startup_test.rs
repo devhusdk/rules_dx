@@ -311,6 +311,11 @@ mod tests {
             for path in [&roots.output["user-root"], contents_cache(&roots), tests] {
                 assert!(path.starts_with(used), "{path}");
             }
+            let drive = used.trim_end_matches('/');
+            assert_eq!(
+                roots.env,
+                format!("TEMP={drive}\\dx-temp\nTMP={drive}\\dx-temp\n")
+            );
         }
     }
 
@@ -347,7 +352,12 @@ mod tests {
                 .into_iter()
                 .filter(|path| !path.is_empty())
                 .collect();
-            assert_eq!(roots.made, used, "{os}");
+            let made: Vec<&str> = used
+                .iter()
+                .copied()
+                .chain((os == "Windows").then_some("D:/dx-temp"))
+                .collect();
+            assert_eq!(roots.made, made, "{os}");
             assert!(
                 roots
                     .rc
@@ -365,15 +375,15 @@ mod tests {
                 "{os}: {}",
                 roots.rc
             );
-            let watched = if os == "Linux" {
-                format!(
+            let env = match os {
+                "Linux" => format!(
                     "DX_DISK_WATCH_PATHS=/home/runner/.cache/bazel {}\n",
                     used.join(" ")
-                )
-            } else {
-                String::new()
+                ),
+                "Windows" => "TEMP=D:\\dx-temp\nTMP=D:\\dx-temp\n".to_owned(),
+                _ => String::new(),
             };
-            assert_eq!(roots.env, watched, "{os}");
+            assert_eq!(roots.env, env, "{os}");
             let startup: Vec<&str> = roots
                 .rc
                 .lines()

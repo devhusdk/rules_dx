@@ -220,11 +220,12 @@ fn gather(
         ..
     } = *ctx;
     let read = read_events(invocation, workspace, verb, bep, bazel_code, query_runner);
-    let sources = if verb == WorkflowVerb::Coverage
-        && read.is_ok()
-        && (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED)
-    {
-        collect_sources(bep, workspace, excluded)
+    let sources = if verb == WorkflowVerb::Coverage && read.is_ok() {
+        let mut sources = collect_sources(bep, workspace, excluded);
+        if bazel_code != 0i32 && bazel_code != BAZEL_TESTS_FAILED {
+            sources.missing.clear();
+        }
+        sources
     } else {
         Sources::default()
     };

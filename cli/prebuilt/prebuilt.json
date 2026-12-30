@@ -211,6 +211,18 @@
 				"any": "b83d620a5c199724e33d21bcc1103f20699fde420c59a0d430459e1910e5bb1c"
 			}
 		},
+		"portable_ruby": {
+			"fingerprint": {
+				"linux_arm64": "1b226e345d14f1252d8f90e6d5170ad19d9ce8642d13647c7dc0fbafc9b00360",
+				"linux_x86_64": "d94e90e39e63f3841c5fb98bc1de34bb705d6bef8829b13fc8109fd0c196d524"
+			},
+			"inputs_sha256": "e36011c92255185e2e76f409cc1011bb652425bec6bb6e2800aadfb2e1494566-885185fabbc01bf695550d7375e610ae85084f5340474c837e5d00ec6c6cc234",
+			"release": "prebuilt-portable_ruby-82175096a34d",
+			"sha256": {
+				"linux_arm64": "94c74321e7307dbcc0470bf5c6aec519516f8cfa73ab330963c5aa384031b008",
+				"linux_x86_64": "5873c3927fa126c2e94abdcd9862f231ddeffdd428d770c79dd239a12d09b59c"
+			}
+		},
 		"progenitor": {
 			"fingerprint": {
 				"linux_arm64": "2ae7d7526142543130f98098f1c82f7ee02ad3020392865b38ace3343f70a05f",
@@ -325,10 +337,6 @@
 		"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
 	],
 	"unpublished": {
-		"portable_ruby": {
-			"linux_x86_64": 23384,
-			"linux_arm64": 23384
-		},
 		"julia_codegen": {
 			"linux_x86_64": 23384,
 			"linux_arm64": 23384

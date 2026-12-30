@@ -340,6 +340,7 @@ var writtenAttrs = map[string]attrCheck{
 		return runsOwnSpec(ExprSources(args.File, r.Attr("srcs")), r.AttrStrings("args")) && SameExpr(value, rule.ExprFromValue(r.AttrStrings("args")))
 	}, "ruby_test"),
 	"aspect_hints":     func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
+	"browser":          ofKinds(onlyValue(true), "javascript_test", "typescript_test"),
 	"bundle_id":        anyValue,
 	"compile_data":     ofKinds(anyValue, rustCrateKinds...),
 	"copied_resources": ofKinds(anyValue, swiftKinds...),

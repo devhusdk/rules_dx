@@ -20,6 +20,21 @@ deno_test(
     ],
 )
 
+deno_test(
+    name = "npm_test",
+    size = "small",
+    srcs = ["npm_test.ts"],
+    args = [
+        "--allow-env",
+        "--allow-read",
+        "--allow-run",
+    ],
+    deps = [
+        ":deno",
+        ":deno_config",
+    ],
+)
+
 json_library(
     name = "json_files",
     srcs = ["deno.json"],

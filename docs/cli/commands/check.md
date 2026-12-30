@@ -106,7 +106,7 @@ In a workspace with `patches/upstream.py` (such as rules_dx), `dx check` warns w
 
 Before any phase, `dx check` fails with `build_output_in_change` when your change adds:
 
-- a file under `target/`, `node_modules/`, `__pycache__/`, `.gradle/`, `.venv/`, a top-level `bazel-*` directory, or a `build/` directory with no build file in it;
+- a file under `target/`, `node_modules/`, `__pycache__/`, `.gradle/`, `.venv/`, `.dart_tool/`, a top-level `bazel-*` directory, or a `build/` directory with no build file in it;
 - a `bazel-*` symlink;
 - a changed file over 1 MiB (lock files are exempt).
 

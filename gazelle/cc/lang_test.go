@@ -49,7 +49,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 }
 
 func required(set common.ImportSet) []string {
-	return slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return strings.HasPrefix(name, systemInclude) })
+	return slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return strings.HasPrefix(name, systemInclude) || set.Conditional[name] })
 }
 
 func TestGenerateTestSourcesGetTestRule(t *testing.T) {
@@ -182,6 +182,8 @@ func TestGenerateAndroidBinaryFollowsSources(t *testing.T) {
 	const main = "int main() { return 0; }\n"
 	for _, tc := range []struct{ name, include, linkopts string }{
 		{"android only", "#include <android/log.h>\n", `["-llog"]`},
+		{"guarded by a project macro", "#ifndef DEMO_H\n#define DEMO_H\n#if GTEST_OS_LINUX_ANDROID\n#include <android/log.h>\n#endif\n#endif\n", `select({"@platforms//os:android":["-llog",],"//conditions:default":[]})`},
+		{"include guard is not a condition", "#ifndef DEMO_H\n#define DEMO_H\n#include <android/log.h>\n#endif\n", `["-llog"]`},
 		{"guarded", "#ifdef __ANDROID__\n#include <android/log.h>\n#endif\n", `select({"@platforms//os:android":["-llog",],"//conditions:default":[]})`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -780,6 +782,27 @@ func TestGenerateLibraryUnderIncludeStripsThePrefix(t *testing.T) {
 	}
 }
 
+func TestGenerateLibraryBesideASelfNamingFolderStripsTheirParent(t *testing.T) {
+	for _, tc := range []struct{ name, spi, want string }{
+		{"a child includes itself by folder", "#include \"gtest/gtest.h\"\n", "/test/vendored"},
+		{"a child includes itself by angle brackets", "#include <gtest/gtest.h>\n", "/test/vendored"},
+		{"a child includes its neighbour", "#include \"gtest.h\"\n", ""},
+		{"a child includes a header that is not there", "#include \"gtest/gone.h\"\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			treetest.Write(t, filepath.Join(root, "test", "vendored", "gtest"), map[string]string{"gtest.h": "#pragma once\n", "gtest-spi.h": tc.spi})
+			dir := filepath.Join(root, "test", "vendored", "gmock")
+			regular := treetest.Write(t, dir, map[string]string{"gmock.h": "#include \"gtest/gtest.h\"\n"})
+			cfg := &config.Config{RepoRoot: root, Exts: map[string]any{}}
+			res := NewLanguage().GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "test/vendored/gmock", RegularFiles: regular})
+			if len(res.Gen) != 1 || res.Gen[0].AttrString("strip_include_prefix") != tc.want {
+				t.Fatalf("generated %d rules stripping %q, want one stripping %q", len(res.Gen), res.Gen[0].AttrString("strip_include_prefix"), tc.want)
+			}
+		})
+	}
+}
+
 func TestResolveTestLinksTheImplementingLibrary(t *testing.T) {
 	root := t.TempDir()
 	treetest.Write(t, filepath.Join(root, "src"), map[string]string{"shape.cpp": "#include \"geometry/shape.h\"\n"})
@@ -988,5 +1011,16 @@ func TestRemovedSourcesLeaveNoStaleTargets(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestGenerateIncludesUnderAConditionAreOptional(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/a.cc": "#if HAVE_EXTRA\n#include \"extra/one.h\"\n#include \"extra/both.h\"\n#endif\n#include \"always.h\"\n",
+		"pkg/demo/b.cc": "#include \"extra/both.h\"\n",
+	}, []string{"a.cc", "b.cc"})
+	got := required(common.MustAs[common.ImportSet](result.Imports[0]))
+	if strings.Join(got, ",") != "always.h,extra/both.h" {
+		t.Errorf("required includes = %v, want [always.h extra/both.h]", got)
 	}
 }

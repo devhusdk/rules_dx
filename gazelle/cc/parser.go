@@ -14,15 +14,16 @@ import (
 )
 
 type SystemInclude struct {
-	Path    string
-	Guarded bool
+	Path        string
+	Conditional bool
 }
 
 type lexed struct {
-	code    []byte
-	quoted  []string
-	systems []SystemInclude
-	main    bool
+	code        []byte
+	quoted      []string
+	conditional map[string]bool
+	systems     []SystemInclude
+	main        bool
 }
 
 type lexCache map[string]lexed
@@ -65,11 +66,12 @@ func lex(content []byte) lexed {
 	if tree.HasError || tree.Root == nil {
 		return scanLex(content)
 	}
-	set := make(map[string]struct{})
+	set := make(map[string]bool)
 	var systems []SystemInclude
+	var includes []*treesitter.Node
 	var mains []int
-	var visit func(n *treesitter.Node, guarded, top bool)
-	visit = func(n *treesitter.Node, guarded, top bool) {
+	var visit func(n *treesitter.Node, top bool)
+	visit = func(n *treesitter.Node, top bool) {
 		typ := tree.Type(n)
 		switch typ {
 		case "comment", "string_literal", "raw_string_literal", "char_literal":
@@ -77,27 +79,27 @@ func lex(content []byte) lexed {
 			return
 		case "preproc_include":
 			if atLineStart(src, int(n.StartByte())) {
-				mask(n)
-				collectInclude(tree, n, guarded, set, &systems)
+				includes = append(includes, n)
 				return
 			}
 		case "function_definition":
 			if top && definesMain(tree, n) {
 				mains = append(mains, int(n.StartByte()))
 			}
-		case "preproc_if", "preproc_ifdef", "preproc_elif", "preproc_elifdef":
-			first, _, _ := strings.Cut(tree.Text(n), "\n")
-			guarded = guarded || strings.Contains(first, "__ANDROID")
 		}
 		childTop := top && topLevelContainers[typ]
 		for _, c := range n.Children() {
-			visit(c, guarded, childTop)
+			visit(c, childTop)
 		}
 	}
-	visit(tree.Root, false, true)
+	visit(tree.Root, true)
 	always := unconditional(code)
+	for _, n := range includes {
+		collectInclude(tree, n, always[n.StartByte()] == ' ', set, &systems)
+		mask(n)
+	}
 	hasMain := slices.ContainsFunc(mains, func(at int) bool { return always[at] != ' ' })
-	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), systems: systems, main: hasMain}
+	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), conditional: set, systems: systems, main: hasMain}
 }
 
 var moduleDeclRe = regexp.MustCompile(`(?m)^(?:export[ \t]+)?(?:module|import)(?:[ \t]+[A-Za-z_][\w.]*(?:[ \t]*:[ \t]*[A-Za-z_][\w.]*)?|[ \t]*:[ \t]*[A-Za-z_][\w.]*|[ \t]*<[^>\n]+>)[ \t]*;`)
@@ -200,7 +202,12 @@ func definesMain(tree *treesitter.Tree, fn *treesitter.Node) bool {
 	return false
 }
 
-func collectInclude(tree *treesitter.Tree, n *treesitter.Node, guarded bool, set map[string]struct{}, systems *[]SystemInclude) {
+func noteQuoted(set map[string]bool, name string, conditional bool) {
+	was, seen := set[name]
+	set[name] = conditional && (was || !seen)
+}
+
+func collectInclude(tree *treesitter.Tree, n *treesitter.Node, conditional bool, set map[string]bool, systems *[]SystemInclude) {
 	for _, c := range n.Children() {
 		switch tree.Type(c) {
 		case "string_literal":
@@ -209,7 +216,7 @@ func collectInclude(tree *treesitter.Tree, n *treesitter.Node, guarded bool, set
 				return
 			}
 			if raw := strings.TrimSpace(text[1 : len(text)-1]); raw != "" {
-				set[path.Clean(raw)] = struct{}{}
+				noteQuoted(set, path.Clean(raw), conditional)
 			}
 			return
 		case "system_lib_string":
@@ -218,7 +225,7 @@ func collectInclude(tree *treesitter.Tree, n *treesitter.Node, guarded bool, set
 				return
 			}
 			if raw := strings.TrimSpace(text[1 : len(text)-1]); raw != "" {
-				*systems = append(*systems, SystemInclude{Path: path.Clean(raw), Guarded: guarded})
+				*systems = append(*systems, SystemInclude{Path: path.Clean(raw), Conditional: conditional})
 			}
 			return
 		}

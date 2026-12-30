@@ -551,6 +551,7 @@ LANGUAGES = [
     ),
     _language(
         "rego",
+        bench = "rego_bench",
         dead_code = {"opa": ["unused imports", "unused local assignments"], "regal": ["unused-output-variable"]},
     ),
     _language(

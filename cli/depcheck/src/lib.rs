@@ -34,7 +34,7 @@ pub use ecosystem::rust::{WorkspaceCrate, parse_rust_lock, workspace_crates};
 pub use ecosystem::swift::parse_swift_lock;
 pub use ecosystem::zig::parse_zig_lock;
 pub use entry::{Removal, entry_lines, remove_entry};
-pub use labels::HubLabels;
+pub use labels::{HubLabels, manifest_language};
 pub use types::{
     DepInfo, DepcheckError, LockVersions, WorkspaceLocks, depcheck_failed, language_named,
 };

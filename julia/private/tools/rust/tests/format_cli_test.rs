@@ -3,6 +3,7 @@ mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::assert_exit_code;
     use dx_testing::env_file;
+    use dx_testing::serve::{Answer, ToolServer};
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
@@ -68,6 +69,49 @@ mod tests {
             );
             assert_eq!(fs::read_to_string(&file).unwrap(), BROKEN);
         }
+    }
+
+    #[test]
+    fn one_server_answers_as_fresh_runs_do() {
+        let scratch = dx_test_scratch::tempdir("julia-format-serve");
+        let dir = scratch.path().join("ünï 'code'");
+        fs::create_dir_all(&dir).unwrap();
+        let written = [("clean", CLEAN), ("dirty", DIRTY), ("broken", BROKEN)];
+        let files = written.map(|(name, text)| source(&dir, name, text));
+        let paths = files.each_ref().map(PathBuf::as_path);
+        let restore = || {
+            for (file, (_, text)) in paths.iter().zip(written) {
+                fs::write(file, text).unwrap();
+            }
+        };
+        let contents = || paths.map(|file| fs::read_to_string(file).unwrap());
+        let mut server = ToolServer::start(&mut Command::new(env_file("JULIA_FORMAT")));
+        for mode in ["--check", "--apply"] {
+            restore();
+            let out = run(mode, &paths);
+            let fresh = (
+                Answer {
+                    code: out.status.code().unwrap(),
+                    stdout: text(&out.stdout),
+                    stderr: text(&out.stderr),
+                },
+                contents(),
+            );
+            restore();
+            let mut argv = vec![mode];
+            argv.extend(paths.iter().map(|file| file.to_str().unwrap()));
+            let answer = server.ask(&dir, &argv).unwrap();
+            assert_eq!((answer, contents()), fresh, "{mode}");
+        }
+        let missing = dir.join("a \"b\" \\c\td\ne\u{1}ø.jl");
+        let missing = missing.to_str().unwrap();
+        let answer = server.ask(&dir, &["--check", missing]).unwrap();
+        assert_eq!(answer.code, 2);
+        assert!(
+            answer.stderr.starts_with(&format!("{missing}: error: ")),
+            "{}",
+            answer.stderr
+        );
     }
 
     #[test]

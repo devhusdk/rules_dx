@@ -1,11 +1,10 @@
 #[cfg(test)]
 mod tests {
-    use dx_test_scratch::{KillOnDrop, TempDir};
+    use dx_test_scratch::TempDir;
+    use dx_testing::serve::ToolServer;
     use dx_testing::{command_for, env_rlocation, run_command, write};
-    use serde_json::json;
-    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::path::Path;
-    use std::process::{ChildStdin, ChildStdout, Command, Stdio};
+    use std::process::Command;
 
     const PLAIN: &str = "AllCops:\n  NewCops: enable\n";
     const PERFORMANCE: &str = "plugins:\n  - rubocop-performance\nAllCops:\n  NewCops: enable\n";
@@ -46,60 +45,21 @@ mod tests {
         (run.status.code().expect("exit code"), run.stdout)
     }
 
-    struct Server {
-        _child: KillOnDrop,
-        requests: ChildStdin,
-        answers: BufReader<ChildStdout>,
-    }
-
-    impl Server {
-        fn start(root: &Path) -> Self {
-            let mut child = rubocop(root)
-                .arg("--dx-serve")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-                .expect("start the server");
-            let requests = child.stdin.take().expect("stdin");
-            let answers = BufReader::new(child.stdout.take().expect("stdout"));
-            Self {
-                _child: KillOnDrop::new(child),
-                requests,
-                answers,
-            }
-        }
-
-        fn ask(&mut self, root: &Path, argv: &[&str]) -> Option<(i32, String)> {
-            let request = json!({ "argv": argv, "cwd": root });
-            writeln!(self.requests, "{request}").expect("send");
-            let mut header = String::new();
-            let _read = self.answers.read_line(&mut header).expect("header");
-            let fields: Vec<&str> = header.split_whitespace().collect();
-            let ["ran", code, out, err] = fields.as_slice() else {
-                assert_eq!(fields, ["spawn"]);
-                return None;
-            };
-            let stdout = self.read(out);
-            let _stderr = self.read(err);
-            Some((code.parse().expect("code"), stdout))
-        }
-
-        fn read(&mut self, length: &str) -> String {
-            let mut bytes = vec![0; length.parse().expect("length")];
-            self.answers.read_exact(&mut bytes).expect("body");
-            String::from_utf8(bytes).expect("utf-8")
-        }
+    fn outcome(server: &mut ToolServer, root: &Path, argv: &[&str]) -> Option<(i32, String)> {
+        server
+            .ask(root, argv)
+            .map(|answer| (answer.code, answer.stdout))
     }
 
     #[test]
     fn one_server_answers_as_fresh_runs_do() {
         let root = workspace();
         for config in ["plain.yml", "performance.yml"] {
-            let mut server = Server::start(root.path());
+            let mut server = ToolServer::start(&mut rubocop(root.path()));
             for (source, _) in SOURCES {
                 let argv = arguments(config, source);
                 assert_eq!(
-                    server.ask(root.path(), &argv),
+                    outcome(&mut server, root.path(), &argv),
                     Some(fresh(root.path(), &argv)),
                     "{argv:?}"
                 );
@@ -114,14 +74,14 @@ mod tests {
             ["plain.yml", "performance.yml"],
             ["performance.yml", "plain.yml"],
         ] {
-            let mut server = Server::start(root.path());
+            let mut server = ToolServer::start(&mut rubocop(root.path()));
             assert!(
                 server
                     .ask(root.path(), &arguments(first, "detect.rb"))
                     .is_some()
             );
             assert_eq!(
-                server.ask(root.path(), &arguments(second, "detect.rb")),
+                outcome(&mut server, root.path(), &arguments(second, "detect.rb")),
                 None,
                 "{first} then {second}"
             );

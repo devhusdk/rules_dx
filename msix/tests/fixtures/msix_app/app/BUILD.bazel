@@ -18,6 +18,7 @@ cc_binary(
         "-runtime_library_search_directories",
         "-runtime_library_search_directories_workaround",
     ],
+    # Why: the program goes into an MSIX package, which holds Windows PE binaries.
     target_compatible_with = ["@platforms//os:windows"],
     deps = ["//msix/tests/fixtures/msix_app/greet"],
 )

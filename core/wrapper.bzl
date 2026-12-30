@@ -129,8 +129,11 @@ def dx_quality_sources(files, specs, label):
     return quality_sources_info({key: buckets[key] for key in order}, label)
 
 def dx_symlink_executable_name(name, upstream_executable):
-    """Maps one forwarder output name to the upstream's own filename suffix."""
+    """Maps one forwarder output name to the upstream's own filename suffix, or keeps the upstream's filename when it was built in <name>_upstream/."""
     basename = upstream_executable.basename
+    if upstream_executable.dirname.endswith("/" + name + "_upstream"):
+        directory, separator, _ = name.rpartition("/")
+        return directory + separator + basename
     prefix = name + "_upstream"
     if basename.startswith(prefix):
         rest = basename[len(prefix):]
@@ -862,11 +865,14 @@ def dx_declare_checked(owner_rule, name, checks = None, checked_target = None, c
     owner_rule(name = name, **_checked_owner_kwargs(name, checks, kwargs))
     _declare_checks(name, checked_target or name, checks, kwargs, checks_compatible_with)
 
-def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, checked_target = None, declare_sbom = dx_sbom, **kwargs):
-    """Instantiates one private upstream binary plus its public forwarder and <name>.sbom. checked_target is that of dx_declare_checked."""
+def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, checked_target = None, declare_sbom = dx_sbom, keep_filename = False, **kwargs):
+    """Instantiates one private upstream binary plus its public forwarder and <name>.sbom. keep_filename gives the public file the name the upstream rule would give it under <name>. checked_target is that of dx_declare_checked."""
+    upstream = name + "_upstream"
+    if keep_filename:
+        upstream += "/" + name.rpartition("/")[2]
     effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs)
     upstream_rule(
-        name = name + "_upstream",
+        name = upstream,
         **effective,
     )
     forward_kwargs = dx_binary_forward_kwargs(kwargs)
@@ -877,7 +883,7 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
         name = name,
         checks = checks,
         checked_target = checked_target,
-        upstream = name + "_upstream",
+        upstream = upstream,
         srcs = quality_srcs if quality_srcs != None else (srcs or []),
         visibility = visibility,
         **forward_kwargs,

@@ -763,6 +763,10 @@ def fuzz_bench_kwargs_tests(name):
         ],
     )
 
+def _upstream_file(basename, directory = ""):
+    """Fakes the two File fields the forwarder naming reads."""
+    return struct(basename = basename, dirname = "bazel-out/bin/pkg" + ("/" + directory if directory else ""))
+
 def wrapper_symlink_naming_tests(name):
     starlark_test(
         name = name,
@@ -770,53 +774,61 @@ def wrapper_symlink_naming_tests(name):
         checks = [
             expect_equal(
                 "extensionless upstream keeps the forwarder name",
-                dx_symlink_executable_name("hello", struct(basename = "hello")),
+                dx_symlink_executable_name("hello", _upstream_file("hello")),
                 "hello",
             ),
             expect_equal(
                 "windows executables stay .exe",
-                dx_symlink_executable_name("hello", struct(basename = "hello.exe")),
+                dx_symlink_executable_name("hello", _upstream_file("hello.exe")),
                 "hello.exe",
             ),
             expect_equal(
                 "windows batch launchers stay .bat",
-                dx_symlink_executable_name("hello", struct(basename = "hello.bat")),
+                dx_symlink_executable_name("hello", _upstream_file("hello.bat")),
                 "hello.bat",
             ),
             expect_equal(
                 "powershell and py launchers keep their own suffix",
                 [
-                    dx_symlink_executable_name("greet", struct(basename = "greet.ps1")),
-                    dx_symlink_executable_name("greet", struct(basename = "greet.py")),
+                    dx_symlink_executable_name("greet", _upstream_file("greet.ps1")),
+                    dx_symlink_executable_name("greet", _upstream_file("greet.py")),
                 ],
                 ["greet.ps1", "greet.py"],
             ),
             expect_equal(
                 "upstream basenames map onto the forwarder name",
                 [
-                    dx_symlink_executable_name("hello", struct(basename = "hello_upstream")),
-                    dx_symlink_executable_name("hello", struct(basename = "hello_upstream.exe")),
+                    dx_symlink_executable_name("hello", _upstream_file("hello_upstream")),
+                    dx_symlink_executable_name("hello", _upstream_file("hello_upstream.exe")),
                 ],
                 ["hello", "hello.exe"],
             ),
             expect_equal(
                 "dotted target names keep the whole name",
                 [
-                    dx_symlink_executable_name("tool.v2", struct(basename = "tool.v2_upstream")),
-                    dx_symlink_executable_name("tool.v2", struct(basename = "tool.v2_upstream.exe")),
-                    dx_symlink_executable_name("tool.v2", struct(basename = "tool.v2_upstream.bat")),
+                    dx_symlink_executable_name("tool.v2", _upstream_file("tool.v2_upstream")),
+                    dx_symlink_executable_name("tool.v2", _upstream_file("tool.v2_upstream.exe")),
+                    dx_symlink_executable_name("tool.v2", _upstream_file("tool.v2_upstream.bat")),
                 ],
                 ["tool.v2", "tool.v2.exe", "tool.v2.bat"],
             ),
             expect_equal(
                 "other executables keep their own suffix",
-                dx_symlink_executable_name("deploy", struct(basename = "push.sh")),
+                dx_symlink_executable_name("deploy", _upstream_file("push.sh")),
                 "deploy.sh",
             ),
             expect_equal(
                 "a longer upstream name is not a match",
-                dx_symlink_executable_name("hello", struct(basename = "hello_upstream2")),
+                dx_symlink_executable_name("hello", _upstream_file("hello_upstream2")),
                 "hello",
+            ),
+            expect_equal(
+                "an upstream built in <name>_upstream/ keeps its own filename",
+                [
+                    dx_symlink_executable_name("probe.so", _upstream_file("libprobe.so", "probe.so_upstream")),
+                    dx_symlink_executable_name("sub/plugin", _upstream_file("plugin.dll", "sub/plugin_upstream")),
+                ],
+                ["libprobe.so", "sub/plugin.dll"],
             ),
         ],
     )

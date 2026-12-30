@@ -600,7 +600,7 @@ impl core::fmt::Display for PresetError {
         match self {
             Self::OwnedCollision { lines } => write!(
                 f,
-                "preset.update: root .bazelrc duplicates preset lines; reconcile (remove owned duplicates, keep project overrides explicit): {lines}"
+                "preset.update: root .bazelrc repeats preset lines, which you can delete: {lines}"
             ),
         }
     }

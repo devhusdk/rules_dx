@@ -1,0 +1,18 @@
+# gazelle:exclude generated
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+filegroup(
+    name = "generated/Info.fs.compiled",
+    srcs = ["generated/Info.fs"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

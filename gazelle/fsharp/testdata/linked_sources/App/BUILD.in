@@ -1,0 +1,12 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
+
+fsharp_binary(
+    name = "App",
+    # do not sort: F# compile order, dependencies first
+    srcs = [
+        "//Old:Gone.fs.compiled",
+        "//Shared:Helpers.fs.compiled",
+        "Program.fs",
+    ],
+    visibility = ["//visibility:public"],
+)

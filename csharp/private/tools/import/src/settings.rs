@@ -436,13 +436,18 @@ impl Settings {
         let kind = element.path.strip_prefix("project/itemgroup/");
         let included = element.attribute("include");
         match kind {
-            Some("compile") if included.starts_with("..") => self.manual(
-                file,
-                &format!(
-                    "the files of <Compile Include=\"{included}\">, which are in another folder"
-                ),
-                "make a library target of them and list it in `deps`",
-            ),
+            Some("compile")
+                if included.starts_with("..")
+                    && included.contains(['*', '?', '$', '@', ';', '%']) =>
+            {
+                self.manual(
+                    file,
+                    &format!(
+                        "the files of <Compile Include=\"{included}\">, which are in another folder"
+                    ),
+                    "make a library target of them and list it in `deps`",
+                );
+            }
             _ => {}
         }
     }

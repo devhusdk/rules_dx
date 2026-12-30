@@ -43,6 +43,7 @@ starlark_library(
         "archives.bzl",
         "closure.bzl",
         "extensions.bzl",
+        "lock.bzl",
         "pins.bzl",
         "repos.bzl",
     ],

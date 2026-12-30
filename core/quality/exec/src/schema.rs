@@ -187,6 +187,9 @@ impl CleanReport {
         run: &'run Run,
         texts: &BTreeMap<String, String>,
     ) -> BTreeSet<&'run str> {
+        if self == Self::MessageList {
+            return unfixable_files(run);
+        }
         let mut clean: BTreeSet<&str> = run.batch.iter().map(String::as_str).collect();
         if self == Self::Listed && !run.stdout.iter().all(u8::is_ascii_whitespace) {
             let Some(listed) = listed_files(run) else {
@@ -235,18 +238,37 @@ impl CleanReport {
                         })
                     })
             }),
-            Self::MessageList => report().is_some_and(|document| {
-                document.as_array().is_some_and(|files| {
-                    files.iter().all(|file| {
-                        file.get("messages")
-                            .and_then(Value::as_array)
-                            .is_some_and(Vec::is_empty)
-                    })
-                })
-            }),
-            Self::None => false,
+            Self::MessageList | Self::None => false,
         }
     }
+}
+
+fn unfixable_files(run: &Run) -> BTreeSet<&str> {
+    let (Some(0i32 | 1i32), Ok(Value::Array(report))) =
+        (run.code, serde_json::from_slice::<Value>(&run.stdout))
+    else {
+        return BTreeSet::new();
+    };
+    report
+        .iter()
+        .filter(|file| {
+            file.get("messages")
+                .and_then(Value::as_array)
+                .is_some_and(|messages| messages.iter().all(|found| found.get("fix").is_none()))
+        })
+        .filter_map(|file| {
+            let named = file.get("filePath")?.as_str()?.replace('\\', "/");
+            run.batch
+                .iter()
+                .map(String::as_str)
+                .filter(|path| {
+                    named
+                        .strip_suffix(path)
+                        .is_some_and(|rest| rest.is_empty() || rest.ends_with('/'))
+                })
+                .max_by_key(|path| path.len())
+        })
+        .collect()
 }
 
 fn listed_files(run: &Run) -> Option<BTreeSet<&str>> {

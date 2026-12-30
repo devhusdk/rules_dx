@@ -569,15 +569,14 @@ fn generate_check_fails_a_stale_module_lock_without_writing_it() {
                     .expect("subcommand")
                     .iter()
                     .map(String::as_str)
-                    .filter(|arg| *arg != "--lockfile_mode=error")
                     .collect()
             })
             .collect();
         assert_eq!(ran, steps, "{name}: {argvs:?}");
         assert!(
-            mods.iter()
-                .all(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=error")
-                    && !argv.iter().any(|arg| arg.starts_with("--config="))),
+            mods.iter().all(|argv| !argv
+                .iter()
+                .any(|arg| arg.starts_with("--lockfile_mode=") || arg.starts_with("--config="))),
             "{name}: {mods:?}"
         );
     }
@@ -651,7 +650,7 @@ fn generate_apply_below_the_root_refreshes_the_lock_without_tidying() {
 #[test]
 fn a_scope_below_the_root_checks_the_module_lock_without_tidying() {
     let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//sub:Cargo.lock\", cargo_toml = \"//sub:Cargo.toml\")\nuse_repo(crate, \"crates\")\n";
-    let tidy_check: &[(&str, &str)] = &[("tidy", "error")];
+    let tidy_check: &[(&str, &str)] = &[("tidy", "")];
     let refresh: &[(&str, &str)] = &[("deps", "update")];
     for (name, scope, apply, recorded, want, steps) in [
         (
@@ -734,7 +733,8 @@ fn a_scope_below_the_root_checks_the_module_lock_without_tidying() {
                 let at = argv.iter().position(|arg| arg == "mod")?;
                 let mode = argv
                     .iter()
-                    .find_map(|arg| arg.strip_prefix("--lockfile_mode="))?;
+                    .find_map(|arg| arg.strip_prefix("--lockfile_mode="))
+                    .unwrap_or_default();
                 Some((argv.get(at + 1)?.as_str(), mode))
             })
             .collect();

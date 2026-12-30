@@ -1,11 +1,232 @@
 use super::{
-    Outputs, config_stripped, different, flag, is_mapped_at_execution, is_path_mapped, keep_pair,
-    link_input, run_each, same_output, short_base, staged_outputs, text, zip_entries,
+    Link, Outputs, Sandboxes, Surroundings, config_stripped, different, flag,
+    is_mapped_at_execution, is_path_mapped, keep_pair, link_input, replay, run_each, same_output,
+    short_base, staged_outputs, text, zip_entries,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
+use std::iter;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+
+#[cfg(unix)]
+const SHELL: [&str; 2] = ["/bin/sh", "-c"];
+#[cfg(windows)]
+const SHELL: [&str; 2] = ["cmd.exe", "/c"];
+
+fn entries(dir: &Path) -> BTreeMap<PathBuf, String> {
+    let mut found = BTreeMap::new();
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(next) = dirs.pop() {
+        for entry in fs::read_dir(next).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            let kind = entry.file_type().unwrap();
+            let shown = if kind.is_dir() {
+                let permissions = entry.metadata().unwrap().permissions();
+                dirs.push(path.clone());
+                format!("directory, read-only: {}", permissions.readonly())
+            } else if kind.is_symlink() {
+                format!("link to {}", fs::read_link(&path).unwrap().display())
+            } else {
+                format!("file with {}", fs::read_to_string(&path).unwrap())
+            };
+            let _new = found.insert(path.strip_prefix(dir).unwrap().to_path_buf(), shown);
+        }
+    }
+    found
+}
+
+struct Reuse {
+    case: &'static str,
+    depth: usize,
+    first: &'static [&'static str],
+    tamper: fn(&Path),
+    last: &'static [&'static str],
+    kept: &'static [&'static str],
+    used: usize,
+}
+
+#[test]
+fn a_used_sandbox_keeps_untouched_inputs_and_matches_a_new_one() {
+    const A: &str = "external/r/a/in";
+    const B: &str = "external/r/b/in";
+    const C: &str = "external/r/c/in";
+    const D: &str = "external/r/d/in";
+    const SDK: &str = "external/r/kit/sdk";
+    const HEADER: &str = "external/r/kit/sdk/usr/a.h";
+    const LIBRARY: &str = "external/r/kit/sdk/lib/c.h";
+    let untouched = Reuse {
+        case: "untouched",
+        depth: 0,
+        first: &[A, B, C],
+        tamper: |_root| {},
+        last: &[A, B, D],
+        kept: &[A, B],
+        used: 0,
+    };
+    let cases = [
+        Reuse {
+            case: "new files and an empty directory",
+            tamper: |root| {
+                dx_testing::write(&root.join("external/r/a/made"), "made");
+                fs::create_dir_all(root.join("external/r/empty/inner")).unwrap();
+            },
+            kept: &[B],
+            ..untouched
+        },
+        Reuse {
+            case: "one input renamed to another",
+            tamper: |root| fs::rename(root.join(B), root.join(A)).unwrap(),
+            last: &[A, B, C],
+            kept: &[C],
+            ..untouched
+        },
+        Reuse {
+            case: "an input replaced with its old time",
+            tamper: |root| {
+                let path = root.join(A);
+                let time = fs::metadata(&path).unwrap().modified().unwrap();
+                fs::remove_file(&path).unwrap();
+                fs::write(&path, "stale").unwrap();
+                let file = fs::File::options().write(true).open(&path).unwrap();
+                file.set_modified(time).unwrap();
+            },
+            kept: &[B],
+            ..untouched
+        },
+        Reuse {
+            case: "a read-only directory",
+            tamper: |root| {
+                let repo = root.join("external/r");
+                let mut permissions = fs::metadata(&repo).unwrap().permissions();
+                permissions.set_readonly(true);
+                fs::set_permissions(&repo, permissions).unwrap();
+            },
+            ..untouched
+        },
+        Reuse {
+            case: "a directory input",
+            first: &[A, SDK, C],
+            last: &[A, SDK, D],
+            kept: &[A, SDK],
+            ..untouched
+        },
+        Reuse {
+            case: "a directory input with a long path",
+            depth: 60,
+            first: &[A, SDK, C],
+            last: &[A, SDK, D],
+            kept: &[A, SDK],
+            ..untouched
+        },
+        Reuse {
+            case: "a directory around an input of the action before",
+            first: &[A, B, HEADER],
+            last: &[A, B, SDK, HEADER],
+            ..untouched
+        },
+        Reuse {
+            case: "a directory after the input inside it",
+            first: &[A, B, SDK, HEADER],
+            last: &[A, B, HEADER, SDK],
+            ..untouched
+        },
+        Reuse {
+            case: "a sandbox that is gone",
+            tamper: |root| fs::remove_dir_all(root).unwrap(),
+            kept: &[],
+            used: 1,
+            ..untouched
+        },
+        untouched,
+    ];
+    let mut found = Vec::new();
+    let mut wanted = Vec::new();
+    for reuse in cases {
+        let scratch = dx_test_scratch::tempdir("replay-reuse");
+        let staged: PathBuf = iter::once(scratch.path().join("staged"))
+            .chain(iter::repeat_n(PathBuf::from("deep"), reuse.depth))
+            .collect();
+        for path in [A, B, C, D, HEADER, LIBRARY] {
+            dx_testing::write(&staged.join(path), path);
+        }
+        let originals = entries(&staged);
+        let manifest = json!({"staged": staged});
+        let run = |sandboxes: &Sandboxes<'_>, inputs: &[&str]| {
+            let inputs: Vec<_> = inputs
+                .iter()
+                .map(|path| json!([path, path, false, false]))
+                .collect();
+            let action = json!({
+                "argv": [SHELL[0], SHELL[1], "echo done> out"],
+                "inputs": inputs,
+                "maps_paths": false,
+                "outputs": [["out", false]],
+            });
+            replay(&action, &manifest, sandboxes, &Surroundings::AsBuilt).unwrap()
+        };
+        let base = scratch.path().join("base");
+        let sandboxes = Sandboxes::new(&base);
+        drop(run(&sandboxes, reuse.first));
+        let root = base.join(reuse.used.to_string());
+        let changed = |path: &str| {
+            let dir = root.join(path);
+            let dir = fs::metadata(dir.parent().unwrap())?;
+            dir.modified()
+        };
+        (reuse.tamper)(&base.join("0"));
+        let times: Vec<_> = reuse
+            .kept
+            .iter()
+            .map(|path| changed(path).unwrap())
+            .collect();
+        let outputs = run(&sandboxes, reuse.last);
+        let kept: Vec<_> = reuse
+            .kept
+            .iter()
+            .zip(times)
+            .filter(|(path, time)| changed(path).is_ok_and(|now| now == *time))
+            .map(|(path, _time)| *path)
+            .collect();
+        let new_base = scratch.path().join("new");
+        let new_outputs = run(&Sandboxes::new(&new_base), reuse.last);
+        let count = sandboxes.made.load(Ordering::Relaxed);
+        found.push((
+            reuse.case,
+            kept,
+            count,
+            outputs,
+            entries(&root),
+            entries(&staged),
+        ));
+        wanted.push((
+            reuse.case,
+            reuse.kept.to_vec(),
+            reuse.used + 1,
+            new_outputs,
+            entries(&new_base.join("0")),
+            originals,
+        ));
+    }
+    assert_eq!(found, wanted);
+}
+
+#[test]
+fn a_file_without_a_usable_id_is_never_surely_the_same() {
+    for (left, right, is_same) in [
+        ((1, 7), (1, 7), true),
+        ((1, 7), (1, 8), false),
+        ((1, 7), (2, 7), false),
+        ((1, 0), (1, 0), false),
+        ((1, u64::MAX), (1, u64::MAX), false),
+    ] {
+        let [left, right] = [left, right].map(Link::SameFile);
+        assert_eq!(left.is_surely(&right), is_same, "{left:?} {right:?}");
+    }
+}
 
 #[test]
 fn a_command_that_names_its_own_output_directory_is_not_path_mapped() {

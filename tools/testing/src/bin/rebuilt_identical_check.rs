@@ -1,6 +1,6 @@
 use dx_testing_action_replay::{
-    Outputs, Surroundings, different, keep_pair, list, replay, run_each, same_output, short_base,
-    staged_outputs, text,
+    Outputs, Sandboxes, Surroundings, different, keep_pair, list, replay, run_each, same_output,
+    short_base, staged_outputs, text,
 };
 use object::read::archive::ArchiveFile;
 use serde_json::Value;
@@ -227,7 +227,7 @@ impl Comparison<'_> {
 fn check(
     build: &Value,
     manifest: &Value,
-    root: &Path,
+    sandboxes: &Sandboxes<'_>,
     kept: Option<&Path>,
 ) -> Result<Vec<Problem>, String> {
     let mnemonic = text(&build["mnemonic"]);
@@ -253,9 +253,10 @@ fn check(
         return Ok(problems);
     }
     let [first, _] = builds;
-    let replayed = replay(action, manifest, root, &Surroundings::OtherHost).and_then(|replayed| {
-        comparison(["build", "replay"]).problems(&[first, named(replayed)], same_output)
-    });
+    let replayed =
+        replay(action, manifest, sandboxes, &Surroundings::OtherHost).and_then(|replayed| {
+            comparison(["build", "replay"]).problems(&[first, named(replayed)], same_output)
+        });
     match replayed {
         Ok(found) if decides => Ok(found),
         Ok(found) => {
@@ -286,6 +287,7 @@ fn check_all(
         return Err("the manifest compares nothing".to_owned());
     }
     let base = short_base(scratch)?;
+    let sandboxes = Sandboxes::new(base.path());
     let workers = manifest["cpus"]
         .as_u64()
         .and_then(|cpus| usize::try_from(cpus).ok())
@@ -293,7 +295,7 @@ fn check_all(
     let checked = run_each(workers, builds.len(), |job| {
         builds.get(job).map_or_else(
             || Ok(Vec::new()),
-            |build| check(build, manifest, &base.path().join(job.to_string()), kept),
+            |build| check(build, manifest, &sandboxes, kept),
         )
     });
     for found in checked {

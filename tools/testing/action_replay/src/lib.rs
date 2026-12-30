@@ -1,6 +1,7 @@
 #[cfg(target_os = "macos")]
 use dx_apple_ops::xcode::{APPLICATIONS, XCODE_SELECT, XCRUN, developer_dir};
-use dx_os_sys_core::fs::{is_link, link_dir, link_file};
+use dx_os_sys_core::fs::{identity_at, is_link, link_dir, link_file, remove_entry};
+use dx_path_core::without_verbatim;
 use dx_process_core::capture::run_checked;
 #[cfg(windows)]
 use dx_tool_sys::fs::create_unique_dir;
@@ -13,7 +14,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 #[cfg(test)]
@@ -385,6 +386,130 @@ pub fn short_base(scratch: &Path) -> Result<Base, String> {
     Ok(Base(scratch.to_path_buf()))
 }
 
+type Links = BTreeMap<PathBuf, PathBuf>;
+
+// Why: Windows gives one of these for every file on a file system whose ids do not fit in 64 bits.
+const NO_FILE_IDS: [u64; 2] = [0, u64::MAX];
+
+#[derive(Debug, PartialEq, Eq)]
+enum Link {
+    To(PathBuf),
+    SameFile((u64, u64)),
+}
+
+impl Link {
+    fn made_for(source: &Path) -> io::Result<Self> {
+        if cfg!(windows) && !source.is_dir() {
+            identity_at(source).map(Self::SameFile)
+        } else {
+            fs::canonicalize(source).map(|target| Self::To(without_verbatim(&target)))
+        }
+    }
+
+    fn found(entry: &fs::DirEntry) -> io::Result<Self> {
+        if entry.file_type()?.is_symlink() {
+            fs::read_link(entry.path()).map(|target| Self::To(without_verbatim(&target)))
+        } else {
+            identity_at(&entry.path()).map(Self::SameFile)
+        }
+    }
+
+    fn is_surely(&self, other: &Self) -> bool {
+        self == other && !matches!(self, Self::SameFile((_, id)) if NO_FILE_IDS.contains(id))
+    }
+}
+
+#[derive(Debug)]
+struct Sandbox {
+    root: PathBuf,
+    permissions: fs::Permissions,
+}
+
+impl Sandbox {
+    fn clear(&self, links: &Links) -> io::Result<BTreeSet<PathBuf>> {
+        let mut kept = BTreeSet::new();
+        self.clear_dir(Path::new(""), links, &mut kept)?;
+        Ok(kept)
+    }
+
+    fn clear_dir(&self, dir: &Path, links: &Links, kept: &mut BTreeSet<PathBuf>) -> io::Result<()> {
+        let real = self.root.join(dir);
+        if fs::metadata(&real)?.permissions() != self.permissions {
+            fs::set_permissions(&real, self.permissions.clone())?;
+        }
+        let entries: Vec<_> = fs::read_dir(&real)?.collect::<Result<_, _>>()?;
+        for entry in entries {
+            let path = dir.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                let before = kept.len();
+                self.clear_dir(&path, links, kept)?;
+                if kept.len() == before {
+                    fs::remove_dir(entry.path())?;
+                }
+                continue;
+            }
+            let is_input = match links.get(&path) {
+                Some(source) => Link::found(&entry)?.is_surely(&Link::made_for(source)?),
+                None => false,
+            };
+            if is_input {
+                let _new = kept.insert(path);
+            } else {
+                remove_entry(&entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
+    fn restage(&self, inputs: &[Input], strip: bool) -> Result<(), String> {
+        let kept = self
+            .clear(&links_of(inputs))
+            .map_err(|err| err.to_string())?;
+        stage_inputs(inputs, &kept, &self.root, strip)
+    }
+}
+
+#[derive(Debug)]
+pub struct Sandboxes<'base> {
+    base: &'base Path,
+    made: AtomicUsize,
+    idle: Mutex<Vec<Sandbox>>,
+}
+
+impl<'base> Sandboxes<'base> {
+    #[must_use]
+    #[inline]
+    pub const fn new(base: &'base Path) -> Self {
+        Self {
+            base,
+            made: AtomicUsize::new(0),
+            idle: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn idle(&self) -> MutexGuard<'_, Vec<Sandbox>> {
+        self.idle.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn staged(&self, inputs: &[Input], strip: bool) -> Result<Sandbox, String> {
+        let used = self.idle().pop();
+        // Why: a new sandbox stages every input again, so an error that still matters shows there.
+        if let Some(sandbox) = used
+            && sandbox.restage(inputs, strip).is_ok()
+        {
+            return Ok(sandbox);
+        }
+        let number = self.made.fetch_add(1, Ordering::Relaxed);
+        let root = self.base.join(number.to_string());
+        let permissions = fs::create_dir_all(&root)
+            .and_then(|()| fs::metadata(&root))
+            .map_err(|err| format!("{}: {err}", root.display()))?
+            .permissions();
+        stage_inputs(inputs, &BTreeSet::new(), &root, strip)?;
+        Ok(Sandbox { root, permissions })
+    }
+}
+
 fn staged_program(root: &Path, program: &str) -> PathBuf {
     let staged = root.join(program);
     let mut exe = staged.clone().into_os_string();
@@ -430,14 +555,96 @@ fn other_host(root: &Path) -> Result<[(&'static str, OsString); 4], String> {
     ])
 }
 
+struct Input {
+    exec_path: String,
+    runfile: String,
+    source: Option<PathBuf>,
+}
+
+fn inputs_of(
+    action: &Value,
+    staged: &str,
+    surroundings: &Surroundings<'_>,
+) -> Result<Vec<Input>, String> {
+    let source_of = |exec_path: &str| {
+        let source = dx_testing_base::rlocation(&format!("{staged}/{exec_path}"))
+            .map_err(|err| err.to_string())?;
+        match *surroundings {
+            Surroundings::MovedRepositories(dir) if exec_path.starts_with("external/") => {
+                let copy = dir.join(exec_path);
+                copy_input(&source, &copy).map_err(|err| format!("copy {exec_path}: {err}"))?;
+                Ok::<PathBuf, String>(copy)
+            }
+            _ => Ok(source),
+        }
+    };
+    list(&action["inputs"])
+        .iter()
+        .map(|input| {
+            let exec_path = text(&input[0]);
+            let source = if flag(&input[3]) {
+                None
+            } else {
+                Some(source_of(&exec_path)?)
+            };
+            Ok(Input {
+                exec_path,
+                runfile: text(&input[1]),
+                source,
+            })
+        })
+        .collect()
+}
+
+// Why: whether a directory is staged as one link depends on the order of the inputs inside it, so those are staged again.
+fn links_of(inputs: &[Input]) -> Links {
+    let sorted: BTreeMap<&Path, Option<&PathBuf>> = inputs
+        .iter()
+        .map(|input| (Path::new(&input.exec_path), input.source.as_ref()))
+        .collect();
+    let mut links = Links::new();
+    let mut outer = None;
+    for (path, source) in sorted {
+        if let Some(around) = outer.filter(|around| path.starts_with(around)) {
+            let _nested = links.remove(around);
+            continue;
+        }
+        outer = Some(path);
+        if let Some(source) = source.filter(|_source| path.starts_with("external")) {
+            let _new = links.insert(path.to_path_buf(), source.clone());
+        }
+    }
+    links
+}
+
+fn stage_inputs(
+    inputs: &[Input],
+    kept: &BTreeSet<PathBuf>,
+    root: &Path,
+    strip: bool,
+) -> Result<(), String> {
+    for input in inputs {
+        let path = mapped(&input.exec_path, strip);
+        if kept.contains(Path::new(&path)) {
+            continue;
+        }
+        let dest = root.join(&path);
+        match &input.source {
+            Some(source) => stage_input(&input.exec_path, source, &dest),
+            None => stage_link(&input.runfile, &dest),
+        }
+        .map_err(|err| format!("stage {path}: {err}"))?;
+    }
+    Ok(())
+}
+
 #[inline]
 pub fn replay(
     action: &Value,
     manifest: &Value,
-    root: &Path,
+    sandboxes: &Sandboxes<'_>,
     surroundings: &Surroundings<'_>,
 ) -> Result<Outputs, String> {
-    let tools = &manifest["tools"];
     let staged = text(&manifest["staged"]);
     let analyzed = argv_of(action);
     let is_mapped_late = is_mapped_at_execution(action, |path| {
@@ -452,28 +659,20 @@ pub fn replay(
     } else {
         analyzed
     };
-    for input in list(&action["inputs"]) {
-        let exec_path = text(&input[0]);
-        let path = mapped(&exec_path, strip);
-        if flag(&input[3]) {
-            stage_link(&text(&input[1]), &root.join(&path))
-                .map_err(|err| format!("stage {path}: {err}"))?;
-            continue;
-        }
-        let source = dx_testing_base::rlocation(&format!("{staged}/{exec_path}"))
-            .map_err(|err| err.to_string())?;
-        let source = match *surroundings {
-            Surroundings::MovedRepositories(dir) if exec_path.starts_with("external/") => {
-                let copy = dir.join(&exec_path);
-                copy_input(&source, &copy).map_err(|err| format!("copy {exec_path}: {err}"))?;
-                copy
-            }
-            _ => source,
-        };
-        let dest = root.join(&path);
-        stage_input(&exec_path, &source, &dest).map_err(|err| format!("stage {path}: {err}"))?;
-    }
-    stage_trees(action, tools, root, strip)?;
+    let sandbox = sandboxes.staged(&inputs_of(action, &staged, surroundings)?, strip)?;
+    let replayed = stage_trees(action, &manifest["tools"], &sandbox.root, strip)
+        .and_then(|()| run_in(&sandbox.root, action, argv, strip, surroundings));
+    sandboxes.idle().push(sandbox);
+    replayed
+}
+
+fn run_in(
+    root: &Path,
+    action: &Value,
+    argv: Vec<String>,
+    strip: bool,
+    surroundings: &Surroundings<'_>,
+) -> Result<Outputs, String> {
     let outputs: Vec<(String, String)> = list(&action["outputs"])
         .iter()
         .map(|out| {

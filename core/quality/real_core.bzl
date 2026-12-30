@@ -278,7 +278,7 @@ def _worker_args(ctx):
     return args
 
 def _split_actions(ctx, splits):
-    """Runs split shards as one plan, exec and parse per toolchain; a multi-shard batch writes under its shard names.
+    """Runs split shards as one plan, exec and parse per toolchain and classpath need; a multi-shard batch writes under its shard names.
 
     Shards whose tools run in the JVM host get their own exec. Only the exec launches the tools. The plan
     names a tool's binary and runtime files and the parse reads the tool's captured output, so both leave
@@ -291,6 +291,7 @@ def _split_actions(ctx, splits):
     a dependency that a hosted shard reads then leaves it cached. Path mapping never changes the path of a
     source file, so the plan of these shards names the same paths whatever Bazel decides for each action.
     A shard with a generated input keeps the shared inputs, because its plan and its exec could disagree.
+    A shard that reads a classpath has its own batch, so a change of a dependency leaves the other shards cached.
     """
     capability = splits[0].shard.capability
     batch = "" if len(splits) == 1 else "+".join([split.shard.name for split in splits]) + "/"
@@ -298,10 +299,10 @@ def _split_actions(ctx, splits):
     parse_plans = [ctx.actions.declare_file(batch + split.shard.prefix + "-parse-plan.json") for split in splits]
     captures = [ctx.actions.declare_file(batch + split.shard.prefix + "-capture.json") for split in splits]
     outs = [ctx.actions.declare_file(batch + split.shard.prefix + ".pb") for split in splits]
-    by_toolchain = {}
+    batches = {}
     for (index, split) in enumerate(splits):
-        by_toolchain.setdefault(str(split.shard.toolchain), []).append(index)
-    for indexes in by_toolchain.values():
+        batches.setdefault((str(split.shard.toolchain), split.shard.reads_classpath), []).append(index)
+    for indexes in batches.values():
         shards = [splits[index].shard for index in indexes]
         names = ", ".join([shard.name for shard in shards])
         hosted = {}
@@ -1147,6 +1148,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 toolchain = cfg.toolchain.type if has_toolchain else None,
                 tools = [run_tool.files_to_run for run_tool in run_tools],
                 hosted = launch.hosted,
+                reads_classpath = any([found.classpath != None for found in contexts.values()]),
             ),
             request = struct(doc = doc, refs = refs, lists = lists),
             plan_inputs = plan_inputs,

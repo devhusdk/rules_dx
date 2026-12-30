@@ -247,7 +247,8 @@ fn identity(file: &File) -> io::Result<(u64, u64)> {
 }
 
 #[cfg(unix)]
-fn identity_at(path: &Path) -> io::Result<(u64, u64)> {
+#[inline]
+pub fn identity_at(path: &Path) -> io::Result<(u64, u64)> {
     std::fs::metadata(path).map(|metadata| device_and_inode(&metadata))
 }
 
@@ -263,8 +264,24 @@ fn identity(file: &File) -> io::Result<(u64, u64)> {
 }
 
 #[cfg(windows)]
-fn identity_at(path: &Path) -> io::Result<(u64, u64)> {
-    identity(&File::open(path)?)
+#[inline]
+pub fn identity_at(path: &Path) -> io::Result<(u64, u64)> {
+    identity(&open_attributes(path)?)
+}
+
+#[cfg(windows)]
+fn open_attributes(path: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE,
+    };
+
+    std::fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
 }
 
 #[inline]
@@ -333,7 +350,8 @@ fn set_repositories_aside(dir: &Path, remove: &impl Fn(&Path) -> io::Result<()>)
     }
 }
 
-fn remove_entry(path: &Path) -> io::Result<()> {
+#[inline]
+pub fn remove_entry(path: &Path) -> io::Result<()> {
     let removed = std::fs::remove_file(path);
     #[cfg(windows)]
     let removed = removed.or_else(|error| std::fs::remove_dir(path).map_err(|_not_a_dir| error));
@@ -448,20 +466,14 @@ pub fn change(path: &Path, metadata: &std::fs::Metadata) -> io::Result<Change> {
 #[inline]
 pub fn change(path: &Path, metadata: &std::fs::Metadata) -> io::Result<Change> {
     use core::mem;
-    use std::os::windows::fs::OpenOptionsExt as _;
     use std::os::windows::io::AsRawHandle as _;
     use windows_sys::Win32::Storage::FileSystem::{
-        FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
-        FILE_SHARE_READ, FILE_SHARE_WRITE, FileBasicInfo, GetFileInformationByHandleEx,
+        FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandleEx,
     };
     const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
 
     let _: &std::fs::Metadata = metadata;
-    let file = std::fs::OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(path)?;
+    let file = open_attributes(path)?;
     let handle = file.as_raw_handle();
     let size = u32::try_from(size_of::<FILE_BASIC_INFO>()).map_err(io::Error::other)?;
     // SAFETY: FILE_BASIC_INFO is plain integers, so all zeroes is a valid value.

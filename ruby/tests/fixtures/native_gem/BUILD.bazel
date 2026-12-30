@@ -13,6 +13,11 @@ package(
     default_visibility = ["//visibility:private"],
 )
 
+exports_files(
+    ["test/cross_gem_test.rb"],
+    visibility = ["//ruby/tests/fixtures:__subpackages__"],
+)
+
 rb_gem_build(
     name = "configure_probe-1.0.0",
     srcs = ["ext/configure_probe/extconf.rb"],
@@ -140,7 +145,10 @@ ruby_test(
     size = "small",
     srcs = ["test/cross_gem_test.rb"],
     data = [":arm64_gems"],
-    env = {"GEMS": "$(rootpath :arm64_gems)"},
+    env = {
+        "EXTENSIONS": "configure_probe native_probe",
+        "GEMS": "$(rootpath :arm64_gems)",
+    },
     main = "test/cross_gem_test.rb",
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["@gems//minitest"],

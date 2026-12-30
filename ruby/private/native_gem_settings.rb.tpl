@@ -22,6 +22,6 @@ if ARGV.include?(arguments.last)
     words.("CPPFLAGS", [], settings.fetch("defines").map { |define| "-D#{define}" } + quoted)
     words.("LIBS", rooted.(settings.fetch("archives")) + settings.fetch("linkopts"), [])
   end
-  ($rules_ruby_rbconfig_hooks ||= []) << configure
+  (RULES_RUBY_RBCONFIG_HOOKS ||= []) << configure
   configure.(::RbConfig) unless ENV["RULES_RUBY_TARGET_RBCONFIG"]
 end

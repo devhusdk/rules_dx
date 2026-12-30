@@ -4,3 +4,4 @@ source "https://rubygems.org"
 
 gem "cargo_probe", "= 1.0.0"
 gem "cmake_probe", "= 1.0.0"
+gem "rake_probe", "= 1.0.0"

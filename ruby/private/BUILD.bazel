@@ -12,6 +12,7 @@ package(default_visibility = ["//ruby:__subpackages__"])
 
 exports_files([
     "bench_main.rb",
+    "builder_gems.rb",
     "cmake_gems_settings.rb.tpl",
     "mini_portile_host.rb",
     "native_gem_settings.rb.tpl",
@@ -81,6 +82,7 @@ ruby_library(
     name = "private",
     srcs = [
         "bench_main.rb",
+        "builder_gems.rb",
         "mini_portile_host.rb",
         "rails_server.rb",
         "rails_test_runner.rb",

@@ -145,14 +145,3 @@ unless ENV["DX_CARGO_HOME"] == home
   ENV["RB_SYS_FORCE_INSTALL_RUST_TOOLCHAIN"] = "false"
   ENV["PATH"] = [bin, ENV["PATH"]].join(File::PATH_SEPARATOR)
 end
-
-target_rbconfig = ENV["RULES_RUBY_TARGET_RBCONFIG"]
-extension = File.dirname($PROGRAM_NAME)
-
-# Why: rb_sys writes its Makefile from the RbConfig of the Ruby that runs, not from --target-rbconfig.
-if target_rbconfig && File.basename($PROGRAM_NAME) == "extconf.rb" && File.file?(File.join(extension, "Cargo.toml"))
-  target = Module.new
-  Kernel.load(target_rbconfig, target)
-  RbConfig::CONFIG.replace(target::RbConfig::CONFIG.merge("srcdir" => extension, "CROSS_COMPILING" => "yes"))
-  RbConfig::MAKEFILE_CONFIG.replace(target::RbConfig::MAKEFILE_CONFIG.merge("srcdir" => extension))
-end

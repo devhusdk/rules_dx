@@ -132,7 +132,7 @@ index 36ae42c..2c15e39 100644
 -    value = config[key]
 -    config[key] = value.gsub(/ ?-Wl,-rpath,[^ ]+/, "") if value.is_a?(String) && value.include?("-Wl,-rpath,")
    end
-+  ($rules_ruby_rbconfig_hooks ||= []) << configure
++  (RULES_RUBY_RBCONFIG_HOOKS ||= []) << configure
 +  configure.(::RbConfig) unless ENV["RULES_RUBY_TARGET_RBCONFIG"]
  end
  """
@@ -287,7 +287,7 @@ index 0000000..a4af195
 +# the settings of the install, which edit ::RbConfig otherwise, apply to the loaded RbConfig here.
 +target = ENV.fetch("RULES_RUBY_TARGET_RBCONFIG")
 +eval(File.read(target), nil, target)
-+($rules_ruby_rbconfig_hooks || []).each { |hook| hook.(RbConfig) }
++(RULES_RUBY_RBCONFIG_HOOKS ||= []).each { |hook| hook.(RbConfig) }
 diff --git a/ruby/private/cc_install.bzl b/ruby/private/cc_install.bzl
 index 5baff91..9abd3ca 100644
 --- a/ruby/private/cc_install.bzl

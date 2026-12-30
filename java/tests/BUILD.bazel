@@ -332,6 +332,27 @@ java_test(
     deps = ["//java/private/quality/tools/jvm_host:jvm_host_lib"],
 )
 
+java_test(
+    name = "pmd_ruleset_reuse_test",
+    srcs = ["src/dx/quality/pmd/RuleSetReuseTest.java"],
+    main_class = "dx.quality.pmd.RuleSetReuseTest",
+    use_testrunner = False,
+    runtime_deps = [
+        ":pmd_patched_classes",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_java",
+    ],
+    deps = [
+        "@dx_pmd//:net_sourceforge_pmd_pmd_core",
+        "@dx_pmd//:org_slf4j_slf4j_api",
+    ],
+)
+
+java_library(
+    name = "pmd_patched_classes",
+    testonly = True,
+    runtime_deps = ["@dx_pmd_core_src//:pmd"],
+)
+
 check_logs(
     name = "kotlinc_check_logs",
     cases = KOTLINC_CASES,

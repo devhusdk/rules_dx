@@ -1,7 +1,6 @@
 """Analysis tests for the module files that FortranCompile actions can see."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility("private")
@@ -31,5 +30,4 @@ def fortran_module_input_test(name, target, src, module_dir, present):
         src = src,
         module_dir = module_dir,
         present = present,
-        target_compatible_with = LINUX_X86_64,
     )

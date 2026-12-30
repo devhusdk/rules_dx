@@ -4,7 +4,6 @@ load("//elixir:defs.bzl", "elixir_app")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//tools/docs/beam:path_tests.bzl", "beam_shard_path_test")
 load("//tools/docs/beam:scope_tests.bzl", "beam_docs_shards_test")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 
 elixir_app(
@@ -30,7 +29,7 @@ no_build_paths_test(
     name = "elixir_docs_paths_test",
     size = "small",
     output_groups = ["dump_json"],
-    target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
     targets = [":geometry.docs"],
 )
 

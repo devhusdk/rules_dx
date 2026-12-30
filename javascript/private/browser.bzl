@@ -7,7 +7,7 @@ visibility(["//javascript/...", "//typescript/..."])
 
 CLOSURE_DIR = "closure"
 
-_ENGINES = ["chromium", "firefox"]
+_ENGINES = ["chromium", "firefox", "webkit"]
 
 def _browser_label(engine, name):
     return Label("@dx_playwright_%s//:%s" % (engine, name))
@@ -16,7 +16,7 @@ def browser_data(engines):
     """Returns the files of the named browsers."""
     unknown = [engine for engine in engines if engine not in _ENGINES]
     if unknown:
-        fail("browsers: rules_dx runs %s, got %s" % (" and ".join(_ENGINES), ", ".join(unknown)))
+        fail("browsers: rules_dx runs %s, got %s" % (", ".join(_ENGINES), ", ".join(unknown)))
     return [_browser_label(engine, name) for engine in engines for name in ("browsers", "closure", "marker")]
 
 def browser_env(engines):

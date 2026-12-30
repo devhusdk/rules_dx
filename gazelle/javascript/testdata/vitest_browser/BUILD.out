@@ -16,6 +16,7 @@ javascript_test(
     browsers = [
         "chromium",
         "firefox",
+        "webkit",
     ],
     config = ":vitest_config",
     data = [":node_modules/vitest"],

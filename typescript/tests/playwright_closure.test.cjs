@@ -97,7 +97,7 @@ const subjects = bundled.concat(
 	[...shipped].map((entry) => path.join(closure, entry)),
 );
 assert.ok(
-	subjects.some((subject) => needed(subject).includes("libasound.so.2")),
+	subjects.some((subject) => needed(subject).includes("libglib-2.0.so.0")),
 	"the parser reads the browser's needed libraries",
 );
 

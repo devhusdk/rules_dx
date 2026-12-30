@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ocaml:defs.bzl", "ocaml_module")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
+load("//tools/testing:action_input.bzl", "action_input_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_rule")
 
@@ -46,7 +46,6 @@ def ocaml_hermetic_link_test(name, target):
         name = name,
         size = "small",
         target_under_test = target,
-        target_compatible_with = LINUX_X86_64,
     )
 
 def _link_archive_impl(ctx):
@@ -71,7 +70,6 @@ def ocaml_link_archive_test(name, target, archive):
         size = "small",
         target_under_test = target,
         archive = archive,
-        target_compatible_with = LINUX_X86_64,
     )
 
 def _archive_impl(ctx):
@@ -96,7 +94,6 @@ def ocaml_archive_test(name, target, members, outs):
         target_under_test = target,
         members = members,
         outs = outs,
-        target_compatible_with = LINUX_X86_64,
     )
 
 def _toolchain_options_impl(ctx):
@@ -120,7 +117,6 @@ def ocaml_toolchain_options_test(name, target, expected):
         size = "small",
         target_under_test = target,
         expected = expected,
-        target_compatible_with = LINUX_X86_64,
     )
 
 _bytecode_path_mapped_test = path_mapped_actions_rule({_EMITTER: "vm"})
@@ -132,7 +128,6 @@ def ocaml_bytecode_path_mapped_test(name, target, mnemonic):
         size = "small",
         target_under_test = target,
         mnemonics = [mnemonic],
-        target_compatible_with = LINUX_X86_64,
     )
 
 _native_path_mapped_test = path_mapped_actions_rule({_EMITTER: "sys"})
@@ -144,5 +139,4 @@ def ocaml_native_path_mapped_test(name, target, mnemonic):
         size = "small",
         target_under_test = target,
         mnemonics = [mnemonic],
-        target_compatible_with = LINUX_X86_64,
     )

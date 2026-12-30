@@ -7,7 +7,11 @@ export default defineConfig({
 			enabled: true,
 			headless: true,
 			provider: playwright(),
-			instances: [{ browser: "chromium" }, { browser: "firefox" }],
+			instances: [
+				{ browser: "chromium" },
+				{ browser: "firefox" },
+				{ browser: "webkit" },
+			],
 		},
 	},
 });

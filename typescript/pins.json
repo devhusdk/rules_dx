@@ -12,7 +12,14 @@
       "type": "zip",
       "urls": [
         "https://storage.googleapis.com/chrome-for-testing-public/161.0.8219.4/linux-arm64/chrome-headless-shell-linux-arm64.zip"
-      ]
+      ],
+      "webkit": {
+        "sha256": "7ecb09b2452a1d20dbb2c092d2f7158d6ca556a099062a63144ac0c5c93ca07d",
+        "urls": [
+          "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2413/webkit-ubuntu-22.04-arm64.zip",
+          "https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/webkit/2413/webkit-ubuntu-22.04-arm64.zip"
+        ]
+      }
     },
     "linux_x86_64": {
       "firefox": {
@@ -26,7 +33,14 @@
       "type": "zip",
       "urls": [
         "https://storage.googleapis.com/chrome-for-testing-public/161.0.8219.4/linux64/chrome-headless-shell-linux64.zip"
-      ]
+      ],
+      "webkit": {
+        "sha256": "8f61cceba0569eae6ccf7f9df6de219c250fbbd736e458ccbc1613804d7153f1",
+        "urls": [
+          "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2413/webkit-ubuntu-22.04.zip",
+          "https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/webkit/2413/webkit-ubuntu-22.04.zip"
+        ]
+      }
     },
     "macos_arm64": {
       "sha256": "e83e1a940a6cda44cdc72a07c85da0452997723018761cf560de28cb7d3535c7",
@@ -47,7 +61,14 @@
       "type": "zip",
       "urls": [
         "https://storage.googleapis.com/chrome-for-testing-public/161.0.8219.4/win64/chrome-headless-shell-win64.zip"
-      ]
+      ],
+      "webkit": {
+        "sha256": "f795a2955469a3f21cca805b4e9b891a88621a35a4f7a291527036dc39affa4f",
+        "urls": [
+          "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2413/webkit-win64.zip",
+          "https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/webkit/2413/webkit-win64.zip"
+        ]
+      }
     }
   },
   "firefox_revision": "1589",
@@ -56,5 +77,6 @@
   "typescript": {
     "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="
   },
-  "version": "161.0.8219.4"
+  "version": "161.0.8219.4",
+  "webkit_revision": "2413"
 }

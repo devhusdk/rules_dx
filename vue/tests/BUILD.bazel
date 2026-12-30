@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//javascript:defs.bzl", "javascript_test")
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -12,6 +13,16 @@ dx_wrapper_contract_tests(
         "library": "//vue/tests/fixtures/hello:HelloGreeting",
         "test": "//vue/tests/fixtures/hello:hello_test",
     },
+)
+
+javascript_test(
+    name = "declarations_worker_test",
+    size = "medium",
+    srcs = ["declarations_worker.test.mjs"],
+    data = ["//javascript/private/quality/bin:vue_declarations_js"],
+    env = {"DX_VUE_DECLARATIONS": "$(rlocationpaths //javascript/private/quality/bin:vue_declarations_js)"},
+    main = "declarations_worker.test.mjs",
+    runner = "node",
 )
 
 test_suite(

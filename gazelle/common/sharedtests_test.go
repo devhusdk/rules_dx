@@ -38,7 +38,7 @@ func TestSharedTests(t *testing.T) {
 				}
 			}
 			s := &sourceCircles{names: TestNames{Suffixes: []string{"Test"}}, candidates: JVMCandidates, parse: parse}
-			got := s.sharedTests(dir, slices.Sorted(maps.Keys(tc.files)), []string{".x"})
+			got := s.sharedTests(dir, slices.Sorted(maps.Keys(tc.files)), []string{".x"}, func(string) bool { return false })
 			if files := slices.Sorted(maps.Keys(got)); !slices.Equal(files, tc.want) {
 				t.Errorf("sharedTests() = %v, want %v", files, tc.want)
 			}

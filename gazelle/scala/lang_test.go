@@ -3,6 +3,7 @@ package scala
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -91,6 +92,59 @@ func TestGenerateLeavesSetsOfACrossProjectToTheLibraryJoiningThem(t *testing.T) 
 	if result := fixture.GenerateAt(t, NewLanguage(), "shared/src/main", files, nil); len(result.Gen) != 0 {
 		t.Errorf("shared/src/main generated %v, want none", result.Gen)
 	}
+}
+
+func TestGenerateTellsTestsByContentOutsideMaven(t *testing.T) {
+	const base = "shared/src/test/scala/demo/"
+	files := map[string]string{
+		base + "Base.scala":     "package demo\n\nabstract class Base extends org.junit.TestCase {\n  @org.junit.Test def shared(): Unit = ()\n}\n",
+		base + "Helper.scala":   "package demo\n\nobject Helper\n",
+		base + "gh29.scala":     "package demo\n\nclass gh29 extends Base {\n  @org.junit.Test def reproduces(): Unit = ()\n}\n",
+		base + "Fixtures.scala": "package demo\n\nclass Fixtures {\n  @org.junit.Test def reused(): Unit = ()\n}\n",
+		base + "UseTest.scala":  "package demo\n\nclass UseTest extends Fixtures {\n  @org.junit.Test def uses(): Unit = ()\n}\n",
+	}
+	sources := []string{"Base.scala", "Fixtures.scala", "Helper.scala", "UseTest.scala", "gh29.scala"}
+	for _, tc := range []struct {
+		name, pom, library, tests string
+		skipped                   int
+	}{
+		{"sbt", "", "Base.scala,Fixtures.scala,Helper.scala", "UseTest.scala,gh29.scala", 0},
+		{"Maven", "shared/pom.xml", "Base.scala,Fixtures.scala,Helper.scala,gh29.scala", "UseTest.scala", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			common.TakeSkippedFiles()
+			tree := maps.Clone(files)
+			if tc.pom != "" {
+				tree[tc.pom] = "<project/>\n"
+			}
+			var libraries, tests []string
+			for _, r := range fixture.GenerateAt(t, NewLanguage(), strings.TrimSuffix(base, "/"), tree, sources).Gen {
+				if r.Kind() == LibraryKind {
+					libraries = append(libraries, r.AttrStrings("srcs")...)
+				} else {
+					tests = append(tests, r.AttrStrings("srcs")...)
+				}
+			}
+			slices.Sort(tests)
+			if got := strings.Join(libraries, ","); got != tc.library {
+				t.Errorf("libraries take %s, want %s", got, tc.library)
+			}
+			if got := strings.Join(tests, ","); got != tc.tests {
+				t.Errorf("tests run %s, want %s", got, tc.tests)
+			}
+			if got := common.TakeSkippedFiles(); len(got) != tc.skipped {
+				t.Errorf("reported %+v, want %d files", got, tc.skipped)
+			}
+		})
+	}
+}
+
+func TestGenerateDropsTheTestOfARemovedFileNamedByContent(t *testing.T) {
+	const source = "package demo\n\nclass gh29 {\n  @org.junit.Test def reproduces(): Unit = ()\n}\n"
+	fixture.RerunAt(t, NewLanguage, "src/test/scala/demo", "",
+		fixture.Step{Write: map[string]string{"gh29.scala": source}, Want: map[string]string{"gh29.srcs": `["gh29.scala"]`}},
+		fixture.Step{Remove: []string{"gh29.scala"}, Want: map[string]string{"gh29": ""}},
+	)
 }
 
 func TestGenerateMainFollowsSources(t *testing.T) {

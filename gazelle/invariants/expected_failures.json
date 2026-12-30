@@ -605,15 +605,6 @@
 	],
 	"stale": [
 		{
-			"issue": 23273,
-			"steps": {
-				"typescript/types_steps_nuxt": [
-					"deleting server/api/hello.ts",
-					"renaming server/api/hello.ts"
-				]
-			}
-		},
-		{
 			"issue": 23293,
 			"steps": {
 				"kotlin/multiplatform": [

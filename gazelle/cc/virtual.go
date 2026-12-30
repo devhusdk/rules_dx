@@ -20,6 +20,7 @@ import (
 const (
 	implementationName = "cc_implementation"
 	folderName         = "cc_implementation_folder"
+	rootName           = "cc_implementation_root"
 	includeDir         = "include"
 	cppTag             = "c++"
 )
@@ -147,7 +148,7 @@ func setHeaderLanguage(r *rule.Rule, parsed lexCache, contents map[string][]byte
 	}
 }
 
-func (l *ccLang) implementedHeaders(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *ccLang) implementedHeaders(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if f == nil || r.Kind() != LibraryKind && r.Kind() != QtLibraryKind {
 		return nil
 	}
@@ -163,6 +164,9 @@ func (l *ccLang) implementedHeaders(r *rule.Rule, f *rule.File) []resolve.Import
 			l.FailRead(f.Pkg, src, err)
 		}
 		source := parsed.get(content)
+		if source.drivesTests() {
+			specs = append(specs, resolve.ImportSpec{Lang: testMainName, Imp: f.Pkg})
+		}
 		folder := path.Base(path.Dir(path.Join(f.Pkg, src)))
 		for _, include := range slices.Concat(source.quoted, source.systemPaths()) {
 			includes = append(includes, include)
@@ -172,10 +176,27 @@ func (l *ccLang) implementedHeaders(r *rule.Rule, f *rule.File) []resolve.Import
 			if path.Base(path.Dir(include)) == folder {
 				specs = append(specs, resolve.ImportSpec{Lang: folderName, Imp: include})
 			}
+			if r.Attr("hdrs") == nil && r.Attr(mocHdrs) == nil && belowIncludeRoot(c.RepoRoot, f.Pkg, include) {
+				specs = append(specs, resolve.ImportSpec{Lang: rootName, Imp: include})
+			}
 		}
 	}
 	l.sourceIncludes[label.New("", f.Pkg, r.Name())] = includes
 	return specs
+}
+
+func belowIncludeRoot(repoRoot, pkg, include string) bool {
+	if path.Dir(include) == "." {
+		return false
+	}
+	roots := []string{pkg}
+	if path.Base(pkg) == "src" {
+		roots = append(roots, path.Join(path.Dir(pkg), "include"))
+	}
+	return slices.ContainsFunc(roots, func(root string) bool {
+		info, err := os.Stat(filepath.Join(repoRoot, filepath.FromSlash(path.Join(root, include))))
+		return err == nil && info.Mode().IsRegular()
+	})
 }
 
 func stem(file string) string {
@@ -183,7 +204,7 @@ func stem(file string) string {
 }
 
 func implementation(c *config.Config, ix *resolve.RuleIndex, include string) (label.Label, bool) {
-	for _, lang := range []string{implementationName, folderName} {
+	for _, lang := range []string{implementationName, folderName, rootName} {
 		matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: include}, languageName)
 		if len(matches) > 0 {
 			return matches[0].Label, len(matches) == 1

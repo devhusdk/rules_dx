@@ -1,0 +1,35 @@
+Upstream: held (bazel-contrib/rules_d)
+Why: LDC compiles all sources of a target in one process and never frees memory, so a compile peaks at 710 MB for the 11 files of libdparse and 1.9 GB for the 73 of D-Scanner, while Bazel reserved its default 250 MB. Bazel then started more actions than fit in memory. `Dcompile` now reserves memory by its number of sources.
+--- a/d/private/rules/compile.bzl
++++ b/d/private/rules/compile.bzl
+@@ -56,6 +56,22 @@
+     LIBRARY = "library",
+     TEST = "test",
+ )
++
++def _medium_compile_resources(_os_name, _inputs_size):
++    return {"cpu": 1, "memory": 768}
++
++def _large_compile_resources(_os_name, _inputs_size):
++    return {"cpu": 1, "memory": 2048}
++
++def _compile_resources(srcs_count):
++    """Returns the resource_set of a compile, or None for Bazel's default.
++
++    The compiler never frees memory, so its peak grows with the sources of the
++    one compile: up to 90 MB for a few, 710 MB for 11 and 1.9 GB for 73.
++    """
++    if srcs_count < 4:
++        return None
++    return _medium_compile_resources if srcs_count <= 20 else _large_compile_resources
+ 
+ def d_compile(
+         actions,
+@@ -161,6 +177,7 @@
+         use_default_shell_env = False,
+         execution_requirements = {} if generated_imports else {"supports-path-mapping": "1"},
+         mnemonic = "Dcompile",
++        resource_set = _compile_resources(len(srcs)),
+         progress_message = "Compiling D %s %s" % (target_type, label.name),
+         toolchain = "@rules_d//d:toolchain_type",
+     )

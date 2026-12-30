@@ -4761,6 +4761,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_live"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "quality_manifest"
 version = "0.0.0"
 dependencies = [
@@ -4803,6 +4812,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_plan"
+version = "0.0.0"
+dependencies = [
+ "jsonc-parser",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "toml",
+]
+
+[[package]]
 name = "quality_plan_types"
 version = "0.0.0"
 dependencies = [
@@ -4837,17 +4857,6 @@ dependencies = [
  "clap",
  "thiserror 2.0.20",
  "tracing",
-]
-
-[[package]]
-name = "quality_runner"
-version = "0.0.0"
-dependencies = [
- "jsonc-parser",
- "serde",
- "serde_json",
- "thiserror 2.0.20",
- "toml",
 ]
 
 [[package]]

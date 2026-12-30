@@ -5,7 +5,6 @@ load("//core:cells.bzl", "unsupported")
 load("//core:host.bzl", "host_cell")
 load("//core:module_tags.bzl", "merged_list", "only_tag")
 load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 
 visibility(["//android/private/aosp", "//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
 
@@ -36,7 +35,28 @@ _PINS = DATA["archives"]
 
 BUNDLETOOL_SHA256 = _PINS["bundletool-all-" + BUNDLETOOL_VERSION + ".jar"]["sha256"]
 
+SDK_HOSTS = {
+    "linux_arm64": "linux_x86_64",
+    "linux_x86_64": "linux_x86_64",
+    "macos_arm64": "macos_arm64",
+    "windows_arm64": "windows_x86_64",
+    "windows_x86_64": "windows_x86_64",
+}
+
+# Why: Google ships no Linux arm64 build-tools, platform-tools or NDK: the jars, data and sysroot of the x86_64 archives serve it, with native tools from AOSP source and LLVM.
+BORROWED_HOSTS = ["linux_arm64"]
+
+BORROWED_TOOLS = ["aapt2", "zipalign"]
+
+PLATFORM_CONSTRAINTS = {host: platform_constraints(host) for host in SDK_HOSTS}
+
 NDK_ARTIFACTS = {
+    "linux_arm64": struct(
+        anchor = "source.properties",
+        archive = "android-ndk-r27-linux.zip",
+        directory = "android-ndk-r27",
+        sha256 = _PINS["android-ndk-r27-linux.zip"]["sha256"],
+    ),
     "linux_x86_64": struct(
         anchor = "source.properties",
         archive = "android-ndk-r27-linux.zip",
@@ -63,7 +83,7 @@ NDK_ARTIFACTS = {
     ),
 }
 
-NDK_PREBUILT = {host: "toolchains/llvm/prebuilt/" + platform_name(host, "ndk") for host in NDK_ARTIFACTS}
+NDK_PREBUILT = {host: "toolchains/llvm/prebuilt/" + platform_name(SDK_HOSTS[host], "ndk") for host in NDK_ARTIFACTS}
 
 NDK_TOOL_SUFFIX = {host: exe_suffix(platform_key(host)[0] == "windows") for host in NDK_ARTIFACTS}
 
@@ -165,19 +185,6 @@ BUILD_TOOLS_ARCHIVE_SEPARATOR = "_"
 
 PLATFORM_TOOLS_ARCHIVE_PREFIX = "platform-tools_r" + PLATFORM_TOOLS
 
-SDK_HOSTS = {
-    "linux_x86_64": "linux_x86_64",
-    "macos_arm64": "macos_arm64",
-    "windows_arm64": "windows_x86_64",
-    "windows_x86_64": "windows_x86_64",
-}
-
-# Why: Google publishes SDK command line tools for these hosts only.
-PLATFORM_CONSTRAINTS = {host: platform_constraints(host) for host in SDK_HOSTS}
-
-# Why: the complement of SDK_HOSTS, the hosts Google publishes SDK command line tools for.
-SDK_UNSUPPORTED_HOSTS = {host: platform_constraints(host) for host in HOST_PLATFORMS if host not in SDK_HOSTS}
-
 HUB_NAME = "dx_android_sdk"
 
 APP_SDK_HUB_NAME = "dx_androidsdk"
@@ -235,13 +242,17 @@ _ARTIFACT_KEYS = [
 
 _HEX = "0123456789abcdef"
 
+def own_host(host):
+    """Returns the host whose repository serves this one: itself where it replaces tools, else the archive's."""
+    return host if host in BORROWED_HOSTS else SDK_HOSTS[host]
+
 def ndk_repository_name(platform):
     """Returns the repository name one platform's NDK is acquired into."""
     return _NDK_REPOSITORY_PREFIX + platform
 
 def ndk_repositories():
     """Returns the host-keyed NDK repository names, one repository per archive."""
-    return {host: ndk_repository_name(SDK_HOSTS[host]) for host in sorted(NDK_ARTIFACTS.keys())}
+    return {host: ndk_repository_name(own_host(host)) for host in sorted(NDK_ARTIFACTS.keys())}
 
 def build_tools_repository_name(platform):
     """Returns the repository name one platform's build-tools are acquired into."""
@@ -249,7 +260,7 @@ def build_tools_repository_name(platform):
 
 def build_tools_repositories():
     """Returns the host-keyed build-tools repository names."""
-    return {host: build_tools_repository_name(SDK_HOSTS[host]) for host in sorted(SDK_HOSTS.keys())}
+    return {host: build_tools_repository_name(own_host(host)) for host in sorted(SDK_HOSTS.keys())}
 
 def platform_repository_name():
     """Returns the repository name the requested platform is acquired into."""
@@ -261,7 +272,7 @@ def platform_tools_repository_name(host):
 
 def platform_tools_repositories():
     """Returns the host-keyed platform-tools repository names."""
-    return {host: platform_tools_repository_name(SDK_HOSTS[host]) for host in sorted(SDK_HOSTS.keys())}
+    return {host: platform_tools_repository_name(SDK_HOSTS[host]) for host in sorted(SDK_HOSTS.keys()) if host not in BORROWED_HOSTS}
 
 def emulator_repository_name(host):
     """Returns the repository name one host's emulator is acquired into."""
@@ -495,8 +506,6 @@ def _hub_target(lines, name, repos, actual, error, absent = []):
         lines.append("    actual = select({")
         for platform in sorted(repos.keys()):
             lines.append('        ":%s": "@%s//:%s",' % (platform, repos[platform], actual))
-        for platform in sorted(SDK_UNSUPPORTED_HOSTS.keys()):
-            lines.append('        ":%s": ":no_sdk_host",' % platform)
         for platform in absent:
             lines.append('        ":%s": ":not_offered",' % platform)
         lines.append("    }, no_match_error = \"%s\")," % error)
@@ -533,12 +542,11 @@ def hub_build(ndk_repos, build_tools_repos, bundletool_repo, *, platform_repo = 
     if bundletool_repo == "":
         fail("rules_dx: hub_build needs the bundletool repository name")
     lines = []
-    constraints = PLATFORM_CONSTRAINTS | SDK_UNSUPPORTED_HOSTS
-    for platform in sorted(constraints.keys()):
+    for platform in sorted(PLATFORM_CONSTRAINTS.keys()):
         lines.append("config_setting(")
         lines.append('    name = "%s",' % platform)
         lines.append("    constraint_values = [")
-        for constraint in constraints[platform]:
+        for constraint in PLATFORM_CONSTRAINTS[platform]:
             lines.append('        "%s",' % constraint)
         lines.append("    ],")
         lines.append(")")
@@ -568,7 +576,7 @@ def hub_build(ndk_repos, build_tools_repos, bundletool_repo, *, platform_repo = 
     lines.append("")
     _hub_alias(lines, "android_jar", "@%s//:android_jar" % platform_repo if platform_repo != "" else "")
     lines.append("")
-    _hub_target(lines, "adb", platform_tools_repos, "adb", package_no_match_error("platform-tools", SDK_HOSTS.keys()))
+    _hub_target(lines, "adb", platform_tools_repos, "adb", package_no_match_error("platform-tools", SDK_HOSTS.keys()), absent = BORROWED_HOSTS)
     lines.append("")
     _hub_target(lines, "emulator", emulator_repos, "emulator", package_no_match_error("emulator", EMULATOR_ARTIFACTS.keys()), absent = [host for host in sorted(SDK_HOSTS) if host not in EMULATOR_ARTIFACTS])
     return "\n".join(lines) + "\n"

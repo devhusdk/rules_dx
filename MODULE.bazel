@@ -164,9 +164,7 @@ single_version_override(
 
 single_version_override(
     module_name = "zstd",
-    patch_strip = 1,
-    patches = ["//patches:zstd/clang_cl_unused_functions.patch"],
-    version = "1.5.7.bcr.1",
+    version = "1.6.0",
 )
 
 # floor: equals tested
@@ -1933,7 +1931,6 @@ dx_pins.archive(
         "//patches:rules_perl/toolchain_type_alias.patch",
         "//patches:rules_perl/macos_pod.patch",
         "//patches:rules_perl/empty_test_fails.patch",
-        "//patches:rules_perl/build_scripts.patch",
         "//patches:rules_perl/test_relative_script.patch",
     ],
     pins = "//perl:pins.json",
@@ -4886,10 +4883,14 @@ _android_ndk_toolchain_repo(
 
 register_toolchains("//android/private/toolchain:all")
 
+llvm_compiler = use_extension("@llvm//extensions:llvm_toolchain_minimal.bzl", "llvm_toolchain_minimal")
+use_repo(llvm_compiler, "llvm-toolchain-minimal-darwin-amd64", "llvm-toolchain-minimal-darwin-arm64", "llvm-toolchain-minimal-linux-amd64", "llvm-toolchain-minimal-linux-arm64", "llvm-toolchain-minimal-windows-amd64", "llvm-toolchain-minimal-windows-arm64")
+
 android = use_extension("//android:extensions.bzl", "android")
 android.toolchain(extra_packages = ["platform-tools"])
 use_repo(
     android,
+    "dx_android_ndk_linux_arm64",
     "dx_android_ndk_linux_x86_64",
     "dx_android_ndk_macos_arm64",
     "dx_android_ndk_windows_x86_64",

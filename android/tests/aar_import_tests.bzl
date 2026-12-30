@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_android//rules:rules.bzl", "aar_import")
-load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
+load("//android/private/library:sdk_api.bzl", "SDK_HOST_COMPATIBLE_WITH")
 load("//android/private/packaging:repos.bzl", "ABI_PLATFORMS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core/testing:defs.bzl", "target_test")
@@ -137,14 +137,14 @@ _per_abi_files = rule(
 
 def aar_import_tests(name, entries, package, size = "small"):
     """Fails when an action that imports an AAR of entries runs another command or reads other bytes per ABI although its output does not depend on the ABI, when an ABI gets the native library of another, or when the import does not build for every ABI."""
-    _aar(name = name + "_aar", testonly = True, entries = entries, target_compatible_with = SDK_COMPATIBLE_WITH)
-    aar_import(name = name, testonly = True, aar = name + "_aar", package = package, target_compatible_with = SDK_COMPATIBLE_WITH)
-    _per_abi(name = name + "_per_abi", testonly = True, target = name, target_compatible_with = SDK_COMPATIBLE_WITH)
+    _aar(name = name + "_aar", testonly = True, entries = entries, target_compatible_with = SDK_HOST_COMPATIBLE_WITH)
+    aar_import(name = name, testonly = True, aar = name + "_aar", package = package, target_compatible_with = SDK_HOST_COMPATIBLE_WITH)
+    _per_abi(name = name + "_per_abi", testonly = True, target = name, target_compatible_with = SDK_HOST_COMPATIBLE_WITH)
 
-    _shared_actions_test(name = name + "_shared_actions_test", size = size, target_under_test = name + "_per_abi", target_compatible_with = SDK_COMPATIBLE_WITH)
-    _per_abi_files(name = name + "_per_abi_files", testonly = True, imports = name + "_per_abi", target_compatible_with = SDK_COMPATIBLE_WITH)
+    _shared_actions_test(name = name + "_shared_actions_test", size = size, target_under_test = name + "_per_abi", target_compatible_with = SDK_HOST_COMPATIBLE_WITH)
+    _per_abi_files(name = name + "_per_abi_files", testonly = True, imports = name + "_per_abi", target_compatible_with = SDK_HOST_COMPATIBLE_WITH)
     for group in ["links", "manifest"]:
-        native.filegroup(name = name + "_" + group, testonly = True, srcs = [name + "_per_abi_files"], output_group = group, target_compatible_with = SDK_COMPATIBLE_WITH)
+        native.filegroup(name = name + "_" + group, testonly = True, srcs = [name + "_per_abi_files"], output_group = group, target_compatible_with = SDK_HOST_COMPATIBLE_WITH)
     python_test(
         name = name + "_shared_inputs_test",
         size = size,
@@ -152,10 +152,10 @@ def aar_import_tests(name, entries, package, size = "small"):
         data = [name + "_links", name + "_manifest"],
         dep_group = "dx-python-tools-test",
         env = {"MANIFEST": "$(rootpath %s_manifest)" % name},
-        target_compatible_with = SDK_COMPATIBLE_WITH,
+        target_compatible_with = SDK_HOST_COMPATIBLE_WITH,
         deps = ["@dx_quality_pypi//pytest"],
     )
-    build_test(name = name + "_build", size = size, targets = [name + "_per_abi"], target_compatible_with = SDK_COMPATIBLE_WITH)
+    build_test(name = name + "_build", size = size, targets = [name + "_per_abi"], target_compatible_with = SDK_HOST_COMPATIBLE_WITH)
 
 def _compiled_resources_impl(ctx):
     outputs = [action.outputs for action in ctx.attr.library.actions if action.mnemonic == "CompileAndroidResources"]
@@ -171,6 +171,6 @@ _compiled_resources = rule(
 
 def compiled_resources_test(name, library, size = "small"):
     """Fails when the resources of library do not compile with path mapping on."""
-    _compiled_resources(name = name + "_resources", testonly = True, library = library, target_compatible_with = SDK_COMPATIBLE_WITH)
-    _per_abi(name = name + "_per_abi", testonly = True, target = name + "_resources", target_compatible_with = SDK_COMPATIBLE_WITH)
-    build_test(name = name, size = size, targets = [name + "_per_abi"], target_compatible_with = SDK_COMPATIBLE_WITH)
+    _compiled_resources(name = name + "_resources", testonly = True, library = library, target_compatible_with = SDK_HOST_COMPATIBLE_WITH)
+    _per_abi(name = name + "_per_abi", testonly = True, target = name + "_resources", target_compatible_with = SDK_HOST_COMPATIBLE_WITH)
+    build_test(name = name, size = size, targets = [name + "_per_abi"], target_compatible_with = SDK_HOST_COMPATIBLE_WITH)

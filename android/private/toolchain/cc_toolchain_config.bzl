@@ -40,7 +40,7 @@ def _ndk_cc_toolchain_config_impl(ctx):
     ]
     resource_dir = ctx.attr.clang_resource_dir.removesuffix("/include")
     compile_flags = ["--target=" + target, "-resource-dir=" + resource_dir]
-    link_flags = ["--target=" + target]
+    link_flags = ["--target=" + target, "-resource-dir=" + resource_dir]
     if ctx.attr.cxx_runtime == "shared":
         link_flags.extend(["-stdlib=libc++", "-lc++_shared"])
     elif ctx.attr.cxx_runtime == "static":

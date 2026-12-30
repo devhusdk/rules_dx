@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
 javascript_test(
     name = "page_test",
@@ -8,10 +9,18 @@ javascript_test(
     browsers = ["webkit"],
     config = ":vitest_config",
     data = [
+        ":page",
+        "//:node_modules/@vitest/coverage-istanbul",
         "//:node_modules/@vitest/coverage-v8",
         "//:node_modules/vitest",
     ],
     runner = "vitest",
+)
+
+dx_coverage_test(
+    name = "page_coverage_test",
+    covered_source = "vitest_webkit/page.js",
+    subject = ":page_test",
 )
 
 javascript_library(
@@ -27,4 +36,10 @@ javascript_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "page",
+    testonly = True,
+    srcs = ["page.js"],
 )

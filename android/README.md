@@ -46,9 +46,12 @@ For your own rules, `use_repo(android, "dx_android_sdk")` gives you `ndk`,
 `zipalign`, `apksigner_jar`, `bundletool_jar`, `android_jar`, `adb` and
 `emulator`. `adb` and `emulator` are empty until you list their package.
 
-Builds run on Linux x86_64, macOS arm64, Windows x86_64 and Windows arm64.
-Bazel skips Android targets on Linux arm64, and there is no emulator for Windows
-arm64.
+Builds run on Linux x86_64, Linux arm64, macOS arm64, Windows x86_64 and Windows
+arm64. There is no emulator for Linux arm64 or Windows arm64.
+
+On Linux arm64, Google ships no Android tools. rules_dx uses its own `aapt2` and
+`zipalign` and compiles native code with LLVM. `adb`, `aidl`, `aapt` and
+`dexdump` do not run there, and neither does a Flutter Android app.
 
 `rules_android` resolves its own Maven dependencies from the
 `rules_android_maven` install. To lock or change them, add your own

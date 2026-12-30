@@ -32,7 +32,7 @@ def result_text_test(name, subject, config, contains, absent, target_compatible_
         target_compatible_with = target_compatible_with,
     )
 
-def check_target_result_test(name, target, contains = [], clean = [], config = "shared"):
+def check_target_result_test(name, target, contains = [], clean = [], config = "shared", target_compatible_with = []):
     """Declares a test that greps the results of a check target of this package, and that each tool in clean ran on its path without findings; the shared policy turns on tools that are off by default."""
     result_text_test(
         name = name,
@@ -41,4 +41,5 @@ def check_target_result_test(name, target, contains = [], clean = [], config = "
         config = config,
         contains = contains,
         subject = target,
+        target_compatible_with = target_compatible_with,
     )

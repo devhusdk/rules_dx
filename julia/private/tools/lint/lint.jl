@@ -1,3 +1,4 @@
 using DxLint: DxLint
+using DxServe: DxServe
 
-exit(DxLint.cli(ARGS))
+exit(DxServe.main(DxLint.cli))

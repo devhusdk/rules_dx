@@ -169,13 +169,13 @@ fn ran_tool_id<'id>(tool_id: &'id str, tool: &'id RealTool, invocation: &Invocat
 }
 
 fn serves(tool_id: &str, program: Option<&str>) -> bool {
-    match tool_id {
-        "eslint" => true,
-        "rubocop" => {
-            program.and_then(|path| Path::new(path).file_stem()) == Some(OsStr::new(RUBOCOP_SERVER))
-        }
-        _ => false,
-    }
+    let server = match tool_id {
+        "eslint" => return true,
+        "rubocop" => RUBOCOP_SERVER,
+        "julia_format" | "julialint" => tool_id,
+        _ => return false,
+    };
+    program.and_then(|path| Path::new(path).file_stem()) == Some(OsStr::new(server))
 }
 
 fn planned_command(

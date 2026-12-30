@@ -2,7 +2,7 @@
 
 load("//core:pinned_archive.bzl", "pinned_archive")
 load("//core:repo.bzl", "hub_repo")
-load(":hub.bzl", "archive_pin", "read_prebuilt")
+load(":hub.bzl", "asset_pin", "read_prebuilt")
 load(":source_pins.bzl", "pinned_source_files")
 
 visibility("private")
@@ -14,7 +14,7 @@ def _dx_source_files_impl(mctx):
     error = read_prebuilt(prebuilt).error
     if error:
         fail(error)
-    pin = archive_pin(prebuilt, "source_files", "any")
+    pin = asset_pin(prebuilt, "source_files", "any")
     files = {"BUILD.bazel": ""}
     index = dict(files)
     if pin:

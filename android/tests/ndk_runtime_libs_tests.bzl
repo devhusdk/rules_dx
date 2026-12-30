@@ -1,9 +1,9 @@
 """Analysis tests for the shared libraries the NDK tools load."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
+load("//android/private/library:sdk_api.bzl", "SDK_HOST_COMPATIBLE_WITH")
 load("//android/private/sdk:ndk_repo.bzl", "NDK_RUNTIME_LIBS")
-load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "NDK_TOOL_SUFFIX")
+load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "ndk_repositories")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 visibility(["//android/tests/fixtures/native_lib"])
@@ -11,9 +11,9 @@ visibility(["//android/tests/fixtures/native_lib"])
 _NDK_TOOLS = ["clang", "ld.lld", "llvm-ar", "llvm-strip"]
 
 def _ndk_tool_host(path):
-    for host in sorted(NDK_PREBUILT.keys()):
+    for host, repo in sorted(ndk_repositories().items()):
         for tool in _NDK_TOOLS:
-            if path.endswith("/" + NDK_PREBUILT[host] + "/bin/" + tool + NDK_TOOL_SUFFIX[host]):
+            if "+%s/" % repo in path and path.endswith("/" + NDK_PREBUILT[host] + "/bin/" + tool + NDK_TOOL_SUFFIX[host]):
                 return host
     return None
 
@@ -47,4 +47,4 @@ _ndk_runtime_libs_test = platform_analysistest(
 
 def ndk_stages_runtime_libs_test(name, target_under_test, mnemonics):
     """Asserts every action that stages an NDK tool also stages the libraries the tools load."""
-    _ndk_runtime_libs_test(name = name, size = "small", target_under_test = target_under_test, mnemonics = mnemonics, target_compatible_with = SDK_COMPATIBLE_WITH)
+    _ndk_runtime_libs_test(name = name, size = "small", target_under_test = target_under_test, mnemonics = mnemonics, target_compatible_with = SDK_HOST_COMPATIBLE_WITH)

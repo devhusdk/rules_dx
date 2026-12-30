@@ -1,12 +1,16 @@
-Upstream: none (rules_dx only: a Swift toolchain that links with GCC needs the flag)
-Why: rules_dx links Linux binaries with its own clang and compiler-rt, which do not read `-static-libgcc`, so every link warns that the argument is unused. A Swift toolchain that links with GCC needs the flag, so upstream keeps it
+Upstream: bazelbuild/rules_swift#2084
+Why: rules_dx links Linux binaries with its own clang and compiler-rt, which do not read `-static-libgcc`, so every link warned that the argument is unused. The flag stays for a C++ toolchain that links libgcc, without the warning
 --- a/swift/toolchains/swift_toolchain.bzl
 +++ b/swift/toolchains/swift_toolchain.bzl
-@@ -497,7 +497,6 @@
+@@ -497,7 +497,11 @@
          "-lstdc++",
          "-lrt",
          "-ldl",
--        "-static-libgcc",
++        # A C++ toolchain that links compiler-rt instead of libgcc ignores the
++        # flag, and Clang would warn about that on every link.
++        "--start-no-unused-arguments",
+         "-static-libgcc",
++        "--end-no-unused-arguments",
      ]
  
      dynamic_platform_lib_dir = "{toolchain_root}/lib/swift/{os}".format(

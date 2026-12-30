@@ -324,3 +324,31 @@ func TestGenerateReplacesOnlyItsOwnPlatformCondition(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerateTreatsTheExcludedFoldersOfATestTargetAsItsData(t *testing.T) {
+	const manifest = "// swift-tools-version:6.0\nimport PackageDescription\n\nlet package = Package(name: \"demo\", targets: [.testTarget(name: \"demo\", path: \".\", exclude: [\"Snapshots\", \"CMakeLists.txt\", \"gone\", \"Data\"], resources: [.copy(\"Data\")])])\n"
+	fixture.Rerun(t, NewLanguage, "", fixture.Step{
+		Write: map[string]string{
+			"Package.swift": manifest, "GreetTests.swift": "import XCTest\n", "CMakeLists.txt": "1\n",
+			"Snapshots/run.bash": "#!/bin/bash\n", "Data/area.txt": "1\n",
+		},
+		Want: map[string]string{"demo.data": `glob(["Snapshots/**"],allow_empty=True,)`},
+	})
+}
+
+func TestOnlyTheExcludedFoldersOfATestTargetHoldFixtures(t *testing.T) {
+	const manifest = "// swift-tools-version:6.0\nimport PackageDescription\n\nlet package = Package(name: \"demo\", targets: [.testTarget(name: \"DemoTests\", exclude: [\"Snapshots\"]), .target(name: \"Demo\", exclude: [\"scripts\"])])\n"
+	config := fixture.Args(t, "", map[string]string{
+		"Package.swift": manifest, "Tests/DemoTests/Snapshots/run.bash": "", "Sources/Demo/scripts/run.bash": "",
+	}, []string{"Package.swift"}).Config
+	for file, want := range map[string]bool{
+		"Tests/DemoTests/Snapshots/run.bash": true,
+		"Tests/DemoTests/run.bash":           false,
+		"Sources/Demo/scripts/run.bash":      false,
+		"run.bash":                           false,
+	} {
+		if got := common.IsFixtureFile(config, file); got != want {
+			t.Errorf("IsFixtureFile(%q) = %v, want %v", file, got, want)
+		}
+	}
+}

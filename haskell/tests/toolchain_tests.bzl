@@ -596,6 +596,7 @@ _runghc_ghc_inputs_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs 
 
 _runghc_ghc_inputs_dbg_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS | _GHC_FILES_DBG, config_settings = _DBG)
 
+# Why: the select is the value the test expects on each platform; the test runs on all of them.
 _GHC_INPUTS_KWARGS = {
     "directories": select({
         "@platforms//os:windows": False,

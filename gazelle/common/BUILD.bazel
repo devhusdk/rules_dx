@@ -197,6 +197,7 @@ go_library(
         "npmmember.go",
         "npmproject.go",
         "npmself.go",
+        "opt_ins.go",
         "outputs.go",
         "owner.go",
         "packageplan.go",

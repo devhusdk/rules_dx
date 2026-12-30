@@ -167,6 +167,9 @@ common:ci --repo_env=JAVA_HOME=dx-no-local-jdk
 
 # Performance: build speed and the dx compilation configs.
 
+# Analyze every target before running actions, so a build with nothing to do is faster in a large repository.
+build --noexperimental_merged_skyframe_analysis_execution
+
 # Build host tools without optimization.
 build --host_compilation_mode=fastbuild
 

@@ -178,6 +178,16 @@ func (t manifestTarget) holds(name string) bool {
 	return !slices.ContainsFunc(t.exclude, inside) && (len(t.sources) == 0 || slices.ContainsFunc(t.sources, inside))
 }
 
+func (t manifestTarget) fixtures() []string {
+	var folders []string
+	for _, entry := range t.exclude {
+		if folder := path.Clean(entry); folder != "." && !slices.Contains(t.copied, folder) {
+			folders = append(folders, folder)
+		}
+	}
+	return folders
+}
+
 func (t manifestTarget) reaches(folder string) bool {
 	return folder == "" || t.holds(folder) || !slices.ContainsFunc(t.exclude, func(entry string) bool { return within(path.Clean(entry), folder) }) &&
 		slices.ContainsFunc(t.sources, func(entry string) bool { return within(folder, path.Clean(entry)) })

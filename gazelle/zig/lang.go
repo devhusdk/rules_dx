@@ -17,6 +17,8 @@ const languageName = "zig"
 
 const cModule = "c"
 
+const libcAttr = "link_libc"
+
 var zigKinds = map[string]rule.KindInfo{
 	LibraryKind: mainKindInfo(),
 	BinaryKind:  mainKindInfo(),
@@ -105,7 +107,8 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	rules := rulesOf(args)
 	inBinaries := files.onlyInBinaries(args, rules, rep)
 	inLibrary := files.reachFromLibrary(inBinaries.only)
-	declared := declaredModule(args, rep.Fail)
+	script := nearestBuildScript(args, rep.Fail)
+	declared := onlyModuleUnder(addedModules(script.content), script.within)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -166,7 +169,11 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			},
 		},
 	}, rep)
+	libc := libcRoots(script.content, script.within)
 	for _, r := range result.Gen {
+		if libc[r.AttrString("main")] {
+			r.SetAttr(libcAttr, true)
+		}
 		if r.Kind() != LibraryKind {
 			continue
 		}

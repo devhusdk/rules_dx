@@ -414,3 +414,27 @@ fn npm_name_ending_in_git_is_assessed() {
     let (_, unassessed) = vuln::match_packages(&packages, &[]);
     assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
 }
+
+#[test]
+fn a_deno_lock_gives_its_npm_packages_and_their_sources() {
+    let text = r#"{"version":"5","jsr":{"@std/assert@1.0.19":{"integrity":"aa"}},
+        "npm":{"a@1.0.0":{"integrity":"sha512-a"},
+               "@own/b@2.0.0":{"integrity":"sha512-b"},
+               "c@3.0.0":{"tarball":"https://files.example.com/c.tgz"}}}"#;
+    let registries = npmrc("@own:registry=https://own.example.com/npm/");
+    let found: Vec<(String, String, PackageSource)> = locks::parse_deno_lock(text, &registries)
+        .expect("lock")
+        .into_iter()
+        .map(|package| (package.name, package.version, package.source))
+        .collect();
+    let row = |name: &str, version: &str, source| (name.to_owned(), version.to_owned(), source);
+    let private = |url: &str| PackageSource::PrivateRegistry(url.to_owned());
+    assert_eq!(
+        found,
+        [
+            row("@own/b", "2.0.0", private("https://own.example.com/npm/")),
+            row("a", "1.0.0", PackageSource::Registry),
+            row("c", "3.0.0", private("https://files.example.com/c.tgz")),
+        ]
+    );
+}

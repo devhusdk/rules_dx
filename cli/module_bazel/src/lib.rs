@@ -45,7 +45,7 @@ pub use repo_names::rules_dx_repo_in;
 pub use text::{local_rules_dx, starlark_string};
 pub use types::{
     AnsibleCollections, AptLock, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall,
-    DubLock, ExtensionUse, FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages,
+    DenoLock, DubLock, ExtensionUse, FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages,
     JuliaManifest, LuaRocksLock, MavenInstall, MixLock, ModuleError, NewTag, NpmLock, NugetLock,
     OpamPackages, PowerShellLock, PubLock, RepinPolicy, RubyLock, Str, SwiftPmLock, TerraformLock,
     UvProject, Value, ZigLock,

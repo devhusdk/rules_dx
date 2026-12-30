@@ -105,6 +105,7 @@ Sets are always updated whole, so targets outside your folder can move too. When
 A few sets behave differently:
 
 - `apt` sets move with the snapshot in `MODULE.bazel`, so there is nothing to update.
+- dx doesn't write a `deno.lock`, so a `deno` set reports as pinned and `set:package` is unsupported. See [deno](dependency-sets.md#deno).
 - Built-ins aren't dependency sets. A check or `--apply` of one exits `2`; use `--outdated`, `--pr` or a version.
 - A check covers a whole lock file, so most sets report `unsupported` for `set:package` without `--apply`.
 - `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `nuget`, `terraform` and `zig` run their own resolver, which needs the network. Under `--apply`, `set:package` is refused except for `dub` and `fpm`. `fpm` also moves untagged git dependencies to the newest commit.
@@ -165,6 +166,7 @@ What gets compared, where it isn't obvious:
 | `apt`        | Nothing. It pins a whole snapshot.                                                                                                |
 | `bazel`      | `bazel_dep` versions against the Bazel Central Registry, and `.bazelversion`. Skips overrides, and `rules_dx` (run `dx upgrade`). |
 | `cabal`      | `build-depends` at their freeze pin against Hackage. Skips packages that ship with GHC.                                           |
+| `deno`       | Nothing.                                                                                                                          |
 | `go`         | With no tagged version, the proxy's `@latest`. A module with only prerelease tags is `unknown`.                                   |
 | `maven`      | `gradle/libs.versions.toml` against Maven Central. Stays on the same platform suffix, such as `-android` or `.jre8`.              |
 | `nuget`      | `PackageVersion` entries. Also lists versions that are in range.                                                                  |

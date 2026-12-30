@@ -1,6 +1,6 @@
 use crate::audit_error::AuditError;
 use alloc::borrow::Cow;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use dx_adopt::cargo_paths::cargo_path_crates;
 use dx_adopt::dependency_sets;
@@ -82,6 +82,7 @@ fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
         )),
         Ecosystem::Uv
         | Ecosystem::Npm
+        | Ecosystem::Deno
         | Ecosystem::Nuget
         | Ecosystem::Apt
         | Ecosystem::Bazel
@@ -133,6 +134,28 @@ pub(crate) fn npm_registries(
     Ok(found)
 }
 
+pub(crate) fn jsr_packages(
+    ecosystem: Ecosystem,
+    texts: &[(String, String)],
+) -> Result<usize, AuditError> {
+    if ecosystem != Ecosystem::Deno {
+        return Ok(0);
+    }
+    let mut found = BTreeSet::new();
+    for (rel, text) in texts {
+        let lock = locks::read_deno_lock(text).map_err(|detail| AuditError::LockParse {
+            rel: rel.clone(),
+            detail,
+        })?;
+        found.extend(
+            lock.jsr
+                .into_iter()
+                .map(|package| (package.name, package.version)),
+        );
+    }
+    Ok(found.len())
+}
+
 pub(crate) fn parse_one_lock(
     workspace: &Path,
     ecosystem: Ecosystem,
@@ -141,7 +164,7 @@ pub(crate) fn parse_one_lock(
 ) -> Result<Vec<LockedPackage>, AuditError> {
     let always_written = matches!(
         ecosystem,
-        Ecosystem::Cargo | Ecosystem::Npm | Ecosystem::Pub | Ecosystem::Uv
+        Ecosystem::Cargo | Ecosystem::Deno | Ecosystem::Npm | Ecosystem::Pub | Ecosystem::Uv
     );
     if always_written && text.trim().is_empty() {
         return Err(AuditError::LockParse {
@@ -153,6 +176,9 @@ pub(crate) fn parse_one_lock(
         Ecosystem::Uv => locks::parse_uv_lock_with_members(text),
         Ecosystem::Npm => {
             locks::parse_pnpm_lock(text, &npm_registries(workspace, lock_folder(rel))?)
+        }
+        Ecosystem::Deno => {
+            locks::parse_deno_lock(text, &npm_registries(workspace, lock_folder(rel))?)
         }
         Ecosystem::Ruby => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::gemfile_lock()? => {

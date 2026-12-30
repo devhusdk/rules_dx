@@ -1,4 +1,4 @@
-use super::{LANE, Machine, cache_and_gc};
+use super::{LANE, Machine, NESTED_RC, cache_and_gc};
 use crate::rc::{BazelRcPolicy, RESOURCE_VERBS, RemoteSetup, flag_values};
 use crate::remote_cache::{Credential, RemoteProblem, RemoteState, RemoteStatus};
 use crate::startup_argv_with;
@@ -581,7 +581,7 @@ fn verb_options_add_to_user_configs_and_keep_slot_read_only() {
     assert_eq!([local, slot], [local_want, want]);
 }
 
-fn nested_rc_after(policy: BazelRcPolicy, before: Option<&str>) -> Option<String> {
+fn nested_rc_after(policy: BazelRcPolicy, before: Option<&str>, clear: bool) -> Option<String> {
     let scratch = dx_test_scratch::tempdir("dx-rc-remote-");
     let rc = scratch.path().join("remote.bazelrc");
     if let Some(text) = before {
@@ -591,7 +591,7 @@ fn nested_rc_after(policy: BazelRcPolicy, before: Option<&str>) -> Option<String
         nested_remote_root: Some(scratch.path().to_path_buf()),
         ..policy
     }
-    .write_nested_remote_rc();
+    .write_nested_remote_rc(clear);
     fs::read_to_string(&rc).ok()
 }
 
@@ -602,10 +602,10 @@ fn nested_tests_get_the_remote_cache_when_a_file_holds_the_key() {
         "common --remote_cache={BUILDBUDDY}\ncommon --credential_helper=remote.buildbuddy.io=/xdg/helper.sh\n"
     );
     assert_eq!(
-        nested_rc_after(policy.clone(), None).as_deref(),
+        nested_rc_after(policy.clone(), None, true).as_deref(),
         Some(expected.as_str())
     );
-    assert_eq!(nested_rc_after(policy, Some("old")), Some(expected));
+    assert_eq!(nested_rc_after(policy, Some("old"), false), Some(expected));
 }
 
 #[test]
@@ -616,7 +616,7 @@ fn nested_tests_get_a_remote_cache_that_needs_no_key() {
         state.helper = None;
     }
     assert_eq!(
-        nested_rc_after(policy, None),
+        nested_rc_after(policy, None, true),
         Some(format!("common --remote_cache={BUILDBUDDY}\n"))
     );
 }
@@ -646,10 +646,48 @@ fn nested_tests_lose_the_remote_cache_without_losing_the_rc_file() {
             .env("DX_REMOTE_CACHE_OFF", "1")
             .remote_policy("/ws"),
     ] {
-        assert_eq!(
-            nested_rc_after(policy.clone(), Some("common --remote_cache=old\n")).as_deref(),
-            Some("")
-        );
-        assert_eq!(nested_rc_after(policy, None), None);
+        let old = "common --remote_cache=old\n";
+        for (clear, after) in [(true, ""), (false, old)] {
+            assert_eq!(
+                nested_rc_after(policy.clone(), Some(old), clear).as_deref(),
+                Some(after)
+            );
+        }
+        assert_eq!(nested_rc_after(policy, None, true), None);
+    }
+}
+
+#[test]
+fn nested_tests_get_a_helper_that_answers_without_the_environment() {
+    let named = ["--credential_helper=/ci/helper.sh".to_owned()];
+    let resolve = |helper: &str, host: &str| {
+        assert_eq!(host, "remote.buildbuddy.io");
+        (helper == "/ci/helper.sh").then(|| PathBuf::from(helper))
+    };
+    let setup = RemoteSetup::new(&named, &|_, _| true, &buildbuddy_header);
+    let rc = format!("{NESTED_RC}common --remote_cache={BUILDBUDDY}\n");
+    let local = || Machine::local().file("/ws/.bazelrc", &rc);
+    let lines = format!(
+        "common --remote_cache={BUILDBUDDY}\ncommon --credential_helper=remote.buildbuddy.io=/ci/helper.sh\n"
+    );
+    let uploads = format!("{lines}common --remote_upload_local_results\n");
+    let by_env = local().env("BUILDBUDDY_API_KEY", "k3y");
+    let read_only = by_env
+        .env("CI", "true")
+        .env("DX_REMOTE_CACHE_READ_ONLY", "1");
+    let in_ci = local().env("BUILDBUDDY_API_KEY", "k3y").env("CI", "true");
+    let with_env_key = local().env("BUILDBUDDY_API_KEY", "k3y");
+    for (machine, want) in [
+        (local(), &lines),
+        (with_env_key, &lines),
+        (in_ci, &uploads),
+        (read_only, &lines),
+    ] {
+        let without = machine.own_policy(&setup);
+        assert_eq!(nested_rc_after(without, None, true), None);
+        let policy = machine.own_policy(&setup.with_nested_helper(&resolve));
+        assert_eq!(nested_rc_after(policy, None, false).as_ref(), Some(want));
+        let refused = machine.own_policy(&setup.with_nested_helper(&|_, _| None));
+        assert_eq!(nested_rc_after(refused, None, true), None);
     }
 }

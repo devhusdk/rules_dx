@@ -237,6 +237,7 @@ pub struct Runner {
     pub out: PathBuf,
     pub path: OsString,
     pub runner_environment: Option<OsString>,
+    pub android_home: Option<OsString>,
     pub scratch: Option<PathBuf>,
     pub step_timeout: Duration,
     pub repo_timeout: Duration,
@@ -835,6 +836,9 @@ impl Runner {
             .env("HOME", workspace.home())
             .env("TMPDIR", workspace.tmp())
             .env("GIT_TERMINAL_PROMPT", "0");
+        if let Some(sdk) = &self.android_home {
+            let _android: &mut Command = command.env("ANDROID_HOME", sdk);
+        }
         if cfg!(windows) {
             for name in [
                 "ALLUSERSPROFILE",

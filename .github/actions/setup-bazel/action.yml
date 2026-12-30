@@ -78,8 +78,6 @@ runs:
       shell: bash
     - name: Configure the remote cache credential helper
       uses: ./.github/actions/remote-cache-helper
-      with:
-        nested-root: ${{ steps.roots.outputs.nested }}
     - env:
         DX_CAP_WORKERS: ${{ inputs.cap-workers }}
       name: Split runner memory between the Bazel server and local actions

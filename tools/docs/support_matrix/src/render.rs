@@ -133,6 +133,20 @@ fn language_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
     )
 }
 
+fn format_benches(facts: &Facts) -> String {
+    let benches: Vec<String> = rows_in(facts, "formats")
+        .into_iter()
+        .filter_map(|row| {
+            let name = facts.bench.get(&row.name)?;
+            Some(format!("{} has `{name}`", title_cell(row)))
+        })
+        .collect();
+    if benches.is_empty() {
+        return String::new();
+    }
+    format!("\nFormats with a benchmark rule: {}.\n", benches.join(", "))
+}
+
 fn limited_rules_section(facts: &Facts) -> String {
     if facts.limited_rules.is_empty() {
         return String::new();
@@ -389,6 +403,7 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
          Bench and Fuzz name the rule you use for benchmarks and fuzz tests, or say why there is none.\n\n",
     );
     out.push_str(&language_table(facts, platforms));
+    out.push_str(&format_benches(facts));
     out.push_str(&limited_rules_section(facts));
     out.push_str("\n## Targets\n\n");
     out.push_str(&build_table(facts, platforms, "targets", "Target"));
@@ -473,7 +488,7 @@ mod tests {
         {"id": "macos_arm64", "os": "macos", "cpu": "arm64"}
       ],
       "sections": ["languages", "targets", "compilers", "formats"],
-      "bench": {"go": "go_bench"},
+      "bench": {"go": "go_bench", "yaml": "yaml_bench"},
       "glibc_floor": "2.17",
       "host_glibc_exceptions": {"gofumpt": {"linux_arm64": "2.38"}},
       "host_glibc_floor": "2.31",
@@ -534,7 +549,7 @@ mod tests {
         assert_eq!(page, render(&facts, &platforms));
         assert!(page.is_ascii());
         assert!(
-            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain | none | `go_bench` | none: no fuzzer ([#7](https://github.com/devhusdk/rules_dx/issues/7)) |\n"),
+            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain | none | `go_bench` | none: no fuzzer ([#7](https://github.com/devhusdk/rules_dx/issues/7)) |\n\nFormats with a benchmark rule: YAML has `yaml_bench`.\n"),
             "{page}"
         );
         assert!(

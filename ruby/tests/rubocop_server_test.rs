@@ -17,11 +17,28 @@ mod tests {
         ("quotes.rb", "# frozen_string_literal: true\n\nputs \"1\"\n"),
     ];
 
+    const NAMED: [(&str, &str); 4] = [
+        (
+            "minitest.yml",
+            "Minitest/AssertEqual:\n  Enabled: false\nAllCops:\n  NewCops: enable\n",
+        ),
+        (
+            "inherited.yml",
+            "inherit_from: parent.yml\nAllCops:\n  NewCops: enable\n",
+        ),
+        ("parent.yml", "Performance/Detect:\n  Enabled: true\n"),
+        (
+            "declared.yml",
+            "plugins:\n  - rubocop-performance\nPerformance/Detect:\n  Enabled: true\n",
+        ),
+    ];
+
     fn workspace() -> TempDir {
         let root = TempDir::new().expect("scratch");
         for (file, text) in SOURCES
             .into_iter()
             .chain([("plain.yml", PLAIN), ("performance.yml", PERFORMANCE)])
+            .chain(NAMED)
         {
             write(&root.path().join(file), text);
         }
@@ -64,6 +81,25 @@ mod tests {
                     "{argv:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_config_that_names_a_bundled_plugin_cop_loads_the_plugin() {
+        let root = workspace();
+        for (config, detects) in [
+            ("minitest.yml", false),
+            ("inherited.yml", true),
+            ("declared.yml", true),
+            ("plain.yml", false),
+        ] {
+            let (code, stdout) = fresh(root.path(), &arguments(config, "detect.rb"));
+            assert!(code == 0 || code == 1, "{config}: {code} {stdout}");
+            assert_eq!(
+                stdout.contains("Performance/Detect"),
+                detects,
+                "{config}: {stdout}"
+            );
         }
     }
 

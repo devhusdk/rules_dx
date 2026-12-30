@@ -623,6 +623,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
         for command in checks.chain(stage.fix.as_mut().map(|fix| &mut fix.command)) {
             command.env.clear();
             if cfg!(windows) {
+                command.lock.clear();
                 command
                     .make_dirs
                     .retain(|dir| !dir.starts_with(SCRATCH_PARENT));

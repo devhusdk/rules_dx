@@ -62,6 +62,7 @@ pub struct Command {
     pub env: Vec<(String, String)>,
     pub globs: Globs,
     pub inherit: Vec<String>,
+    pub lock: String,
     pub make_archives: Vec<(String, String)>,
     pub make_copies: Vec<(String, String)>,
     pub make_dirs: Vec<String>,
@@ -657,6 +658,9 @@ impl Command {
             serve: doc
                 .get("serve")
                 .map_or(Ok(false), |serve| flag(serve, "serve"))?,
+            lock: doc
+                .get("lock")
+                .map_or_else(|| Ok(String::new()), |lock| text(lock, "lock"))?,
         })
     }
 
@@ -691,6 +695,9 @@ impl Command {
             ("resolve_program", Value::Bool(self.resolve_program)),
         ];
         fields.extend(served);
+        if !self.lock.is_empty() {
+            fields.push(("lock", Value::String(self.lock.clone())));
+        }
         document(fields)
     }
 }

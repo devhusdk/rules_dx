@@ -526,8 +526,14 @@ rust_test(
         "tests/exec/workflow_delivery_tests.rs",
     ],
     crate_root = "tests/exec/output.rs",
-    data = ["@dx_tools//:lychee"],
-    env = _EXEC_TEST_ENV | {"DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)"},
+    data = [
+        "@dx_tools//:lychee",
+        "@dx_tools//:mdbook",
+    ],
+    env = _EXEC_TEST_ENV | {
+        "DX_MDBOOK": "$(rlocationpath @dx_tools//:mdbook)",
+        "DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)",
+    },
     shard_count = 4,
     deps = [
         ":dx_cli",

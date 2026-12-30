@@ -194,4 +194,107 @@ mod tests {
             "repository generation is not idempotent"
         );
     }
+
+    fn dev_feature_workspace(root: &Path, dev_dependency: &str) {
+        write_file(root, "WORKSPACE", "");
+        write_file(
+            root,
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"app\", \"base\", \"mid\"]\nresolver = \"2\"\n",
+        );
+        let manifest = |name: &str, rest: &str| {
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n{rest}")
+        };
+        write_file(
+            root,
+            "base/Cargo.toml",
+            &manifest("base", "[features]\nextra = []\n"),
+        );
+        write_file(root, "base/src/lib.rs", "pub fn base() {}\n");
+        write_file(
+            root,
+            "mid/Cargo.toml",
+            &manifest("mid", "[dependencies]\nbase = { path = \"../base\" }\n"),
+        );
+        write_file(root, "mid/src/lib.rs", "pub fn mid() { base::base() }\n");
+        write_file(
+            root,
+            "app/Cargo.toml",
+            &manifest(
+                "app",
+                &format!(
+                    "[dev-dependencies]\nbase = {dev_dependency}\nmid = {{ path = \"../mid\" }}\n"
+                ),
+            ),
+        );
+        write_file(root, "app/src/lib.rs", "pub fn app() {}\n");
+        write_file(
+            root,
+            "app/tests/it.rs",
+            "#[test]\nfn works() { base::base(); mid::mid(); app::app() }\n",
+        );
+    }
+
+    fn generate(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let outcome = run_gazelle(root, &[]);
+        assert!(outcome.status.success(), "{}", outcome.combined());
+        assert!(
+            !outcome.combined().contains("could not merge"),
+            "{}",
+            outcome.combined()
+        );
+        generated_builds(root)
+    }
+
+    #[test]
+    fn dev_dependency_features_are_idempotent_and_removable() {
+        let plain = workspace("gazelle-plain-");
+        dev_feature_workspace(plain.path(), "{ path = \"../base\" }");
+        let without = generate(plain.path());
+
+        let scratch = workspace("gazelle-variant-");
+        let root = scratch.path();
+        dev_feature_workspace(root, "{ path = \"../base\", features = [\"extra\"] }");
+        let with = generate(root);
+        assert_ne!(with, without);
+        assert_eq!(with, generate(root), "variants are not idempotent");
+
+        dev_feature_workspace(root, "{ path = \"../base\" }");
+        assert_eq!(generate(root), without, "variants are left behind");
+    }
+
+    #[test]
+    fn dev_variants_of_a_crate_with_tests_and_renamed_dependencies_are_idempotent() {
+        let scratch = workspace("gazelle-variant-renamed-");
+        let root = scratch.path();
+        dev_feature_workspace(root, "{ path = \"../base\", features = [\"extra\"] }");
+        write_file(
+            root,
+            "MODULE.bazel",
+            "bazel_dep(name = \"rules_rs\", version = \"0.2.7\")\n\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(\n    name = \"crates\",\n    cargo_lock = \"//:Cargo.lock\",\n    cargo_toml = \"//:Cargo.toml\",\n)\nuse_repo(crate, \"crates\")\n",
+        );
+        write_file(
+            root,
+            "Cargo.lock",
+            "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"base\", \"mid\"]\n\n[[package]]\nname = \"base\"\nversion = \"0.1.0\"\ndependencies = [\"itoa\"]\n\n[[package]]\nname = \"itoa\"\nversion = \"1.0.15\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"mid\"\nversion = \"0.1.0\"\ndependencies = [\"base\"]\n",
+        );
+        write_file(
+            root,
+            "base/Cargo.toml",
+            "[package]\nname = \"base\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[features]\ndefault = [\"std\"]\nstd = []\nextra = []\n\n[dependencies]\nnumber = { package = \"itoa\", version = \"1\" }\n",
+        );
+        write_file(
+            root,
+            "base/src/lib.rs",
+            "pub fn base() { number::Buffer::new(); }\n\n#[cfg(test)]\nmod tests;\n",
+        );
+        write_file(
+            root,
+            "base/src/tests.rs",
+            "#[test]\nfn works() { super::base() }\n",
+        );
+
+        let first = generate(root);
+        assert_eq!(first, generate(root), "variants are not idempotent");
+    }
 }

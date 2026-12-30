@@ -1,0 +1,34 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "app",
+    srcs = ["src/lib.rs"],
+    version = "0.1.0",
+    visibility = ["//visibility:public"],
+    deps = ["//crates/leaf"],
+)
+
+rust_test(
+    name = "it_test",
+    srcs = ["tests/it.rs"],
+    version = "0.1.0",
+    deps = [
+        ":app",
+        "//crates/base:base_dev_features",
+        "//crates/leaf",
+        "//crates/mid:mid_lib_dev_features",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

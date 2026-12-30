@@ -156,7 +156,7 @@ rust_binary(
         "//core/quality/capture:capture_lib",
         "//core/quality/lsp_check:lsp_check_lib",
         "//core/quality/parse:quality_parse_lib",
-        "//core/quality/runner:quality_runner_lib",
+        "//core/quality/plan:quality_plan_lib",
         "//deploy/private:dx_deploy_tools",
         "//deploy/private/release:dx_release_tools",
         "//deploy/private/symbols:dx_symbols",

@@ -43,4 +43,11 @@ consumer_archive(
     min_runtime = "glibc-2.17",
     notice = ":NOTICE.txt",
     resources = [":repo_res"],
+    runtime = on_windows(
+        [
+            "@rules_dx//cc/private/toolchain:msvc_vcruntime",
+            "@rules_dx//cc/private/toolchain:windows_ucrt",
+        ],
+        [],
+    ),
 )

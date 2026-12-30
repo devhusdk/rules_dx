@@ -48,11 +48,11 @@ QUALITY_PLAN_CRATES = [
     "quality_exec_schema",
     "quality_manifest",
     "quality_notebook",
+    "quality_plan",
     "quality_plan_types",
     "quality_preflight",
     "quality_real_tools",
     "quality_request",
-    "quality_runner",
     "quality_terraform_preflight",
     "quality_worker",
 ]

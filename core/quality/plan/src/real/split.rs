@@ -15,6 +15,7 @@ use quality_exec_schema::schema::{
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
+const RUBOCOP_SERVER: &str = "rubocop_server";
 const SPAWNING_TYPECHECKERS: &[&str] = &[
     "avro_tools",
     "buf",
@@ -167,6 +168,16 @@ fn ran_tool_id<'id>(tool_id: &'id str, tool: &'id RealTool, invocation: &Invocat
         .map_or(tool_id, |helper| helper.name.as_str())
 }
 
+fn serves(tool_id: &str, program: Option<&str>) -> bool {
+    match tool_id {
+        "eslint" => true,
+        "rubocop" => {
+            program.and_then(|path| Path::new(path).file_stem()) == Some(OsStr::new(RUBOCOP_SERVER))
+        }
+        _ => false,
+    }
+}
+
 fn planned_command(
     tool_id: &str,
     tool: &RealTool,
@@ -225,7 +236,7 @@ fn planned_command(
     command.sort_json = tool_env::sort_json(tool_id);
     command.globs = tool_env::globs(tool_id);
     command.resolve_program = super::resolves_launcher(tool_id);
-    command.serve = tool_id == "eslint";
+    command.serve = serves(tool_id, command.argv.first().map(String::as_str));
     command.resolve_args = tool_env::resolved_args(tool_id, tool);
     command.inherit = exec::WINDOWS_AMBIENT_KEYS
         .iter()

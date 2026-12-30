@@ -16,11 +16,9 @@ load("//php/private/quality:checks.bzl", "PHP_CHECKS", "PHP_PROGRAM_SPECS", "PHP
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load("//tools/docs/php:aspect.bzl", "PHP_DOCS_ATTRS", "php_library_docs")
 load(":php.bzl", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_fuzz_binary = "php_fuzz_binary", _php_library = "php_library", _php_test = "php_test")
-load(":providers.bzl", "PhpTestInfo", _PhpInfo = "PhpInfo")
+load(":providers.bzl", "PhpInfo", "PhpTestInfo")
 
 visibility(["//php", "//php/private/coverage", "//php/private/tools", "//php/tests", "//php/tests/fixtures/composer", "//php/tests/fixtures/hello", "//tools/docs/php"])
-
-PhpInfo = _PhpInfo
 
 PLATFORM_SUPPORT = lang_support("php", PHP_CELLS)
 
@@ -39,9 +37,9 @@ _PHP_PROGRAM = dx_language_spec(what = "php_*", quality_specs = PHP_PROGRAM_SPEC
 _php_library_forward = dx_library_forward_rule(
     _PHP,
     dx_forward_spec(
-        provides = [_PhpInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-        required_providers = [(_PhpInfo, "PhpInfo")],
-        upstream_providers = [[_PhpInfo]],
+        provides = [PhpInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        required_providers = [(PhpInfo, "PhpInfo")],
+        upstream_providers = [[PhpInfo]],
         extra_attrs = PHP_DOCS_ATTRS,
         runtime = "besteffort",
     ),
@@ -51,7 +49,7 @@ _php_forward_binary = dx_executable_forward_rule(
     _PHP_PROGRAM,
     "executable",
     dx_forward_spec(
-        quiet_providers = [_PhpInfo],
+        quiet_providers = [PhpInfo],
     ),
 )
 
@@ -88,7 +86,7 @@ _php_forward_test = dx_executable_forward_rule(
     _PHP,
     "test",
     dx_forward_spec(
-        quiet_providers = [_PhpInfo, PhpTestInfo],
+        quiet_providers = [PhpInfo, PhpTestInfo],
         extra_attrs = dx_lcov_merger_attr() | NATIVE_LAUNCHER_ATTRS | {
             "_php_pcov": attr.label(
                 default = Label("//php/private/coverage:runtime"),

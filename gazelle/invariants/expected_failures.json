@@ -326,6 +326,10 @@
 			"reason": "a D module declaration keeps the old file name",
 			"says": "does not match its path",
 			"steps": {
+				"d/dub_cycle": [
+					"renaming source/demo/api/greet.d",
+					"renaming source/demo/package.d"
+				],
 				"d/d_app": [
 					"renaming source/app.d",
 					"renaming source/base/banner.d",

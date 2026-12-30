@@ -124,11 +124,13 @@ func companionMocHeaders(args language.GenerateArgs, src string, parsed lexCache
 type qtSources struct {
 	tests map[string]bool
 	mocs  map[string]string
+	mains map[string]bool
 }
 
 func findQtSources(args language.GenerateArgs, parsed lexCache) (qtSources, error) {
-	found := qtSources{tests: map[string]bool{}, mocs: map[string]string{}}
+	found := qtSources{tests: map[string]bool{}, mocs: map[string]string{}, mains: map[string]bool{}}
 	programs := programSources(args)
+	needsMain := false
 	for _, src := range args.RegularFiles {
 		if !IsSource(src) {
 			continue
@@ -138,13 +140,32 @@ func findQtSources(args language.GenerateArgs, parsed lexCache) (qtSources, erro
 			return found, err
 		}
 		file := parsed.get(content)
-		if (file.definesQtTest() || IsNamedForTests(src) && file.runsTests()) && !programs[src] {
+		if file.drivesTests() && !programs[src] && !IsTestSource(src) {
+			found.mains[src] = true
+		}
+		test := IsTestSource(src) || file.definesQtTest()
+		if !test && IsNamedForTests(src) {
+			test, err = reachesTestFramework(args, parsed, src, content)
+			if err != nil {
+				return found, err
+			}
+		}
+		if test && !programs[src] && !found.mains[src] {
 			found.tests[src] = true
+			needsMain = needsMain || !file.main && !file.definesQtTest()
 		}
 		output := strings.TrimSuffix(src, path.Ext(src)) + mocExt
 		if file.definesQtMeta() && slices.Contains(file.quoted, output) {
 			found.mocs[src] = output
 		}
+	}
+	if !needsMain {
+		for src := range found.mains {
+			if IsNamedForTests(src) {
+				found.tests[src] = true
+			}
+		}
+		clear(found.mains)
 	}
 	return found, nil
 }

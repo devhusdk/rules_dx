@@ -5,7 +5,7 @@ load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test", "failure_tests")
-load("//core:platform_key.bzl", "on_windows", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/modules:cuda.bzl", "CUDA_CELLS", "CUDA_VERSION", "cuda_qualified_cells")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_component_library", "cuda_library", "cuda_test")
@@ -119,6 +119,7 @@ no_host_temp_test(
 gcc_device_link_hermetic_test(
     name = "gcc_rdc_device_link_hermetic_test",
     size = "small",
+    # Why: the GCC toolchain exists for Linux only.
     target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
     target_under_test = "//cuda/tests/fixtures/rdc:axpy",
 )
@@ -249,6 +250,7 @@ rust_test(
         "DX_CUDA_BINARY": "$(rootpath //cuda/tests/fixtures/cublas:cublas_app)",
         "DX_CUDA_MAJOR": CUDA_VERSION.split(".")[0],
     },
+    # Why: asserts ELF sonames and .a archives; Windows is untested (#23349).
     target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
     deps = [
         "//tools/testing/image:dx_testing_image",
@@ -271,7 +273,7 @@ dx_hello_output_test(
     name = "cublas_output_test",
     binary = "//cuda/tests/fixtures/cublas:cublas_app",
     expected = "cublas saxpy n=1024 sum=1048576",
-    target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 
 component_sources_test(
@@ -305,7 +307,7 @@ hermetic_toolchain_test(
 coverage_keep_test(
     name = "coverage_keep_test",
     size = "small",
-    target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
     target_under_test = "//cuda/tests/fixtures/saxpy",
 )
 
@@ -333,6 +335,7 @@ linked_compiles_test(
 gcc_opt_linked_compiles_test(
     name = "gcc_opt_linked_compiles_test",
     size = "small",
+    # Why: the GCC toolchain exists for Linux only.
     target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
     target_under_test = "//cuda/tests/fixtures/saxpy",
 )
@@ -340,6 +343,7 @@ gcc_opt_linked_compiles_test(
 gcc_opt_linked_compiles_test(
     name = "gcc_opt_rdc_objects_linked_compiles_test",
     size = "small",
+    # Why: the GCC toolchain exists for Linux only.
     target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
     target_under_test = "//cuda/tests/fixtures/rdc:axpy_from_objects",
 )
@@ -347,13 +351,14 @@ gcc_opt_linked_compiles_test(
 coverage_linked_compiles_test(
     name = "coverage_linked_compiles_test",
     size = "small",
-    target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
     target_under_test = "//cuda/tests/fixtures/saxpy",
 )
 
 gcc_hermetic_toolchain_test(
     name = "gcc_hermetic_toolchain_test",
     size = "small",
+    # Why: the GCC toolchain exists for Linux only.
     target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
     target_under_test = "//cuda/tests/fixtures/saxpy",
 )
@@ -427,7 +432,8 @@ strict_flags_test(
     size = "small",
     absent = ["/MD"],
     present = ["/MT"],
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     target_under_test = ":static_msvc_runtime",
 )
 
@@ -530,10 +536,20 @@ cuda_component_library(
 )
 
 cc_toolchain_test(
+    name = "msvc_cublas_output_test",
+    size = "small",
+    compiler = "msvc",
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
+    test = ":cublas_output_test",
+)
+
+cc_toolchain_test(
     name = "msvc_saxpy_device_code_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     test = ":saxpy_device_code_test",
 )
 
@@ -541,7 +557,8 @@ cc_toolchain_test(
     name = "msvc_rdc_output_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     test = ":rdc_output_test",
 )
 
@@ -549,7 +566,8 @@ cc_toolchain_test(
     name = "msvc_saxpy_gpu_unavailable_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     test = ":saxpy_gpu_unavailable_test",
 )
 
@@ -557,7 +575,8 @@ cc_toolchain_test(
     name = "msvc_gpu_guard_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     test = ":gpu_guard_test",
 )
 
@@ -565,7 +584,8 @@ cc_toolchain_test(
     name = "msvc_rdc_device_link_hermetic_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     test = ":rdc_device_link_hermetic_test",
 )
 
@@ -583,7 +603,8 @@ cc_toolchain_test(
     name = "msvc_hermetic_toolchain_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     test = ":hermetic_toolchain_test",
 )
 
@@ -591,7 +612,8 @@ cc_toolchain_test(
     name = "msvc_strict_flags_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     test = ":strict_flags_test",
 )
 
@@ -599,7 +621,8 @@ cc_toolchain_test(
     name = "msvc_static_runtime_flags_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     test = ":static_runtime_flags_test",
 )
 

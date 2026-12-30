@@ -171,7 +171,7 @@ fn online_replay_reports_a_broken_link_on_a_local_server() {
         scratch.path(),
         "e2e",
         &|request, output| {
-            quality_runner_live::run_request(request, output, Some("link-check"))
+            quality_live::run_request(request, output, Some("link-check"))
                 .map_err(|error| error.to_string())
         },
     );

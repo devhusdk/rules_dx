@@ -1,9 +1,8 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//erlang:defs.bzl", "erlang_app")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt", "dialyzer_tool", "otp_tool_binary")
 load("//erlang/private:escript.bzl", "escript_archive")
-load("//erlang/private:kwargs.bzl", "PLATFORM_SUPPORT")
+load("//erlang/private:kwargs.bzl", "ERLANG_COMPATIBLE_WITH", "PLATFORM_SUPPORT")
 load("//erlang/private/toolchain:pins.bzl", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

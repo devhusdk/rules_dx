@@ -32,7 +32,6 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           build-dx: true
-          cap-workers: true
           free-disk: true
           local-repo-contents-cache: false
       - name: Use the BuildBuddy remote cache

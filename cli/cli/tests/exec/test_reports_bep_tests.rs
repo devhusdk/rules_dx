@@ -388,3 +388,24 @@ fn invalid_xml_is_incomplete() {
     );
     assert_eq!(next_steps(&err).len(), 1, "{err}");
 }
+
+#[test]
+fn an_empty_xml_of_a_test_that_did_not_pass_is_its_failure() {
+    for (status, complete) in [("TIMEOUT", true), ("FAILED", true), ("PASSED", false)] {
+        let harness = Harness::new("test-empty-xml");
+        let uri = write_bep_artifact(&harness, "empty.xml", b"");
+        let line =
+            test_result_line("//a:t", &[(String::from("test.xml"), uri)]).replace("PASSED", status);
+        let harness_1 = Harness {
+            bazel_code: if status == "PASSED" { 0 } else { 3 },
+            raw_bep: Some(vec![line]),
+            ..harness
+        };
+        let (code, _, err) = harness_1.run(&["test", "--output=text"]);
+        assert_ne!(code, 0i32, "{status} {err}");
+        let incomplete = stderr_diagnostics(&err)
+            .iter()
+            .any(|(name, _)| *name == "incomplete_results");
+        assert_eq!(incomplete, !complete, "{status} {err}");
+    }
+}

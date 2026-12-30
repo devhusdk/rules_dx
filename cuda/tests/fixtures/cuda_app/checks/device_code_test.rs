@@ -22,7 +22,7 @@ mod tests {
 
     #[test]
     fn kernels_archive_holds_device_code_for_each_arch() {
-        fatbin::assert_archives_hold(&expected(), &[".a"]);
+        fatbin::assert_archives_hold(&expected(), &[".a", ".lib"]);
     }
 
     #[test]

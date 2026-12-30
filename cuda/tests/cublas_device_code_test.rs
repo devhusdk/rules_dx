@@ -23,7 +23,7 @@ mod tests {
 
     #[test]
     fn archive_holds_sass_for_each_sm_and_ptx_for_each_compute() {
-        fatbin::assert_archives_hold(&expected(), &[".a"]);
+        fatbin::assert_archives_hold(&expected(), &[".a", ".lib"]);
     }
 
     #[test]
@@ -31,13 +31,18 @@ mod tests {
         let binary = fatbin::binary_with_device_code(&expected());
         let needed = fatbin::static_runtime_needed(&binary, "binary");
         let major = env::var("DX_CUDA_MAJOR").unwrap();
-        for soname in [
-            format!("libcublas.so.{major}"),
-            format!("libcublasLt.so.{major}"),
-        ] {
+        let libraries = if cfg!(windows) {
+            vec![format!("cublas64_{major}.dll")]
+        } else {
+            vec![
+                format!("libcublas.so.{major}"),
+                format!("libcublasLt.so.{major}"),
+            ]
+        };
+        for library in libraries {
             assert!(
-                needed.contains(&soname),
-                "{soname} must be linked from the pinned component: {needed:?}"
+                needed.contains(&library),
+                "{library} must be linked from the pinned component: {needed:?}"
             );
         }
     }

@@ -1,3 +1,4 @@
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -51,6 +52,6 @@ starlark_library(
 
 platform(
     name = "linux_host",
-    constraint_values = ["@llvm//constraints/libc:gnu.2.35"],
+    constraint_values = ["@llvm//constraints/libc:gnu.2.35"] if "@platforms//os:linux" in HOST_CONSTRAINTS else [],
     parents = ["@platforms//host"],
 )

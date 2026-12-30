@@ -1,0 +1,63 @@
+Upstream: held (pex-tool/pex)
+Why: a PEX links its unpacked code together with symlinks, so on Windows it fails with error 1314 for a user without Developer Mode; the PEX that `py_pex_binary` builds falls back to a junction for a directory and a copy for a file
+diff --git a/py/tools/pex/main.py b/py/tools/pex/main.py
+--- a/py/tools/pex/main.py
++++ b/py/tools/pex/main.py
+@@ -2,6 +2,7 @@
+ # Closest thing seems to be creating a tmp folder and deleting it after.
+ # pex cli does the same here;
+ # https://github.com/pex-tool/pex/blob/252459bdd879fc1e3446a6221571875d46fad1bd/pex/commands/command.py#L362-L382
++import hashlib
+ import os
+ import re
+ import warnings
+@@ -224,6 +225,41 @@ if not executable_was_set:
+     print("Have not seen the source that corresponds to %s in the runfiles. Please file an issue." % executable)
+     sys.exit(1)
+ 
++# pex lays out an unzipped PEX with symlinks, which Windows refuses to a user without
++# Developer Mode or the privilege. Fall back to a junction or a copy there, in the pex
++# code the PEX carries. The bootstrap hash names the directory pex caches that code in.
++SYMLINK_FALLBACK = """
++
++if WINDOWS:
++    _os_symlink = safe_symlink
++
++    def safe_symlink(src, dst):
++        try:
++            _os_symlink(src, dst)
++        except OSError as e:
++            if e.winerror != 1314:
++                raise
++            target = os.path.abspath(os.path.join(os.path.dirname(dst), src))
++            if os.path.isdir(target):
++                import _winapi
++
++                _winapi.CreateJunction(target, dst)
++            else:
++                import shutil
++
++                shutil.copy2(target, dst)
++"""
++
++_prepare_bootstrap = pex_builder._prepare_bootstrap
++
++def _prepare_bootstrap_without_symlinks():
++    _prepare_bootstrap()
++    with open(os.path.join(pex_builder.path(), pex_info.bootstrap, "pex", "fs", "__init__.py"), "a") as fp:
++        fp.write(SYMLINK_FALLBACK)
++    pex_info.bootstrap_hash = hashlib.sha1((pex_info.bootstrap_hash + SYMLINK_FALLBACK).encode()).hexdigest()
++
++pex_builder._prepare_bootstrap = _prepare_bootstrap_without_symlinks
++
+ pex_builder.freeze(bytecode_compile=False)
+ 
+ # Point RUNFILES_DIR and the binary's import paths at the directory the PEX runs
+@@ -253,7 +289,6 @@ pex_builder.build(
+ 
+ 
+ if options.scie:
+-    import hashlib
+     import json
+     import shlex
+     import shutil

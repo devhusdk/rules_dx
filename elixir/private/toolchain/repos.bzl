@@ -80,7 +80,8 @@ def credo_versioned(text, version):
         fail("Credo {} no longer has exactly one `{}`".format(version, _MIX_VERSION))
     return text.replace(_MIX_VERSION, '@version "{}"'.format(version))
 
-_CREDO_BUILD = """load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH", "elixir_app")
+_CREDO_BUILD = """load("@rules_dx//elixir/private:defs.bzl", "elixir_app")
+load("@rules_dx//elixir/private:kwargs.bzl", "ELIXIR_COMPATIBLE_WITH")
 
 package(default_visibility = ["//visibility:public"])
 

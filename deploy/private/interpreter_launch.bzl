@@ -1,5 +1,6 @@
-"""The launcher lines that start a Julia, Perl, Ruby or PowerShell program in an image, which has no shell to run its script."""
+"""The launcher lines that start an interpreted program in an image, which has no shell to run its script."""
 
+load("//cli/launcher:defs.bzl", "ImageLaunchInfo")
 load("//core/quality:sources.bzl", "single_target")
 
 visibility(["//deploy/private"])
@@ -101,6 +102,9 @@ def _substitutions(target, keys):
 def _interpreter_aspect_impl(target, ctx):
     if ctx.rule.kind == "_shell_binary":
         fail("%s: an image cannot run a shell script, because the base images have no shell." % target.label)
+    if ImageLaunchInfo in target:
+        launch = target[ImageLaunchInfo]
+        return [InterpreterInfo(interpreter = launch.interpreter, lines = launch.lines)]
     pwsh = _substitutions(target, _PWSH_KEYS)
     if pwsh:
         environment = target[RunEnvironmentInfo].environment if RunEnvironmentInfo in target else {}

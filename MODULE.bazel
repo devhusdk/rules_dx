@@ -2274,6 +2274,7 @@ dx_pins.archive(
         "//patches:rules_fortran/toolchain_type_alias.patch",
         "//patches:rules_fortran/deterministic_paths.patch",
         "//patches:rules_fortran/legacy_extensions.patch",
+        "//patches:rules_fortran/bitcode_compiler.patch",
     ],
     pins = "//fortran:pins.json",
     starlark = "BUILD.bazel",

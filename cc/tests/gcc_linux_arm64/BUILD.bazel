@@ -19,6 +19,7 @@ cc_toolchain_binary(
     binary = ":hello_c",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_arm64"],
+    # Why: the pinned GCC toolchains execute on Linux only.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -28,6 +29,7 @@ consumer_archive(
     min_runtime = "glibc-" + GLIBC_FLOOR,
     notice = "//deploy/tests/fixtures/consumer_archive:consumer_notice_files",
     runtime = ["//cc/private/toolchain:gcc_linux_glibc"],
+    # Why: runs or inspects the output of the native linux_arm64 GCC, which needs an arm64 host.
     target_compatible_with = platform_constraints("linux_arm64"),
 )
 
@@ -43,6 +45,7 @@ cc_toolchain_binary(
     compiler = "gcc",
     extra_features = ["dynamic_libstdcxx"],
     platforms = ["//tools/platforms:linux_arm64"],
+    # Why: the pinned GCC toolchains execute on Linux only.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -55,6 +58,7 @@ consumer_archive(
         "//cc/private/toolchain:gcc_linux_glibc",
         "//cc/private/toolchain:gcc_linux_libstdcxx",
     ],
+    # Why: runs or inspects the output of the native linux_arm64 GCC, which needs an arm64 host.
     target_compatible_with = platform_constraints("linux_arm64"),
 )
 
@@ -71,6 +75,7 @@ rust_test(
         "ARCHIVE_CXX": "$(rootpath :hello_cxx_release)",
         "GLIBC_FLOOR": GLIBC_FLOOR,
     },
+    # Why: runs or inspects the output of the native linux_arm64 GCC, which needs an arm64 host.
     target_compatible_with = platform_constraints("linux_arm64"),
     deps = [
         "//tools/testing:dx_testing",
@@ -85,6 +90,7 @@ rust_test(
     data = [":hello_gcc"],
     env = {"APP": "$(rootpath :hello_gcc)"},
     tags = ["row:cc_gcc"],
+    # Why: runs or inspects the output of the native linux_arm64 GCC, which needs an arm64 host.
     target_compatible_with = platform_constraints("linux_arm64"),
     deps = [
         "//tools/testing:dx_testing",

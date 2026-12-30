@@ -95,7 +95,8 @@ rust_test(
         "DX_FOREIGN_CMAKE_LOG_GCC": "$(rootpaths //cc/tests/fixtures/foreign_cmake:zlib_log_gcc_copy)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: reads logs of GCC builds, and the GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -124,6 +125,7 @@ rust_test(
         "DX_FOREIGN_CMAKE_WRONG_ARCH_LINK": "$(rootpath //cc/tests/fixtures/foreign_cmake:zlib_arm64_wrong_arch_link)",
     },
     tags = ["no-coverage"],
+    # Why: on an arm64 host the arm64 CMake build is native, so there is no cross configure or wrong-arch link to read.
     target_compatible_with = platform_constraints("linux_x86_64"),
     deps = ["//tools/testing:dx_testing"],
 )
@@ -208,7 +210,6 @@ rust_test(
         "DX_IDENTITY_EXEC": "$(rlocationpath //cc/private/tools/context:identity_exec)",
         "DX_GENERATED_HEADER": "$(rlocationpath //cc/tests/fixtures/compilation_db:limits_h)",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cc/private/tools/context:cc_context",
         "//cli/test_scratch:dx_test_scratch",

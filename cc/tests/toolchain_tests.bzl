@@ -108,6 +108,7 @@ EXPECTED_MSVC_ARM64_NATIVE_IDENTITY_OBSERVATIONS = EXPECTED_MSVC_ARM64_IDENTITY_
     "identity_under_test_msvc_arm64_native",
 )
 
+# Why: the pinned GCC toolchains execute on Linux only.
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 def cc_toolchain_identity_tests(name):
@@ -199,6 +200,7 @@ def cc_toolchain_identity_tests(name):
         mode = "analysis",
         subjects = [":identity_under_test_gcc_arm64_native"],
         expected_observations = EXPECTED_GCC_ARM64_NATIVE_IDENTITY_OBSERVATIONS,
+        # Why: without a platforms transition the identity is that of the linux_arm64 host toolchain.
         target_compatible_with = platform_constraints("linux_arm64"),
     )
     starlark_test(
@@ -207,6 +209,7 @@ def cc_toolchain_identity_tests(name):
         mode = "analysis",
         subjects = [":identity_under_test_gcc_x86_64_cross"],
         expected_observations = EXPECTED_GCC_X86_64_CROSS_IDENTITY_OBSERVATIONS,
+        # Why: without a platforms transition the identity is that of the linux_arm64 host toolchain.
         target_compatible_with = platform_constraints("linux_arm64"),
     )
     starlark_test(
@@ -214,6 +217,7 @@ def cc_toolchain_identity_tests(name):
         mode = "analysis",
         subjects = [":identity_under_test_msvc"],
         expected_observations = EXPECTED_MSVC_IDENTITY_OBSERVATIONS,
+        # Why: MSVC exists for Windows only.
         target_compatible_with = platform_constraints("windows_x86_64"),
     )
     starlark_test(
@@ -221,6 +225,7 @@ def cc_toolchain_identity_tests(name):
         mode = "analysis",
         subjects = on_windows([":identity_under_test_msvc_arm64"], []),
         expected_observations = EXPECTED_MSVC_ARM64_IDENTITY_OBSERVATIONS,
+        # Why: MSVC exists for Windows only.
         target_compatible_with = ["@platforms//os:windows"],
     )
     starlark_test(
@@ -228,5 +233,6 @@ def cc_toolchain_identity_tests(name):
         mode = "analysis",
         subjects = [":identity_under_test_msvc_arm64_native"],
         expected_observations = EXPECTED_MSVC_ARM64_NATIVE_IDENTITY_OBSERVATIONS,
+        # Why: MSVC exists for Windows only.
         target_compatible_with = platform_constraints("windows_arm64"),
     )

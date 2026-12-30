@@ -24,6 +24,7 @@ swift_library(
     name = "tool_inputs",
     srcs = ["tool_inputs.swift"],
     module_name = "ToolInputs",
+    # Why: compiles with the Linux toolchain.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -43,6 +44,7 @@ swift_library(
 swift_binary(
     name = "cross_link",
     srcs = ["main.swift"],
+    # Why: links with the Linux toolchain.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -61,6 +63,7 @@ rust_test(
     srcs = ["target_only_tool_test.rs"],
     data = ["@dx_swift_linux_aarch64//:usr/bin/swiftc"],
     env = {"SWIFTC": "$(rootpath @dx_swift_linux_aarch64//:usr/bin/swiftc)"},
+    # Why: expects the refusal of the arm64 Linux archive on an x86_64 host.
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
@@ -76,6 +79,7 @@ platform_transition_filegroup(
         "//swift/private/tools:swift_format",
         "//swift/tests:toolchain_libs_test_aarch64",
     ],
+    # Why: cross toolchains for linux_arm64 exist on Linux and macOS archives only, and macos_to_x86_64_build_test covers macOS.
     target_compatible_with = ["@platforms//os:linux"] + cross_tests_compatible_with(),
     target_platform = "//tools/platforms:linux_arm64",
 )
@@ -83,6 +87,7 @@ platform_transition_filegroup(
 build_test(
     name = "arm64_build_test",
     size = "small",
+    # Why: builds arm64_tools.
     target_compatible_with = ["@platforms//os:linux"] + cross_tests_compatible_with(),
     targets = [":arm64_tools"],
 )

@@ -8,7 +8,9 @@ mod tests {
     };
     use core::time::Duration;
     use dx_testing::{read_json, shell_script};
-    use outside_repos::{ExpectFindings, FailedBuild, FailedTest, UserMove, UserStep};
+    use outside_repos::{
+        ExpectFindings, FailedBuild, FailedTest, UnmaskedFinding, UserMove, UserStep,
+    };
     use serde_json::{Value, json};
     use std::path::PathBuf;
 
@@ -188,6 +190,54 @@ mod tests {
                 ),
             );
             fixture.repo.expect_findings = Some(expect("finds an import"));
+            let report = report_of(&fixture);
+            match want {
+                Some(want) => assert_fails(&report, "check", want),
+                None => assert_eq!(report["repos"][0]["passed"], json!(true), "{report}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_rewrite_may_unmask_only_the_named_finding() {
+        let reported = [FINDING, LINT, RED].join("\n");
+        let entry = |path: &str, tool: &str| UnmaskedFinding {
+            path: path.to_owned(),
+            tool: tool.to_owned(),
+            reason: "the formatter moves it off its ignore comment".to_owned(),
+        };
+        for (rewrite, unmasked, want) in [
+            (true, entry("greeter.py", "ruff"), None),
+            (
+                true,
+                entry("greeter.py", "mypy"),
+                Some("(greeter.py): ruff: unused import"),
+            ),
+            (
+                true,
+                entry("other.py", "ruff"),
+                Some("(greeter.py): ruff: unused import"),
+            ),
+            (
+                false,
+                entry("greeter.py", "ruff"),
+                Some("remove it from unmasked_findings (greeter.py ruff)"),
+            ),
+        ] {
+            let write = if rewrite {
+                "echo 'print(1)' > greeter.py"
+            } else {
+                ":"
+            };
+            let mut fixture = fixture(
+                "outside-unmasked",
+                &format!(
+                    "if [ \"$1$2\" = check--apply ]; then {write}; fi\nif [ \"$1\" = check ] && [ \"$2\" != --apply ]; then\necho '{FINISHED}'\nexit 0\nfi\n{}",
+                    only("check", &[&reported], 1)
+                ),
+            );
+            fixture.repo.expect_findings = Some(expect("finds an import"));
+            fixture.repo.unmasked_findings = vec![unmasked];
             let report = report_of(&fixture);
             match want {
                 Some(want) => assert_fails(&report, "check", want),

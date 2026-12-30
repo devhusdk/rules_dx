@@ -52,6 +52,7 @@ def swift_cross_runtime_test(name, exec_cpu, target_cpu, **kwargs):
         size = "small",
         exec_root = Label("@dx_swift_linux_%s//:files" % exec_cpu).repo_root,
         target_root = Label("@dx_swift_linux_%s//:files" % target_cpu).repo_root,
+        # Why: a cross toolchain exists for the Linux archives only.
         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu] + cross_tests_compatible_with(runner = target_cell),
         target_under_test = "@dx_swift_toolchain_impl//:swift_toolchain_" + swift_toolchain_pair(exec_cell, target_cell),
         **kwargs,
@@ -94,6 +95,7 @@ def swift_linux_runtime_tests(name, target_under_test):
                 name = tests[-1],
                 size = "small",
                 cpu = cpu,
+                # Why: expects the files of the Linux toolchain of this cpu, which only that host resolves.
                 target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + cpu],
                 target_under_test = target_under_test,
             )
@@ -131,6 +133,7 @@ def swift_tool_inputs_test(name, cpu, target_under_test, size = "small", **kwarg
             "usr/lib/swift/linux/libsqlite3.so.0",
         ],
         root = Label("@dx_swift_linux_%s//:files" % cpu).repo_root,
+        # Why: expects the files of the Linux toolchain of this cpu, which only that host resolves.
         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + cpu],
         target_under_test = target_under_test,
         **kwargs,
@@ -160,6 +163,7 @@ def swift_target_inputs_test(name, target_under_test, **kwargs):
     _target_inputs_test(
         name = name,
         size = "small",
+        # Why: expects the files of the Linux toolchain of this cpu, which only that host resolves.
         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"] + cross_tests_compatible_with(),
         target_under_test = target_under_test,
         **kwargs,

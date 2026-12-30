@@ -76,6 +76,7 @@ esac
             expect_failed_tests: Vec::new(),
             expect_failed_builds: Vec::new(),
             expect_findings: None,
+            unmasked_findings: Vec::new(),
             user_steps: Vec::new(),
             user_moves: Vec::new(),
             accept_licenses: Vec::new(),

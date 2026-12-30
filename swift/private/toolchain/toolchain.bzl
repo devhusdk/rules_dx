@@ -8,6 +8,7 @@ load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL")
 
 visibility("public")
 
+# Why: these declare the toolchain made of the Linux archives.
 _LINUX = ["@platforms//os:linux"]
 
 _MACOS_REPO = "@dx_swift_macos_aarch64"

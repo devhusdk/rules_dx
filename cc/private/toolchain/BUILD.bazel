@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@dx_cc_toolchains//:gcc.bzl", "GCC_IDENTITIES")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "platform_constraints", "platform_settings")
+load("//core:platform_key.bzl", "platform_settings")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":runtime_libs.bzl", "gcc_runtime_libs")
@@ -35,7 +35,8 @@ config_setting(
 
 gcov_tool(
     name = "gcov_tool",
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//visibility:private"],
 )
 

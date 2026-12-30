@@ -7,8 +7,10 @@ load("//tools/testing/conformance:defs.bzl", "dx_cross_case")
 
 package(default_testonly = True)
 
+# Why: MSVC exists for Windows only.
 _WINDOWS = ["@platforms//os:windows"]
 
+# Why: MSVC exists for Windows only.
 _WINDOWS_X86_64 = platform_constraints("windows_x86_64")
 
 _CROSS = [

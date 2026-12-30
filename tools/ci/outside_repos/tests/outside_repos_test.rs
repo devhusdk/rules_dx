@@ -199,6 +199,10 @@ mod tests {
                 "expect_failed_builds",
                 json!([{"target": "//:cli", "reason": ""}]),
             ),
+            (
+                "unmasked_findings",
+                json!([{"path": "a.js", "tool": "eslint", "reason": ""}]),
+            ),
             ("user_steps", step),
             ("allow_warnings", json!("")),
         ] {

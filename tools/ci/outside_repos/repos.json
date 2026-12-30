@@ -971,5 +971,56 @@
 				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
 			}
 		]
+	},
+	{
+		"url": "https://github.com/junegunn/fzf",
+		"commit": "ac8a933b739775a7f6850bf09977ceff8daca0fb",
+		"languages": ["go", "ruby"],
+		"expect_findings": {
+			"tools": ["actionlint", "checkmake", "errcheck", "govet", "hadolint", "markdown_check", "psscriptanalyzer", "rubocop", "shellcheck", "shfmt", "staticcheck", "trivy_config", "vale", "yamllint", "zizmor"],
+			"reason": "problems in the code, the scripts, the workflows and the documents; test/lib/common.sh is an ERB template that shfmt cannot parse, and hadolint cannot parse the heredoc in the Dockerfile"
+		},
+		"expect_failed_tests": [
+			{
+				"target": "//test:test_core",
+				"case": "test/test_core.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_exec",
+				"case": "test/test_exec.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_filter",
+				"case": "test/test_filter.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_layout",
+				"case": "test/test_layout.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_preview",
+				"case": "test/test_preview.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_raw",
+				"case": "test/test_raw.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_server",
+				"case": "test/test_server.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_shell_integration",
+				"case": "test/test_shell_integration.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			}
+		]
 	}
 ]

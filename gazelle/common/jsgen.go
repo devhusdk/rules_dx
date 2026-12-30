@@ -164,6 +164,11 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
 			continue
 		}
+		replaced, err := browserReplacements(args.Config, dir, src)
+		if err != nil {
+			FailManifest(rep, err)
+			return nil
+		}
 		var manifest []ImportRef
 		if naming.Typed && !HasExt(src, declarationSuffixes) {
 			if manifest, err = moduleManifest(args.Config, dir); err != nil {
@@ -171,7 +176,7 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 				return nil
 			}
 		}
-		refs = withoutGeneratedModules(args.Config, args.Rel, slices.Concat(refs, runtime, helpers, manifest))
+		refs = withoutGeneratedModules(args.Config, args.Rel, slices.Concat(refs, runtime, helpers, manifest, replaced))
 		sources = append(sources, JSSource{
 			Name:    name,
 			Src:     src,

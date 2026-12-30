@@ -24,6 +24,12 @@ func TestImportRoot(t *testing.T) {
 		{"too deep", "app", "x.d", "a.b.app.x", "", "does not match its path"},
 		{"bad stem", "src", "my-file.d", "", "", "not a D identifier"},
 		{"package d at root", "", "package.d", "", "", "repo root"},
+		{"below the import root", "source", "app/api/x.d", "app.api.x", ".", ""},
+		{"below a deeper import root", "lib", "app/x.d", "app.x", ".", ""},
+		{"package d below", "source", "app/package.d", "app", ".", ""},
+		{"module above the target", "source/app", "api/x.d", "app.api.x", "..", ""},
+		{"module starts below the target", "src", "vendor/app/x.d", "app.x", "vendor", ""},
+		{"wrong dir below", "source", "app/x.d", "lib.x", "", "does not match its path"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1314,18 +1314,19 @@ impl Runner for FakeRunner {
             }
         }
         if let Some(lock) = self.recorded_lock.as_ref()
-            && bazel_subcommand(argv) == Some("mod")
-            && let Some(mode) = argv
-                .iter()
-                .find_map(|arg| arg.strip_prefix("--lockfile_mode="))
+            && matches!(bazel_subcommand(argv), Some("mod" | "run" | "build"))
         {
             let path = cwd.join("MODULE.bazel.lock");
-            if mode == "update" {
+            if argv.iter().any(|arg| arg == "--lockfile_mode=error") {
+                let current = std::fs::read(&path)? == *lock;
+                return Ok(ChildStatus::exited(if current { 0 } else { 48 }));
+            }
+            if path.exists() {
                 dx_atomic_fs::write_scratch(&path, lock)?;
+            }
+            if bazel_subcommand(argv) == Some("mod") {
                 return Ok(ChildStatus::exited(0));
             }
-            let current = std::fs::read(&path)? == *lock;
-            return Ok(ChildStatus::exited(if current { 0 } else { 48 }));
         }
         if bazel_subcommand(argv) == Some("run")
             || argv.first().map(String::as_str) != Some(dx_process_core::launcher_argv0())

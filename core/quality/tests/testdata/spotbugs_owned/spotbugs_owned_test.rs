@@ -5,6 +5,10 @@ mod tests {
     const DIR: &str = "core/quality/tests/testdata/spotbugs_owned";
 
     fn result(name: &str) -> Vec<u8> {
+        read_runfile(&format!("{DIR}/{name}-real-lint-bytecode.pb"))
+    }
+
+    fn source_result(name: &str) -> Vec<u8> {
         read_runfile(&format!("{DIR}/{name}-real-lint-jvm.pb"))
     }
 
@@ -41,7 +45,7 @@ mod tests {
             ("package", "package-info.java"),
         ] {
             assert!(
-                has(&result(target), source.as_bytes()),
+                has(&source_result(target), source.as_bytes()),
                 "{target} result missing"
             );
         }

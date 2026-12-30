@@ -56,19 +56,7 @@
 	"core/tests/target_toolchains": 1,
 	"cuda/tests": 19,
 	"cuda/tests/fixtures/cuda_app/checks": 1,
-	"d/tests": 2,
-	"d/tests/fixtures/fuzz": 2,
-	"fortran/tests": 1,
-	"fortran/tests/fixtures/fpm_package": 1,
-	"fortran/tests/fixtures/fuzz": 1,
-	"haskell/tests": 1,
-	"haskell/tests/fixtures/assembler_flags": 1,
-	"haskell/tests/fixtures/merge_objects": 1,
-	"haskell/tests/fixtures/runtime": 1,
 	"msix/tests": 1,
-	"ocaml/tests": 4,
-	"ocaml/tests/fixtures/dune_cc_libs": 1,
-	"ocaml/tests/fixtures/dune_lib": 2,
 	"ocaml/tests/fixtures/native": 1,
 	"qt/tests": 14,
 	"qt/tests/fixtures/empty": 1,
@@ -109,7 +97,5 @@
 	"tools/prebuilt": 11,
 	"tools/testing": 6,
 	"tools/testing/hermetic": 5,
-	"tools/visibility": 5,
-	"zig/tests": 2,
-	"zig/tests/fixtures/sancov": 2
+	"tools/visibility": 5
 }

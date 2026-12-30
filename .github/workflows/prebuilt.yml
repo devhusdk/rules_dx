@@ -125,9 +125,8 @@ jobs:
           BRANCH_INPUTS: ${{ steps.landing.outputs.branch_inputs }}
           INPUTS: ${{ steps.landing.outputs.inputs }}
         run: bash tools/prebuilt/release.sh current --tools "$TOOLS" --branch-inputs "$BRANCH_INPUTS" --inputs "$INPUTS"
-      - name: List the hosts that build the named tools
+      - name: List the hosts that build the tools
         id: hosts
-        if: ${{ inputs.tools != '' }}
         working-directory: ${{ runner.temp }}/dx-landing
         run: bash tools/prebuilt/release.sh hosts --tools "$TOOLS" --out "$GITHUB_OUTPUT"
   build:

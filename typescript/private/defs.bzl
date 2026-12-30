@@ -22,7 +22,7 @@ load("//javascript/private:source_specs.bzl", "JSON_SPECS", "TS_DECLARATION_SUFF
 load("//javascript/private/quality:checks.bzl", "TYPESCRIPT_CHECKS", "TYPESCRIPT_CONFIG_CHECKS")
 load("//tools/docs/typescript:aspect.bzl", "TYPESCRIPT_DOCS_ATTRS", "typescript_library_docs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
-load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
+load("//typescript/private/playwright:pins.bzl", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
 load(":kwargs.bzl", "typescript_inner_kwargs")
 load(":sources.bzl", "typescript_sources")
@@ -610,8 +610,6 @@ def typescript_playwright_test(name, *, srcs, config, node_modules = ROOT_NODE_M
     env["DX_PLAYWRIGHT_CONFIG"] = "$(rlocationpath %s)" % config
     env["DX_PLAYWRIGHT_MARKER"] = "$(rlocationpath %s)" % Label("@dx_playwright_chromium//:marker")
     env["DX_PLAYWRIGHT_CLOSURE_DIR"] = CLOSURE_DIR
-    env["DX_PLAYWRIGHT_CHROMIUM_REVISION"] = CHROMIUM_REVISION
-    env["DX_PLAYWRIGHT_VERSION"] = PLAYWRIGHT_VERSION
     kwargs["target_compatible_with"] = (kwargs.pop("target_compatible_with", None) or []) + playwright_compatible_with()
     upstream_data = [config, Label("//typescript/private/playwright:chromium_env"), Label("//typescript/private/playwright:pins"), Label("//typescript/private/playwright:runfiles_links")] + _PLAYWRIGHT_BROWSER + [node_modules] + dx_list(srcs) + dx_list(data)
     if app != None:

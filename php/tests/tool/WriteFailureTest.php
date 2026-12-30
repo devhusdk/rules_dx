@@ -71,7 +71,7 @@ final class WriteFailureTest extends TestCase
         $log = $work . "/log";
         $pipes = [];
         $process = proc_open(
-            [PHP_BINARY, "-n", ...$command],
+            [(string) realpath((string) getenv("PHP")), "-n", ...$command],
             [1 => ["file", $log, "a"], 2 => ["file", $log, "a"]],
             $pipes,
         );

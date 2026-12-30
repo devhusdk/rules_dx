@@ -3,9 +3,16 @@ load("//core/testing:defs.bzl", "expect_equal", "label_string", "starlark_test")
 load("//php/private:php.bzl", "autoloader_suffix", "env_flag", "ini_flags", "launcher_descriptor", "lit", "rf", "rf_prefixed", "stage_folder", "stage_root", "staged_path_error")
 load("//php/private/coverage:coverage.bzl", "coverage_descriptor")
 load(":hub_tests.bzl", "php_hub_tests")
+load(":interpreter.bzl", "php_interpreter")
 load(":toolchain_tests.bzl", "php_metadata_tests", "php_version_test")
 
 package(default_visibility = ["//visibility:private"])
+
+php_interpreter(
+    name = "interpreter",
+    testonly = True,
+    visibility = [":__subpackages__"],
+)
 
 starlark_test(
     name = "wrapper_contract_tests",
@@ -215,6 +222,7 @@ starlark_library(
         "BUILD.bazel",
         "coverage_tests.bzl",
         "hub_tests.bzl",
+        "interpreter.bzl",
         "shared_package_tests.bzl",
         "toolchain_tests.bzl",
     ],

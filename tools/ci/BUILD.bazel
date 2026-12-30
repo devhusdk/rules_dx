@@ -459,7 +459,6 @@ rust_test(
         "//.github:actions",
         "//.github:workflows",
         "//core/quality/configs/yamlfmt:config.yaml",
-        "//core/quality/tools/python:check_jsonschema",
         "//examples:consumer-ci/.github/workflows/ci.yml",
         "//examples:docs-ci/.github/workflows/docs.yml",
         "@com_github_rhysd_actionlint//cmd/actionlint",
@@ -470,7 +469,6 @@ rust_test(
     env = {
         "DX_ACTIONLINT": "$(rootpath @com_github_rhysd_actionlint//cmd/actionlint)",
         "DX_ACTIONS": "$(rootpaths //.github:actions)",
-        "DX_CHECK_JSONSCHEMA": "$(rootpath //core/quality/tools/python:check_jsonschema)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
         "DX_YAMLFMT": "$(rootpath @dx_tools//:yamlfmt)",
@@ -481,6 +479,7 @@ rust_test(
         "//cli/adopt:dx_adopt",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter/commands:quality_commands",
+        "//core/quality/schema_check:quality_schema_check_lib",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",

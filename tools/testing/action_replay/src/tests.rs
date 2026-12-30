@@ -1,7 +1,7 @@
 use super::{
     Link, Outputs, Sandboxes, Surroundings, config_stripped, different, flag,
-    is_mapped_at_execution, is_path_mapped, keep_pair, link_input, quoted, replay, run_each, same_output,
-    short_base, staged_outputs, text, with_files_of_trees,
+    is_mapped_at_execution, is_path_mapped, keep_pair, link_input, quoted, replay, run_each,
+    same_output, short_base, staged_outputs, text, with_files_of_trees,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::{Value, json};

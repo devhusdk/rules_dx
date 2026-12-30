@@ -882,6 +882,7 @@ single_version_override(
         "//patches/rules_jvm_external:aar_import_on_demand.patch",
         "//patches/rules_jvm_external:stamp_compile_jar.patch",
         "//patches/rules_jvm_external:compile_jar_path_mapping.patch",
+        "//patches/rules_jvm_external:compile_jar_jvm_flags.patch",
         "//patches/rules_jvm_external:break_dependency_cycles.patch",
         "//patches/rules_jvm_external:index_downloaded_aar.patch",
     ],

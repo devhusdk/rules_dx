@@ -54,7 +54,7 @@ _REQUIREMENTS = {
     "djlint": ("dx-python-tools", "djlint"),
     "docstrfmt": ("dx-docstrfmt", "docstrfmt"),
     "mbake": ("dx-python-tools", "mbake"),
-    "sqlfluff": ("dx-sqlfluff", "sqlfluff"),
+    "sqlfluff": ("dx-python-tools", "sqlfluff"),
     "yamllint": ("dx-python-tools", "yamllint"),
 }
 

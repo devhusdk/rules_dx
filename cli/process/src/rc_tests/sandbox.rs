@@ -1,5 +1,5 @@
-use super::{GIB, Machine, SYSTEM_RC};
-use crate::rc::{BazelRcPolicy, choose_sandbox_base, nested_root_dir};
+use super::{GIB, Machine, NESTED_RC, SYSTEM_RC};
+use crate::rc::{BazelRcPolicy, choose_sandbox_base, nested_root_dir, nested_shared_dir};
 use dx_path::host::Os;
 use std::fs;
 use std::path::Path;
@@ -90,8 +90,6 @@ fn a_command_line_sandbox_base_keeps_dx_from_adding_its_own() {
 }
 
 #[cfg(unix)]
-const NESTED_RC: &str = "common --enable_platform_specific_config\nbuild:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:macos --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:windows --test_env=DX_NESTED_SHARED=D:/dx-nested\n";
-
 fn nested_options(policy: &BazelRcPolicy, verb: &str, user: &[String]) -> Vec<String> {
     policy
         .verb_options(verb, user)
@@ -170,12 +168,18 @@ fn only_unix_hosts_get_a_nested_writable_path() {
         true,
         &[],
     );
+    let root = nested_root_dir(&lines);
+    assert_eq!(root, Some(shared.clone()));
     for (os, expected) in [
         (Os::Linux, Some(shared.clone())),
         (Os::Macos, Some(shared)),
         (Os::Windows, None),
     ] {
-        assert_eq!(nested_root_dir(&lines, os), expected, "{os:?}");
+        assert_eq!(
+            nested_shared_dir(&lines, root.as_deref(), os),
+            expected,
+            "{os:?}"
+        );
     }
 }
 
@@ -202,12 +206,10 @@ fn ensure_nested_shared_dir_creates_it_or_drops_the_flag_with_a_warning() {
 
 #[cfg(unix)]
 #[test]
-fn the_remote_rc_goes_to_the_nested_root_of_every_checkout_outside_ci() {
+fn the_remote_rc_goes_to_the_nested_root_of_every_checkout() {
     let rc = format!("{NESTED_RC}test --sandbox_writable_path=/var/tmp\n");
     let machine = Machine::local().file("/ws/.bazelrc", &rc);
-    assert_eq!(
-        machine.policy().nested_remote_root,
-        Some(PathBuf::from("/var/tmp/dx-nested"))
-    );
-    assert_eq!(machine.env("CI", "true").policy().nested_remote_root, None);
+    let root = Some(PathBuf::from("/var/tmp/dx-nested"));
+    assert_eq!(machine.policy().nested_remote_root, root);
+    assert_eq!(machine.env("CI", "true").policy().nested_remote_root, root);
 }

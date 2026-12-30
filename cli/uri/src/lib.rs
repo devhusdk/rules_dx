@@ -1,10 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use dx_host::Os;
+use dx_path_core::{drive_rooted, path_from_bytes, percent_decoded, without_verbatim_str};
+use idna_adapter as _;
 use url::Url;
-
-use crate::drive_rooted;
-use crate::verbatim::without_verbatim_str;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UriError {
@@ -33,21 +32,6 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
     path_from_bytes(bytes).ok_or_else(|| UriError::NotLocalPath {
         uri: uri.to_owned(),
     })
-}
-
-#[cfg(unix)]
-#[must_use]
-#[inline]
-pub fn path_from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStringExt as _;
-    Some(PathBuf::from(std::ffi::OsString::from_vec(bytes)))
-}
-
-#[cfg(not(unix))]
-#[must_use]
-#[inline]
-pub fn path_from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
-    String::from_utf8(bytes).ok().map(PathBuf::from)
 }
 
 struct Root {
@@ -133,32 +117,6 @@ fn push_escaped(out: &mut String, segment: &[u8]) {
             out.push(char::from(byte));
         }
     }
-}
-
-fn hex_pair(pair: &[u8]) -> Option<u8> {
-    let [high, low] = pair else {
-        return None;
-    };
-    let value = char::from(*high).to_digit(16)? * 16 + char::from(*low).to_digit(16)?;
-    u8::try_from(value).ok()
-}
-
-#[must_use]
-#[inline]
-pub fn percent_decoded(text: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    let mut rest = text.as_bytes();
-    while let Some((&byte, tail)) = rest.split_first() {
-        let decoded = tail.get(..2).filter(|_| byte == b'%').and_then(hex_pair);
-        if let Some(value) = decoded {
-            out.push(value);
-            rest = tail.get(2..).unwrap_or_default();
-        } else {
-            out.push(byte);
-            rest = tail;
-        }
-    }
-    out
 }
 
 pub(crate) fn uri_for(path: &[u8], os: Os) -> Result<String, UriError> {
@@ -271,23 +229,6 @@ mod tests {
 
     const UNIX: [Os; 2] = [Os::Linux, Os::Macos];
     const EVERY_OS: [Os; 3] = [Os::Linux, Os::Macos, Os::Windows];
-
-    #[test]
-    fn a_percent_sign_that_starts_no_escape_stays_as_written() {
-        for (text, want) in [
-            ("a%20b", &b"a b"[..]),
-            ("a%2520b", b"a%20b"),
-            ("%c3%A6", b"\xc3\xa6"),
-            ("50%", b"50%"),
-            ("50%2", b"50%2"),
-            ("%zz", b"%zz"),
-            ("%+5", b"%+5"),
-            ("%\u{e6}x", b"%\xc3\xa6x"),
-            ("a%FFb", b"a\xffb"),
-        ] {
-            assert_eq!(percent_decoded(text), want, "{text}");
-        }
-    }
 
     #[test]
     fn encoded_backslash_separates_components_only_on_windows() {
@@ -574,7 +515,7 @@ mod tests {
 
     #[test]
     fn uri_round_trips_literal_filenames_through_the_filesystem() {
-        let dir = dx_test_scratch::tempdir("dx-path-uri-");
+        let dir = dx_test_scratch::tempdir("dx-uri-");
         for entry in escapes() {
             let (name, escaped) = (&entry.0, &entry.1);
             let path = dir.path().join(name);

@@ -1,6 +1,7 @@
 mod check;
 pub mod entry;
 mod json;
+mod known;
 mod lookalike;
 mod node;
 mod schemas;

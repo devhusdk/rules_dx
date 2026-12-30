@@ -216,7 +216,7 @@ mod tests {
         if let Some(bytes) = artifact {
             fs::write(&file, bytes).expect("artifact");
         }
-        let uri = dx_path::uri(&file).expect("uri");
+        let uri = dx_uri::uri(&file).expect("uri");
         let set = format!(
             r#"{{"id":{{"namedSet":{{"id":"1"}}}},"namedSetOfFiles":{{"files":[{{"name":"a.result","uri":"{uri}"}}]}}}}"#
         );

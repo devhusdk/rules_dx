@@ -179,7 +179,7 @@ fn a_repeated_answer_counts_once() {
 #[test]
 fn the_check_ends_when_every_file_has_diagnostics() {
     let (_scratch, file) = temp_file("ends", "x = 1\n");
-    let uri = dx_path_core::uri(&file).unwrap();
+    let uri = dx_uri::uri(&file).unwrap();
     let mut answers = Vec::new();
     for answer in [
         json!({"jsonrpc": "2.0", "id": 1i32, "result": {"capabilities": {}}}),

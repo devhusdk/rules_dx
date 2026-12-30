@@ -63,16 +63,4 @@ if (configured !== "" || key !== "") {
 }
 if (args !== "") {
 	fs.appendFileSync(process.env.GITHUB_ENV, `BB_ARGS=${args}\n`);
-	const nestedRoot = process.env["INPUT_NESTED-ROOT"] || "";
-	if (nestedRoot !== "") {
-		const flags = args.split(/\s+/);
-		if (!flags.some((flag) => flag.startsWith("--remote_cache="))) {
-			flags.unshift(`--remote_cache=grpcs://${host}`);
-		}
-		flags.push("--remote_upload_local_results");
-		fs.writeFileSync(
-			path.join(nestedRoot, "remote.bazelrc"),
-			flags.map((flag) => `common ${flag}\n`).join(""),
-		);
-	}
 }

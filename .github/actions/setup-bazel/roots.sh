@@ -67,7 +67,6 @@ if [[ -n ${temp} ]]; then
   printf '%s\n' "TEMP=${temp//\//\\}" "TMP=${temp//\//\\}" >>"${GITHUB_ENV:?}"
 fi
 {
-  echo "nested=${nested}"
   echo "output-base=${output_base}"
   echo "user-root=${user_root}"
 } >>"${GITHUB_OUTPUT:?}"

@@ -55,7 +55,7 @@ nested_bazel_test(
         "DX_ACQUIRE_SOURCES": "$(rlocationpath :nested_sources)",
     },
     deps = [
-        "//cli/path:dx_path",
+        "//cli/uri:dx_uri",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested_core",
     ],

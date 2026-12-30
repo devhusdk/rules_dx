@@ -157,41 +157,6 @@ python_binary(
 )
 
 python_binary(
-    name = "check_jsonschema",
-    srcs = [
-        "check_jsonschema_main.py",
-        "tool_bootstrap.py",
-    ],
-    dep_group = "dx-python-tools",
-    main = "check_jsonschema_main.py",
-    visibility = ["//visibility:public"],
-    deps = [
-        "@dx_quality_pypi//check_jsonschema",
-        "@dx_quality_pypi//referencing",
-        "@dx_quality_pypi//requests",
-    ],
-)
-
-python_test(
-    name = "test_check_jsonschema_main",
-    size = "small",
-    srcs = [
-        "check_jsonschema_main.py",
-        "tests/test_check_jsonschema_main.py",
-        "tool_bootstrap.py",
-    ],
-    dep_group = "dx-python-tools-test",
-    imports = ["."],
-    runner = "plain",
-    deps = [
-        "@dx_quality_pypi//check_jsonschema",
-        "@dx_quality_pypi//jsonschema",
-        "@dx_quality_pypi//referencing",
-        "@dx_quality_pypi//requests",
-    ],
-)
-
-python_binary(
     name = "cfn_lint",
     srcs = [
         "cfn_lint_main.py",
@@ -234,7 +199,7 @@ python_binary(
         "sqlfluff_main.py",
         "tool_bootstrap.py",
     ],
-    dep_group = "dx-sqlfluff",
+    dep_group = "dx-python-tools",
     main = "sqlfluff_main.py",
     deps = ["@dx_quality_pypi//sqlfluff"],
 )

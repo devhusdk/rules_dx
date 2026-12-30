@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/bazel-gazelle)
+Upstream: bazel-contrib/bazel-gazelle#1888, held (bazel-contrib/bazel-gazelle)
 Why: go_deps generates go_proto_library for a module that ships its .pb.go files, which brings gRPC from the go_deps of gazelle into a program and it does not link
 diff --git a/internal/go_repository.bzl b/internal/go_repository.bzl
 --- a/internal/go_repository.bzl

@@ -1,4 +1,4 @@
-Upstream: held (facebook/zstd)
+Upstream: facebook/zstd@56dd53151864c3518fff234d2d71e6493bf3ee5a
 Scope: root
 Why: zstd marks its helper functions as possibly unused only when `__GNUC__` is defined, which clang-cl never defines, so clang-cl on Windows warns about two functions that only an assert calls; the guards now also test `__clang__`
 

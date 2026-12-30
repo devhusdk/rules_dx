@@ -1,4 +1,4 @@
-Upstream: held (ocaml/dune)
+Upstream: ocaml/dune#19366
 Why: libev closes its wakeup socketpair with close, so Winsock keeps the freed handles; WSACleanup then waits forever when the signal watcher's blocking pipe read got one of them
 diff --git a/src/lev/vendor/ev.c b/src/lev/vendor/ev.c
 --- a/src/lev/vendor/ev.c

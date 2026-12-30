@@ -1,4 +1,4 @@
-Upstream: held (nikic/PHP-Fuzzer)
+Upstream: nikic/PHP-Fuzzer#23, held (nikic/PHP-Fuzzer)
 Why: a test runner needs a time limit, a crash limit and a failing exit status, a target that returns its closure so that it type checks, and instrumenting the parser that does the instrumenting loads it recursively
 
 --- a/src/Fuzzer.php

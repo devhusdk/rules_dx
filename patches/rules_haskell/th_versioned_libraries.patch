@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2568, held (tweag/rules_haskell)
 Why: GHC looks for lib<name>.so when it loads a library for Template Haskell, so a dependency that only has a versioned file name, such as libgmp.so.10, fails the compile
 --- a/haskell/private/actions/compile.bzl
 +++ b/haskell/private/actions/compile.bzl

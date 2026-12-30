@@ -151,6 +151,18 @@ single_version_override(
 )
 
 single_version_override(
+    module_name = "libexpat",
+    patch_strip = 1,
+    patches = ["//patches:libexpat/export_license.patch"],
+)
+
+single_version_override(
+    module_name = "zopfli",
+    patch_strip = 1,
+    patches = ["//patches:zopfli/export_license.patch"],
+)
+
+single_version_override(
     module_name = "zstd",
     patch_strip = 1,
     patches = ["//patches:zstd/clang_cl_unused_functions.patch"],
@@ -329,6 +341,13 @@ single_version_override(
     ],
     version = "2.5.2",
 )
+
+# floor: equals tested; dev only, the aapt2 source build links expat and libpng
+bazel_dep(name = "libexpat", version = "2.9.0", dev_dependency = True)
+bazel_dep(name = "libpng", version = "1.6.59.bcr.2", dev_dependency = True)
+
+# floor: equals tested; dev only, the zipalign source build links zopfli
+bazel_dep(name = "zopfli", version = "1.0.3.bcr.2", dev_dependency = True)
 
 # floor: equals tested; dev only, the kcov source build links libdw and libelf
 bazel_dep(name = "elfutils", version = "0.195.bcr.1", dev_dependency = True)
@@ -3038,6 +3057,15 @@ use_repo(
     "lua_app_inspect",
     "shared_tasks_adler2",
     "zig_app_xxhash",
+)
+
+aosp_sources_repo = use_repo_rule("//android/private/aosp:sources.bzl", "aosp_sources_repo")
+
+aosp_sources_repo(
+    name = "dx_aosp",
+    build = "//android/private/aosp:aosp.BUILD",
+    dev_dependency = True,
+    pins = "//android/private/aosp:pins.json",
 )
 
 ruby = use_extension("//ruby:extensions.bzl", "ruby")

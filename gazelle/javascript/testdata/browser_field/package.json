@@ -1,0 +1,12 @@
+{
+	"name": "browsered",
+	"private": true,
+	"type": "module",
+	"browser": {
+		"./lib/node/http.js": "./lib/web/none.js",
+		"./lib/node/index.js": "lib/web/index.js",
+		"./lib/node/form.js": false,
+		"./dist/out.js": "./dist/web.js",
+		"fs": false
+	}
+}

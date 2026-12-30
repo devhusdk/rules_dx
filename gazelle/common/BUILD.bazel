@@ -193,6 +193,7 @@ go_library(
         "naming.go",
         "nodestdlib.go",
         "notices.go",
+        "npmbrowser.go",
         "npmhub.go",
         "npmmember.go",
         "npmproject.go",

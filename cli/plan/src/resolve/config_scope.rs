@@ -11,7 +11,7 @@ use super::exclude::covered;
 use super::inert::{Inert, RuleFacts, query_inert};
 use super::packages::PackageCache;
 use super::placed::{Holder, Holders, Placed};
-use super::query::run_partial_query_file;
+use super::query::{query_without_fetching, run_partial_query_file};
 use super::rule_graph::{is_rules_dx_root, packages_expression};
 use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope, quote_set};
 
@@ -26,6 +26,8 @@ const RULE_WILDCARDS: [&str; 2] = ["/...", ":all"];
 const FORWARDING_CLASSES: [&str; 3] = ["alias", "filegroup", "genrule"];
 
 const EXPANDING_CLASSES: [&str; 2] = ["alias", "test_suite"];
+
+const LOOKAHEAD_DEPTH: u32 = 8;
 
 const PASSING_CLASSES: [&str; 2] = ["alias", "filegroup"];
 
@@ -324,6 +326,7 @@ fn scoped_sources(
         Ok((result.code == Some(0i32), records))
     };
     let (loaded, in_scope) = query(format!("set({})", quote_set(scopes)))?;
+    let mut lookahead: Option<Lookahead> = None;
     let inert = in_scope.inert.clone();
     let named: BTreeSet<String> = scopes
         .iter()
@@ -346,7 +349,12 @@ fn scoped_sources(
         if pending.is_empty() {
             break;
         }
-        let (complete, records) = query(format!("set({})", quote_set(&pending)))?;
+        let held = lookahead
+            .get_or_insert_with(|| Lookahead::ask(&pending, workspace, runner, startup_options));
+        let (complete, records) = match held.answer(&pending) {
+            Some(stdout) => (true, Records::parse(&stdout, rules_dx_root)?),
+            None => query(format!("set({})", quote_set(&pending)))?,
+        };
         resolved &= complete;
         asked.extend(pending);
         graph.push(records);
@@ -420,6 +428,53 @@ fn scoped_sources(
         resolved,
         targets,
     })
+}
+
+#[derive(Default)]
+struct Lookahead(BTreeMap<String, String>);
+
+impl Lookahead {
+    fn ask(
+        labels: &[String],
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+        startup_options: &[String],
+    ) -> Self {
+        let expression = format!(
+            "let p = set({}) in $p + deps($p, 1) + deps(kind(\"^({}) rule$\", $p), {LOOKAHEAD_DEPTH})",
+            quote_set(labels),
+            PASSING_CLASSES.join("|"),
+        );
+        query_without_fetching(
+            &expression,
+            &INPUT_FLAGS,
+            SOURCES_LABEL,
+            workspace,
+            runner,
+            startup_options,
+        )
+        .map_or_else(|_| Self::default(), |result| Self::of(&result.stdout))
+    }
+
+    fn of(stdout: &[u8]) -> Self {
+        Self(
+            String::from_utf8_lossy(stdout)
+                .lines()
+                .filter_map(|line| {
+                    let target: Target = serde_json::from_str(line).ok()?;
+                    Some((target.name()?.to_owned(), line.to_owned()))
+                })
+                .collect(),
+        )
+    }
+
+    fn answer(&self, labels: &[String]) -> Option<Vec<u8>> {
+        let lines = labels
+            .iter()
+            .map(|label| self.0.get(label).map(String::as_str))
+            .collect::<Option<Vec<_>>>()?;
+        Some(lines.join("\n").into_bytes())
+    }
 }
 
 fn patterns_of(scopes: &[String]) -> Vec<String> {
@@ -570,9 +625,26 @@ struct Records {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Target {
+    environment_group: Option<Named>,
     generated_file: Option<Named>,
+    package_group: Option<Named>,
     rule: Option<RuleRecord>,
     source_file: Option<Named>,
+}
+
+impl Target {
+    fn name(&self) -> Option<&str> {
+        let named = self
+            .source_file
+            .as_ref()
+            .or(self.generated_file.as_ref())
+            .or(self.package_group.as_ref())
+            .or(self.environment_group.as_ref());
+        self.rule
+            .as_ref()
+            .map(|rule| rule.name.as_str())
+            .or_else(|| named.map(|target| target.name.as_str()))
+    }
 }
 
 #[derive(Deserialize)]
@@ -984,7 +1056,8 @@ mod tests {
             expressions,
             strings(&[
                 "set(\"//app/...\")",
-                "set(\"//app:gen.in\" \"//app:lib.rs\" \"//app:linux_arm64\" \"//shared:files\")",
+                "let p = set(\"//app:gen.in\" \"//app:lib.rs\" \"//app:linux_arm64\" \"//shared:files\") \
+                 in $p + deps($p, 1) + deps(kind(\"^(alias|filegroup) rule$\", $p), 8)",
                 "set(\"//shared:a.json\")",
             ])
         );

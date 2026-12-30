@@ -12,6 +12,7 @@ package(default_visibility = ["//ruby:__subpackages__"])
 
 exports_files([
     "bench_main.rb",
+    "cmake_gems_settings.rb.tpl",
     "mini_portile_host.rb",
     "native_gem_settings.rb.tpl",
     "rails_server.rb",
@@ -98,6 +99,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "cargo_lock.bzl",
+        "cmake_gems.bzl",
         "defs.bzl",
         "docs_testing.bzl",
         "gems.bzl",

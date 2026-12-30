@@ -106,6 +106,16 @@ def has_native_extension(metadata):
     """Whether the YAML metadata of a gem names an extension to compile."""
     return "\nextensions: []\n" not in metadata
 
+def extension_files(metadata):
+    """The base names of the files the YAML metadata of a gem lists as its extensions."""
+    listed = metadata.split("\nextensions:\n", 1)
+    names = []
+    for line in listed[1].split("\n") if len(listed) == 2 else []:
+        if not line.startswith("- "):
+            break
+        names.append(line[2:].strip("\"'").split("/")[-1])
+    return names
+
 def _cargo_locks(rctx, data):
     """Reads the Cargo.lock files at the root and in the ext/ directories of an unpacked gem."""
     directories = [rctx.path(data)]
@@ -116,7 +126,7 @@ def _cargo_locks(rctx, data):
     return [rctx.read(lock) for lock in locks if lock.exists]
 
 def _contents(rctx, full_name):
-    """Reads from one gem the names in its bin/ and exe/ directories, whether it has a native extension, and its Cargo.lock files."""
+    """Reads from one gem the names in its bin/ and exe/ directories, its extensions and its Cargo.lock files."""
     unpacked = "_unpacked/" + full_name
     rctx.extract(_gem_path(full_name), output = unpacked, type = "tar")
     rctx.extract(unpacked + "/metadata.gz", output = unpacked + "/metadata")
@@ -128,9 +138,11 @@ def _contents(rctx, full_name):
             child = rctx.path(unpacked + "/data/" + directory)
             if child.exists:
                 found += [executable.basename for executable in child.readdir()]
+    metadata = rctx.read(unpacked + "/metadata/metadata")
     return struct(
         executables = found,
-        native = has_native_extension(rctx.read(unpacked + "/metadata/metadata")),
+        extensions = extension_files(metadata),
+        native = has_native_extension(metadata),
         cargo_locks = _cargo_locks(rctx, unpacked + "/data") if data.exists else [],
     )
 
@@ -142,10 +154,11 @@ def _rust_crates(packages, contents):
     """Returns the download of each crate that the gems with a Rust extension pin, by its path."""
     crates = {}
     for package, gem in zip(packages, contents):
-        if "rb_sys" not in package.get("extra", {}).get("gem_deps", {}) or not gem.native:
+        uses_rb_sys = "rb_sys" in package.get("extra", {}).get("gem_deps", {})
+        if not gem.native or not (uses_rb_sys or "Cargo.toml" in gem.extensions):
             continue
         if not gem.cargo_locks:
-            fail("gem %s builds with rb_sys and ships no Cargo.lock, so its crates cannot be pinned" % package["name"])
+            fail("gem %s builds with Cargo and ships no Cargo.lock, so its crates cannot be pinned" % package["name"])
         for text in gem.cargo_locks:
             found = cargo_crates(text)
             if found.problems:
@@ -190,9 +203,12 @@ def _ruby_gems_impl(rctx):
     settings = {gem: "native_gem-" + gem for gem in native_gems}
     fragments += ["native_gem(\n    name = %r,\n    gem = %r,\n    libs = %r,\n    options = %r,\n)\n" % (settings[gem], gem, native["libs"], native["options"]) for gem, native in native_gems.items()]
     preload = [":" + target for target in settings.values()]
-    if crates:
+    if crates or any(["Cargo.toml" in gem.extensions for gem in contents]):
         fragments.append("rust_gems(\n    name = \"rust_gems\",\n    crates = %r,\n)\n" % sorted(crates))
         preload.append(":rust_gems")
+    if any(["CMakeLists.txt" in gem.extensions for gem in contents]):
+        fragments.append("cmake_gems(\n    name = \"cmake_gems\",\n)\n")
+        preload.append(":cmake_gems")
     native_extensions = any([gem.native for gem in contents])
     if native_extensions:
         preload.append("@rules_dx//ruby/private:mini_portile_host.rb")
@@ -201,6 +217,7 @@ def _ruby_gems_impl(rctx):
     rctx.file(gemfile + ".lock", _gemfile_lock(packages, installed))
     write_locked_metadata(rctx, lock["ecosystem"], packages)
     rctx.file("BUILD.bazel", with_package_metadata("\n".join([
+        "load(\"@rules_dx//ruby/private:cmake_gems.bzl\", \"cmake_gems\")",
         "load(\"@rules_dx//ruby/private:native_gem.bzl\", \"native_gem\")",
         "load(\"@rules_dx//ruby/private:rust_gems.bzl\", \"rust_gems\")",
         "load(\"@rules_ruby//ruby:defs.bzl\", \"rb_bundle_install\", \"rb_gem\", \"rb_gem_install\")",

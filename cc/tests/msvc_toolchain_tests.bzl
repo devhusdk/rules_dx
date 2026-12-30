@@ -42,8 +42,6 @@ def _expected(label, cpu, target_system, machine, tool_dir, bin_dirs, lib_arch):
         "field tool.cpp_compile=" + tool + "/cl.exe",
         "field tool.dll_link=" + tool + "/link.exe",
         "field tool.exe_link=" + tool + "/link.exe",
-        "field tool.path_mapped_c_compile=cc/private/toolchain/msvc/cl.bat",
-        "field tool.path_mapped_cpp_compile=cc/private/toolchain/msvc/cl.bat",
     ])
 
 _VC_BIN = _VC + "bin\\"

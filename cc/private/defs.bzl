@@ -10,7 +10,7 @@ load("@rules_dx//core:platform_key.bzl", "on_os")
 load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE")
-load("//core:cc_driver.bzl", "CL_PATH_MAP_FEATURE", "on_cl")
+load("//core:cc_driver.bzl", "on_cl")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:fuzz.bzl", "DX_LLVM_ASAN_DYLIB", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
@@ -310,19 +310,19 @@ def _werror(kwargs):
         return []
     return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]})
 
-def _cc_compile_kwargs(kwargs):
+def _cc_warnings_as_errors(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
     rest["copts"] = _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + _werror(kwargs) + (rest.get("copts") or [])
     rest["cxxopts"] = _STRICT_CXX_WARNINGS + (rest.get("cxxopts") or [])
     rest["conlyopts"] = _STRICT_C_WARNINGS + (rest.get("conlyopts") or [])
-    return dx_append_flags(rest, "features", [CL_PATH_MAP_FEATURE] + flag)
+    return dx_append_flags(rest, "features", flag)
 
 def _runtime_dlls(runtime_dlls):
     return {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}
 
 def declare_cc_library(name, srcs = None, hdrs = None, textual_hdrs = None, visibility = None, checks = None, outputs = None, **kwargs):
     """Declares a cc_library, with check targets when checks maps each kind to its check rule."""
-    kwargs = _cc_compile_kwargs(kwargs)
+    kwargs = _cc_warnings_as_errors(kwargs)
     effective_srcs = srcs if srcs != None else []
     headers = {
         "hdrs": hdrs if hdrs != None else [],
@@ -365,7 +365,7 @@ def cc_objc_library(name, visibility = None, **kwargs):
 
 def declare_cc_binary(name, srcs = None, visibility = None, checks = None, runtime_dlls = None, **kwargs):
     """Declares a cc_binary, with check targets when checks maps each kind to its check rule."""
-    kwargs = _cc_compile_kwargs(kwargs)
+    kwargs = _cc_warnings_as_errors(kwargs)
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
     dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS | _compiler_inputs(kwargs) | _runtime_dlls(runtime_dlls), linkopts = build_id + linkopts, checks = checks, keep_filename = bool(kwargs.get("linkshared")), **kwargs)
@@ -377,7 +377,7 @@ def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
 
 def declare_cc_test(name, srcs = None, visibility = None, checks = None, runtime_dlls = None, **kwargs):
     """Declares a cc_test, with check targets when checks maps each kind to its check rule."""
-    kwargs = _cc_compile_kwargs(kwargs)
+    kwargs = _cc_warnings_as_errors(kwargs)
     kwargs["env"] = {"GTEST_FAIL_IF_NO_TEST_LINKED": "1"} | (kwargs.get("env") or {})
     if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
         if runtime_dlls != None:

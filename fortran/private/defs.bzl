@@ -5,7 +5,6 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:debug_package_info.bzl", "DebugPackageInfo")
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo", _fortran_library = "fortran_library")
 load("//cc/private:defs.bzl", "cc_libfuzzer_inputs")
-load("//core:cc_driver.bzl", "CL_PATH_MAP_FEATURE")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
@@ -157,7 +156,6 @@ def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["incl
             name = name + "_c",
             srcs = c_srcs,
             hdrs = native.glob([directory + "/**/*.h" for directory in directories], allow_empty = True),
-            features = [CL_PATH_MAP_FEATURE],
             includes = directories,
             deps = libs,
             linkopts = select({

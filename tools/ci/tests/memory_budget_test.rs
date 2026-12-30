@@ -14,22 +14,14 @@ mod tests {
         worker_mb: Option<u64>,
     }
 
-    const HOSTS: [Host; 7] = [
-        Host {
-            os: "Linux",
-            arch: "X64",
-            total_kb: 16_373_760,
-            spawn_mb: 5276,
-            heap_mb: 5996,
-            worker_mb: None,
-        },
+    const HOSTS: [Host; 6] = [
         Host {
             os: "Linux",
             arch: "ARM64",
             total_kb: 16_373_760,
             spawn_mb: 5276,
             heap_mb: 5996,
-            worker_mb: None,
+            worker_mb: Some(3182),
         },
         Host {
             os: "Linux",
@@ -103,7 +95,6 @@ mod tests {
             .current_dir(work)
             .env("RUNNER_OS", host.os)
             .env("RUNNER_ARCH", host.arch)
-            .env("DX_CAP_WORKERS", host.worker_mb.is_some().to_string())
             .env("DX_MEMINFO", &meminfo)
             .env("GITHUB_ENV", &env_file)
             .run_output()

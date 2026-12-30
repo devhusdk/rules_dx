@@ -9,8 +9,6 @@ visibility("public")
 
 MSVC_CXX_CONFORMANCE_FLAGS = ["/Zc:__cplusplus", "/permissive-"]
 
-_CL_PATH_MAP = Label(":cl.bat")
-
 _SYSTEM_NAMES = {"x64": "x86_64-pc-windows-msvc", "arm64": "aarch64-pc-windows-msvc"}
 
 def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = "", files = None, exec_cpu = "x64", target_cpu = "x64", **kwargs):
@@ -51,7 +49,6 @@ def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = 
         msvc_env_include = exec_paths(exec_layout.include_dirs),
         msvc_env_lib = exec_paths(exec_layout.lib_dirs),
         msvc_cl_path = layout.cl,
-        msvc_cl_path_map = _CL_PATH_MAP,
         msvc_ml_path = layout.ml or "msvc_arm64_toolchain_does_not_support_ml",
         msvc_link_path = layout.link,
         msvc_lib_path = layout.lib,
@@ -69,7 +66,7 @@ def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = 
         files = native.glob([p + "/**" for p in layout.include_dirs + layout.lib_dirs + list(tool_dirs)] + ["sysroot/Contents/VC/Auxiliary/Build/*.bat"], allow_empty = True)
     native.filegroup(
         name = name + "_files",
-        srcs = files + [_CL_PATH_MAP],
+        srcs = files,
     )
     cc_toolchain(
         name = name,

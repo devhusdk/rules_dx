@@ -154,7 +154,7 @@ def cc_action_tests(name, compile_target, link_target):
     tests.append(name + "_gcc_unused_files")
     native.test_suite(name = name, tests = tests, testonly = True)
 
-_MSVC_TOOLS = {"CppCompile": "cl.bat", "CppLink": "link.exe", "CppArchive": "lib.exe"}
+_MSVC_TOOLS = {"CppCompile": "cl.exe", "CppLink": "link.exe", "CppArchive": "lib.exe"}
 _MSVC_REPO = Label("@dx_msvc_runtime//:BUILD.bazel").repo_name
 _SDK_REPO = Label("@dx_windows_sdk//:BUILD.bazel").repo_name
 
@@ -164,9 +164,8 @@ def _pinned(path):
 def _check_msvc(env, mnemonics, bin_dir, lib_suffix):
     for action in _actions(env, mnemonics):
         tool = action.argv[0].replace("\\", "/")
-        if action.mnemonic != "CppCompile":
-            asserts.true(env, "external/{}/".format(_MSVC_REPO) in tool, "tool outside the pinned MSVC: " + tool)
-            asserts.true(env, bin_dir in tool, "tool not under %s: %s" % (bin_dir, tool))
+        asserts.true(env, "external/{}/".format(_MSVC_REPO) in tool, "tool outside the pinned MSVC: " + tool)
+        asserts.true(env, bin_dir in tool, "tool not under %s: %s" % (bin_dir, tool))
         asserts.true(env, tool.endswith("/" + _MSVC_TOOLS[action.mnemonic]), "unexpected tool for %s: %s" % (action.mnemonic, tool))
         if action.mnemonic == "CppCompile":
             _expect_strict(env, action, ["/W4", "/Wall", "/permissive-", "/external:W0", "/external:anglebrackets", "/external:env:INCLUDE"])

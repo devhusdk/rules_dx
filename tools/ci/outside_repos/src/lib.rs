@@ -678,9 +678,12 @@ impl Runner {
         let mut steps = vec![self.clone_repo(repo, workspace)?];
         save(&steps)?;
         if passed(&steps) {
+            let host = cfg!(windows).then_some("visual-studio-build-tools");
             let accepted: Vec<String> = repo
                 .accept_licenses
                 .iter()
+                .map(String::as_str)
+                .chain(host)
                 .map(|id| format!("--accept-license={id}"))
                 .collect();
             let mut init = vec!["init", "--apply", "--no-generate"];
@@ -828,6 +831,35 @@ impl Runner {
             .env("HOME", workspace.home())
             .env("TMPDIR", workspace.tmp())
             .env("GIT_TERMINAL_PROMPT", "0");
+        if cfg!(windows) {
+            for name in [
+                "ALLUSERSPROFILE",
+                "BAZEL_SH",
+                "BAZEL_VC",
+                "ComSpec",
+                "NUMBER_OF_PROCESSORS",
+                "PATHEXT",
+                "PROCESSOR_ARCHITECTURE",
+                "ProgramData",
+                "ProgramFiles",
+                "ProgramFiles(x86)",
+                "ProgramW6432",
+                "SystemDrive",
+                "SystemRoot",
+                "USERNAME",
+                "windir",
+            ] {
+                if let Some(value) = std::env::var_os(name) {
+                    let _set: &mut Command = command.env(name, value);
+                }
+            }
+            let _windows: &mut Command = command
+                .env("USERPROFILE", workspace.home())
+                .env("APPDATA", workspace.home().join("AppData/Roaming"))
+                .env("LOCALAPPDATA", workspace.home().join("AppData/Local"))
+                .env("TEMP", workspace.tmp())
+                .env("TMP", workspace.tmp());
+        }
         command
     }
 

@@ -14,7 +14,7 @@ import (
 
 var goModFile = ManifestName("go")
 
-var goDefaultLibraryModules = []string{"github.com/authzed/cel-go", "github.com/google/cel-go", "github.com/google/go-jsonnet"}
+var goDefaultLibraryModules = []string{"cel.dev/cel-go", "github.com/authzed/cel-go", "github.com/google/cel-go", "github.com/google/go-jsonnet"}
 
 const goDefaultLibrary = "go_default_library"
 

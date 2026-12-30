@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -22,6 +23,7 @@ func TestDiscoveredManifestThatCannotBeRead(t *testing.T) {
 		{"no permission", func(name string) error { return os.WriteFile(name, []byte(testGoMod), 0) }, "permission denied"},
 		{"dangling link", func(name string) error { return os.Symlink("missing", name) }, "no such file or directory"},
 		{"folder", func(name string) error { return os.Mkdir(name, 0o755) }, "is a directory"},
+		{"pipe", func(name string) error { return syscall.Mkfifo(name, 0o600) }, "not a regular file"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.cause == "permission denied" && os.Geteuid() == 0 {

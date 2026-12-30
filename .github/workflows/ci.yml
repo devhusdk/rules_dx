@@ -163,7 +163,7 @@ jobs:
         run: |
           base="$(cygpath -u "$(bazel info output_base)")"
           echo "$base"; ls "$base/external" | grep -i llvm || true
-          find "$base/external/" -maxdepth 3 -name llvm.exe -path '*bin*' 2>/dev/null | while read -r tool; do
+          find -L "$base/external/" -maxdepth 3 -name llvm.exe -path '*bin*' 2>/dev/null | while read -r tool; do
             r="$(dirname "$tool")"; echo "$r"; ls "$r" | wc -l; du -shL "$r"
             fsutil hardlink list "$(cygpath -w "$tool")" | wc -l
           done

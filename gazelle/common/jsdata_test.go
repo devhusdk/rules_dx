@@ -59,6 +59,7 @@ func TestImportedFilesLooksInThePublicFolderForRootImports(t *testing.T) {
 		"loose/public/logo.svg": "<svg/>",
 		"loose/App.js":          "import a from '/logo.svg'\n",
 		"site/public/icons.svg": "<svg/>",
+		"site/src/label.js":     "import a from '//logo.svg'\nimport b from '//:shared.svg'\n",
 		"site/src/Icon.vue":     `<template><svg><use href="/icons.svg#docs"></use></svg></template>`,
 	} {
 		file := filepath.Join(root, filepath.FromSlash(name))
@@ -74,6 +75,7 @@ func TestImportedFilesLooksInThePublicFolderForRootImports(t *testing.T) {
 	for script, want := range map[string][]string{
 		"site/src/App.js":   {"site/public/both.svg", "site/local.svg", "site/public/logo.svg", "shared.svg"},
 		"loose/App.js":      nil,
+		"site/src/label.js": nil,
 		"site/src/Icon.vue": {"site/public/icons.svg"},
 	} {
 		got, err := ImportedFiles(c, nil, script)

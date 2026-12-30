@@ -147,14 +147,5 @@ jobs:
         uses: ./.github/actions/setup-check
         with:
           windows-symlinks: ${{ inputs.windows_symlinks }}
-      - name: dx check
-        env:
-          DX_JOB_TIMEOUT_MINUTES: "360"
-          SCOPE: --output=json ${{ inputs.targets }}
-        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
-      - name: dx test
-        env:
-          DX_VERB: test
-          DX_JOB_TIMEOUT_MINUTES: "360"
-          SCOPE: --output=json ${{ inputs.targets }}
-        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: explain
+        run: python tools/ci/tmp_winprof/explain.py

@@ -1,5 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "only_on")
 load("//rust:defs.bzl", "rust_test")
 
 package(default_testonly = True)
@@ -15,11 +14,6 @@ rust_test(
         "DX_FIXTURE": "$(rlocationpath warn.swift.fixture)",
         "DX_SWIFT": "$(rlocationpath //swift/private/tools:swift)",
     },
-    # Why: the test runs //swift/private/tools:swift, which has no Windows launcher, see #23363.
-    target_compatible_with = only_on([
-        "@platforms//os:linux",
-        "@platforms//os:macos",
-    ]),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

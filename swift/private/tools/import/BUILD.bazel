@@ -1,15 +1,8 @@
 load("@dx_crates//swift_import:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//core:platform_key.bzl", "only_on")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-# Why: the tool runs //swift/private/tools:swift, which has no Windows launcher, see #23363.
-_HOSTS = only_on([
-    "@platforms//os:linux",
-    "@platforms//os:macos",
-])
 
 rust_library(
     name = "swift_import_lib",
@@ -39,7 +32,6 @@ dx_subcommand(
     name = "import",
     path_args = {"--swift": "//swift/private/tools:swift"},
     subcommand = "swift_import",
-    target_compatible_with = _HOSTS,
     visibility = ["//:__subpackages__"],
 )
 
@@ -50,7 +42,6 @@ rust_test(
     data = ["//swift/private/tools:swift"],
     env = {"SWIFT": "$(rootpath //swift/private/tools:swift)"},
     tags = ["block-network"],
-    target_compatible_with = _HOSTS,
     deps = [
         ":swift_import_lib",
         "//cli/import:dx_import",

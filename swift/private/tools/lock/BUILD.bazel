@@ -2,15 +2,8 @@ load("@dx_crates//swift_lock:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:defs.bzl", "json_library")
-load("//core:platform_key.bzl", "only_on")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-# Why: the tool runs //swift/private/tools:swift, which has no Windows launcher, see #23363.
-_HOSTS = only_on([
-    "@platforms//os:linux",
-    "@platforms//os:macos",
-])
 
 rust_library(
     name = "swift_lock_lib",
@@ -42,7 +35,6 @@ dx_subcommand(
     name = "lock",
     path_args = {"--swift": "//swift/private/tools:swift"},
     subcommand = "swift_lock",
-    target_compatible_with = _HOSTS,
     visibility = ["//:__subpackages__"],
 )
 
@@ -62,7 +54,6 @@ rust_test(
     },
     shard_count = 4,
     tags = ["block-network"],
-    target_compatible_with = _HOSTS,
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

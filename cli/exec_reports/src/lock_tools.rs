@@ -602,18 +602,18 @@ fn keep_going_build(
     run_env: &[(&str, &str)],
     resolvers: &[&str],
 ) -> io::Result<(Option<String>, HashSet<String>)> {
-    let events = tempfile::NamedTempFile::new()?;
+    let events = tempfile::NamedTempFile::new()?.into_temp_path();
     let mut argv = backend::resolver_build_argv(head, resolvers);
     let targets = argv.split_off(argv.len() - resolvers.len());
     argv.push("--keep_going".to_owned());
-    argv.push(format!("{BEP_FILE}{}", events.path().display()));
+    argv.push(format!("{BEP_FILE}{}", events.display()));
     argv.extend(targets);
     let status = runner.run(&argv, workspace, run_env)?;
     if status.code == Some(0i32) {
         return Ok((None, HashSet::new()));
     }
     let mut built = HashSet::new();
-    for_each_event(BufReader::new(File::open(events.path())?), |event| {
+    for_each_event(BufReader::new(File::open(&events)?), |event| {
         built.extend(built_target(&event).and_then(label_key));
     })
     .map_err(io::Error::other)?;

@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\build\Info.fs" />
+    <Compile Include="..\generated\Info.fs" />
     <Compile Include="../Shared/Helpers.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>

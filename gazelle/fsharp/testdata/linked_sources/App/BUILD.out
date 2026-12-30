@@ -5,7 +5,7 @@ fsharp_binary(
     name = "App",
     # do not sort: F# compile order, dependencies first
     srcs = [
-        "//:build/Info.fs.compiled",
+        "//:generated/Info.fs.compiled",
         "//Shared:Helpers.fs.compiled",
         "Program.fs",
     ],

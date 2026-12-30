@@ -1,4 +1,4 @@
-Upstream: held (TypeStrong/TypeDoc)
+Upstream: TypeStrong/TypeDoc#3181, held (TypeStrong/TypeDoc)
 Why: Writes the path of a source file without a `package.json` relative to the working directory, as TypeDoc writes the other paths, so the JSON does not name the directory it was built in.
 
 --- dist/index.js

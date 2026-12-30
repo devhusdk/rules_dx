@@ -29,8 +29,8 @@ const (
 )
 
 var swiftKinds = map[string]rule.KindInfo{
-	LibraryKind:  common.LibraryKindInfo(modeAttr),
-	BinaryKind:   common.LibraryKindInfo(modeAttr),
+	LibraryKind:  common.LibraryKindInfo(modeAttr, packageAttr),
+	BinaryKind:   common.LibraryKindInfo(modeAttr, packageAttr),
 	TestKind:     testKindInfo(),
 	importKind:   {},
 	IOSAppKind:   appKindInfo,
@@ -41,11 +41,12 @@ var manifestName = regexp.MustCompile(`^Package(@swift-\d+(\.\d+){0,2})?\.swift$
 
 const (
 	modeAttr     = "language_mode"
+	packageAttr  = "package_name"
 	programsAttr = "programs"
 )
 
 func testKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo(modeAttr, programsAttr)
+	info := common.LibraryKindInfo(modeAttr, packageAttr, programsAttr)
 	info.ResolveAttrs[programsAttr] = true
 	return info
 }
@@ -149,19 +150,33 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	res := generateSources(args, kinds, rep)
 	_, targets, found := targetsAbove(args.Config, args.Rel)
 	for _, r := range res.Gen {
+		if r.Kind() != LibraryKind && r.Kind() != BinaryKind && r.Kind() != TestKind {
+			continue
+		}
 		switch {
-		case r.Kind() != LibraryKind && r.Kind() != BinaryKind && r.Kind() != TestKind:
 		case !found:
 			common.CarryAttr(args.File, r, modeAttr)
 		case targets.mode != "":
 			r.SetAttr(modeAttr, targets.mode)
+		}
+		if targets.name != "" {
+			r.SetAttr(packageAttr, targets.name)
+		} else {
+			common.CarryAttr(args.File, r, packageAttr)
 		}
 	}
 	return res
 }
 
 func generateSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	if dir, missing := unlockedPackages(args.Config, args.Rel); len(missing) > 0 {
+		common.NoticeSkippedFileOnce("swiftpm "+dir, path.Join(dir, manifestFile), fmt.Sprintf("depends on %s, which the root %s does not declare, so no target of this package is generated: add it to the root %s to build them", strings.Join(missing, ", "), manifestFile, manifestFile))
+		return language.GenerateResult{}
+	}
 	reportManifest(args, rep)
+	if isSnippetFolder(args) {
+		return generateSnippets(args, kinds, rep)
+	}
 	args, _, joined := targetFolders.Join(args, kinds, languageName, rep)
 	if !joined {
 		return language.GenerateResult{}
@@ -305,7 +320,7 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		}
 		common.SetOwnedAttr(r, old, "target_compatible_with", compatible, common.IsPlatformSelect)
 		module := ModuleName(target.name)
-		if r.Kind() == BinaryKind || r.Kind() == LibraryKind && module != ModuleName(r.Name()) {
+		if r.Kind() == BinaryKind || r.Kind() == TestKind || module != ModuleName(r.Name()) {
 			r.SetAttr("module_name", module)
 		}
 		if len(target.copts) > 0 {

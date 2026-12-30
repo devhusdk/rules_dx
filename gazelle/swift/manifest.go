@@ -49,6 +49,8 @@ type packageTargets struct {
 	roots    map[string]manifestTarget
 	computed []manifestTarget
 	mode     string
+	name     string
+	requires []string
 	err      error
 }
 
@@ -90,6 +92,8 @@ func targetsAbove(c *config.Config, rel string) (string, packageTargets, bool) {
 		declared := ParseManifest(content)
 		targets := locateTargets(c, dir, declared)
 		targets.mode = languageMode(content, len(declared) > 0)
+		targets.name = packageName(content)
+		targets.requires = requiredPackages(content)
 		return targets
 	}), true
 }
@@ -234,6 +238,58 @@ func manifestTokens(s string) []manifestToken {
 }
 
 func (t manifestToken) is(text string) bool { return !t.quoted && t.text == text }
+
+func packageName(content []byte) string {
+	tokens := manifestTokens(string(content))
+	for i := 0; i+1 < len(tokens); i++ {
+		if tokens[i].is("Package") && tokens[i+1].is("(") {
+			arguments, _ := callArguments(tokens, i+2)
+			name, _ := literalText(arguments["name"])
+			return name
+		}
+	}
+	return ""
+}
+
+func requiredPackages(content []byte) []string {
+	tokens := manifestTokens(string(content))
+	var identities []string
+	for i := 0; i+2 < len(tokens); i++ {
+		if !tokens[i].is(".") || !tokens[i+1].is("package") || !tokens[i+2].is("(") {
+			continue
+		}
+		arguments, end := callArguments(tokens, i+3)
+		i = end
+		id, _ := literalText(arguments["id"])
+		url, _ := literalText(arguments["url"])
+		switch {
+		case id != "":
+			identities = append(identities, strings.ToLower(id))
+		case url != "":
+			name := path.Base(strings.TrimSuffix(url, "/"))
+			identities = append(identities, strings.ToLower(strings.TrimSuffix(name, ".git")))
+		}
+	}
+	slices.Sort(identities)
+	return slices.Compact(identities)
+}
+
+func unlockedPackages(c *config.Config, rel string) (string, []string) {
+	dir, targets, found := targetsAbove(c, rel)
+	if !found || dir == "" {
+		return dir, nil
+	}
+	if locked, err := common.FindFile(c, path.Join(dir, common.LockName("swiftpm"))); locked || err != nil {
+		return dir, nil
+	}
+	rootDir, root, found := targetsAbove(c, "")
+	if !found || rootDir != "" {
+		return dir, nil
+	}
+	return dir, slices.DeleteFunc(slices.Clone(targets.requires), func(identity string) bool {
+		return slices.Contains(root.requires, identity)
+	})
+}
 
 func ParseManifest(content []byte) []manifestTarget {
 	tokens := manifestTokens(string(content))

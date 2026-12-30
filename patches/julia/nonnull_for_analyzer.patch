@@ -1,4 +1,4 @@
-Upstream: held (JuliaLang/julia)
+Upstream: JuliaLang/julia#63996, held (JuliaLang/julia)
 Why: Leaves `JL_NONNULL` empty outside the Clang static analyzer, like the other annotations in that header. With it, clang warned about each pointer in `julia.h` without a nullability annotation, over 1,000 times per file.
 --- a/src/support/analyzer_annotations.h
 +++ b/src/support/analyzer_annotations.h

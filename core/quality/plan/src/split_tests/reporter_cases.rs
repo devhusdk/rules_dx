@@ -200,7 +200,7 @@ fn a_made_config_names_the_dependencies_and_the_limits_of_the_run() {
         (
             PHPSTAN,
             &[
-                "maximumNumberOfProcesses: 1",
+                "maximumNumberOfProcesses: 0",
                 "tmpDir",
                 "dx-phpstan/scan",
                 "dx-phpstan/pkg",

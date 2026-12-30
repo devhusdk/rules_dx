@@ -3,6 +3,7 @@ load("@rules_dx//swift:defs.bzl", "swift_library")
 
 swift_library(
     name = "Alpha",
+    package_name = "other",
     srcs = ["Inner/Alpha.swift"],
     language_mode = "5",
     visibility = ["//visibility:public"],

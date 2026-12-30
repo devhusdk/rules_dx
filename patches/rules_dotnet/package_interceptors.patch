@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#679
 Why: a package turns on the interceptors of its source generator with a property in its build files, which were never read, so such a generator failed with CS9137.
 
 --- a/dotnet/private/common.bzl

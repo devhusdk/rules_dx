@@ -151,6 +151,18 @@ single_version_override(
 )
 
 single_version_override(
+    module_name = "libexpat",
+    patch_strip = 1,
+    patches = ["//patches:libexpat/export_license.patch"],
+)
+
+single_version_override(
+    module_name = "zopfli",
+    patch_strip = 1,
+    patches = ["//patches:zopfli/export_license.patch"],
+)
+
+single_version_override(
     module_name = "zstd",
     patch_strip = 1,
     patches = ["//patches:zstd/clang_cl_unused_functions.patch"],
@@ -330,6 +342,13 @@ single_version_override(
     version = "2.5.2",
 )
 
+# floor: equals tested; dev only, the aapt2 source build links expat and libpng
+bazel_dep(name = "libexpat", version = "2.9.0", dev_dependency = True)
+bazel_dep(name = "libpng", version = "1.6.59.bcr.2", dev_dependency = True)
+
+# floor: equals tested; dev only, the zipalign source build links zopfli
+bazel_dep(name = "zopfli", version = "1.0.3.bcr.2", dev_dependency = True)
+
 # floor: equals tested; dev only, the kcov source build links libdw and libelf
 bazel_dep(name = "elfutils", version = "0.195.bcr.1", dev_dependency = True)
 single_version_override(
@@ -381,6 +400,7 @@ single_version_override(
         "//patches:rules_go/nogo_from_rules_dx.patch",
         "//patches:rules_go/extensions_bzl_library.patch",
         "//patches:rules_go/test_embed_archive_label.patch",
+        "//patches:rules_go/packages_driver_main_packages.patch",
     ],
     version = "0.66.0",
 )
@@ -2322,6 +2342,7 @@ dx_pins.archive(
         "//patches:rules_julia/data_runfiles.patch",
         "//patches:rules_julia/cross_image.patch",
         "//patches:rules_julia/named_tree.patch",
+        "//patches:rules_julia/fastbuild_check_bounds.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2356,6 +2377,7 @@ dx_pins.archive(
         "//patches/rules_cuda:configuration_free_debug_info.patch",
         "//patches/rules_cuda:windows_component_dlls.patch",
         "//patches/rules_cuda:profiler_api_component.patch",
+        "//patches/rules_cuda:msvc_path_map.patch",
     ],
     pins = "//cuda:pins.json",
     starlark = "cuda/BUILD.bazel",
@@ -3037,6 +3059,15 @@ use_repo(
     "zig_app_xxhash",
 )
 
+aosp_sources_repo = use_repo_rule("//android/private/aosp:sources.bzl", "aosp_sources_repo")
+
+aosp_sources_repo(
+    name = "dx_aosp",
+    build = "//android/private/aosp:aosp.BUILD",
+    dev_dependency = True,
+    pins = "//android/private/aosp:pins.json",
+)
+
 ruby = use_extension("//ruby:extensions.bzl", "ruby")
 ruby.lock(
     name = "dx_rubocop",
@@ -3083,6 +3114,7 @@ single_version_override(
         "//patches:rules_swift/module_map_output_root.patch",
         "//patches:rules_swift/windows_unused_files.patch",
         "//patches:rules_swift/configuration_free_outputs.patch",
+        "//patches:rules_swift/binary_top_level_code.patch",
         "//patches:rules_swift/windows_response_file_quoting.patch",
         "//patches:rules_swift/linux_link_deps_runtime_root.patch",
         "//patches:rules_swift/xcode_swift_tools.patch",
@@ -3246,6 +3278,7 @@ single_version_override(
         "//patches:rules_flutter/pub_command_of_rules_dx.patch",
         "//patches:rules_flutter/windows_arm64_host.patch",
         "//patches:rules_flutter/macro_labels.patch",
+        "//patches:rules_flutter/runner_compatibility.patch",
     ],
     version = "0.4.1",
 )

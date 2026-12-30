@@ -264,16 +264,15 @@ scala_hosted_quality_tool(
 
 quality_tool_analysis_tests(
     name = "quality_tool_analysis",
-    helper = ":probe_helper",
     own = {
-        "scala_own_helper": ":probe_scala_helper",
-        "scala_own_hosted_tool": ":probe_scala_hosted_tool",
-        "scala_own_tool": ":probe_tool",
+        "own_helper": ":probe_scala_helper",
+        "own_hosted_tool": ":probe_scala_hosted_tool",
+        "own_tool": ":probe_tool",
     },
     shared = {
-        "scala_shared_helper": ":probe_helper",
-        "scala_shared_hosted_tool": ":probe_hosted_tool",
-        "scala_shared_tool": ":probe_shared_tool",
+        "shared_helper": ":probe_helper",
+        "shared_hosted_tool": ":probe_hosted_tool",
+        "shared_tool": ":probe_shared_tool",
     },
     tool = ":probe_tool",
 )

@@ -27,6 +27,7 @@ rust_test(
         "DX_LLVM_SYMBOLIZER": "$(rootpath @llvm//tools:llvm-symbolizer)",
     },
     tags = ["no-coverage"],
+    # Why: reads a dSYM bundle of a Mach-O fixture, which needs a macOS toolchain; macOS is unverified.
     target_compatible_with = ["@platforms//os:macos"],
     deps = [
         ":dx_symbols",
@@ -57,7 +58,6 @@ rust_test(
         "DX_OTHER_PDB_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:other_pdb_symbols)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:windows"],
     deps = [
         ":dx_symbols",
         "//cli/test_scratch:dx_test_scratch",
@@ -95,7 +95,6 @@ rust_test(
         "DX_OTHER_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:other_symbols)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":dx_symbols",
         "//cli/test_scratch:dx_test_scratch",

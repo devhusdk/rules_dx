@@ -5,6 +5,7 @@ load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "except_on")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH", "JuliaInfo")
+load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH")
 
 visibility(["//julia/tests", "//julia/tests/fixtures/hello"])
 
@@ -107,7 +108,8 @@ def julia_cross_build_tests(name, library, standalone):
     for platform, (not_precompiled_test, no_image_test) in _CROSS_TESTS.items():
         shared = {
             "size": "small",
-            "target_compatible_with": except_on([Label("//core/platforms:" + platform)]) + JULIA_COMPATIBLE_WITH,
+            # Why: the target platform itself is no cross build, and its toolchain needs a Linux host while its libraries are unpublished.
+            "target_compatible_with": except_on([Label("//core/platforms:" + platform)]) + JULIA_COMPATIBLE_WITH + SOURCE_EXEC_COMPATIBLE_WITH[platform],
             "testonly": True,
         }
         not_precompiled_test(

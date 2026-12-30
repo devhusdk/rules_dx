@@ -172,8 +172,10 @@ SDK_HOSTS = {
     "windows_x86_64": "windows_x86_64",
 }
 
+# Why: Google publishes SDK command line tools for these hosts only.
 PLATFORM_CONSTRAINTS = {host: platform_constraints(host) for host in SDK_HOSTS}
 
+# Why: the complement of SDK_HOSTS, the hosts Google publishes SDK command line tools for.
 SDK_UNSUPPORTED_HOSTS = {host: platform_constraints(host) for host in HOST_PLATFORMS if host not in SDK_HOSTS}
 
 HUB_NAME = "dx_android_sdk"

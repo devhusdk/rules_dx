@@ -2516,6 +2516,7 @@ dx_pins.archive(
         "//patches:rules_ruby/gem_install_platform.patch",
         "//patches:rules_ruby/cross_compile_native_gems.patch",
         "//patches:rules_ruby/windows_arm64_pkg_config.patch",
+        "//patches:rules_ruby/ruby_file_of_the_archive.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -3969,6 +3970,7 @@ single_version_override(
         "//patches:aspect_rules_ts/exec_platform_os.patch",
         "//patches:aspect_rules_ts/validator_options_file.patch",
         "//patches:aspect_rules_ts/tsconfig_dict_extends.patch",
+        "//patches:aspect_rules_ts/json_worker.patch",
     ],
     version = "3.10.1",
 )

@@ -122,12 +122,7 @@ const expanded = (args) =>
 			: [arg];
 	});
 
-function answer(compile, [stdoutFlag, stdout, statusFlag, status, ...args]) {
-	if (stdoutFlag !== "--stdout" || statusFlag !== "--exit-code-out") {
-		throw new Error(
-			"tsc_serve: expected --stdout <file> --exit-code-out <file>",
-		);
-	}
+function run(compile, args) {
 	const out = capture(process.stdout);
 	const err = capture(process.stderr);
 	let code;
@@ -137,12 +132,23 @@ function answer(compile, [stdoutFlag, stdout, statusFlag, status, ...args]) {
 		process.stderr.write(format("%s\n", error.stack ?? error));
 		code = 1;
 	}
-	const output = out();
-	const errors = err().toString("utf8");
+	return { code, stdout: out(), stderr: err().toString("utf8") };
+}
+
+function answer(compile, request) {
+	if (request[0] !== "--stdout") {
+		const { code, stdout, stderr } = run(compile, expanded(request));
+		return { exitCode: code, output: stdout.toString("utf8") + stderr };
+	}
+	const [, stdout, statusFlag, status, ...args] = request;
+	if (statusFlag !== "--exit-code-out") {
+		throw new Error("tsc_serve: expected --exit-code-out <file>");
+	}
+	const result = run(compile, args);
 	const execroot = process.env.JS_BINARY__EXECROOT;
-	writeFileSync(resolve(execroot, stdout), output);
-	writeFileSync(resolve(execroot, status), String(code));
-	return errors;
+	writeFileSync(resolve(execroot, stdout), result.stdout);
+	writeFileSync(resolve(execroot, status), String(result.code));
+	return { exitCode: 0, output: result.stderr };
 }
 
 const bound = () => {
@@ -158,19 +164,19 @@ export async function serve(compile) {
 	if (!persists()) {
 		const request = expanded(args);
 		if (request[0] === "--stdout") {
-			process.stderr.write(answer(compile, request));
+			process.stderr.write(answer(compile, request).output);
 		} else {
-			process.exitCode = compile(args);
+			process.exitCode = compile(request);
 		}
 		return;
 	}
 	const reply = process.stdout.write.bind(process.stdout);
 	for await (const line of createInterface({ input: process.stdin })) {
 		const { arguments: request, requestId = 0 } = JSON.parse(line);
-		let exitCode = 0;
+		let exitCode;
 		let output;
 		try {
-			output = answer(compile, request);
+			({ exitCode, output } = answer(compile, request));
 		} catch (error) {
 			exitCode = 1;
 			output = error.stack;

@@ -89,7 +89,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		t := *s.Tests
 		if t.IsSource == nil {
 			t.IsSource = func(name string) bool {
-				return isSource(name) && (isTest(name) && !helpers.in(name) || helpers.declared[name])
+				return isSource(name) && (isTest(name) && !helpers.in(name) || helpers.declared[name] || helpers.removed(name))
 			}
 		}
 		if s.TestClass {

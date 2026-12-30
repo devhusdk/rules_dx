@@ -73,23 +73,29 @@ def _own_tool_impl(env, target):
 
 _own_tool_test = target_test(_own_tool_impl)
 
-def quality_tool_analysis_tests(name, tool, helper, shared, own):
+def quality_tool_analysis_tests(name, tool, shared, own):
     """Declares the suite name of tests that subjects with settings of their language share the wrappers of a plain subject.
 
     Args:
         name: Name of the suite.
         tool: The dx_quality_tool that a pure Go subject shares.
-        helper: The check_helper that a Python check shares.
         shared: The wrappers that subjects of every Scala version share, by test name.
         own: The wrappers that each Scala version has a build of, by test name.
+
+    A Python check shares the wrappers of both shared and own.
     """
+    wrappers = shared | own
     subjects = {
-        "any_dep_group": (_python_subjects, helper, {}),
-        "one_dep_group": (_python_subjects, helper, {"dep_group": "probe"}),
         "pure_go": (_go_subjects, tool, {}),
     } | {
         test: (_scala_subjects, wrapper, {})
-        for test, wrapper in (shared | own).items()
+        for test, wrapper in wrappers.items()
+    } | {
+        "any_dep_group_" + test: (_python_subjects, wrapper, {})
+        for test, wrapper in wrappers.items()
+    } | {
+        "one_dep_group_" + test: (_python_subjects, wrapper, {"dep_group": "probe"})
+        for test, wrapper in wrappers.items()
     }
     for subject, (subjects_rule, wrapper, attrs) in subjects.items():
         subjects_rule(

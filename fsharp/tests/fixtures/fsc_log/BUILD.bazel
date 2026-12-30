@@ -1,5 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:platform_key.bzl", "except_on")
 load("@rules_dx//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("@rules_dx//core/testing:defs.bzl", "starlark_test")
 load("@rules_dx//dotnet/tests:fsc_logs.bzl", "fsc_logs")
@@ -12,25 +11,21 @@ package(default_testonly = True)
 fsc_logs(
     name = "unused_logs",
     dep = ":fsc_log",
-    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 fsc_logs(
     name = "matrix_logs",
     dep = ":fsc_matrix",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 fsc_logs(
     name = "nullness_logs",
     dep = ":fsc_nullness",
-    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 fsc_logs(
     name = "signed_logs",
     dep = ":fsc_signed",
-    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 starlark_test(
@@ -41,13 +36,11 @@ file {framework}.log
 field key_and_resources=--keyfile:fsharp/tests/fixtures/fsc_log/public.snk --resource:fsharp/tests/fixtures/fsc_log/greeting.txt""".format(framework = DOTNET_FRAMEWORK),
     mode = "analysis",
     subjects = [":signed_logs"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 rebuilt_identical_test(
     name = "fsc_logs_identical_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     targets = [":unused_logs"],
 )
 
@@ -67,7 +60,6 @@ rust_test(
         "DX_FSC_SIGNED_LOG": "$(rootpath :signed_logs)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["@rules_dx//tools/testing:dx_testing"],
 )
 

@@ -39,6 +39,7 @@ mod tests {
             .expect("spawn cosign")
     }
 
+    #[cfg(not(windows))]
     fn trusting_cosign(scratch: &Path) -> PathBuf {
         let wrapper = scratch.join("cosign-fixture-trust");
         let mut exports = String::new();
@@ -48,6 +49,22 @@ mod tests {
         let script = format!(
             "#!/bin/sh\n{exports}exec '{}' \"$@\" --certificate-chain '{}' --insecure-ignore-tlog --insecure-ignore-sct\n",
             cosign(),
+            fixture("ca.pem").display()
+        );
+        dx_testing::executable_script(&wrapper, &script);
+        wrapper
+    }
+
+    #[cfg(windows)]
+    fn trusting_cosign(scratch: &Path) -> PathBuf {
+        let wrapper = scratch.join("cosign-fixture-trust.cmd");
+        let mut exports = String::new();
+        for (key, value) in dx_testing::hermetic_vars(scratch) {
+            writeln!(exports, "set \"{key}={}\"", value.display()).expect("write to string");
+        }
+        let script = format!(
+            "@echo off\n{exports}\"{}\" %* --certificate-chain \"{}\" --insecure-ignore-tlog --insecure-ignore-sct\n",
+            cosign().replace('/', "\\"),
             fixture("ca.pem").display()
         );
         dx_testing::executable_script(&wrapper, &script);

@@ -44,8 +44,8 @@ _fake_cc_toolchain_config = rule(
         "include_directories": attr.string_list(doc = "Builtin include directories to report."),
         "target": attr.string(doc = "Target system name to report.", mandatory = True),
         "tool": attr.string(doc = "Path reported for every tool.", mandatory = True),
-        "tool_file": attr.label(doc = "A built file reported as the C, C++ and archiver tool instead.", allow_single_file = True, cfg = "exec"),
-        "cpp_tool_file": attr.label(doc = "A built file reported as the C++ tool, which leaves tool_file to parse headers as well as compile C.", allow_single_file = True, cfg = "exec"),
+        "tool_file": attr.label(doc = "A built file reported as the C, C++ and archiver tool instead.", allow_single_file = True),
+        "cpp_tool_file": attr.label(doc = "A built file reported as the C++ tool, which leaves tool_file to parse headers as well as compile C.", allow_single_file = True),
     },
 )
 

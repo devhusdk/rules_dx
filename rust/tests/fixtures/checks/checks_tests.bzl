@@ -15,6 +15,7 @@ _SHARDS = {"format": ["rust"], "lint": ["rust", "text"], "typecheck": ["rust"]}
 
 _KINDS = ["format", "lint", "typecheck"]
 
+# Why: a constraint nothing satisfies, to check that the generated targets copy it.
 _NOWHERE = [str(Label("@platforms//:incompatible"))]
 
 def _tagged(owner, tag):

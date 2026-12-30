@@ -59,6 +59,7 @@ fn latexindent_gets_a_c_locale_and_a_par_directory_only_on_windows() {
             par,
             "{os:?}"
         );
+        assert_eq!(!tool_env::lock("latexindent", os).is_empty(), par, "{os:?}");
     }
 }
 

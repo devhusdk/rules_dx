@@ -129,6 +129,33 @@ func railsFilesExpr(patterns []string) build.Expr {
 	return &build.BinaryExpr{X: rule.ExprFromValue(named), Op: "+", Y: glob}
 }
 
+type railsData struct{ generated build.Expr }
+
+func (d railsData) BzlExpr() build.Expr { return d.generated }
+
+func (d railsData) Merge(existing build.Expr) build.Expr {
+	if existing != nil && !isRailsFiles(existing) {
+		return existing
+	}
+	return d.generated
+}
+
+func setRailsData(r, old *rule.Rule, generated build.Expr, any bool) {
+	if old != nil && old.Attr("data") != nil {
+		switch {
+		case old.ShouldKeep() || common.KeptAttr(old, "data") || isRailsFiles(old.Attr("data")):
+			if !old.ShouldKeep() && !common.KeptAttr(old, "data") {
+				old.DelAttr("data")
+			}
+		case !any:
+			generated, any = old.Attr("data"), true
+		}
+	}
+	if any {
+		r.SetAttr("data", railsData{generated})
+	}
+}
+
 func isRailsNames(value build.Expr) bool {
 	list, ok := value.(*build.ListExpr)
 	return ok && !slices.ContainsFunc(list.List, func(entry build.Expr) bool {
@@ -178,7 +205,7 @@ func generateRails(args language.GenerateArgs, rep common.Reporter) language.Gen
 		old = common.ExistingRule(args.File, LibraryKind, railsLibraryName)
 	}
 	common.SetOwnedAttr(library, old, "srcs", railsFilesExpr(files.sources), isRailsFiles)
-	common.SetOwnedAttr(library, old, "data", railsFilesExpr(files.data), isRailsFiles)
+	setRailsData(library, old, railsFilesExpr(files.data), len(files.data) > 0)
 	library.SetAttr("deps", []string{gems})
 	library.SetAttr("visibility", []string{"//visibility:public"})
 

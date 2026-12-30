@@ -164,6 +164,7 @@ def release_cells(name, cells = RELEASE_MATRIX, app = "//cli/cli:dx", pdb = "//c
         )
     native.filegroup(
         name = name + "_unsupported",
+        # Why: stands for a host that no release cell covers.
         target_compatible_with = ["@platforms//:incompatible"],
     )
     native.alias(

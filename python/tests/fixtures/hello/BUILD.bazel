@@ -23,6 +23,7 @@ python_library(
     name = "incompatible_lib",
     srcs = ["hello.py"],
     imports = ["."],
+    # Why: incompatible on purpose, to test that it is skipped.
     target_compatible_with = ["@platforms//:incompatible"],
 )
 
@@ -66,6 +67,7 @@ python_test(
     dep_group = "hello",
     flaky = True,
     imports = ["."],
+    # Why: never built: it declares flaky = True so the attribute tests can read it.
     target_compatible_with = ["@platforms//:incompatible"],
     deps = [
         "@dx_pypi_fixtures//coverage",

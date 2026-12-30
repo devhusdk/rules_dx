@@ -1,0 +1,28 @@
+Upstream: held (hermeticbuild/rules_zig)
+Why: Zig writes the time of the build to PE headers, and the GUID and times of a PDB that the rules do not output, so two builds give different bytes
+diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
+index faba682..8adb396 100644
+--- a/zig/private/common/zig_build.bzl
++++ b/zig/private/common/zig_build.bzl
+@@ -729,6 +729,11 @@ def zig_build_impl(ctx, *, kind):
+         # Compile for the C runtime that supplies process startup.
+         args.add("-lc")
+ 
++    # The PDB is no output of these rules, so stripping loses nothing that the
++    # binary could use, and its GUID and times differ between two builds.
++    if settings.strip_link and zigtargetinfo.triple.os == "windows" and kind != "zig_static_library":
++        link_args.add("-fstrip")
++
+     # The C/C++ link gets compiler-rt from a separate object when enabled.
+     if build_object or ctx.attr.compiler_runtime == "exclude":
+         link_args.add("-fno-compiler-rt")
+@@ -871,6 +876,9 @@ def zig_build_impl(ctx, *, kind):
+         } | (
+             # Clang takes the compilation directory of C sources from PWD.
+             {"PWD": exec_root} if exec_root else {}
++        ) | (
++            # Zig writes the time of the build to a PE header.
++            {"SOURCE_DATE_EPOCH": "0"} if zigtargetinfo.triple.os == "windows" else {}
+         ),
+     ) | zig_exec_group_action_kwargs()
+ 

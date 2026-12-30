@@ -1942,6 +1942,7 @@ dx_pins.archive(
         "//patches:rules_zig/test_root_zigopts.patch",
         "//patches:rules_zig/module_as_test_root.patch",
         "//patches:rules_zig/csrcs_headers.patch",
+        "//patches:rules_zig/pe_reproducible.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",

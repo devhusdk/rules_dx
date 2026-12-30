@@ -148,8 +148,17 @@ def clang_syntax_argv(argv, src, identity):
         out += ["-fno-diagnostics-show-caret", "-fdiagnostics-color=never"]
     return struct(argv = out, error = "")
 
-def _config_flag(config, disabled_checks):
-    return (["--config-file=" + config] if config else []) + (["--checks=" + ",".join(["-" + check for check in disabled_checks])] if disabled_checks else []) + ["--header-filter=", "--use-color=false"]
+def _regex_literal(path):
+    return "".join(["[/\\\\]" if c == "/" else (c if c.isalnum() or c in "_-" else "\\" + c) for c in path.elems()])
+
+def _header_filter(headers):
+    """Returns the clang-tidy regex that matches the headers the target owns, or "" for none, which reports no header."""
+    if not headers:
+        return ""
+    return "^([.][/\\\\])?(" + "|".join([_regex_literal(path) for path in headers]) + ")$"
+
+def _config_flag(config, disabled_checks, headers = []):
+    return (["--config-file=" + config] if config else []) + (["--checks=" + ",".join(["-" + check for check in disabled_checks])] if disabled_checks else []) + ["--header-filter=" + _header_filter(headers), "--use-color=false"]
 
 _MSVC_TIDY_UNSUPPORTED = {
     "Yc": "precompiled headers",
@@ -208,7 +217,7 @@ def cuda_include_dirs(includes, header_paths):
         if not include.startswith("bazel-out/") or any([path.startswith(include + "/") for path in header_paths])
     ]
 
-def _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks):
+def _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks, headers):
     rewritten = clang_syntax_argv(argv, src, identity)
     if rewritten.error != "":
         return rewritten
@@ -242,7 +251,7 @@ def _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks):
             imsvc.append("/X")
 
     disabled = disabled_checks + [check for check in _MSVC_TIDY_DANGLING_INCLUDE_NAME_CHECKS if check not in disabled_checks]
-    return struct(argv = [tidy] + _config_flag(config, disabled) + [src, "--", "--driver-mode=cl"] + target + imsvc + flags, error = "")
+    return struct(argv = [tidy] + _config_flag(config, disabled, headers) + [src, "--", "--driver-mode=cl"] + target + imsvc + flags, error = "")
 
 def _resource_dir_flags(flags, resource_dir):
     """Returns the flag that names clang-tidy's own headers, or nothing if the flags already name a resource dir."""
@@ -250,10 +259,10 @@ def _resource_dir_flags(flags, resource_dir):
         return ["-resource-dir=" + resource_dir]
     return []
 
-def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_dir = "", disabled_checks = []):
+def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_dir = "", disabled_checks = [], headers = []):
     """Projects a compile command line into a clang-tidy command line."""
     if identity.driver == "msvc":
-        return _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks)
+        return _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks, headers)
     rewritten = clang_syntax_argv(argv, src, identity)
     if rewritten.error != "":
         return rewritten
@@ -270,9 +279,9 @@ def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_d
         flags.append(arg)
     if identity.family == "gcc":
         flags.append("-Wno-unknown-warning-option")
-    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--"] + flags + _resource_dir_flags(flags, resource_dir), error = "")
+    return struct(argv = [tidy] + _config_flag(config, disabled_checks, headers) + [src, "--"] + flags + _resource_dir_flags(flags, resource_dir), error = "")
 
-def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_version = "", disabled_checks = [], resource_dir = ""):
+def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_version = "", disabled_checks = [], resource_dir = "", headers = []):
     """Projects an nvcc compile command line into a clang-tidy command line (`-x cuda`)."""
     argv = nvcc_argv(argv)
     if len(argv) == 0 or argv[0].replace("\\", "/").rpartition("/")[2] not in ["nvcc", "nvcc.exe"]:
@@ -328,7 +337,7 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_versio
             i += 1
         elif arg in ["-o", "-MF", "-MT", "-arch", "-code", "-gencode", "--output-file"] and i < len(argv):
             i += 1
-    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--"] + flags + _resource_dir_flags(flags, resource_dir), error = "", unsupported = "")
+    return struct(argv = [tidy] + _config_flag(config, disabled_checks, headers) + [src, "--"] + flags + _resource_dir_flags(flags, resource_dir), error = "", unsupported = "")
 
 def _failing_tidy(ctx, log, src, error):
     ctx.actions.run(
@@ -349,7 +358,7 @@ def _syntax_command(replay):
 
 def _tidy_command(replay):
     """Returns the clang-tidy command line of one ClangTidy replay."""
-    return clang_tidy_argv(replay.tidy, replay.action.argv, replay.src, replay.identity, replay.config, replay.env, replay.resource_dir, replay.disabled_checks).argv
+    return clang_tidy_argv(replay.tidy, replay.action.argv, replay.src, replay.identity, replay.config, replay.env, replay.resource_dir, replay.disabled_checks, replay.headers).argv
 
 def _replay_args(ctx, command, replay):
     """Returns args that keep the replayed action and build its command line on each expansion."""
@@ -661,6 +670,11 @@ def _clang_syntax_impl(target, ctx):
             tidy_disabled = profile.disabled_checks
     else:
         tidy_error = "clang_syntax: %s has no clang_tidy config; bind a dx_tool_config(tool = \"clang_tidy\") or a policy with the dx base" % target.label
+    owned_headers = [
+        f.path
+        for f in getattr(ctx.rule.files, "hdrs", []) + getattr(ctx.rule.files, "srcs", []) + getattr(ctx.rule.files, "textual_hdrs", [])
+        if f.is_source and is_workspace_file(f) and f.extension in _HEADER_EXTENSIONS + TEXTUAL_EXTENSIONS + ["cuh"]
+    ]
     compiles = []
     envs = []
     inputs = []
@@ -698,7 +712,7 @@ def _clang_syntax_impl(target, ctx):
             if i not in cuda_keep or tidy_error:
                 continue
             src = nvcc_syntax_source(list(argv))
-            tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, tidy_config, cuda_includes, cuda_sdk_version, tidy_disabled, tidy_resources.path)
+            tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, tidy_config, cuda_includes, cuda_sdk_version, tidy_disabled, tidy_resources.path, owned_headers)
             if tidy_argv.unsupported:
                 tidy_unsupported = tidy_argv.unsupported
                 continue
@@ -753,7 +767,7 @@ def _clang_syntax_impl(target, ctx):
         )
         if not tidy_error and src.rpartition(".")[2] not in _ASSEMBLY_EXTENSIONS:
             tidy_replay = c_headers.get(src, action) if _parses_header(action) else action
-            tidy_argv = clang_tidy_argv(tidy.path, list(tidy_replay.argv), src, identity, tidy_config, base_env, tidy_resources.path, tidy_disabled)
+            tidy_argv = clang_tidy_argv(tidy.path, list(tidy_replay.argv), src, identity, tidy_config, base_env, tidy_resources.path, tidy_disabled, owned_headers)
             tidy_log = ctx.actions.declare_file("dx_clang_tidy/%s.log" % stem)
             if tidy_argv.error != "":
                 _failing_tidy(ctx, tidy_log, src, tidy_argv.error)
@@ -773,6 +787,7 @@ def _clang_syntax_impl(target, ctx):
                         env = base_env,
                         resource_dir = tidy_resources.path,
                         disabled_checks = tidy_disabled,
+                        headers = owned_headers,
                     ))],
                     inputs = tidy_action_inputs,
                     outputs = [tidy_log],

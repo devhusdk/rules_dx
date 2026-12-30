@@ -37,6 +37,8 @@ fn run() -> io::Result<ExitCode> {
         }
     }
     fs::write(variable("DX_LOG")?, log)?;
-    let code = variable("DX_EXIT")?.parse::<u8>().map_err(io::Error::other)?;
+    let code = variable("DX_EXIT")?
+        .parse::<u8>()
+        .map_err(io::Error::other)?;
     Ok(ExitCode::from(code))
 }

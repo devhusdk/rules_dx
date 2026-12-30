@@ -189,6 +189,24 @@ func Excluded(c *config.Config, name string) bool {
 	return leftOutByCompiler(c, name)
 }
 
+func excludedBelow(c *config.Config, dir string) func(name string) bool {
+	var declared [][][]string
+	for ancestor := range Ancestors(dir) {
+		file := BuildFile(c, ancestor)
+		if file == nil {
+			continue
+		}
+		for _, d := range file.Directives {
+			if d.Key == "exclude" {
+				declared = append(declared, globSegments(path.Join(ancestor, d.Value)+"/**"))
+			}
+		}
+	}
+	return func(name string) bool {
+		return Excluded(c, name) || slices.ContainsFunc(declared, func(pattern [][]string) bool { return matchesSegments(pattern, name) })
+	}
+}
+
 func expandBraces(pattern string) []string {
 	open := strings.IndexByte(pattern, '{')
 	if open < 0 {

@@ -1,7 +1,13 @@
 use alloc::collections::BTreeSet;
 use std::path::Path;
 
+use dx_lock::Error;
+
 use crate::evaluate::{Evaluation, Item, Items};
+use crate::{is_project, joined, key, names};
+
+const OUTPUT: [&str; 2] = ["bin", "obj"];
+const SOURCE: &str = ".cs";
 
 pub(crate) const RESX: &str = ".resx";
 
@@ -44,6 +50,38 @@ pub(crate) fn copied(project: &Path, items: &Items) -> Copied {
     }
     found.kept.sort();
     found
+}
+
+pub(crate) fn removed(project: &Path, items: &Items) -> Result<Vec<String>, Error> {
+    let compiled: BTreeSet<String> = items
+        .compile
+        .iter()
+        .map(|item| key(&slashed(&item.identity)))
+        .collect();
+    let mut found = Vec::new();
+    let mut pending = vec![String::new()];
+    while let Some(dir) = pending.pop() {
+        let listed = names(project, &dir)?;
+        if !dir.is_empty() && listed.iter().any(|name| is_project(name)) {
+            continue;
+        }
+        for name in listed {
+            let path = joined(&dir, &name);
+            if project
+                .join(&path)
+                .symlink_metadata()
+                .is_ok_and(|one| one.is_dir())
+            {
+                if !name.starts_with('.') && !OUTPUT.contains(&key(&name).as_str()) {
+                    pending.push(path);
+                }
+            } else if key(&name).ends_with(SOURCE) && !compiled.contains(&key(&path)) {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
 }
 
 fn is_identifier(name: &str) -> bool {

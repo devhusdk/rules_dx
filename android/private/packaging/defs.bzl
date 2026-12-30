@@ -4,8 +4,7 @@ load("@rules_android//providers:providers.bzl", "AndroidBundleInfo", "ApkInfo")
 load("@rules_android//rules:rules.bzl", "android_binary")
 load("@rules_android//rules/android_application:android_application_rule.bzl", "android_application")
 load("@rules_java//java/common:java_common.bzl", "java_common")
-load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
-load("//android/private/library:sdk_api.bzl", "SDK_TOOLCHAIN_TYPE")
+load("//android/private/library:sdk_api.bzl", "SDK_HOST_COMPATIBLE_WITH", "SDK_TOOLCHAIN_TYPE")
 load("//android/private/platforms:defs.bzl", "api_floor")
 load("//android/private/sdk:repos.bzl", "BUILD_TOOLS", "SDK_PLATFORM")
 load("//cli/launcher:defs.bzl", "RUNTIME_LAUNCHER_ATTRS", "runtime_launcher")
@@ -183,7 +182,7 @@ def android_apk(
     version_code = 1 if version_code == None else version_code
     manifest_values = dict(kwargs.pop("manifest_values", None) or {}, applicationId = app_id)
     testonly = kwargs.get("testonly", False)
-    compatible = kwargs.pop("target_compatible_with", []) + SDK_COMPATIBLE_WITH
+    compatible = kwargs.pop("target_compatible_with", []) + SDK_HOST_COMPATIBLE_WITH
     inner = ":" + name + "_bin"
     abis = abis_for_platforms(platforms)
     package = custom_package if custom_package != "" else app_id
@@ -555,6 +554,6 @@ def android_apk_set(name, aab, device_spec, target_compatible_with = [], **kwarg
         name = name,
         aab = aab,
         device_spec = device_spec,
-        target_compatible_with = target_compatible_with + SDK_COMPATIBLE_WITH,
+        target_compatible_with = target_compatible_with + SDK_HOST_COMPATIBLE_WITH,
         **kwargs,
     )

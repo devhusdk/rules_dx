@@ -5,7 +5,7 @@ load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "ap
 load("//android/private/packaging:validate.bzl", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 load("//android/private/sdk:app_sdk.bzl", "app_sdk_substitutions", "newest_build_tools")
 load("//android/private/sdk:ndk_repo.bzl", "NDK_RUNTIME_LIBS", "ndk_kept", "ndk_toolchain_build")
-load("//android/private/sdk:repos.bzl", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
+load("//android/private/sdk:repos.bzl", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "own_host", "package_repositories", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
 
@@ -242,7 +242,7 @@ def _android_checks():
         "hosts sharing an ndk repository share its layout",
         [
             host
-            for host, owner in SDK_HOSTS.items()
+            for host, owner in {host: own_host(host) for host in SDK_HOSTS}.items()
             if (NDK_ARTIFACTS[host], NDK_PREBUILT[host], NDK_RUNTIME_LIBS[host], NDK_TOOL_SUFFIX[host]) !=
                (NDK_ARTIFACTS[owner], NDK_PREBUILT[owner], NDK_RUNTIME_LIBS[owner], NDK_TOOL_SUFFIX[owner])
         ],
@@ -377,7 +377,7 @@ def _android_checks():
     checks.append(expect_equal("app sdk leveled dirs", [entry.dest for entry in leveled], ["build-tools/" + BUILD_TOOLS, "platforms/android-33", "platform-tools"]))
     checks.append(expect_equal("app sdk leveled platform archive", leveled[1].artifact.archive, PLATFORM_ARTIFACTS[33].archive))
     checks.append(expect_equal("app sdk disabled", app_sdk_layout(_request(enabled = False), "linux_x86_64"), []))
-    checks.append(expect_equal("app sdk linux arm64", app_sdk_layout(_request(api_level = 0), "linux_arm64"), []))
+    checks.append(expect_equal("app sdk linux arm64 borrows the x86_64 archives", app_sdk_layout(_request(api_level = 0), "linux_arm64"), pinned))
     checks.append(expect_equal("app sdk substitutions", app_sdk_substitutions(33, BUILD_TOOLS), {
         "__api_levels__": '"33"',
         "__build_tools_directory__": BUILD_TOOLS,

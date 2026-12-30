@@ -302,8 +302,9 @@ leaves PHP files alone. Add a `.prettierrc` to format them with prettier anyway.
 
 `phpstan` checks a target against the signatures and PHPDoc of its `deps`, not
 their function bodies. An edit inside a function body rechecks only the targets
-that list the file in `srcs`. Traits, classes that extend `*Migration`, and
-functions that call `func_get_args` or `define` keep their bodies. A
+that list the file in `srcs`. Traits, classes that extend `*Migration`, `casts`
+methods, and functions that call `func_get_args`, `define` or `cancelled` keep
+their bodies. A
 `bootstrapFiles` entry or extension that reads another target's source file
 needs that file in `srcs`.
 

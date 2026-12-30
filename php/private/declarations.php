@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 const BODY_CALLS = [
+    "cancelled",
     "class_alias",
     "define",
     "func_get_arg",
@@ -85,8 +86,16 @@ function mattersToOthers(array $tokens, int $at): bool
 }
 
 /** @param list<PhpToken> $tokens */
-function declaresForOthers(array $tokens, int $open, int $close): bool
-{
+function declaresForOthers(
+    array $tokens,
+    int $keyword,
+    int $open,
+    int $close,
+): bool {
+    $name = $tokens[nextSignificant($tokens, $keyword)]->text;
+    if (strtolower($name) === "casts") {
+        return true;
+    }
     for ($at = $open + 1; $at < $close; $at++) {
         if (mattersToOthers($tokens, $at)) {
             return true;
@@ -125,7 +134,7 @@ function functionAt(array $tokens, int $at): array
     if ($close === null) {
         return [$tokens[$at]->text, $at + 1];
     }
-    $text = declaresForOthers($tokens, $open, $close)
+    $text = declaresForOthers($tokens, $at, $open, $close)
         ? verbatim($tokens, $at, $close + 1)
         : verbatim($tokens, $at, $open) . "{}";
     return [$text, $close + 1];

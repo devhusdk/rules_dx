@@ -5,7 +5,7 @@
 	"title": "JavaScript",
 	"test_layout": "`<name>.test.js`, next to the file it tests",
 	"family": "core",
-	"ecosystems": ["npm"],
+	"ecosystems": ["npm", "deno"],
 	"depcheck": "js",
 	"semver": true,
 	"manifests": ["package.json"],

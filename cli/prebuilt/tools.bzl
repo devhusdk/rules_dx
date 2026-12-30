@@ -289,16 +289,22 @@ def archive_host(platform):
     """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
     return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
 
+def released(platform):
+    """Returns whether prebuilts are built and published on the platform key platform."""
+    return "unreleased" not in PLATFORMS.get(platform, {})
+
 def prebuilt_registry_lines(tools):
-    """Returns one "<tool> <key> <asset> <host>" line per release asset of tools and ARCHIVES, sorted, for the prebuilt release tool."""
+    """Returns one "<tool> <key> <asset> <host>" line per release asset of tools and ARCHIVES that a released host builds, sorted, for the prebuilt release tool."""
     return sorted([
         "{} {} {} {}".format(tool, key, asset_name(tool, key), ANY_HOST if key == "any" else key)
         for tool in tools
         for key in TOOLS[tool].platforms
+        if released(ANY_HOST if key == "any" else key)
     ] + [
         "{} {} {} {}".format(name, platform, entry.asset.format(platform = platform), archive_host(platform))
         for name, entry in ARCHIVES.items()
         for platform in entry.platforms
+        if released(archive_host(platform))
     ])
 
 def registry_lines(tools = TOOLS):

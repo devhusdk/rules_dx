@@ -11,7 +11,7 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
-dx.tools(language = "cc", format = [], lint = ["clang_tidy"], typecheck = [])
+dx.tools(language = "cc", format = ["clang_format"], lint = ["clang_tidy"], typecheck = [])
 dx.tools(language = "css", format = [], lint = ["ast_grep", "stylelint"])
 dx.tools(language = "elixir", format = [], lint = ["credo"], typecheck = [])
 dx.tools(language = "fortran", format = [], lint = ["fortitude"], typecheck = [])
@@ -26,6 +26,7 @@ dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
 dx.tools(language = "scala", format = [], lint = ["scalafix"], typecheck = [])
 dx.tools(language = "terraform", format = [], lint = ["tflint"], typecheck = [])
 dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
+dx.tools(language = "yaml", format = [], lint = ["yamllint"], typecheck = [])
 use_repo(dx, "dx_workspace")
 
 local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")
@@ -45,7 +46,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,core,csharp,css,dockerfile,elixir,erlang,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,core,csharp,css,dockerfile,elixir,erlang,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform,yaml";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -555,6 +556,7 @@ def dx_generated_policy(name, **_kwargs):
         for (tool, file) in [
             ("actionlint", ".github/actionlint.yml"),
             ("cfn_lint", ".cfnlintrc.yml"),
+            ("clang_format", "_clang-format"),
             ("clang_tidy", ".clang-tidy"),
             ("credo", ".credo.exs"),
             ("credo", "config/.credo.exs"),
@@ -583,6 +585,8 @@ def dx_generated_policy(name, **_kwargs):
             ("tflint", ".tflint.hcl"),
             ("tflint", ".tflint.json"),
             ("ty", "ty.toml"),
+            ("yamllint", ".yamllint.yaml"),
+            ("yamllint", ".yamllint.yml"),
         ] {
             case.write(file, "");
             let listing = format!("--repo_env=DX_CONFIGS={file}");

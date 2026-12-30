@@ -204,10 +204,13 @@ fn a_config_in_a_folder_is_listed_while_its_tool_runs() {
         ("bicep", "bicepconfig.json"),
         ("cc", ".clang-format"),
         ("cc", ".clang-tidy"),
+        ("cc", "_clang-format"),
         ("dockerfile", ".hadolint.yaml"),
         ("lua", "stylua.toml"),
         ("yaml", ".yamlfmt"),
         ("yaml", ".yamllint"),
+        ("yaml", ".yamllint.yaml"),
+        ("yaml", ".yamllint.yml"),
     ] {
         let nested = format!("a/{base}");
         let owned = [base, nested.as_str()];
@@ -496,6 +499,20 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "clang_tidy",
             &[".clang-tidy"][..],
             ["app/clang-tidy", "clang-tidy"],
+        ),
+        (
+            "cc",
+            "format",
+            "clang_format",
+            &[".clang-format", "_clang-format"][..],
+            ["app/clang-format", "clang-format"],
+        ),
+        (
+            "yaml",
+            "lint",
+            "yamllint",
+            &[".yamllint", ".yamllint.yaml", ".yamllint.yml"][..],
+            ["app/yamllint.yaml", "yamllint.yaml"],
         ),
         (
             "scala",

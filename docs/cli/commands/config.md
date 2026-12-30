@@ -104,7 +104,7 @@ Write it yourself, then run `dx sync` and commit `.dx/bazelrc` with it. Paths st
 Some tools read one file that can't extend another, such as `.hadolint.yaml`. Start from the shipped one with `dx config override hadolint`. Notes per tool, where dx differs from the plain tool:
 
 - `cfn_lint`: only keys that pick regions or rules, such as `regions` and `ignore_checks`.
-- `clang_tidy`: set `Checks`; `InheritParentConfig` fails, so copy the checks you need from the other config; `HeaderFilterRegex` has no effect. A header you include is checked with the config of the file that includes it.
+- `clang_tidy`: set `Checks`; `InheritParentConfig` fails, so copy the checks you need from the other config; `HeaderFilterRegex` has no effect.
 - `credo`: no `requires` or `plugins`; `included` has no effect; only the first of `.credo.exs` and `config/.credo.exs` is read.
 - `fortitude`: set `force-exclude = true` for `exclude` to count; settings in `pyproject.toml` or `fpm.toml` must move to `.fortitude.toml`.
 - `fsharplint`: only the rules in your file run.
@@ -158,6 +158,12 @@ ESLint uses only the nearest config, so import the root one:
 import root from "../eslint.config.mjs";
 
 export default [...root, { rules: { "no-console": "error" } }];
+```
+
+For yamllint, write the path from the workspace root. Of your own configs, it can name the root one or one in a folder above:
+
+```yaml
+extends: app/.yamllint
 ```
 
 Clippy uses one config per crate, the nearest to its root source file. Clippy tests use the root `clippy.toml`. Name biome files `biome.json` or `biome.jsonc`, without a leading dot. Vale reads only the root `.vale.ini`. `[tool.ruff]` in `pyproject.toml` is not read; move it to `ruff.toml`.

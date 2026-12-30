@@ -39,10 +39,14 @@ javascript_framework_types(
         "//vue/tests/fixtures/nuxt/app:types_srcs",
         "//vue/tests/fixtures/nuxt/app/lib:types_srcs",
         "//vue/tests/fixtures/nuxt/server/api:types_srcs",
+        "//vue/tests/fixtures/nuxt/server/probe:types_srcs",
+        "//vue/tests/fixtures/nuxt/server/utils:types_srcs",
+        "//vue/tests/fixtures/nuxt/shared/utils:types_srcs",
     ],
     framework = "nuxt",
     node_modules = "//vue/tests/fixtures/nuxt:node_modules",
     packages = [
+        "typescript",
         "vue",
         "vue-router",
     ],
@@ -56,6 +60,8 @@ vue_nuxt_app(
         "//vue/tests/fixtures/nuxt/app:types_srcs",
         "//vue/tests/fixtures/nuxt/app/lib:types_srcs",
         "//vue/tests/fixtures/nuxt/server/api:types_srcs",
+        "//vue/tests/fixtures/nuxt/server/utils:types_srcs",
+        "//vue/tests/fixtures/nuxt/shared/utils:types_srcs",
     ],
     public = glob(["public/**"]),
 )
@@ -78,6 +84,7 @@ typescript_config(
     deps = [
         "//:node_modules/@types/node",
         "//vue/tests/fixtures/nuxt:node_modules/nuxt",
+        "//vue/tests/fixtures/nuxt:node_modules/vue-router",
     ],
 )
 
@@ -90,6 +97,7 @@ typescript_config(
     deps = [
         "//:node_modules/@types/node",
         "//vue/tests/fixtures/nuxt:node_modules/nuxt",
+        "//vue/tests/fixtures/nuxt:node_modules/vue-router",
     ],
 )
 
@@ -144,6 +152,21 @@ diff_test(
     testonly = True,
     file1 = "clean.exit.expected",
     file2 = ":server_exit_report",
+)
+
+tsc_report(
+    name = "server_probe_exit_report",
+    testonly = True,
+    kind = "exit",
+    target = "//vue/tests/fixtures/nuxt/server/probe",
+)
+
+diff_test(
+    name = "server_probe_exit_test",
+    size = "small",
+    testonly = True,
+    file1 = "server_probe.exit.expected",
+    file2 = ":server_probe_exit_report",
 )
 
 starlark_library(

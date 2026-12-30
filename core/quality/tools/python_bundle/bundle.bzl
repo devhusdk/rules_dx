@@ -6,6 +6,8 @@ visibility("private")
 
 _DEP_GROUP = "@rules_py//uv/private/constraints/dep_group:dep_group"
 
+_DEP_GROUP_BASELINE = "@rules_py//uv/private/constraints/dep_group:baseline"
+
 _PYTHON_VERSION_FLAG = "@rules_py//py/private/interpreter:python_version"
 
 _WheelsInfo = provider(doc = "The wheels of a locked package and of everything it depends on.", fields = ["wheels"])
@@ -22,13 +24,14 @@ def _wheels_transition_impl(_settings, attr):
     return {
         "//command_line_option:platforms": [str(Label("//tools/platforms:" + attr.platform))],
         _DEP_GROUP: attr.dep_group,
+        _DEP_GROUP_BASELINE: "",
         _PYTHON_VERSION_FLAG: PYTHON_VERSION,
     }
 
 _wheels_transition = transition(
     implementation = _wheels_transition_impl,
     inputs = [],
-    outputs = ["//command_line_option:platforms", _DEP_GROUP, _PYTHON_VERSION_FLAG],
+    outputs = ["//command_line_option:platforms", _DEP_GROUP, _DEP_GROUP_BASELINE, _PYTHON_VERSION_FLAG],
 )
 
 def _impl(ctx):

@@ -90,8 +90,8 @@ julia_library(
 julia_library(
     name = "DataDir",
     testonly = True,
-    srcs = ["DataDir.jl"],
-    data = ["data_dir.txt"],
+    srcs = ["src/DataDir.jl"],
+    data = ["src/data_dir.txt"],
 )
 
 julia_test(
@@ -101,6 +101,27 @@ julia_test(
     # Why: the data_dir of a julia_test is wrong on Windows (#22298).
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":DataDir"],
+)
+
+julia_test(
+    name = "package_dir_test",
+    srcs = ["package_dir_test.jl"],
+    tags = ["no-coverage"],
+    deps = [":DataDir"],
+)
+
+julia_library(
+    name = "SourceDir",
+    testonly = True,
+    srcs = ["SourceDir.jl"],
+    data = ["source_dir.txt"],
+    precompile = False,
+)
+
+julia_test(
+    name = "source_dir_test",
+    srcs = ["source_dir_test.jl"],
+    deps = [":SourceDir"],
 )
 
 rust_binary(

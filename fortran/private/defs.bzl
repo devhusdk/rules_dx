@@ -138,10 +138,11 @@ def fortran_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags
     """Compiles a Fortran harness that defines LLVMFuzzerTestOneInput into a libFuzzer binary with coverage of its Fortran code."""
     fuzzer = cc_libfuzzer_inputs(name, tags)
     sancov = select({
+        Label("//core:windows_libfuzzer"): [],
         Label("@llvm//config:fuzzer_enabled"): _SANCOV_LINKOPTS,
         "//conditions:default": [],
     })
-    dx_fuzz_test(name, fortran_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "linkopts": fuzzer.linkopts + sancov + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
+    dx_fuzz_test(name, fortran_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "linkopts": fuzzer.linkopts + sancov + (linkopts or [])}, tags = tags, visibility = visibility, windows_libfuzzer = True, **kwargs)
 
 def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["include"], libs = [], preprocess = False):
     """Builds a locked fpm package from every Fortran and C source under its library source directory."""

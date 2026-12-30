@@ -1135,4 +1135,19 @@ let package = Package(
         let (products, _) = swift_lock::library_targets(&value).expect("targets");
         assert!(products.is_empty());
     }
+
+    #[test]
+    fn target_paths_described_on_windows_are_recorded_with_slashes() {
+        let value = described(
+            r#"[{"name": "Lib", "targets": ["Lib"], "type": {"library": ["automatic"]}}]"#,
+            r#"[{"name": "Lib", "module_type": "SwiftTarget", "type": "library", "target_dependencies": [],
+            "path": "Sources\\Lib", "sources": ["sub\\a.swift"]}]"#,
+        );
+        let (_, targets) = swift_lock::library_targets(&value).expect("targets");
+        assert_eq!(targets["Lib"]["path"], "Sources/Lib");
+        assert_eq!(
+            targets["Lib"]["sources"],
+            serde_json::json!(["sub/a.swift"])
+        );
+    }
 }

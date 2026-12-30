@@ -100,6 +100,25 @@ raw_build_script_env_test(
     variable = "PKG_CONFIG",
 )
 
+[raw_build_script_env_test(
+    name = name + "_path_test",
+    size = "small",
+    expected = "/bin:/usr/bin",
+    # Why: the preset gives build scripts a PATH on Linux and macOS only; a Windows one takes its PATH from the MSVC toolchain.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_under_test = target,
+    variable = "PATH",
+) for name, target in [
+    ("raw_build_script", "//tools/docs/rust/fixture:docs_fixture_build_script"),
+    (
+        "crate_build_script",
+        member_crate(
+            shim_crate_deps(normal = True),
+            "serde_json",
+        ),
+    ),
+]]
+
 raw_build_script_prefix_map_test(
     name = "raw_build_script_prefix_map_test",
     size = "small",

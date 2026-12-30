@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_python_format_fail
+capability FORMAT
+stages 1
+stage ruff classes=python sources=matrix/format_dirty.py
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING ruff unformatted matrix/format_dirty.py 22 75 fixable=true "File would be reformatted"
+terminal 0
+replacements 1
+replacement matrix/format_dirty.py 22 75 "\n\ndef add(first: int, second: int) -> int:\n    return first + "

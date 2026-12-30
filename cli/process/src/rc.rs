@@ -108,6 +108,7 @@ const TEST_CONFIG_SWITCHES: [&str; 10] = [
 
 static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     bazel_disk_cache: None,
+    ci: false,
     gc: CacheGc { disk: false },
     disk_cache: None,
     download_cache: Ok(None),
@@ -260,6 +261,7 @@ pub struct CacheGc {
 }
 
 pub type HelperHasKey<'call> = dyn Fn(&str, &str) -> bool + 'call;
+pub type NestedHelper<'call> = dyn Fn(&str, &str) -> Option<PathBuf> + 'call;
 pub type KeyHeader<'call> = dyn Fn() -> Result<Option<String>, DxError> + 'call;
 
 #[derive(Clone, Copy)]
@@ -268,6 +270,7 @@ pub struct RemoteSetup<'call> {
     pub bazel_options: &'call [String],
     pub helper_has_key: &'call HelperHasKey<'call>,
     pub key_header: &'call KeyHeader<'call>,
+    pub nested_helper: Option<&'call NestedHelper<'call>>,
 }
 
 impl fmt::Debug for RemoteSetup<'_> {
@@ -291,6 +294,16 @@ impl<'call> RemoteSetup<'call> {
             bazel_options,
             helper_has_key,
             key_header,
+            nested_helper: None,
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn with_nested_helper(self, nested_helper: &'call NestedHelper<'call>) -> Self {
+        Self {
+            nested_helper: Some(nested_helper),
+            ..self
         }
     }
 }
@@ -310,6 +323,7 @@ pub struct FreeFloor {
 #[non_exhaustive]
 pub struct BazelRcPolicy {
     pub bazel_disk_cache: Option<PathBuf>,
+    pub ci: bool,
     pub disk_cache: Option<String>,
     pub download_cache: Result<Option<PathBuf>, UnknownDisk>,
     pub download_space: Result<Option<DiskSpace>, UnknownDisk>,
@@ -367,13 +381,13 @@ impl BazelRcPolicy {
     }
 
     #[inline]
-    pub fn write_nested_remote_rc(&self) {
+    pub fn write_nested_remote_rc(&self, clear: bool) {
         let Some(root) = self.nested_remote_root.as_ref() else {
             return;
         };
         let path = root.join(NESTED_REMOTE_RC);
         let text = self.nested_remote_rc();
-        if fs::read_to_string(&path).unwrap_or_default() == text {
+        if (text.is_empty() && !clear) || fs::read_to_string(&path).unwrap_or_default() == text {
             return;
         }
         if let Err(error) = fs::create_dir_all(root)
@@ -390,14 +404,17 @@ impl BazelRcPolicy {
         let Ok(Some(state)) = self.remote.as_ref() else {
             return String::new();
         };
-        if !matches!(
-            state.status,
-            RemoteStatus::Active(Credential::File(_) | Credential::NotNeeded)
-        ) {
-            return String::new();
-        }
+        let helper = match &state.status {
+            RemoteStatus::Active(Credential::NotNeeded) => None,
+            RemoteStatus::Active(Credential::File(_)) if state.helper.is_some() => {
+                state.helper_flag()
+            }
+            RemoteStatus::Active(_) if state.nested_helper.is_some() => state.nested_helper_flag(),
+            _ => return String::new(),
+        };
         iter::once(format!("{REMOTE_CACHE_FLAG}={}", state.cache.url))
-            .chain(state.helper_flag())
+            .chain(helper)
+            .chain((self.ci && !self.remote_cache_read_only).then(|| UPLOAD_FLAG.to_owned()))
             .map(|flag| format!("{}\n", rc_line("common", &flag)))
             .collect::<Vec<_>>()
             .concat()
@@ -438,19 +455,31 @@ impl BazelRcPolicy {
         };
         let (host, _) = endpoint(&url).ok_or(RemoteProblem::NoHost)?;
         let header = (setup.key_header)().map_err(|_unreadable| RemoteProblem::Settings)?;
+        flags.extend(setup.bazel_options.iter().cloned());
+        let options = dx_rc::effective_options(&self.rc_lines, "build", &flags);
+        let helpers = flag_values(&options, CREDENTIAL_HELPER_FLAG);
+        let helper = select(&helpers, &host);
         let rc_has_key = || {
-            flags.extend(setup.bazel_options.iter().cloned());
-            let options = dx_rc::effective_options(&self.rc_lines, "build", &flags);
             header
                 .as_deref()
                 .is_some_and(|name| sends_header(&options, name))
-                || select(&flag_values(&options, CREDENTIAL_HELPER_FLAG), &host)
-                    .is_some_and(|helper| (setup.helper_has_key)(helper, &host))
+                || helper.is_some_and(|program| (setup.helper_has_key)(program, &host))
         };
         let cache = RemoteCache::new(url, header.clone(), needs_config);
-        RemoteState::resolve(cache, env_get, read_key, rc_has_key)
-            .map(Some)
-            .ok_or(RemoteProblem::NoHost)
+        let mut state = RemoteState::resolve(cache, env_get, read_key, rc_has_key)
+            .ok_or(RemoteProblem::NoHost)?;
+        if self.nested_remote_root.is_some()
+            && matches!(
+                state.status,
+                RemoteStatus::Active(Credential::Env(_) | Credential::RcFiles)
+            )
+        {
+            state.nested_helper = setup
+                .nested_helper
+                .zip(helper)
+                .and_then(|(resolve, program)| resolve(program, &host));
+        }
+        Ok(Some(state))
     }
 
     #[inline]
@@ -564,7 +593,7 @@ impl BazelRcPolicy {
                     default,
                 )
             };
-        let nested_root = nested_root_dir(&lines, Os::host());
+        let nested_root = nested_root_dir(&lines);
         let disk_cache_gc = disk_cache.is_some() && !rc_sets_disk_cache_gc(&lines);
         let active = lane.filter(|slot| slot.idle_secs > 0 && !ci);
         let active_idle_secs = active.map(|slot| slot.idle_secs);
@@ -580,6 +609,7 @@ impl BazelRcPolicy {
         };
         Self {
             bazel_disk_cache,
+            ci,
             gc: CacheGc {
                 disk: disk_cache_gc,
             },
@@ -591,9 +621,8 @@ impl BazelRcPolicy {
                 .filter_map(|dir| dir(&lines, env_get, workspace, Os::host()).ok().flatten())
                 .collect(),
             gc_idle_delay_secs,
-            nested_remote_root: nested_root.clone().filter(|_| !ci),
-            nested_shared: nested_root
-                .filter(|_| !dx_rc::any_line_sets(&lines, &[WRITABLE_PATH_FLAG])),
+            nested_shared: nested_shared_dir(&lines, nested_root.as_deref(), Os::host()),
+            nested_remote_root: nested_root,
             profile_dir: env_get(PROFILE_DIR)
                 .filter(|dir| !dir.is_empty())
                 .map(|dir| expand_path(&dir, env_get, workspace)),
@@ -1058,10 +1087,12 @@ fn last_flag_value<'opts>(options: &'opts [String], name: &str) -> Option<&'opts
     last
 }
 
-fn nested_root_dir(lines: &[dx_rc::Line], os: Os) -> Option<PathBuf> {
-    if os == Os::Windows {
-        return None;
-    }
+fn nested_shared_dir(lines: &[dx_rc::Line], root: Option<&Path>, os: Os) -> Option<PathBuf> {
+    root.filter(|_| os != Os::Windows && !dx_rc::any_line_sets(lines, &[WRITABLE_PATH_FLAG]))
+        .map(Path::to_path_buf)
+}
+
+fn nested_root_dir(lines: &[dx_rc::Line]) -> Option<PathBuf> {
     let test = dx_rc::effective_options(lines, "test", &[]);
     let prefix = format!("{NESTED_SHARED_ENV}=");
     let mut winner = None;
@@ -1215,8 +1246,8 @@ pub fn configure_real_in(
 ) {
     let mut policy = BazelRcPolicy::real(workspace, lane, remote);
     policy.ensure_nested_shared_dir();
-    if remote.is_some() {
-        policy.write_nested_remote_rc();
+    if let Some(setup) = remote {
+        policy.write_nested_remote_rc(!policy.ci && setup.nested_helper.is_some());
     }
     configure(policy);
 }

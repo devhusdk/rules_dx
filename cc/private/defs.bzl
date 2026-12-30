@@ -20,7 +20,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
@@ -92,13 +92,14 @@ _cc_binary_forward = dx_executable_forward_rule(
     dx_forward_spec(
         upstream_providers = [[CcInfo]],
         quiet_providers = [CcInfo, DebugPackageInfo],
-        extra_attrs = WASM_COVERAGE_ATTRS | _COMPILER_INPUTS,
+        extra_attrs = WASM_COVERAGE_ATTRS | _COMPILER_INPUTS | dx_runtime_dlls_attr(),
         extra_quality_attrs = ["additional_compiler_inputs"],
         upstream_cfg = wasm_coverage_transition,
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
         cfg = dx_msvc_crt_reset_transition,
         toolchains = binary_check_toolchains(),
+        sibling_files = dx_runtime_dlls,
     ),
 )
 
@@ -185,7 +186,7 @@ _cc_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         upstream_providers = [[CcInfo]],
-        extra_attrs = CC_TEST_COVERAGE_ATTRS | _COMPILER_INPUTS | {
+        extra_attrs = CC_TEST_COVERAGE_ATTRS | _COMPILER_INPUTS | dx_runtime_dlls_attr() | {
             "_coverage_probe": attr.label(default = "//cc/private:coverage_probe", cfg = _cc_coverage_transition),
         },
         extra_quality_attrs = ["additional_compiler_inputs"],
@@ -195,6 +196,7 @@ _cc_forward_test = dx_executable_forward_rule(
         coverage_tools = dx_native_coverage_tools(),
         toolchains = CC_TEST_COVERAGE_TOOLCHAINS + binary_check_toolchains(),
         runtime = "mandatory",
+        sibling_files = dx_runtime_dlls,
     ),
 )
 
@@ -315,6 +317,9 @@ def _cc_warnings_as_errors(kwargs):
     rest["conlyopts"] = _STRICT_C_WARNINGS + (rest.get("conlyopts") or [])
     return dx_append_flags(rest, "features", flag)
 
+def _runtime_dlls(runtime_dlls):
+    return {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}
+
 def declare_cc_library(name, srcs = None, hdrs = None, textual_hdrs = None, visibility = None, checks = None, outputs = None, **kwargs):
     """Declares a cc_library, with check targets when checks maps each kind to its check rule."""
     kwargs = _cc_warnings_as_errors(kwargs)
@@ -358,23 +363,25 @@ def cc_objc_library(name, visibility = None, **kwargs):
     """The upstream objc_library under the caller's name, so rules_apple and rules_swift see it unchanged."""
     declare_cc_objc_library(name, checks = CC_CHECKS, outputs = {"docs": cc_library_docs}, visibility = visibility, **kwargs)
 
-def declare_cc_binary(name, srcs = None, visibility = None, checks = None, **kwargs):
+def declare_cc_binary(name, srcs = None, visibility = None, checks = None, runtime_dlls = None, **kwargs):
     """Declares a cc_binary, with check targets when checks maps each kind to its check rule."""
     kwargs = _cc_warnings_as_errors(kwargs)
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
-    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS | _compiler_inputs(kwargs), linkopts = build_id + linkopts, checks = checks, keep_filename = bool(kwargs.get("linkshared")), **kwargs)
+    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS | _compiler_inputs(kwargs) | _runtime_dlls(runtime_dlls), linkopts = build_id + linkopts, checks = checks, keep_filename = bool(kwargs.get("linkshared")), **kwargs)
 
 def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over cc_binary."""
+    """Minimal wrapper over cc_binary. runtime_dlls are symlinked next to the executable."""
     declare_cc_binary(name, srcs = srcs, visibility = visibility, checks = CC_CHECKS, **kwargs)
     dx_debug_symbols(name, kwargs, visibility = visibility)
 
-def declare_cc_test(name, srcs = None, visibility = None, checks = None, **kwargs):
+def declare_cc_test(name, srcs = None, visibility = None, checks = None, runtime_dlls = None, **kwargs):
     """Declares a cc_test, with check targets when checks maps each kind to its check rule."""
     kwargs = _cc_warnings_as_errors(kwargs)
     kwargs["env"] = {"GTEST_FAIL_IF_NO_TEST_LINKED": "1"} | (kwargs.get("env") or {})
     if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
+        if runtime_dlls != None:
+            fail("cc_test %s: a WASI test cannot use runtime_dlls; remove it" % name)
         kwargs.setdefault("linkstatic", True)
         dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _compiler_inputs(kwargs), checks = checks, **kwargs)
         return
@@ -385,10 +392,10 @@ def declare_cc_test(name, srcs = None, visibility = None, checks = None, **kwarg
     kwargs["env"] = gcc_env | kwargs["env"]
     if "linkstatic" not in kwargs:
         kwargs["linkstatic"] = on_windows(True, False)
-    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _compiler_inputs(kwargs), checks = checks, **kwargs)
+    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _compiler_inputs(kwargs) | _runtime_dlls(runtime_dlls), checks = checks, **kwargs)
 
 def cc_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over cc_test."""
+    """Minimal wrapper over cc_test. runtime_dlls are symlinked next to the executable."""
     declare_cc_test(name, srcs = srcs, visibility = visibility, checks = CC_CHECKS, **kwargs)
 
 _cc_driver_lib = dx_private_dep_rule(

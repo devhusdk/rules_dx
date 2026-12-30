@@ -72,7 +72,8 @@ def dx_bench_test(
         compatible_with = None,
         runner_kwargs = None,
         pass_binary = False,
-        argv = None):
+        argv = None,
+        runner_tags = None):
     """Declares a private <name>_bin and the visible bench test that dx bench runs."""
     binary = name + "_bin"
     build, run = split_test_kwargs(kwargs)
@@ -95,7 +96,7 @@ def dx_bench_test(
     runner(
         name = name,
         data = run.pop("data", []) + [":" + binary],
-        tags = merge_tags(tags, "dx-bench"),
+        tags = merge_tags(tags, *((runner_tags or []) + ["dx-bench"])),
         testonly = True,
         visibility = visibility,
         **(dict(runner_kwargs or {}) | run),

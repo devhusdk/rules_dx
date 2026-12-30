@@ -1,12 +1,13 @@
 use jsonschema::error::ValidationErrorKind;
-use jsonschema::{ValidationError, draft4, draft6, draft7, draft201909, draft202012};
+use jsonschema::{ValidationError, Validator, draft4, draft6, draft7, draft201909, draft202012};
 use serde_json::Value;
 
+use crate::known::Known;
 use crate::node::{
     At, Declared, Document, Flat, MISMATCH, MISSING, Problem, REMOTE, SYNTAX, UNREAD, child,
 };
 use crate::schemas::{Schemas, located};
-use crate::{json, lookalike, toml, yaml};
+use crate::{json, known, lookalike, toml, yaml};
 
 const DRAFT_HOST: &str = "json-schema.org/";
 
@@ -30,7 +31,8 @@ pub fn check_file(path: &str, bytes: &[u8], schemas: &Schemas) -> Vec<Problem> {
         )];
     };
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    if !lookalike::may_name_a_schema(text) {
+    let known = known::of(path);
+    if known.is_none() && !lookalike::may_name_a_schema(text) {
         return Vec::new();
     }
     let read = match path.rsplit_once('.').map(|(_, extension)| extension) {
@@ -47,7 +49,7 @@ pub fn check_file(path: &str, bytes: &[u8], schemas: &Schemas) -> Vec<Problem> {
     let mut problems: Vec<Problem> = documents
         .iter()
         .flat_map(|document| {
-            check_document(path, document, schemas).unwrap_or_else(|problem| vec![problem])
+            check_document(path, document, schemas, known).unwrap_or_else(|problem| vec![problem])
         })
         .collect();
     problems.sort();
@@ -59,9 +61,13 @@ fn check_document(
     path: &str,
     document: &Document,
     schemas: &Schemas,
+    known: Option<&Known>,
 ) -> Result<Vec<Problem>, Problem> {
     let Some(declared) = document.declared.as_ref() else {
-        return Ok(Vec::new());
+        return known.map_or_else(
+            || Ok(Vec::new()),
+            |known| mismatches(&known.validator()?, document),
+        );
     };
     if let Some(validate) = draft_check(&declared.path) {
         let flat = Flat::new(&document.root)?;
@@ -78,6 +84,10 @@ fn check_document(
             Problem::new(declared.at, refused.kind, refused.message)
         }
     })?;
+    mismatches(&validator, document)
+}
+
+fn mismatches(validator: &Validator, document: &Document) -> Result<Vec<Problem>, Problem> {
     let flat = Flat::new(&document.root)?;
     Ok(validator
         .iter_errors(&flat.value)
@@ -183,6 +193,13 @@ fn beside(file: &str, declared: &Declared) -> Result<String, Problem> {
 }
 
 fn reported(err: &ValidationError<'_>, flat: &Flat) -> Vec<Problem> {
+    let deeper = branch_causes(err);
+    if !deeper.is_empty() {
+        return deeper
+            .into_iter()
+            .flat_map(|cause| reported(cause, flat))
+            .collect();
+    }
     let pointer = err.instance_path().as_str();
     match *err.kind() {
         ValidationErrorKind::AdditionalProperties { ref unexpected }
@@ -199,4 +216,29 @@ fn reported(err: &ValidationError<'_>, flat: &Flat) -> Vec<Problem> {
             .collect(),
         _ => vec![Problem::new(flat.at(pointer), MISMATCH, located(err))],
     }
+}
+
+fn branch_causes<'error>(
+    err: &'error ValidationError<'_>,
+) -> Vec<&'error ValidationError<'static>> {
+    let (ValidationErrorKind::AnyOf { context } | ValidationErrorKind::OneOfNotValid { context }) =
+        err.kind()
+    else {
+        return Vec::new();
+    };
+    let depth = |cause: &ValidationError<'_>| cause.instance_path().as_str().split('/').count();
+    let deepest = context
+        .iter()
+        .flatten()
+        .map(depth)
+        .max()
+        .unwrap_or_default();
+    if deepest <= depth(err) {
+        return Vec::new();
+    }
+    context
+        .iter()
+        .flatten()
+        .filter(|cause| depth(cause) == deepest)
+        .collect()
 }

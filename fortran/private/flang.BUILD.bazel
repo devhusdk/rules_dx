@@ -13,7 +13,12 @@ filegroup(
 dx_fortran_toolchain(
     name = "toolchain",
     archiver = "@llvm//tools:llvm-ar",
+    bitcode_compiler = "@llvm//tools:clang",
     compiler = ":flang",
+    fuzzing = select({
+        "@llvm//config:fuzzer_enabled": True,
+        "//conditions:default": False,
+    }),
     intrinsic_modules = "@dx_fortran_flang_rt//:intrinsic_modules",
     runtime = "@dx_fortran_flang_rt//:flang_rt",
     target_triple = LLVM_TARGET_TRIPLE,

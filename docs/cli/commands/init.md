@@ -235,7 +235,7 @@ A new `.claude/settings.json` also allows `dx check *`, `test *`, `build *` and 
 
 ## Ignore files and editor settings
 
-The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `.venv/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc` (folders Git already tracks are left out). If it hides generated `.dx` files, ignore only `/.cache/dx/`.
+The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `.venv/`, `.dart_tool/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc` (folders Git already tracks are left out). If it hides generated `.dx` files, ignore only `/.cache/dx/`.
 
 Some tools follow the `bazel-*` links. See [how to exclude them](../../adopting-without-bazel.md#steps).
 

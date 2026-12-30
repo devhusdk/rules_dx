@@ -26,18 +26,22 @@ def located(variable: str) -> list[Path]:
 
 def clean_env() -> dict[str, str]:
     """Return an environment that leads nowhere near the runfiles of this test."""
+    cache = {"PEX_ROOT": os.environ["TEST_TMPDIR"]}
     if sys.platform == "win32":
-        return {"SYSTEMROOT": os.environ["SYSTEMROOT"], "PATH": ""}
-    return {}
+        return cache | {"SYSTEMROOT": os.environ["SYSTEMROOT"], "PATH": ""}
+    return cache
 
 
 def output(command: list[str]) -> str:
     """Return what the command prints outside the runfiles."""
-    return subprocess.run(
+    run = subprocess.run(
         command,
-        check=True,
+        check=False,
         capture_output=True,
         cwd=os.environ["TEST_TMPDIR"],
         env=clean_env(),
         text=True,
-    ).stdout
+    )
+    sys.stderr.write(run.stderr)
+    run.check_returncode()
+    return run.stdout

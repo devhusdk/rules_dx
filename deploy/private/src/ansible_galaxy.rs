@@ -182,7 +182,8 @@ mod tests {
             },
             &["prog".to_owned(), dx_testing::path_text(&dir.join("out"))],
         );
-        let steps = fs::read_to_string(runfiles.join("galaxy/ansible.steps")).unwrap_or_default();
+        let steps =
+            dx_testing::read_if_present(&runfiles.join("galaxy/ansible.steps")).unwrap_or_default();
         (code, steps.lines().map(str::to_owned).collect())
     }
 

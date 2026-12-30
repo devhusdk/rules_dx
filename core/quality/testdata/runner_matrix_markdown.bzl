@@ -84,6 +84,46 @@ MARKDOWN_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_asciidoc_lychee_pass",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "asciidoc",
+        generated = {
+            "matrix/lychee_clean/page.adoc": "= Title\n\nSee link:https://example.com/docs[the docs].\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_asciidoc_lychee_fail",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "asciidoc",
+        generated = {
+            "matrix/lychee_dirty/page.adoc": "= Title\n\nSee link:missing.adoc[gone].\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_rst_lychee_pass",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "rst",
+        generated = {
+            "matrix/lychee_clean/page.rst": "See `the docs <https://example.com/docs>`_.\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_rst_lychee_fail",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "rst",
+        generated = {
+            "matrix/lychee_dirty/page.rst": "See `gone <missing.rst>`_.\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_html_lychee_protocol_relative_pass",
         capability = "lint",
         tool = "lychee",

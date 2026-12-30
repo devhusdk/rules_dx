@@ -1,6 +1,24 @@
 {
 	"refusals": [
 		{
+			"reason": "the change removes a schema that a file still names",
+			"says": "which does not exist",
+			"steps": {
+				"ownership/leftover_files": [
+					"deleting app/shared/s.json",
+					"renaming app/shared/s.json"
+				],
+				"ownership/schema_groups": [
+					"deleting common/name.json",
+					"renaming common/name.json",
+					"deleting schemas/config.json",
+					"renaming schemas/config.json",
+					"deleting taken/s.json",
+					"renaming taken/s.json"
+				]
+			}
+		},
+		{
 			"reason": "the change removes the only deno.json, so TypeScript owns the sources and refuses the Deno test name",
 			"says": "test files are *.test.ts",
 			"steps": {

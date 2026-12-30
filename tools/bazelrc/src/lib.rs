@@ -52,7 +52,7 @@ const MODULE_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const STRICTNESS_FLAGS: [Flag; 4] = [
+const STRICTNESS_FLAGS: [Flag; 3] = [
     (
         "common --incompatible_disable_starlark_host_transitions",
         "Reject cfg = \"host\" in rule attributes; rules use cfg = \"exec\".",
@@ -62,16 +62,12 @@ const STRICTNESS_FLAGS: [Flag; 4] = [
         "Give a config_setting without a visibility attribute the package's default visibility, not public.",
     ),
     (
-        "common --incompatible_check_testonly_for_output_files",
-        "Apply testonly to output files through the rule that generates them, as visibility already does.",
-    ),
-    (
         "common --incompatible_check_external_repo_source_dir_package_boundary",
         "Fail when a source directory in an external repository crosses into a sub-package, as in the main repository.",
     ),
 ];
 
-const COVERAGE_FLAGS: [Flag; 9] = [
+const COVERAGE_FLAGS: [Flag; 8] = [
     (
         "common --enable_platform_specific_config",
         "Apply the linux, macos and windows config lines on matching hosts.",
@@ -83,10 +79,6 @@ const COVERAGE_FLAGS: [Flag; 9] = [
     (
         "coverage --generate_llvm_lcov",
         "List the shared libraries a C++ test or binary loads, so LLVM coverage counts their lines too.",
-    ),
-    (
-        "coverage --combined_report=lcov",
-        "Merge the coverage of every test into one lcov report.",
     ),
     (
         "coverage --test_tag_filters=-no-coverage",
@@ -473,14 +465,10 @@ const OUTPUT_PATH_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const REMOTE_CACHE_FLAGS: [Flag; 7] = [
+const REMOTE_CACHE_FLAGS: [Flag; 6] = [
     (
         "common --remote_cache_compression",
         "Compress remote cache transfers with zstd.",
-    ),
-    (
-        "common --remote_timeout=60s",
-        "Give up on a remote cache call after 60 seconds.",
     ),
     (
         "common --remote_retries=2",

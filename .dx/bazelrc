@@ -24,9 +24,6 @@ common --incompatible_disable_starlark_host_transitions
 # Give a config_setting without a visibility attribute the package's default visibility, not public.
 common --incompatible_config_setting_private_default_visibility
 
-# Apply testonly to output files through the rule that generates them, as visibility already does.
-common --incompatible_check_testonly_for_output_files
-
 # Fail when a source directory in an external repository crosses into a sub-package, as in the main repository.
 common --incompatible_check_external_repo_source_dir_package_boundary
 
@@ -47,9 +44,6 @@ coverage --test_env=GENERATE_LLVM_LCOV=1
 
 # List the shared libraries a C++ test or binary loads, so LLVM coverage counts their lines too.
 coverage --generate_llvm_lcov
-
-# Merge the coverage of every test into one lcov report.
-coverage --combined_report=lcov
 
 # Skip tests tagged no-coverage during coverage runs.
 coverage --test_tag_filters=-no-coverage
@@ -217,9 +211,6 @@ common --noexperimental_use_platforms_in_output_dir_legacy_heuristic
 
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression
-
-# Give up on a remote cache call after 60 seconds.
-common --remote_timeout=60s
 
 # Retry a failed remote cache call twice.
 common --remote_retries=2

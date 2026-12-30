@@ -124,6 +124,9 @@ func quotedFiles(content []byte) []string {
 func importedFiles(c *config.Config, paths *TSPaths, dir string, specs []string) ([]string, error) {
 	var files []string
 	for _, spec := range specs {
+		if strings.HasPrefix(spec, "//") {
+			continue
+		}
 		spec, _, _ = strings.Cut(spec, "?")
 		if fragment := strings.LastIndex(spec, "#"); fragment > 0 {
 			spec = spec[:fragment]

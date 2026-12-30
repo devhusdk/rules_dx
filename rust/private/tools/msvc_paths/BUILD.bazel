@@ -140,6 +140,7 @@ rust_test(
         "MSVC_LINK": "$(rootpath :msvc_link)",
     },
     rustc_flags = _RUSTC_FLAGS,
+    # Why: the cases fake rust-lld with a /bin/sh script, so the wrappers are untested on Windows (#23333).
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = on_windows(
         [],

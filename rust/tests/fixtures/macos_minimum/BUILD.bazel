@@ -10,6 +10,7 @@ rust_build_script(
     crate_root = "build.rs",
     edition = "2021",
     pkg_name = "macos_minimum",
+    # Why: reads the Mach-O minimum macOS version; macOS is unverified.
     target_compatible_with = ["@platforms//os:macos"],
     use_cc_toolchain = 1,
     version = "0.1.0",
@@ -29,6 +30,7 @@ rust_test(
     edition = "2021",
     env = {"MACOS_MINIMUM_LIB": "$(rlocationpath :macos_minimum_lib)"},
     min_os = {"macos": "15.0"},
+    # Why: reads the minimum OS of a Mach-O library; macOS is unverified.
     target_compatible_with = ["@platforms//os:macos"],
     deps = [
         ":macos_minimum_build_script",

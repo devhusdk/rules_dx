@@ -91,12 +91,12 @@ def _dx_quality_tool_rule(langs, doc):
     return rule(implementation = _dx_quality_tool_impl, attrs = _ATTRS, cfg = _shared_cfg(langs), doc = doc)
 
 dx_quality_tool = _dx_quality_tool_rule(
-    ["go"],
+    ["go", "python"],
     "Wraps a tool so a --@rules_dx//config:tool_<name> flag can name it.",
 )
 
 shared_quality_tool = _dx_quality_tool_rule(
-    ["go", "scala"],
+    ["go", "python", "scala"],
     "A dx_quality_tool whose binary is the same for every Scala version, so all of them share one build of it.",
 )
 
@@ -114,12 +114,12 @@ def _hosted_quality_tool_rule(langs, doc):
     )
 
 hosted_quality_tool = _hosted_quality_tool_rule(
-    ["go", "scala"],
+    ["go", "python", "scala"],
     "A shared_quality_tool the JVM host can run in its own process.",
 )
 
 scala_hosted_quality_tool = _hosted_quality_tool_rule(
-    ["go"],
+    ["go", "python"],
     "A hosted_quality_tool built for the Scala version of the target it checks.",
 )
 

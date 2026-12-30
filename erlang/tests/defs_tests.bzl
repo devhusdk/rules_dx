@@ -24,6 +24,8 @@ def erlang_nif_min_os_test(name, size):
     nif = name + "_nif"
     c_name = "_" + nif + "_c"
     public = "dx-public-" + nif
+
+    # Why: incompatible on purpose, a subject that only has to declare its targets.
     erlang_nif(name = nif, srcs = [], min_os = {"macos": "99.0"}, target_compatible_with = ["@platforms//:incompatible"])
     built = [target for target, rule in native.existing_rules().items() if nif in target and "manual" not in rule["tags"]]
     starlark_test(

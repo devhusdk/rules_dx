@@ -38,6 +38,7 @@ cc_test(
 cc_library(
     name = "jni_bridge",
     srcs = ["jni_bridge.cc"],
+    # Why: jni_bridge.cc includes jni.h from the NDK sysroot, and the target has no JDK headers dependency.
     target_compatible_with = ["@platforms//os:android"],
     visibility = _VISIBILITY,
     deps = [

@@ -57,6 +57,7 @@ def java_release_kwargs(kwargs):
     release = java_select_at_17(["--release", "17"], [])
     return dict(kwargs, javacopts = release + (kwargs.get("javacopts") or []))
 
+# Why: a select key for Android targets, not a limit.
 _ANDROID = Label("@platforms//os:android")
 
 _ANDROID_SDK_API = Label("//android/private/library:sdk_api")

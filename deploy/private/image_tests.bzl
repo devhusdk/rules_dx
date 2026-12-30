@@ -333,6 +333,7 @@ def image_propagation_tests(name):
         extra_binaries = ["//deploy/private/image_demo:hello_rs"],
         runtime = True,
         tags = ["manual"],
+        # Why: incompatible on purpose, to assert the attribute reaches the generated target.
         target_compatible_with = ["@platforms//:incompatible"],
         testonly = True,
     )
@@ -341,6 +342,7 @@ def image_propagation_tests(name):
         base = "java",
         binary = "//deploy/private/image_demo:hello_java",
         tags = ["manual"],
+        # Why: incompatible on purpose, to assert the attribute reaches the generated target.
         target_compatible_with = ["@platforms//:incompatible"],
         testonly = True,
     )
@@ -386,7 +388,6 @@ def image_base_tests(name):
             name = tests[-1],
             size = "small",
             stamp = stamp,
-            target_compatible_with = ["@platforms//os:linux"],
             target_under_test = "//deploy/private/image_demo:" + image,
         )
     native.test_suite(name = name, tests = tests)

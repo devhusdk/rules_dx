@@ -30,6 +30,11 @@ visibility(["//..."])
 
 _TS_COVERAGE_ARGS = ["--inlineSourceMap", "--inlineSources"]
 
+_SERVING_TSC = [
+    Label("//javascript/private/quality/typescript:tsc_or_source"),
+    Label("//javascript/private/quality/typescript:tsc_declaring"),
+]
+
 def typescript_source_map(kwargs):
     """Returns the sourceMap a dictionary tsconfig sets, else the source_map attribute of a ts_project."""
     source_map = kwargs.get("source_map", False)
@@ -44,8 +49,12 @@ def typescript_coverage_args(source_map):
 
 def dx_ts_project(**kwargs):
     """Declares a ts_project that uses the tsc and validator of the dx npm hub by default; under coverage tsc writes inline source maps."""
-    for key in ["tsc", "tsc_worker", "validator"]:
+    for key in ["tsc", "validator"]:
         kwargs.setdefault(key, Label("//javascript/private/quality/typescript:" + key))
+    if kwargs["tsc"] in _SERVING_TSC:
+        kwargs.setdefault("tsc_worker", kwargs["tsc"])
+        kwargs.setdefault("supports_workers", 1)
+        kwargs.setdefault("worker_protocol", "json")
     kwargs["args"] = (kwargs.get("args", None) or []) + select({
         Label("//core:coverage_on"): typescript_coverage_args(typescript_source_map(kwargs)),
         "//conditions:default": [],

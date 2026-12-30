@@ -164,7 +164,8 @@ Rails apps get theirs from `rails_test`.
 A spec also loads what the `--require` lines of the nearest `.rspec` name. A
 target also depends on the `.rb` files its sources name from `__dir__` or
 `__FILE__`, such as `File.join(__dir__, "support/app.rb")`, or a `Dir` glob in a
-file that calls `require` on a variable.
+file that calls `require` on a variable. Any other file named that way, such as
+`File.join(__dir__, "data/books.yml")`, becomes `data`.
 
 ## Quality
 

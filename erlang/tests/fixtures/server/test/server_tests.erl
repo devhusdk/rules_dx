@@ -46,6 +46,7 @@ open(Dir, Env, Args) ->
     Program = filename:join([os:getenv("TEST_SRCDIR"), os:getenv("TEST_WORKSPACE"), ?PACKAGE, "run"]),
     open_port({spawn_executable, Program}, [
         exit_status,
+        eof,
         stderr_to_stdout,
         {line, 4096},
         {args, Args},
@@ -67,6 +68,12 @@ finish(Server, Line) ->
 collect(Server, Output) ->
     receive
         {Server, {data, {_, Line}}} -> collect(Server, Output ++ Line ++ "\n");
-        {Server, {exit_status, Status}} -> {Output, Status}
+        {Server, eof} -> {Output, exit_status(Server)}
     after ?TIMEOUT_MS -> error({still_running, Output})
+    end.
+
+exit_status(Server) ->
+    receive
+        {Server, {exit_status, Status}} -> Status
+    after ?TIMEOUT_MS -> error(no_exit_status)
     end.

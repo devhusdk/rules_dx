@@ -83,7 +83,8 @@ fn a_license_is_named_only_when_the_evidence_is_clear() {
     for (row, (declared, files, expected)) in cases.into_iter().enumerate() {
         assert_eq!(
             detector
-                .conclude(&kinds(declared), &unnamed(&files), None)
+                .detect(&kinds(declared), &unnamed(&files), None)
+                .license
                 .as_deref(),
             expected,
             "case {row}"
@@ -93,10 +94,14 @@ fn a_license_is_named_only_when_the_evidence_is_clear() {
         "@@rules_license+//licenses/spdx:MIT".to_owned(),
         "@@package_metadata+//licenses/spdx:MIT".to_owned(),
     ]);
-    assert_eq!(detector.conclude(&twice, &[], None).as_deref(), Some("MIT"));
+    assert_eq!(
+        detector.detect(&twice, &[], None).license.as_deref(),
+        Some("MIT")
+    );
     assert_eq!(
         detector
-            .conclude(&kinds(&["generic:notice"]), &unnamed(&[apache]), None)
+            .detect(&kinds(&["generic:notice"]), &unnamed(&[apache]), None)
+            .license
             .as_deref(),
         Some("Apache-2.0")
     );
@@ -107,7 +112,9 @@ fn evidence_that_names_no_one_license_still_offers_its_candidates() {
     let detector = LicenseDetector::new().expect("detector");
     let gpl = text("GPL-2.0-only");
     let declared = kinds(&["spdx:MIT"]);
-    let found = detector.candidates(&declared, &unnamed(&[gpl]));
+    let found = detector
+        .detect(&declared, &unnamed(&[gpl]), None)
+        .candidates;
     let expected = ["GPL-2.0-only", "GPL-2.0-or-later", "MIT"];
     assert_eq!(found, expected.map(str::to_owned).into());
 }
@@ -161,7 +168,8 @@ fn a_choice_counts_only_when_the_project_states_it() {
     for (row, (files, readme, expected)) in cases.into_iter().enumerate() {
         assert_eq!(
             detector
-                .conclude(&BTreeSet::new(), &files, readme)
+                .detect(&BTreeSet::new(), &files, readme)
+                .license
                 .as_deref(),
             expected,
             "case {row}"

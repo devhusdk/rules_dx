@@ -42,6 +42,12 @@ pub struct LicenseFile {
     pub text: String,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct Detected {
+    pub candidates: BTreeSet<String>,
+    pub license: Option<String>,
+}
+
 struct Judged<'input> {
     file: &'input LicenseFile,
     verdict: Verdict,
@@ -97,38 +103,12 @@ impl LicenseDetector {
 
     #[must_use]
     #[inline]
-    pub fn candidates(
-        &self,
-        declared: &BTreeSet<String>,
-        files: &[LicenseFile],
-    ) -> BTreeSet<String> {
-        let mut found: BTreeSet<String> = declared
-            .iter()
-            .filter_map(|label| declared_id(label))
-            .map(str::to_owned)
-            .collect();
-        for file in files {
-            match self.judge(&file.text) {
-                Verdict::Exact(id) => found.extend([id]),
-                Verdict::AnyVersionOf(stem) => found.extend(
-                    VERSION_CHOICES
-                        .iter()
-                        .map(|choice| format!("{stem}{choice}")),
-                ),
-                Verdict::Unmatched => {}
-            }
-        }
-        found
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn conclude(
+    pub fn detect(
         &self,
         declared: &BTreeSet<String>,
         files: &[LicenseFile],
         readme: Option<&str>,
-    ) -> Option<String> {
+    ) -> Detected {
         let judged: Vec<Judged<'_>> = files
             .iter()
             .map(|file| Judged {
@@ -136,8 +116,20 @@ impl LicenseDetector {
                 verdict: self.judge(&file.text),
             })
             .collect();
+        Detected {
+            candidates: candidates(declared, &judged),
+            license: self.conclude(declared, &judged, readme),
+        }
+    }
+
+    fn conclude(
+        &self,
+        declared: &BTreeSet<String>,
+        judged: &[Judged<'_>],
+        readme: Option<&str>,
+    ) -> Option<String> {
         let ids: BTreeSet<Option<&str>> = declared.iter().map(|label| declared_id(label)).collect();
-        let stated = self.stated_choices(&judged, readme);
+        let stated = self.stated_choices(judged, readme);
         if let Some((first, rest)) = stated.split_first() {
             let options = first.as_ref()?;
             let agree = rest.iter().all(|other| other.as_ref() == Some(options))
@@ -156,7 +148,7 @@ impl LicenseDetector {
                     Verdict::Unmatched => true,
                 })
                 .then(|| id.to_owned()),
-            (Some(None) | None, None) => every_one(&judged),
+            (Some(None) | None, None) => every_one(judged),
         }
     }
 
@@ -261,6 +253,26 @@ impl LicenseDetector {
                 slot.replace_all(&standard, filled.as_str()).into_owned()
             })
     }
+}
+
+fn candidates(declared: &BTreeSet<String>, judged: &[Judged<'_>]) -> BTreeSet<String> {
+    let mut found: BTreeSet<String> = declared
+        .iter()
+        .filter_map(|label| declared_id(label))
+        .map(str::to_owned)
+        .collect();
+    for one in judged {
+        match &one.verdict {
+            Verdict::Exact(id) => found.extend([id.clone()]),
+            Verdict::AnyVersionOf(stem) => found.extend(
+                VERSION_CHOICES
+                    .iter()
+                    .map(|choice| format!("{stem}{choice}")),
+            ),
+            Verdict::Unmatched => {}
+        }
+    }
+    found
 }
 
 fn declared_id(label: &str) -> Option<&str> {

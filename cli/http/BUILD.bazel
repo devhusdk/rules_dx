@@ -17,6 +17,7 @@ rust_library(
         "src/remote_file.rs",
         "src/rewrites.rs",
         "src/ring_provider.rs",
+        "src/throttle.rs",
     ],
     aliases = aliases(),
     deps = all_crate_deps(normal = True) + [
@@ -39,6 +40,8 @@ rust_test(
         "src/remote_file.rs",
         "src/rewrites.rs",
         "src/ring_provider.rs",
+        "src/throttle.rs",
+        "src/throttle_tests.rs",
     ],
     aliases = aliases(),
     compile_data = [

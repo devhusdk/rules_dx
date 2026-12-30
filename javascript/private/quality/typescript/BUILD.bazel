@@ -7,10 +7,17 @@ load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 javascript_library(
+    name = "tsc_diagnostics_js",
+    srcs = ["tsc_diagnostics.mjs"],
+    visibility = ["//visibility:private"],
+    deps = [":tsc_serve"],
+)
+
+javascript_library(
     name = "tsc_or_source_js",
     srcs = ["tsc_or_source.mjs"],
     visibility = ["//typescript/tests:__pkg__"],
-    deps = ["//javascript/private/quality:node_modules/typescript"],
+    deps = [":tsc_serve"],
 )
 
 typescript_bin.tsc_binary(
@@ -19,15 +26,31 @@ typescript_bin.tsc_binary(
 )
 
 js_binary(
+    name = "tsc_diagnostics",
+    data = [
+        "tsc_serve.mjs",
+        "//javascript/private/quality:node_modules/typescript",
+    ],
+    entry_point = "tsc_diagnostics.mjs",
+    visibility = ["//visibility:public"],
+)
+
+js_binary(
     name = "tsc_or_source",
-    data = ["//javascript/private/quality:node_modules/typescript"],
+    data = [
+        "tsc_serve.mjs",
+        "//javascript/private/quality:node_modules/typescript",
+    ],
     entry_point = "tsc_or_source.mjs",
     visibility = ["//visibility:public"],
 )
 
 js_binary(
     name = "tsc_declaring",
-    data = ["//javascript/private/quality:node_modules/typescript"],
+    data = [
+        "tsc_serve.mjs",
+        "//javascript/private/quality:node_modules/typescript",
+    ],
     entry_point = "tsc_or_source.mjs",
     env = {"DX_TSC_DECLARATIONS_ASKED": "1"},
     visibility = ["//visibility:public"],
@@ -80,4 +103,10 @@ module_srcs(name = "module_srcs")
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "tsc_serve",
+    srcs = ["tsc_serve.mjs"],
+    deps = ["//javascript/private/quality:node_modules/typescript"],
 )

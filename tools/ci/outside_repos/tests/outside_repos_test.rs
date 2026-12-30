@@ -152,6 +152,26 @@ mod tests {
     }
 
     #[test]
+    fn a_step_sees_the_android_sdk_only_when_the_runner_has_one() {
+        for (name, sdk, script) in [
+            (
+                "outside-android",
+                Some("/opt/android sdk"),
+                "[ \"$ANDROID_HOME\" = \"/opt/android sdk\" ] || exit 5\n",
+            ),
+            (
+                "outside-no-android",
+                None,
+                "[ -z \"${ANDROID_HOME+set}\" ] || exit 5\n",
+            ),
+        ] {
+            let mut fixture = fixture(name, script);
+            fixture.runner.android_home = sdk.map(Into::into);
+            assert_eq!(report_of(&fixture)["repos"][0]["passed"], json!(true), "{name}");
+        }
+    }
+
+    #[test]
     fn a_missing_commit_fails_the_clone_step() {
         let mut fixture = fixture("outside-clone", "");
         COMMIT.clone_into(&mut fixture.repo.commit);

@@ -13,6 +13,7 @@ go_library(
         "data.go",
         "doc.go",
         "lang.go",
+        "modules.go",
         "naming.go",
         "parser.go",
         "settle.go",
@@ -49,6 +50,7 @@ go_test(
     srcs = [
         "data_test.go",
         "lang_test.go",
+        "modules_test.go",
         "naming_test.go",
         "parser_test.go",
         "span_test.go",

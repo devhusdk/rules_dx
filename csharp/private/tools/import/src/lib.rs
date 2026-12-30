@@ -396,13 +396,23 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
             .filter(|(file, _)| is_beside(file))
             .map(|(_, evaluation)| evaluation)
             .peekable();
-        let is_unused = projects.peek().is_some()
-            && projects.all(|evaluation| {
-                evaluation.as_ref().is_ok_and(|all| {
-                    all.iter()
-                        .all(|one| one.properties.uses_package_references())
-                })
-            });
+        if projects.peek().is_none() {
+            match Found::default().packages_config(root, &config) {
+                Ok(()) => found.left(
+                    &config,
+                    "its packages, which no project beside it builds with".to_owned(),
+                    "reference them from a project that needs them".to_owned(),
+                ),
+                Err(error) => failures.push(error),
+            }
+            continue;
+        }
+        let is_unused = projects.all(|evaluation| {
+            evaluation.as_ref().is_ok_and(|all| {
+                all.iter()
+                    .all(|one| one.properties.uses_package_references())
+            })
+        });
         if is_unused {
             for (_, is_old) in evaluated.iter_mut().filter(|(file, _)| is_beside(file)) {
                 *is_old = false;
@@ -435,7 +445,7 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
                 if is_project(&file) {
                     let elements = xml::elements(&read(root, &file)?)
                         .map_err(|error| Error::new(format!("{file}: {error}")))?;
-                    settings.project(root, &file, framework, &all, &elements);
+                    settings.project(root, &file, framework, &all, &elements)?;
                     found.conditional(&file, &all, &elements);
                 }
             }

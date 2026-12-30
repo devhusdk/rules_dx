@@ -3,10 +3,20 @@
 load("@dx_pins_data//:dx_jammy.bzl", "DATA")
 load("//core:jammy_runtime.bzl", "jammy_deb_urls", "jammy_packages")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
+load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
+load("//erlang/private/toolchain:pins.bzl", erlang_cells = "CELLS")
+load("//java/private/grpc:extensions.bzl", "CLOSURE_PACKAGES")
+load("//typescript/private/playwright:closure.bzl", "BROWSER_PACKAGES", "browser_closure")
 
 visibility("private")
 
 _ARCHES = {"linux_arm64": "arm64", "linux_x86_64": "amd64"}
+
+def _requested(cell):
+    packages = erlang_cells[cell].runtime + jammy_packages(cell, LDC_CELLS[cell].runtime + CLOSURE_PACKAGES)
+    for engine in BROWSER_PACKAGES:
+        packages = packages + browser_closure(engine, cell)
+    return sorted({package.package: None for package in packages})
 
 def _checks():
     names = {cell: sorted(DATA["packages"][cell]) for cell in _ARCHES}
@@ -21,7 +31,9 @@ def _checks():
         ),
         expect_equal("packages keep the asked order", [package.package for package in jammy_packages("linux_arm64", ["zlib1g", "libssl3"])], ["zlib1g", "libssl3"]),
         expect_equal("a cell without packages needs no pins", jammy_packages("macos_arm64", []), []),
-        expect_equal("both cells pin the same packages", names["linux_arm64"], names["linux_x86_64"]),
+    ] + [
+        expect_equal(cell + " pins exactly the packages its users request", names[cell], _requested(cell))
+        for cell in _ARCHES
     ] + [
         expect_equal(
             cell + " pins its own architecture",

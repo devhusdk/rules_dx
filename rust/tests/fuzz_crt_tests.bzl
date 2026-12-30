@@ -1,6 +1,5 @@
 """Runs a rust_fuzz_test on Windows with each MSVC CRT, whichever one .bazelrc picks."""
 
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:configured_srcs.bzl", "configured_srcs_rule")
 load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 
@@ -16,7 +15,7 @@ def fuzz_crt_tests(name, fuzz_target, seed):
     tests = []
     for crt, built_with in [("dynamic", _dynamic_crt), ("static", _static_crt)]:
         binary = "{}_{}".format(name, crt)
-        built_with(name = binary, testonly = True, srcs = [fuzz_target], target_compatible_with = platform_constraints("windows_x86_64"))
+        built_with(name = binary, testonly = True, srcs = [fuzz_target])
         dx_fuzz_run_test(
             name = binary + "_run_test",
             timeout = "short",

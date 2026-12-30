@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
+
+javascript_binary(
+    name = "registry",
+    srcs = ["main.js"],
+    data = ["//registry:packages_json"],
+    main = "main.js",
+)
+
+javascript_library(
+    name = "main",
+    srcs = ["main.js"],
+    visibility = ["//visibility:public"],
+    deps = ["//registry:packages_json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

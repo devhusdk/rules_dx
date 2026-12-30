@@ -1,6 +1,5 @@
 load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@npm_node_app//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
@@ -115,10 +114,4 @@ typescript_config(
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
     deps = [":package_json"],
-)
-
-javascript_types_sources(
-    name = "imported_files",
-    data = ["packages.json"],
-    visibility = ["//visibility:public"],
 )

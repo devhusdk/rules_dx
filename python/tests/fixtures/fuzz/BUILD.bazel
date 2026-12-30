@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
-load("//core:platform_key.bzl", "only_on")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//python:defs.bzl", "python_fuzz_test")
@@ -22,10 +21,6 @@ dx_fuzz_run_test(
     ]],
     data = [":parse_fuzz"],
     seed = "corpus/planted",
-    target_compatible_with = only_on([
-        "@platforms//os:linux",
-        "@platforms//os:macos",
-    ]),
 )
 
 python_fuzz_test(
@@ -48,10 +43,6 @@ dx_fuzz_run_test(
         "--seed",
         "1",
     ],
-    target_compatible_with = only_on([
-        "@platforms//os:linux",
-        "@platforms//os:macos",
-    ]),
 )
 
 dx_runner_attr_test(

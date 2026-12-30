@@ -1,7 +1,7 @@
 """Deno rules: deno_library type-checks sources with deno check, deno_test runs deno test."""
 
-load("@hermetic_launcher//launcher:lib.bzl", "launcher")
-load("//core:platform_key.bzl", "exe_suffix", "target_is_windows", "windows_os_attr")
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_lcov_merger_attr", "dx_quality_sources")
 load("//javascript/private:source_specs.bzl", "JS_SOURCE_SPECS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "javascript_checks")
@@ -11,6 +11,8 @@ visibility("public")
 _TOOLCHAIN = Label("//javascript:deno_toolchain_type")
 
 _RUNNER = Label("//javascript/private/deno:runner.mjs")
+
+_RUN = ["run", "-A", "--no-config", "--no-lock"]
 
 _EXTENSIONS = [".js", ".json", ".jsx", ".mjs", ".mts", ".ts", ".tsx", ".cjs", ".cts", ".wasm"]
 
@@ -98,7 +100,7 @@ def _check(ctx, info):
         outputs = [checked],
         inputs = depset([manifest, ctx.file._runner], transitive = [inputs]),
         executable = ctx.toolchains[_TOOLCHAIN].deno,
-        arguments = ["run", "-A", "--no-config", "--no-lock", ctx.file._runner.path, manifest.path, checked.path],
+        arguments = _RUN + [ctx.file._runner.path, manifest.path, checked.path],
         mnemonic = "DenoCheck",
         progress_message = "Type-checking %{label} with deno check",
     )
@@ -140,17 +142,17 @@ def deno_library(name, srcs = [], **kwargs):
 def _deno_test_impl(ctx):
     deno = ctx.toolchains[_TOOLCHAIN].deno
     info = _collect(ctx)
-    manifest, inputs = _manifest(ctx, info, "test", launcher.to_rlocation_path)
-    executable = ctx.actions.declare_file(ctx.label.name + exe_suffix(target_is_windows(ctx)))
-    builder = launcher.entrypoint(deno)
-    builder.embedded_args("run", "-A", "--no-config", "--no-lock")
-    builder.runfiles(ctx.file._runner, manifest)
-    builder.compile(ctx = ctx, output_file = executable)
+    manifest, inputs = _manifest(ctx, info, "test", lambda f: rlocation_path(ctx, f))
+    launcher, _, runfiles = write_native_launcher(ctx, "\n".join(
+        ["program=" + rlocation_path(ctx, deno)] +
+        ["arg=" + arg for arg in _RUN] +
+        ["path=" + rlocation_path(ctx, f) for f in [ctx.file._runner, manifest]],
+    ) + "\n")
     return [
         info,
         DefaultInfo(
-            executable = executable,
-            runfiles = ctx.runfiles(files = [deno, manifest, ctx.file._runner], transitive_files = inputs),
+            executable = launcher,
+            runfiles = runfiles.merge(ctx.runfiles(files = [deno, manifest, ctx.file._runner], transitive_files = inputs)),
         ),
         RunEnvironmentInfo(environment = ctx.attr.env),
         _quality(ctx),
@@ -159,12 +161,11 @@ def _deno_test_impl(ctx):
 
 _deno_test = rule(
     implementation = _deno_test_impl,
-    attrs = _ATTRS | dx_lcov_merger_attr() | {
+    attrs = _ATTRS | dx_lcov_merger_attr() | NATIVE_LAUNCHER_ATTRS | {
         "env": attr.string_dict(doc = "Environment of the test."),
-        "_windows_os": windows_os_attr(),
     },
     test = True,
-    toolchains = [_TOOLCHAIN, launcher.finalizer_toolchain_type, launcher.template_toolchain_type],
+    toolchains = [_TOOLCHAIN],
 )
 
 def deno_test(name, srcs, **kwargs):

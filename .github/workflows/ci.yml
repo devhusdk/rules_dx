@@ -162,8 +162,8 @@ jobs:
         if: always()
         run: |
           base="$(cygpath -u "$(bazel info output_base)")"
-          echo "$base"; ls "$base/external" | grep -i llvm || true
-          find -L "$base/external/" -maxdepth 3 -name llvm.exe -path '*bin*' 2>/dev/null | while read -r tool; do
-            r="$(dirname "$tool")"; echo "$r"; ls "$r" | wc -l; du -shL "$r"
-            fsutil hardlink list "$(cygpath -w "$tool")" | wc -l
+          for r in "$base"/external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-windows-*; do
+            echo "== $r"; ls -ld "$r" || true; ls "$r" || true; ls -l "$r/bin" | head -8 || true
+            du -shL "$r/bin" || true
+            fsutil hardlink list "$(cygpath -w "$r/bin/clang.exe")" | wc -l || true
           done

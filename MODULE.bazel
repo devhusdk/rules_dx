@@ -4393,12 +4393,37 @@ crate.annotation(
     rustc_flags = ["-Copt-level=3"],
 )
 crate.annotation(
+    crate = "libyaml-rs",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
+    crate = "regex-automata",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
+    crate = "serde_json",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
     crate = "sha2",
     repositories = ["dx_crates"],
     rustc_flags = ["-Copt-level=3"],
 )
 crate.annotation(
     crate = "spdx",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
+    crate = "toml_parser",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
+    crate = "yaml_serde",
     repositories = ["dx_crates"],
     rustc_flags = ["-Copt-level=3"],
 )
@@ -4445,6 +4470,7 @@ crate.annotation(
     patch_args = ["-p1"],
     patches = ["@rules_dx//patches/starlark_syntax:fewer_dependencies.patch"],
     repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
     version = "0.14.2",
 )
 crate.annotation(

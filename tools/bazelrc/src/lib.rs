@@ -446,7 +446,7 @@ const SANDBOX_FLAGS: [Flag; 5] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 4] = [
+const OUTPUT_PATH_FLAGS: [Flag; 5] = [
     (
         "common:linux --experimental_output_paths=strip",
         "On Linux, drop the configuration from output paths of actions that support it.",
@@ -454,6 +454,10 @@ const OUTPUT_PATH_FLAGS: [Flag; 4] = [
     (
         "common:macos --experimental_output_paths=strip",
         "On macOS, drop the configuration from output paths of actions that support it.",
+    ),
+    (
+        "common:windows --experimental_output_paths=strip",
+        "On Windows, drop the configuration from output paths of actions that support it.",
     ),
     (
         "common:rules_xcodeproj --experimental_output_paths=off",

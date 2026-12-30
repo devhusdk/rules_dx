@@ -4,7 +4,7 @@ load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//flutter:defs.bzl", "flutter_ios_app")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_test")
-load("//swift:defs.bzl", "swift_library")
+load("//swift:defs.bzl", "swift_source_library")
 
 exports_files(["pubspec.lock"])
 
@@ -96,21 +96,12 @@ starlark_library(
     ],
 )
 
-swift_library(
+swift_source_library(
     name = "runner_sources",
-    testonly = True,
     srcs = [
         "ios/Runner/AppDelegate.swift",
         "ios/Runner/SceneDelegate.swift",
     ],
-    tags = [
-        "issue-21225",
-        "manual",
-        "no-lint",
-        "no-typecheck",
-    ],
-    # Why: the iOS runner's Swift sources need the Apple SDK; macOS is unverified.
-    target_compatible_with = ["@platforms//os:macos"],
 )
 
 dx_dependency_set(name = "dx_flutter_app_deps")

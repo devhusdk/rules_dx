@@ -45,6 +45,7 @@ members = [
   "core/tests/negative",
   "dotnet/private/tools/coverage",
   "csharp/tests/fixtures/roslyn",
+  "cuda/private/bench",
   "cuda/tests",
   "d/private/tools/coverage",
   "d/private/tools/import",

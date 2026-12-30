@@ -1,6 +1,7 @@
 """Deno rules: deno_library type-checks sources with deno check, deno_test runs deno test."""
 
 load("@hermetic_launcher//launcher:lib.bzl", "launcher")
+load("//core:platform_key.bzl", "exe_suffix", "target_is_windows", "windows_os_attr")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_lcov_merger_attr", "dx_quality_sources")
 load("//javascript/private:source_specs.bzl", "JS_SOURCE_SPECS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "javascript_checks")
@@ -136,14 +137,11 @@ def deno_library(name, srcs = [], **kwargs):
     """Sources that Deno runs, type-checked with deno check as a validation of the build."""
     _declare(_deno_library, name, srcs, **kwargs)
 
-_REQUIREMENTS = launcher.rule_requirements()
-
 def _deno_test_impl(ctx):
     deno = ctx.toolchains[_TOOLCHAIN].deno
     info = _collect(ctx)
     manifest, inputs = _manifest(ctx, info, "test", launcher.to_rlocation_path)
-    windows = ctx.target_platform_has_constraint(ctx.attr._hl_windows[platform_common.ConstraintValueInfo])
-    executable = ctx.actions.declare_file(ctx.label.name + (".exe" if windows else ""))
+    executable = ctx.actions.declare_file(ctx.label.name + exe_suffix(target_is_windows(ctx)))
     builder = launcher.entrypoint(deno)
     builder.embedded_args("run", "-A", "--no-config", "--no-lock")
     builder.runfiles(ctx.file._runner, manifest)
@@ -161,10 +159,12 @@ def _deno_test_impl(ctx):
 
 _deno_test = rule(
     implementation = _deno_test_impl,
-    attrs = dict(_REQUIREMENTS.attrs, **(_ATTRS | dx_lcov_merger_attr() | {"env": attr.string_dict(doc = "Environment of the test.")})),
+    attrs = _ATTRS | dx_lcov_merger_attr() | {
+        "env": attr.string_dict(doc = "Environment of the test."),
+        "_windows_os": windows_os_attr(),
+    },
     test = True,
-    toolchains = [_TOOLCHAIN] + _REQUIREMENTS.toolchains,
-    fragments = _REQUIREMENTS.fragments,
+    toolchains = [_TOOLCHAIN, launcher.finalizer_toolchain_type, launcher.template_toolchain_type],
 )
 
 def deno_test(name, srcs, **kwargs):

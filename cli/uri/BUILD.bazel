@@ -1,0 +1,42 @@
+load("@dx_crates//dx_uri:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS", "VIS_TOOLS_CLI_TEST")
+
+package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
+
+rust_library(
+    name = "dx_uri",
+    srcs = ["src/lib.rs"],
+    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + VIS_TOOLS_CLI_TEST,
+    deps = all_crate_deps(normal = True) + [
+        "//cli/path_core:dx_path_core",
+        "//core/quality/host:dx_host",
+    ],
+)
+
+rust_test(
+    name = "dx_uri_test",
+    crate = ":dx_uri",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/path_core:dx_path_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/host:dx_host",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

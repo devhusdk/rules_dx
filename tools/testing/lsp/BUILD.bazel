@@ -13,6 +13,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",
         "//cli/test_wait:dx_test_wait",
+        "//cli/uri:dx_uri",
     ],
 )
 
@@ -30,6 +31,7 @@ rust_test(
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
+        "//cli/uri:dx_uri",
         "//tools/testing:dx_testing",
     ],
 )

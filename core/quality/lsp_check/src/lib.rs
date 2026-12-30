@@ -55,7 +55,7 @@ impl Answers {
         }
         let params = message.get("params").unwrap_or(&Value::Null);
         let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
-        if let Ok(path) = dx_path_core::uri_to_path(uri)
+        if let Ok(path) = dx_uri::uri_to_path(uri)
             && let Some(file) = self.opened.get(&path)
         {
             let answer = diagnostics_from(file, params);
@@ -262,8 +262,8 @@ where
 {
     let text =
         fs::read_to_string(file).map_err(|error| format!("read {}: {error}", file.display()))?;
-    let uri = dx_path_core::uri(file).map_err(|error| error.to_string())?;
-    let path = dx_path_core::uri_to_path(&uri).map_err(|error| error.to_string())?;
+    let uri = dx_uri::uri(file).map_err(|error| error.to_string())?;
+    let path = dx_uri::uri_to_path(&uri).map_err(|error| error.to_string())?;
     send(
         server_in,
         &json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {

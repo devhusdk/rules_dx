@@ -2250,11 +2250,6 @@ version = "0.0.0"
 [[package]]
 name = "dx_path_core"
 version = "0.0.0"
-dependencies = [
- "idna_adapter",
- "thiserror 2.0.20",
- "url",
-]
 
 [[package]]
 name = "dx_path_resolve"
@@ -2483,6 +2478,15 @@ dependencies = [
  "thiserror 2.0.20",
  "toml",
  "toml_edit",
+]
+
+[[package]]
+name = "dx_uri"
+version = "0.0.0"
+dependencies = [
+ "idna_adapter",
+ "thiserror 2.0.20",
+ "url",
 ]
 
 [[package]]

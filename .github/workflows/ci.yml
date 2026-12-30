@@ -138,8 +138,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
-      - shell: pwsh
-        run: ./tools/ci/without_symlinks/measure_tmp.ps1; exit 1
       - id: setup
         uses: ./.github/actions/setup-check
         with:

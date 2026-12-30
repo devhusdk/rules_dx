@@ -321,6 +321,26 @@ fn coverage_needs_no_manifest_of_a_testonly_support_target() {
 }
 
 #[test]
+fn coverage_keeps_the_manifests_of_a_run_whose_build_failed() {
+    let mut harness = sources_harness("cov-build-failed", PY_SOURCES, HALF_LCOV);
+    harness.bazel_code = 1;
+    if let Some(bep) = harness.raw_bep.as_mut() {
+        bep.push(sources_completed("//b:lib", false, "s1"));
+    }
+    let run = coverage_run(&harness, &[]);
+    assert_eq!(
+        (
+            run.code,
+            run.verdicts.clone(),
+            run.problems_coded(INCOMPLETE)
+        ),
+        (1, vec![verdict("pass", 1, 2, None)], vec![]),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
 fn coverage_tracked_check_skips_scoped_runs() {
     let harness = sources_harness("cov-orphan-scoped", ORPHAN_MANIFEST, MINIMAL_LCOV);
     script_checkout(&harness);

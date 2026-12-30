@@ -996,17 +996,13 @@ pub(super) fn fill_cargo_lock(
     found: &UnlockedManifest,
     lock: &str,
 ) {
-    let repo = match dx_module_bazel::rules_dx_repo(env.workspace) {
-        Ok(repo) => repo,
-        Err(error) => {
-            wiring.failed(env.err, format!("{lock} not written: {error}"));
-            return;
-        }
+    let Some(label) = lang_tool_label(env, wiring, lock, "rust", "cargo") else {
+        return;
     };
     let manifest = env.workspace.join(found.path());
     let argv = backend::cargo_run_argv(
         &lock_tools::keep_analysis_state(request.bazel_head()),
-        &repo,
+        &label,
         &manifest.display().to_string(),
         &["generate-lockfile"],
     );
@@ -1018,6 +1014,25 @@ pub(super) fn fill_cargo_lock(
         "cargo generate-lockfile",
         env.runner.run(&argv, env.workspace, &[]),
     );
+}
+
+fn lang_tool_label(
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    lock: &str,
+    lang: &str,
+    tool: &str,
+) -> Option<String> {
+    let Some(label) = dx_families::command(lang, tool) else {
+        wiring.failed(
+            env.err,
+            format!("{lock} not written: {lang}/lang.json names no {tool} command"),
+        );
+        return None;
+    };
+    dx_module_bazel::workspace_label(env.workspace, label)
+        .map_err(|error| wiring.failed(env.err, format!("{lock} not written: {error}")))
+        .ok()
 }
 
 fn seed_go_sums(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
@@ -1066,19 +1081,8 @@ fn download_go_sum(
     wiring: &mut Wiring<'_>,
     lock: &str,
 ) {
-    let Some(label) = dx_families::command("go", "go") else {
-        wiring.failed(
-            env.err,
-            format!("{lock} not written: go/lang.json names no go command"),
-        );
+    let Some(label) = lang_tool_label(env, wiring, lock, "go", "go") else {
         return;
-    };
-    let label = match dx_module_bazel::workspace_label(env.workspace, label) {
-        Ok(found) => found,
-        Err(error) => {
-            wiring.failed(env.err, format!("{lock} not written: {error}"));
-            return;
-        }
     };
     let manifest = env.workspace.join(lock);
     let Some(folder) = manifest.parent().and_then(Path::to_str) else {

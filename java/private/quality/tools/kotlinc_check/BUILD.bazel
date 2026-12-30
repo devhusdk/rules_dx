@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core/modules:versions.bzl", "JVM_CHECK_HEAP_FLAGS")
+load("//core/modules:versions.bzl", "JVM_CHECK_FLAGS")
 load("//java:defs.bzl", "java_binary", "java_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -28,7 +28,7 @@ java_library(
 java_binary(
     name = "kotlinc_check",
     srcs = ["src/dx/quality/kotlinc/KotlincMain.java"],
-    jvm_flags = JVM_CHECK_HEAP_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS,
     main_class = "dx.quality.kotlinc.KotlincMain",
     visibility = [
         "//:__subpackages__",

@@ -72,6 +72,27 @@ func TestGenerateMixedPackagesFail(t *testing.T) {
 	fixture.WantRefusal(t, got, "scala: pkg/demo: mixed packages alpha, beta in one directory;")
 }
 
+func TestGenerateTakesFilesOfTheDefaultPackageWithPackagedOnes(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/A.scala": "package alpha\n\nclass A\n",
+		"pkg/demo/B.scala": "class B\n",
+	}, []string{"A.scala", "B.scala"})
+	if len(result.Gen) != 1 || strings.Join(result.Gen[0].AttrStrings("srcs"), ",") != "A.scala,B.scala" {
+		t.Errorf("generated %v, want one library of both files", result.Gen)
+	}
+}
+
+func TestGenerateLeavesSetsOfACrossProjectToTheLibraryJoiningThem(t *testing.T) {
+	files := map[string]string{
+		"jvm/src/main/scala/Platform.scala":                   "package seq\n\nclass Platform\n",
+		"shared/src/main/scala/seq/Paged.scala":               "package seq\n\nclass Paged extends PagedSpecific\n",
+		"shared/src/main/scala-2.13+/seq/PagedSpecific.scala": "package seq\n\ntrait PagedSpecific {\n  def empty: Paged = null\n}\n",
+	}
+	if result := fixture.GenerateAt(t, NewLanguage(), "shared/src/main", files, nil); len(result.Gen) != 0 {
+		t.Errorf("shared/src/main generated %v, want none", result.Gen)
+	}
+}
+
 func TestGenerateMainFollowsSources(t *testing.T) {
 	fixture.RerunAt(t, NewLanguage, "src/main/scala/pkg/demo", "",
 		fixture.Step{Write: map[string]string{"Main.scala": "package demo\n\nobject Main {\n  def main(args: Array[String]): Unit = {}\n}\n"}, Want: map[string]string{"demo.srcs": `["Main.scala"]`, "Main": BinaryKind, "Main.main_class": `"demo.Main"`, "Main.runtime_deps": `[":demo"]`, "Main.srcs": ""}},

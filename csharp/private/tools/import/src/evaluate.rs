@@ -7,7 +7,7 @@ use std::thread;
 use dx_lock::{Error, Scratch};
 use serde::Deserialize;
 
-const ITEMS: &str = "-getItem:PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content,InternalsVisibleTo";
+const ITEMS: &str = "-getItem:PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content,InternalsVisibleTo,AssemblyAttribute";
 const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,DocumentationFile,LangVersion,MaxSupportedLangVersion,Nullable,RestoreProjectStyle,RootNamespace,TreatWarningsAsErrors";
 const JOBS: usize = 8;
 
@@ -21,6 +21,8 @@ pub(crate) struct Evaluation {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub(crate) struct Items {
+    #[serde(rename = "AssemblyAttribute")]
+    pub(crate) attributes: Vec<Item>,
     #[serde(rename = "DotNetCliToolReference")]
     pub(crate) cli_tools: Vec<Item>,
     pub(crate) content: Vec<Item>,
@@ -57,6 +59,8 @@ pub(crate) struct Item {
     pub(crate) is_static: String,
     pub(crate) link: String,
     pub(crate) logical_name: String,
+    #[serde(rename = "_Parameter1")]
+    pub(crate) parameter: String,
     pub(crate) version: String,
     pub(crate) version_override: String,
 }

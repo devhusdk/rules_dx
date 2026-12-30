@@ -273,7 +273,7 @@ impl LockStamp {
         }
         let written = self.path.parent().map(|dir| {
             fs::create_dir_all(dir)?;
-            dx_atomic_fs::write_dx_file(&self.path, self.key.as_bytes())
+            dx_atomic_fs::write_scratch(&self.path, self.key.as_bytes())
         });
         drop(written);
     }
@@ -434,5 +434,20 @@ mod tests {
         }
         write("uv.lock", "source = { editable = \"../other\" }\n");
         assert!(uv().is_none());
+    }
+
+    #[test]
+    fn a_stamp_cut_short_by_a_crash_does_not_hold() {
+        let scratch = dx_test_scratch::tempdir("cut-lock-stamp-");
+        let workspace = scratch.path();
+        fs::write(workspace.join("MODULE.bazel"), "").expect("write");
+        let stamp = stamp(workspace, &UV, "uv.lock").expect("stamp");
+        stamp.record_if_unchanged(Some(&stamp));
+        assert!(stamp.holds());
+        let whole = fs::read(&stamp.path).expect("read");
+        for kept in [0, whole.len() / 2] {
+            fs::write(&stamp.path, &whole[..kept]).expect("write");
+            assert!(!stamp.holds(), "{kept} bytes kept");
+        }
     }
 }

@@ -138,7 +138,7 @@ _ruby_forward_test = dx_executable_forward_rule(
             "_ruby_test_preloads": attr.label_list(
                 default = [
                     Label("//ruby/private:rules_dx_runfiles_paths.rb"),
-                    Label("//ruby/private:rules_dx_no_tests.rb"),
+                    Label("//ruby/private:rules_dx_empty_suite.rb"),
                     Label("//ruby/private:rules_dx_strict_warnings.rb"),
                 ],
                 allow_files = True,

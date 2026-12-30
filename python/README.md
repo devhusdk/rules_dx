@@ -60,7 +60,8 @@ It keeps old locked versions when they still fit. Development packages become
 dependency groups and extras stay extras. When folders need incompatible
 versions, dx makes a group for each set that fits and records it in
 `[tool.dx.dep-group-folders]`. It names what it can't move, such as conda
-packages or private index logins. dx runs `setup.py` to read it, so only do this
+packages, private index logins, or a folder such as `docs` whose requirements
+fit no version for the Python dx runs. dx runs `setup.py` to read it, so only do this
 with code you trust.
 
 ### Dependency groups

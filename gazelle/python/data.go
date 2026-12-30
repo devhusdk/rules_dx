@@ -3,11 +3,15 @@ package python
 import (
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -110,4 +114,51 @@ func isTargetName(name string) bool {
 
 func setData(entries *common.Entries, r *rule.Rule, files []string) {
 	entries.Set(r, "data", files, ownsPytestLabel)
+}
+
+const outsideReadsKey = "dx_python_reads"
+
+func readingKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo("imports", "aspect_hints", "data")
+	info.ResolveAttrs["data"] = true
+	return info
+}
+
+func ownReads(args language.GenerateArgs, srcs []string, rep common.Reporter) (local, outside []string) {
+	for _, src := range srcs {
+		content, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(src)))
+		if err != nil {
+			continue
+		}
+		for _, found := range ownPaths(content) {
+			file := path.Join(args.Rel, path.Dir(src), found)
+			name := strings.TrimPrefix(file, args.Rel+"/")
+			if slices.Contains(srcs, name) || !common.IsReadableData(args.Config, file, languageName, rep.Fail) {
+				continue
+			}
+			if pkg, held := common.PackageOf(args.Config, file, args.Rel); pkg == args.Rel {
+				local = append(local, held)
+			} else {
+				outside = append(outside, file)
+			}
+		}
+	}
+	slices.Sort(outside)
+	return local, slices.Compact(outside)
+}
+
+func resolveReads(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label) {
+	outside := common.As[[]string](r.PrivateAttr(outsideReadsKey))
+	if len(outside) == 0 {
+		return
+	}
+	data := r.AttrStrings("data")
+	for _, file := range outside {
+		if holder, held := common.HolderLabel(c, ix, file, from); held && !slices.Contains(data, holder) {
+			data = append(data, holder)
+		}
+	}
+	if len(data) > 0 {
+		r.SetAttr("data", data)
+	}
 }

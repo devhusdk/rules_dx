@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_FLAGS")
 load("//java:defs.bzl", "java_binary", "java_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -22,7 +22,7 @@ java_library(
 java_binary(
     name = "javac_check",
     srcs = ["src/dx/quality/javac/JavacMain.java"],
-    jvm_flags = JVM_CHECK_HEAP_FLAGS + ERROR_PRONE_JVM_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS + ERROR_PRONE_JVM_FLAGS,
     main_class = "dx.quality.javac.JavacMain",
     visibility = [
         "//:__subpackages__",

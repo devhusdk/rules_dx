@@ -32,7 +32,7 @@ load("//zig:defs.bzl", "zig_binary")
 
 package(default_visibility = ["//deploy/private:__pkg__"])
 
-# Why: the D, Haskell, Fortran, Swift and CUDA toolchains that compile for Linux run only on Linux.
+# Why: the D, Haskell, Fortran, Julia, Swift and CUDA toolchains that compile for Linux run only on Linux.
 _LINUX_COMPILERS = ["@platforms//os:linux"]
 
 rust_binary(
@@ -440,6 +440,7 @@ julia_binary(
 oci_image_from_binary(
     name = "image_julia",
     binary = ":hello_jl",
+    target_compatible_with = _LINUX_COMPILERS,
 )
 
 oci_image_from_binary(

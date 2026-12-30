@@ -1778,7 +1778,10 @@ dx_pins.archive(
     build = "//java/private:pmd_core.BUILD.bazel",
     files = {"LICENSE": "@dx_pmd_license//file:LICENSE"},
     license = "BSD-4-Clause",
-    patches = ["//patches:pmd/lone_surrogates.patch"],
+    patches = [
+        "//patches:pmd/lone_surrogates.patch",
+        "//patches:pmd/ruleset_cache.patch",
+    ],
     pins = "//java:pins.json",
 )
 dx_pins.archive(
@@ -3031,6 +3034,16 @@ ruby_dev.lock(
     lock = "//ruby/tests/fixtures/rust_gem:ruby.lock.json",
 )
 use_repo(ruby_dev, "gems", "platform_gem_fixture", "rust_gem_fixture")
+
+_dev_http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+_dev_http_file(
+    name = "dx_rake_gem",
+    dev_dependency = True,
+    downloaded_file_path = "rake-13.2.1.gem",
+    sha256 = "46cb38dae65d7d74b6020a4ac9d48afed8eb8149c040eccf0523bec91907059d",
+    urls = ["https://rubygems.org/downloads/rake-13.2.1.gem"],
+)
 
 # floor: equals tested
 bazel_dep(name = "rules_swift", version = "4.5.0")

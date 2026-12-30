@@ -1,0 +1,8 @@
+# frozen_string_literal: true
+
+task :default do
+  make = ENV.fetch("MAKE", "make")
+  ruby "extconf.rb"
+  sh make
+  cp "rake_probe.#{RbConfig::CONFIG["DLEXT"]}", ENV.fetch("RUBYARCHDIR")
+end

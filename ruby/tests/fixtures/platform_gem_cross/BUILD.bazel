@@ -10,9 +10,11 @@ filegroup(
     output_group = "gems",
 )
 
+# Why: a gem hub installs the other CPU's builds only on a Linux host.
 platform_transition_filegroup(
     name = "arm64_gems",
     srcs = [":installed_gems"],
+    target_compatible_with = ["@platforms//os:linux"],
     target_platform = "//platforms:linux_arm64",
 )
 

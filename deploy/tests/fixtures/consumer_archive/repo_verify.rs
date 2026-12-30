@@ -2,8 +2,8 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::read;
-    use std::{env, fs};
     use std::process::Command;
+    use std::{env, fs};
 
     const BANNER: &str = "dx-external-archive-marker\nbanner-external-v1\n";
     const NOTICE: &str =
@@ -24,7 +24,8 @@ mod tests {
             .collect();
         expected.sort_unstable();
         assert_eq!(
-            members, expected,
+            members,
+            expected,
             "unexpected members in {}",
             tarball.display()
         );

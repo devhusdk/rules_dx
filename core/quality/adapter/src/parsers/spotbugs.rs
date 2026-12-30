@@ -252,7 +252,11 @@ mod tests {
 
     #[test]
     fn a_finding_in_a_class_of_another_language_in_the_same_jar_is_dropped() {
-        for uri in ["bench/Encoder.kt", "bench/Spec.scala", "bench/Script.groovy"] {
+        for uri in [
+            "bench/Encoder.kt",
+            "bench/Spec.scala",
+            "bench/Script.groovy",
+        ] {
             let findings = parse_spotbugs(sarif_at(uri).as_bytes(), Some(1i32), &["/s/Dirty.java"])
                 .expect("parsed");
             assert!(findings.is_empty(), "{uri}: {findings:?}");

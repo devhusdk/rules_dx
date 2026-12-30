@@ -1,4 +1,6 @@
 use crate::env_inputs::env_file;
+#[cfg(windows)]
+use crate::env_inputs::env_rlocation;
 use crate::files::{copy_executable, write};
 use dx_path::host::{Os, host_filename};
 use dx_path_resolve::lookup;
@@ -70,7 +72,7 @@ pub fn script_shell() -> PathBuf {
     let shell = PathBuf::from("bash");
     // Why: Windows finds System32's WSL launcher first when asked for bash by name.
     #[cfg(windows)]
-    let shell = env_file("DX_MSYS2_BASH");
+    let shell = env_rlocation("DX_MSYS2_BASH");
     shell
 }
 

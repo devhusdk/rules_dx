@@ -34,6 +34,7 @@ def perl_undeclared_dep_test(name, main, file):
         name = name + "_binary",
         testonly = True,
         main = main,
+        tags = ["no-typecheck"],  # Why: the program uses a module that it has no dep on.
     )
     perl_runfile_test(
         name = name,

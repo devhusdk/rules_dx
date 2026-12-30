@@ -4,7 +4,7 @@ load("@rules_perl//perl:defs.bzl", "PerlInfo")
 load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:wrapper.bzl", "dx_run_environment", "dx_upstream_tags")
 
-visibility(["//perl/private"])
+visibility(["//perl/private/..."])
 
 PERL = Label("//perl:toolchain_type")
 EXEC_PERL = Label("//perl:exec_toolchain_type")

@@ -27,7 +27,7 @@ check_results_tests(
             "perl",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["perl"],
     },
     owner = "sum_bench",
 )

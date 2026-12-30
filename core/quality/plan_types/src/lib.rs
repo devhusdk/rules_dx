@@ -25,6 +25,7 @@ pub fn reads_file(rel: &str) -> bool {
         "dx-erlc/",
         "dx-fsc/",
         "dx-nvcc-syntax/",
+        "dx-perlc/",
         "dx-roslyn/",
         "dx-tsc/",
     ]

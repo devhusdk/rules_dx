@@ -47,6 +47,7 @@ def versions_contract_tests(name):
         checks = archive_checks + [
             expect_equal("pbs index entries name their release", pbs_index_mismatches, []),
             expect_equal("pbs index covers the rules_py default releases", sorted(_PBS_INDEX.keys()), sorted(pbs_default_releases)),
+            # Why: rules_julia's module extension registers a toolchain for its own default version, which a patch sets.
             expect_equal("rules_julia default toolchain follows canonical", _RULES_JULIA_DEFAULT_VERSION, _JULIA_VERSION),
             expect_equal("cuda pin urls sit under their cell platform", cuda_pin_urls_match_platform, [True] * len(cuda_pin_urls_match_platform)),
             expect_equal("cuda redist url names the redist version", _DATA["dx_cuda"]["archives"]["redist_manifest"]["urls"][0].endswith("redistrib_" + _CUDA_REDIST_VERSION + ".json"), True),

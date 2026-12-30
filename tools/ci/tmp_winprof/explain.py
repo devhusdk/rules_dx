@@ -1,137 +1,109 @@
-import collections, os, re, shutil, subprocess, tarfile, time
+import collections, json, os, re, shutil, subprocess, tarfile, time
 from pathlib import Path
 
 temp = Path(os.environ["RUNNER_TEMP"])
-workspace = Path.cwd()
-repo = workspace
-startup = []
-target = "//javascript/private/quality:node_modules"
+repo = Path.cwd()
+work = temp / "big"
+work.mkdir()
+tarfile.open(repo / "tools/ci/tmp_winprof/big.tgz").extractall(work, filter="fully_trusted")
+shutil.rmtree(work / ".cache", ignore_errors=True)
+module = work / "MODULE.bazel"
+module.write_text(module.read_text().replace('"/home/user/rules_dx"', '"%s"' % repo.as_posix()))
+if os.name == "nt":
+    with module.open("a") as out:
+        out.write('dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")\ndx_licenses.accept(ids = ["visual-studio-build-tools"])\n')
+shutil.copy(repo / ".bazelversion", work / ".bazelversion")
+rc = work / "user.bazelrc"
+base = "common --disk_cache=%s\n" % (temp / "dc").as_posix()
+rc.write_text(base)
+dx = os.environ.get("DX_UNDER_TEST") or shutil.which("dx")
+bep = temp / "bep.json"
+skip = re.compile(r"--(client_env|default_override|rc_source|startup_time|command_wait_time|binary_path|client_cwd|build_event_binary_file|build_event_json_file|isatty|terminal_columns)\b")
 
 
-def bazel(*args):
-    return subprocess.run(["bazel", *startup, *args], cwd=workspace, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
-
-
-output_base = Path(bazel("info", "output_base").stdout.strip())
-
-
-def java_lines():
-    log = output_base / "java.log"
-    return log.read_text(errors="replace").splitlines() if log.exists() else []
-
-
-def step(label, *extra):
-    explain = temp / ("explain-%s.log" % label.replace(" ", "-"))
-    seen = len(java_lines())
+def run(*args, show=True):
     start = time.monotonic()
-    done = bazel("build", target, "--explain=%s" % explain.as_posix(), "--verbose_explanations", *extra)
-    print("== %s: exit %d, %.1fs" % (label, done.returncode, time.monotonic() - start))
-    for line in done.stderr.splitlines():
-        if re.search(r"INFO: .*(process|Analyzed|discard)|^ERROR", line):
-            print("   " + line[:200])
-    report(explain, seen)
-
-
-def report(explain, seen):
-    lines = explain.read_text(errors="replace").splitlines() if explain.exists() else []
-    reasons = collections.Counter()
-    samples = {}
-    for line in lines:
-        found = re.match(r"Executing action '(\S+ \S+).*?': (.*)$", line)
-        if found:
-            key = (found[1].split()[0], re.sub(r"'[^']*'|\S*[/\\]\S*", "X", found[2])[:120])
-            reasons[key] += 1
-            samples.setdefault(key, line)
-    for key, count in reasons.most_common(12):
-        print("   %4d %s: %s" % (count, *key))
-        print("        " + samples[key][:400])
-    for line in java_lines()[seen:]:
-        if re.search(r"modified (source|output) files|Found \d+ modified|milliseconds doing invalidation of", line) and "--" not in line:
-            print("   java " + line.split("] ", 1)[-1][:200])
-    print(flush=True)
-
-
-def cycle():
-    global output_base
-    output_base = Path(bazel("info", "output_base").stdout.strip())
-    step("prime")
-    step("noop")
-    step("dx build dev", "--config=dx_build_dev")
-    step("back again")
-    bazel("shutdown")
-    step("new server")
-    bazel("shutdown")
-    step("third server")
-
-
-cycle()
-
-repro = temp / "repro"
-repro.mkdir()
-(repro / "MODULE.bazel").write_text('module(name = "repro")\n')
-(repro / ".bazelversion").write_text((workspace / ".bazelversion").read_text())
-(repro / "defs.bzl").write_text("""def _impl(ctx):
-    tree = ctx.actions.declare_directory("store/pkg")
-    ctx.actions.run_shell(outputs = [tree], command = "echo a > $1/a", arguments = [tree.path])
-    outs = [tree]
-    for name, target in [("to_dir", "../store/pkg"), ("to_file", "../store/pkg/a"), ("dangling", "../store/missing")]:
-        link = ctx.actions.declare_symlink("links/" + name)
-        ctx.actions.symlink(output = link, target_path = target)
-        outs.append(link)
-    return [DefaultInfo(files = depset(outs))]
-
-links = rule(implementation = _impl)
-""")
-(repro / "BUILD.bazel").write_text('load(":defs.bzl", "links")\nlinks(name = "links")\n')
-bazel("shutdown")
-workspace, target = repro, "//:links"
-for symlinks in ("on", "off"):
-    print("#### repro, windows symlinks " + symlinks, flush=True)
-    startup[:] = ["--%swindows_enable_symlinks" % ("" if symlinks == "on" else "no")]
-    cycle()
-    bazel("clean")
-startup[:] = []
-
-def big_workspace():
-    global workspace, output_base
-    work = temp / "big"
-    work.mkdir()
-    tarfile.open(repo / "tools/ci/tmp_winprof/big.tgz").extractall(work, filter="fully_trusted")
-    shutil.rmtree(work / ".cache", ignore_errors=True)
-    module = work / "MODULE.bazel"
-    module.write_text(module.read_text().replace('"/home/user/rules_dx"', '"%s"' % repo.as_posix()))
-    if os.name == "nt":
-        with module.open("a") as out:
-            out.write('dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")\ndx_licenses.accept(ids = ["visual-studio-build-tools"])\n')
-    shutil.copy(repo / ".bazelversion", work / ".bazelversion")
-    explain = temp / "explain-big.log"
-    base = "common --disk_cache=%s\n" % (temp / "dc").as_posix()
-    rc = work / "user.bazelrc"
-    rc.write_text(base)
-    workspace = work
-    dx = os.environ.get("DX_UNDER_TEST") or shutil.which("dx")
-
-    def run(*args):
-        start = time.monotonic()
-        done = subprocess.run(args, cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
-        print("== %s: exit %d, %.0fs" % (" ".join(args[1:]), done.returncode, time.monotonic() - start), flush=True)
+    done = subprocess.run(args, cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+    if show:
+        print("== %s: exit %d, %.0fs" % (" ".join(map(str, args[1:]))[:60], done.returncode, time.monotonic() - start), flush=True)
         for line in done.stderr.splitlines():
             if re.search(r"INFO: .*(process|Analyzed|discard|Found .* target)|^ERROR", line):
                 print("   " + line[:200])
-        return done
-
-    run("git", "init", "-q")
-    run("git", "add", "-A")
-    run("git", "-c", "user.name=ci", "-c", "user.email=ci@example.invalid", "commit", "-qm", "base")
-    run(dx, "generate", "--apply")
-    output_base = Path(bazel("info", "output_base").stdout.strip())
-    run(dx, "check", "//...")
-    run(dx, "check", "//...")
-    rc.write_text(base + "test --explain=%s\ntest --verbose_explanations\n" % explain.as_posix())
-    for attempt in range(2):
-        seen = len(java_lines())
-        run(dx, "check", "//...")
-        report(explain, seen)
+    return done
 
 
-big_workspace()
+def snapshot():
+    found = {}
+    out = Path(run("bazel", "info", "output_path", show=False).stdout.strip())
+    for root in out.glob("*/bin/external/rules_dx+/javascript/private/quality/node_modules"):
+        stack = [str(root)]
+        while stack:
+            for entry in os.scandir(stack.pop()):
+                if entry.is_symlink() or getattr(entry, "is_junction", lambda: False)():
+                    info = entry.stat(follow_symlinks=False)
+                    directory = bool(getattr(info, "st_file_attributes", 0) & 16)
+                    found[entry.path[len(str(out)):]] = (os.readlink(entry.path), info.st_mtime_ns, directory)
+                elif entry.is_dir(follow_symlinks=False):
+                    stack.append(entry.path)
+    return found
+
+
+last = {}
+
+
+def disk(label):
+    global last
+    now = snapshot()
+    both = now.keys() & last.keys()
+    kinds = collections.Counter((path.split("\\" if os.name == "nt" else "/")[1], value[2]) for path, value in now.items())
+    print("   disk after %s: %d links, %d added, %d gone, %d retargeted, %d rewritten, (config, dir link) %s" % (label, len(now), len(now.keys() - last.keys()), len(last.keys() - now.keys()), sum(now[p][0] != last[p][0] for p in both), sum(now[p][1] != last[p][1] for p in both), dict(kinds)))
+    for path in [p for p in sorted(both) if now[p][0] != last[p][0] or now[p][2] != last[p][2]][:3]:
+        print("      %s: %s -> %s" % (path, last[path], now[path]))
+    last = now
+
+
+def replay(label):
+    explain = temp / "explain.log"
+    explain.unlink(missing_ok=True)
+    run("bazel", "test", *options, "--explain=%s" % explain.as_posix(), "--verbose_explanations", *patterns, show=False)
+    reasons = collections.Counter()
+    for line in explain.read_text(errors="replace").splitlines():
+        found = re.match(r"Executing action '(\S+) .*?': (.*)$", line)
+        if found:
+            reasons[(found[1], found[2][:60])] += 1
+    print("   replay after %s: %s" % (label, dict(reasons)), flush=True)
+    disk("replay")
+
+
+def step(label, *args):
+    run(*args)
+    disk(label)
+    replay(label)
+
+
+run("git", "init", "-q")
+run("git", "add", "-A")
+run("git", "-c", "user.name=ci", "-c", "user.email=ci@example.invalid", "commit", "-qm", "base")
+run(dx, "generate", "--apply")
+run(dx, "check", "//...")
+rc.write_text(base + "test --build_event_json_file=%s\n" % bep.as_posix())
+run(dx, "check", "//...")
+for line in bep.read_text(errors="replace").splitlines():
+    event = json.loads(line)
+    if "unstructuredCommandLine" in event:
+        args = event["unstructuredCommandLine"]["args"]
+        options = [a for a in args[1:] if a.startswith("--") and not skip.match(a)]
+        patterns = [a for a in args[1:] if not a.startswith("-")]
+print("replaying test with %d options, patterns %s" % (len(options), patterns))
+rc.write_text(base)
+disk("second check")
+replay("check")
+replay("replay")
+step("generate", dx, "generate")
+step("format", dx, "format", "//...")
+step("lint", dx, "lint", "//...")
+step("typecheck", dx, "typecheck", "//...")
+step("check", dx, "check", "//...")
+run("bazel", "shutdown")
+disk("shutdown")
+replay("shutdown")

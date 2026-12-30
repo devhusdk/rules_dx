@@ -157,6 +157,3 @@ jobs:
           DX_JOB_TIMEOUT_MINUTES: "360"
           SCOPE: --output=json ${{ inputs.targets }}
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
-      - name: TEMP invariants log
-        if: always()
-        run: grep -aE -A25 "invariants_test.go:[0-9]+:|^ *--- FAIL|panic" bazel-testlogs/gazelle/invariants/invariants_test/test.log | grep -avE "^ *(ran|skipped) " | cut -c1-400 | head -6000

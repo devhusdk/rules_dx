@@ -78,5 +78,6 @@ starlark_library(
 javascript_library(
     name = "tsc_serve",
     srcs = ["tsc_serve.mjs"],
+    visibility = ["//javascript/private/quality/bin:__pkg__"],
     deps = ["//javascript/private/quality:node_modules/typescript"],
 )

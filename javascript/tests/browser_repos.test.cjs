@@ -12,14 +12,14 @@ const fetched = (query) => [
 			.readFileSync(path.resolve(runfiles, process.env[query]), "utf8")
 			.split("\n")
 			.map((label) =>
-				/(dx_playwright_(?:chromium|firefox))_\w+\/\//.exec(label),
+				/(dx_playwright_(?:chromium|firefox|webkit))_\w+\/\//.exec(label),
 			)
 			.filter(Boolean)
 			.map((found) => found[1]),
 	),
 ];
 
-test("a Chromium only test depends on no Firefox repository", () => {
+test("a Chromium only test depends on no Firefox or WebKit repository", () => {
 	assert.deepEqual(fetched("DX_CHROMIUM_TEST_DEPS"), [
 		"dx_playwright_chromium",
 	]);
@@ -27,4 +27,8 @@ test("a Chromium only test depends on no Firefox repository", () => {
 
 test("a Firefox test depends on the Firefox repositories alone", () => {
 	assert.deepEqual(fetched("DX_FIREFOX_TEST_DEPS"), ["dx_playwright_firefox"]);
+});
+
+test("a WebKit test depends on the WebKit repositories alone", () => {
+	assert.deepEqual(fetched("DX_WEBKIT_TEST_DEPS"), ["dx_playwright_webkit"]);
 });

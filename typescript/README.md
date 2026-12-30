@@ -167,18 +167,19 @@ For Vitest browser mode, add `@vitest/browser-playwright` and `playwright` 1.66.
 to `package.json` and name the engines on the test:
 
 ```starlark
-browsers = ["chromium", "firefox"]
+browsers = ["chromium", "firefox", "webkit"]
 ```
 
 Each engine is a headless browser that Bazel downloads. A test downloads only the
 engines it names. `dx generate` writes `browsers` from the `browser.instances` in a
 Vitest config that imports `@vitest/browser-playwright`, and uses `chromium` when
-the config names none. WebKit is not there yet.
+the config names none.
 
 | Engine     | Linux x86_64, arm64 | Windows x86_64 | Windows arm64 | macOS arm64 |
 | ---------- | ------------------- | -------------- | ------------- | ----------- |
 | `chromium` | yes                 | yes            | x64 browser   | yes         |
 | `firefox`  | yes                 | yes            | x64 browser   | no          |
+| `webkit`   | yes                 | yes            | x64 browser   | no          |
 
 To keep another Playwright version, name your pnpm lock in `MODULE.bazel`, and
 list the engines other than Chromium in `browsers`. `dx generate --apply` adds
@@ -187,7 +188,7 @@ these lines when the lock has Playwright:
 ```starlark
 playwright = use_extension("@rules_dx//typescript:extensions.bzl", "playwright")
 playwright.from_lock(
-    browsers = ["firefox"],
+    browsers = ["firefox", "webkit"],
     lock = "//:pnpm-lock.yaml",
 )
 ```

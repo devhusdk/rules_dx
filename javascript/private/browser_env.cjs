@@ -16,6 +16,12 @@ const ENGINES = {
 		title: "Firefox",
 		tag: ', browsers = ["firefox"]',
 	},
+	webkit: {
+		download: "webkit",
+		folder: "webkit-",
+		title: "WebKit",
+		tag: ', browsers = ["webkit"]',
+	},
 };
 const PACKAGES = [
 	"@playwright/test",
@@ -117,6 +123,24 @@ function together(directories, tmp) {
 	return joined;
 }
 
+function graphics(directory, env) {
+	if (directory === undefined) {
+		return {};
+	}
+	const closure = path.join(
+		path.dirname(path.dirname(directory)),
+		env.DX_PLAYWRIGHT_CLOSURE_DIR,
+	);
+	const vendor = path.join(closure, "egl", "mesa.json");
+	if (!fs.existsSync(vendor)) {
+		return {};
+	}
+	return {
+		LIBGL_DRIVERS_PATH: path.join(closure, "lib"),
+		__EGL_VENDOR_LIBRARY_FILENAMES: vendor,
+	};
+}
+
 function browserEnv(env, from) {
 	const markers = env.DX_PLAYWRIGHT_MARKERS.split(" ").map((marker) =>
 		fetched(marker, env),
@@ -144,9 +168,11 @@ function browserEnv(env, from) {
 	if (closures.length > 0) {
 		added.DX_PLAYWRIGHT_CLOSURE = closures.join(path.delimiter);
 	}
-	if (markers.some((marker) => downloaded(marker).engine === "firefox")) {
+	const engines = markers.map((marker) => downloaded(marker).engine);
+	if (engines.some((engine) => engine !== "chromium")) {
 		added.PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "1";
 	}
+	Object.assign(added, graphics(directories[engines.indexOf("webkit")], env));
 	return { added };
 }
 

@@ -321,6 +321,19 @@
 			"lock_required": false
 		},
 		{
+			"name": "deno",
+			"alt_manifests": ["deno.jsonc"],
+			"plan_backend": "deno",
+			"check_backend": "deno",
+			"check": false,
+			"update": false,
+			"audit": true,
+			"advisory_family": "npm",
+			"uses_repository": false,
+			"osv_source": "https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip",
+			"lock_required": false
+		},
+		{
 			"name": "apt",
 			"manifest": "MODULE.bazel",
 			"alt_manifests": [],

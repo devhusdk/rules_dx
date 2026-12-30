@@ -22,6 +22,7 @@ composer.lock linguist-generated=true
 composer.lock.json linguist-generated=true
 cpan.lock.json linguist-generated=true
 cpanfile.snapshot linguist-generated=true
+deno.lock linguist-generated=true
 dub.lock.json linguist-generated=true
 dub.selections.json linguist-generated=true
 fpm.lock.json linguist-generated=true

@@ -3,6 +3,7 @@ mod bazel;
 mod cargo;
 mod composer;
 pub(crate) mod cpan;
+mod deno;
 mod go;
 mod hex;
 mod maven;
@@ -517,6 +518,7 @@ pub fn host_env_refusal(
         | Ecosystem::Cargo
         | Ecosystem::Nuget
         | Ecosystem::Cpan
+        | Ecosystem::Deno
         | Ecosystem::Pub
         | Ecosystem::Julia
         | Ecosystem::Hex
@@ -914,6 +916,7 @@ fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
         "cargo" => (cargo::plan, cargo::check),
         "composer" => (composer::plan, composer::check),
         "cpan" => (cpan::plan, cpan::check),
+        "deno" => (deno::plan, deno::check),
         "go" => (go::plan, go::check),
         "hex" => (hex::plan, hex::check),
         "maven" => (maven::plan, maven::check),

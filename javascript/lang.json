@@ -56,6 +56,17 @@
 				"hub": "pnpm",
 				"resolver": null,
 				"imports": "name"
+			},
+			{
+				"ecosystem": "deno",
+				"manifest": "deno.json",
+				"lock": "deno.lock",
+				"state": null,
+				"extension": "@rules_dx//javascript:extensions.bzl",
+				"tag": "lock",
+				"hub": "deno",
+				"resolver": null,
+				"imports": "name"
 			}
 		]
 	},

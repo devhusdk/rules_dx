@@ -188,6 +188,7 @@ pub fn check_backend_settings(
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
         | Ecosystem::Nuget
+        | Ecosystem::Deno
         | Ecosystem::Pub
         | Ecosystem::Dub
         | Ecosystem::Fpm

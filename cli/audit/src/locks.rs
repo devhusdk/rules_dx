@@ -15,6 +15,9 @@ mod locks_composer;
 #[path = "locks_cpan.rs"]
 mod locks_cpan;
 
+#[path = "locks_deno.rs"]
+mod locks_deno;
+
 #[path = "locks_dub.rs"]
 mod locks_dub;
 
@@ -66,6 +69,7 @@ pub use locks_cabal::*;
 pub use locks_cargo::*;
 pub use locks_composer::*;
 pub use locks_cpan::*;
+pub use locks_deno::*;
 pub use locks_dub::*;
 pub use locks_dx::*;
 pub use locks_go::*;

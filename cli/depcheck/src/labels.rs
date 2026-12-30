@@ -52,7 +52,7 @@ impl HubLabels {
             | Ecosystem::PowerShell
             | Ecosystem::SwiftPm
             | Ecosystem::Zig => one_directory_each(&path)?,
-            Ecosystem::Apt | Ecosystem::Bazel => BTreeMap::new(),
+            Ecosystem::Apt | Ecosystem::Bazel | Ecosystem::Deno => BTreeMap::new(),
             Ecosystem::Cabal => cabal(&lock_json(&path)?)?,
             Ecosystem::Cargo => {
                 let locked = parsed(&path, cargo::packages)?;

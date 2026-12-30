@@ -140,6 +140,24 @@ def processorsOf = { project, boolean isTest ->
         .sort()
 }
 
+def unwiredProcessorsOf = { project ->
+    project.configurations
+        .findAll { it.name ==~ processor || it.name ==~ /annotationProcessor|.*AnnotationProcessor/ }
+        .collectMany { configuration ->
+            configuration.dependencies.toList().findResults { dependency ->
+                if (dependency instanceof ProjectDependency) {
+                    ":${dependency.name}".toString()
+                } else if (configuration.name.startsWith('ksp') && dependency instanceof ExternalModuleDependency && !(dependency.group in ['com.google.devtools.ksp', 'org.jetbrains.kotlin'])) {
+                    "${dependency.group}:${dependency.name}".toString()
+                } else {
+                    null
+                }
+            }
+        }
+        .toSet()
+        .sort()
+}
+
 def compileTasksOf = { project ->
     project.tasks.names
         .findAll { it.startsWith('compile') && (it.endsWith('Java') || it.contains('Kotlin')) }
@@ -308,6 +326,7 @@ def describe = { project ->
         test_properties: tests.properties,
         unfetched: unfetched,
         unused: unused,
+        unwired_processors: unwiredProcessorsOf(project),
     ]
 }
 

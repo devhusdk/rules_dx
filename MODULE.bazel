@@ -2302,6 +2302,7 @@ dx_pins.archive(
         "//patches:rules_julia/anchored_tree.patch",
         "//patches:rules_julia/data_runfiles.patch",
         "//patches:rules_julia/cross_image.patch",
+        "//patches:rules_julia/named_tree.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

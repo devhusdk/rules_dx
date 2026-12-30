@@ -36,28 +36,19 @@ fn deploy_target(
 ) -> Result<DeployTarget, Failure> {
     resolve_deploy(&invocation.targets, invocation.applies()).map_err(|error| {
         let mut failure = Failure::resolve(&error);
-        if matches!(error, ResolveError::DeployCount { count: ref _count })
-            || matches!(error, ResolveError::DeployScope { scope: ref _scope })
-        {
-            failure.message.push_str(&deploy_label_hint(
-                workspace,
-                query_runner,
-                &invocation.bazel_startup_options,
-            ));
-        }
+        failure.message.push_str(&deploy_label_hint(
+            workspace,
+            query_runner,
+            &invocation.bazel_startup_options,
+        ));
         failure
     })
 }
 
 fn deploy_build_mode(invocation: &Invocation, build_mode_raw: &str) -> BuildMode {
-    let attr = if build_mode_raw == "NONE" || build_mode_raw == "None" {
-        None
-    } else {
-        BuildMode::parse_attr(build_mode_raw)
-    };
     resolve_build_mode(
         invocation.build_mode_flag(),
-        attr,
+        BuildMode::parse_attr(build_mode_raw),
         BuildMode::default_for(Command::Deploy),
     )
 }

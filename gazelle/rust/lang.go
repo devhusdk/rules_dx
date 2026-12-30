@@ -88,6 +88,7 @@ func kindInfo() rule.KindInfo {
 
 type rustLang struct {
 	language.BaseLang
+	devVariants    map[label.Label]string
 	errors         []common.GenerationError
 	generating     common.PackageRef
 	ignores        []*common.IgnoreEntry
@@ -286,7 +287,7 @@ func (l *rustLang) Imports(c *config.Config, r *rule.Rule, file *rule.File) []re
 	if r.Kind() == sharedKind && file != nil {
 		return []resolve.ImportSpec{{Lang: languageName, Imp: common.SharedLibrarySpec(file.Pkg)}}
 	}
-	if r.Kind() != libraryKind && r.Kind() != procMacroKind {
+	if r.Kind() != libraryKind && r.Kind() != procMacroKind || isDevVariant(r) {
 		return nil
 	}
 	if r.Kind() == libraryKind {
@@ -346,6 +347,9 @@ func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 	defer common.OriginalKinds(args, l.Kinds())()
 	failures := len(l.errors)
 	result := l.generateRules(args)
+	if len(l.errors) == failures {
+		result.Empty = append(result.Empty, staleDevVariants(args.File, result.Gen)...)
+	}
 	if err := setTestData(args, result.Gen); err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: list test data: %v", args.Rel, err)
 	}
@@ -590,7 +594,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 		adoptExistingCrateNames(args.File, result.Gen)
 	}
 	restoreManifestDirs := withoutManifestDirs(args, result.Gen)
-	inherited, err := inheritCrateAttrs(args.File, result.Gen)
+	inherited, err := inheritCrateAttrs(args.File, result.Gen, defaults.devOnlyFeatures())
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
@@ -738,7 +742,8 @@ func ownedInLoop(args language.GenerateArgs, kind, root string) bool {
 		found = append(found, owners.OfCrate(owner.Name)...)
 	}
 	return slices.ContainsFunc(found, func(owner common.Owner) bool {
-		return owner.Ours() && owner.Kind == kind && common.ExistingRule(args.File, kind, owner.Name) == nil
+		return owner.Ours() && owner.Kind == kind && !strings.HasSuffix(owner.Name, devVariantSuffix) &&
+			common.ExistingRule(args.File, kind, owner.Name) == nil
 	})
 }
 
@@ -1177,7 +1182,7 @@ func adoptExistingCrateNames(file *rule.File, gen []*rule.Rule) {
 var crateInheritedAttrs = []string{"crate_features", "edition", "proc_macro_deps", "rustc_env", "rustc_env_files", "rustc_flags"}
 
 // inheritCrateAttrs returns the existing rule of the crate that each self-contained unit test compiles.
-func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule]*rule.Rule, error) {
+func inheritCrateAttrs(file *rule.File, gen []*rule.Rule, devOnly []string) (map[*rule.Rule]*rule.Rule, error) {
 	if file == nil {
 		return nil, nil
 	}
@@ -1204,6 +1209,17 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule]*rule.
 			value := crate.Attr(attr)
 			if value == nil || t.Attr(attr) != nil {
 				continue
+			}
+			devFeatures := attr == "crate_features" && len(devOnly) > 0
+			if devFeatures && (old == nil || old.Attr(attr) == nil) {
+				continue
+			}
+			if devFeatures {
+				want := slices.Concat(plainStrings(value), devOnly)
+				slices.Sort(want)
+				if slices.Equal(old.AttrStrings(attr), slices.Compact(want)) {
+					continue
+				}
 			}
 			if old != nil {
 				if have := old.Attr(attr); have != nil {

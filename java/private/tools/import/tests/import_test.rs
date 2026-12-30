@@ -645,6 +645,34 @@ dependencies {
         );
     }
 
+    #[test]
+    fn processors_no_target_runs_are_reported() {
+        let build = "plugins { id 'java' }
+configurations { ksp; kspTest }
+dependencies {
+    annotationProcessor project(':beans')
+    ksp 'com.squareup.moshi:moshi-kotlin-codegen:1.15.2'
+    kspTest project(':codegen')
+}
+";
+        let imported = run(&[
+            (
+                "settings.gradle",
+                "rootProject.name = 'app'\ninclude 'beans', 'codegen'\n".to_owned(),
+            ),
+            ("build.gradle", build.to_owned()),
+            ("beans/build.gradle", "plugins { id 'java' }\n".to_owned()),
+            ("codegen/build.gradle", "plugins { id 'java' }\n".to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            subjects(&imported),
+            [
+                "build.gradle: annotation processors no target runs: :beans, :codegen, com.squareup.moshi:moshi-kotlin-codegen"
+            ]
+        );
+    }
+
     fn settings(imported: &Imported) -> Vec<String> {
         imported
             .attributes

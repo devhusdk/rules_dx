@@ -1833,6 +1833,11 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 			delete(found, testCrate)
 		}
 	}
+	for derive, runtime := range deriveRuntimes {
+		if sets[0][derive] || sets[1][derive] || refs[0][derive] || refs[1][derive] {
+			macroRefs = append(macroRefs, runtime)
+		}
+	}
 	result := targetImports{
 		declared:     declared,
 		macroRefs:    macroRefs,
@@ -1908,6 +1913,13 @@ func superGlobSource(tree map[string]*FileFacts, file string, use UseDecl) (stri
 		}
 	}
 	return file + "\x00" + scope, true
+}
+
+var deriveRuntimes = map[string]string{
+	"num_derive":   "num_traits",
+	"serde_derive": "serde",
+	"serde_repr":   "serde",
+	"strum_macros": "strum",
 }
 
 func companionReexport(usePath, name string) bool {

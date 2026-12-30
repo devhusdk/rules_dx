@@ -11,7 +11,7 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "r
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":browser_pins_tests.bzl", "browser_pins_tests")
-load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw_build_script_prefix_map_test")
+load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw_build_script_env_test", "raw_build_script_prefix_map_test")
 load(":crate_directories_tests.bzl", "crate_directories_test")
 load(":cross_link_tests.bzl", "cross_link_tests", "crt_link_tests", "pdb_link_tests")
 load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
@@ -68,6 +68,36 @@ raw_build_script_coverage_env_test(
     name = "raw_build_script_coverage_env_test",
     size = "small",
     target_under_test = "//tools/docs/rust/fixture:docs_fixture_build_script",
+)
+
+raw_build_script_env_test(
+    name = "raw_build_script_pkg_config_test",
+    size = "small",
+    expected = "false",
+    target_under_test = "//tools/docs/rust/fixture:docs_fixture_build_script",
+    variable = "PKG_CONFIG",
+)
+
+raw_build_script_env_test(
+    name = "raw_build_script_cxx_stdlib_test",
+    size = "small",
+    expected = select({
+        "@platforms//os:linux": "c++",
+        "//conditions:default": "",
+    }),
+    target_under_test = "//tools/docs/rust/fixture:docs_fixture_build_script",
+    variable = "CXXSTDLIB",
+)
+
+raw_build_script_env_test(
+    name = "crate_build_script_pkg_config_test",
+    size = "small",
+    expected = "false",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "serde_json",
+    ),
+    variable = "PKG_CONFIG",
 )
 
 raw_build_script_prefix_map_test(

@@ -218,7 +218,7 @@ lua_library(
 )
 
 lua_library(
-    name = "dependent",
+    name = "dependent_ü",
     srcs = ["dependent.lua"],
     deps = [":invalid"],
 )
@@ -914,7 +914,7 @@ rust_binary(
             &[
                 "lint",
                 "//failed_validation:invalid",
-                "//failed_validation:dependent",
+                "//failed_validation:dependent_ü",
                 "--output=json",
             ],
             &[],
@@ -932,16 +932,27 @@ rust_binary(
         let output = linted.combined();
         assert!(!linted.status.success(), "the lint passes:\n{output}");
         let events = json_events(&linted.stdout);
-        let found: BTreeSet<&str> = events_of_kind(&events, "diagnostic")
+        let found: BTreeSet<(&str, &str)> = events_of_kind(&events, "diagnostic")
             .into_iter()
             .filter(|event| event["tool"] == "typos")
-            .filter_map(|event| event["path"].as_str())
+            .filter_map(|event| {
+                Some((
+                    event["path"].as_str()?,
+                    event["origins"][0]["target"].as_str()?,
+                ))
+            })
             .collect();
         assert_eq!(
             found,
             BTreeSet::from([
-                "failed_validation/dependent.lua",
-                "failed_validation/invalid.lua",
+                (
+                    "failed_validation/dependent.lua",
+                    "//failed_validation:dependent_ü",
+                ),
+                (
+                    "failed_validation/invalid.lua",
+                    "//failed_validation:invalid",
+                ),
             ]),
             "{output}"
         );

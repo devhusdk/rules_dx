@@ -83,6 +83,8 @@ jobs:
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]') }}
         symlinks: ["on"]
+        exclude:
+          - platform: macos_arm64
         include:
           - platform: windows_x86_64
             symlinks: "off"

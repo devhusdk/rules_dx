@@ -1,5 +1,5 @@
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
-load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
+load("//android/private/library:sdk_api.bzl", "SDK_HOST_COMPATIBLE_WITH")
 load("//android/tests:defs_tests.bzl", "native_lib_msvc_crt_tests")
 load("//android/tests:ndk_runtime_libs_tests.bzl", "ndk_stages_runtime_libs_test")
 load("//cc:defs.bzl", "cc_binary", "cc_library")
@@ -131,7 +131,7 @@ rust_test(
         "DX_DEVICE_SO": "$(rlocationpath :native_lib_device)",
         "DX_EMULATOR_SO": "$(rlocationpath :native_lib_emulator)",
     },
-    target_compatible_with = SDK_COMPATIBLE_WITH,
+    target_compatible_with = SDK_HOST_COMPATIBLE_WITH,
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing:dx_testing_artifacts",

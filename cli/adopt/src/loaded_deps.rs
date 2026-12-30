@@ -3,6 +3,7 @@ use core::fmt::Display;
 use std::path::Path;
 
 use dx_error::DxError;
+use dx_lockfiles::pnpm;
 use dx_module_bazel::{
     Arg, ExtensionUse, ModuleError, ModuleFile, NewTag, RULES_DX, RepoImport, label_path,
 };
@@ -25,6 +26,10 @@ const TS_BINDING: &str = "rules_ts";
 const PROTOBUF_MODULE: &str = "protobuf";
 const PROTOBUF_JAVA: &str = "com.google.protobuf:protobuf-java";
 const MAVEN: &str = "maven";
+
+const PLAYWRIGHT: &str = "playwright";
+const PLAYWRIGHT_PACKAGE: &str = "playwright-core";
+const PNPM_LOCK: &str = "pnpm-lock.yaml";
 
 fn refuse(detail: impl Display) -> AdoptError {
     refuse_at(DxError::failure(detail.to_string()))
@@ -111,6 +116,52 @@ fn insert_protobuf_overrides(
     file.insert_extension_block(extension, &tags, &[])
 }
 
+fn locks_playwright(root: &Path) -> Result<bool, AdoptError> {
+    let Some(text) = read_if_exists(root, PNPM_LOCK)? else {
+        return Ok(false);
+    };
+    let lock = pnpm::lock(&text).map_err(|error| refuse(format!("{PNPM_LOCK}: {error}")))?;
+    Ok(lock.is_some_and(|locked| {
+        locked
+            .packages
+            .iter()
+            .any(|package| package.name == PLAYWRIGHT_PACKAGE)
+    }))
+}
+
+fn name_playwright_lock(
+    text: &str,
+    modules: &[ModuleFile],
+    dx_repo: &str,
+) -> Result<Option<String>, AdoptError> {
+    let bzl = format!("@{dx_repo}//typescript:extensions.bzl");
+    if modules
+        .iter()
+        .any(|module| !module.extension_bindings(&bzl, PLAYWRIGHT).is_empty())
+    {
+        return Ok(None);
+    }
+    let from_lock = NewTag {
+        args: vec![("lock".to_owned(), Arg::Str(format!("//:{PNPM_LOCK}")))],
+        name: "from_lock".to_owned(),
+    };
+    ModuleFile::parse(text)
+        .and_then(|file| {
+            file.insert_extension_block(
+                ExtensionUse {
+                    binding: PLAYWRIGHT,
+                    bzl: &bzl,
+                    isolate: false,
+                    name: PLAYWRIGHT,
+                },
+                &[from_lock],
+                &[],
+            )
+        })
+        .map(Some)
+        .map_err(refuse)
+}
+
 #[inline]
 pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     let root = tree.root();
@@ -165,6 +216,21 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
             .map_err(refuse)?;
         notes.push(format!(
             "BUILD files use {name}; {MODULE_FILE} needs bazel_dep {name} {version}"
+        ));
+    }
+    let runs_node = ["typescript", "javascript"].iter().any(|language| {
+        labels
+            .loads
+            .contains(&format!("@{dx_repo}//{language}:defs.bzl"))
+    });
+    if runs_node
+        && !is_rules_dx_root(root)?
+        && locks_playwright(root)?
+        && let Some(edited) = name_playwright_lock(&new, &modules, dx_repo)?
+    {
+        new = edited;
+        notes.push(format!(
+            "{PNPM_LOCK} locks {PLAYWRIGHT_PACKAGE}; {MODULE_FILE} needs {PLAYWRIGHT}.from_lock to download its Chromium"
         ));
     }
     if needs_ts_compiler {
@@ -370,6 +436,35 @@ mod tests {
                 new.as_deref()
                     .is_none_or(|text| !text.contains("rules_ts = use_extension")),
                 "{new:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_locked_playwright_is_named_to_its_extension() {
+        const LOCK: &str = "lockfileVersion: '9.0'\npackages:\n  playwright-core@1.60.0:\n    resolution: {integrity: sha512-a}\n";
+        const BARE: &str = "lockfileVersion: '9.0'\npackages: {}\n";
+        let loads = "load(\"@rules_dx//typescript:defs.bzl\", \"typescript_test\")\n";
+        let rust = "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n";
+        let named = format!(
+            "{MODULE}playwright = use_extension(\"@rules_dx//typescript:extensions.bzl\", \"playwright\")\n"
+        );
+        for (module, lock, build, adds) in [
+            (MODULE, LOCK, loads, true),
+            (MODULE, BARE, loads, false),
+            (MODULE, LOCK, rust, false),
+            (named.as_str(), LOCK, loads, false),
+        ] {
+            let hubs = plan(&[
+                ("MODULE.bazel", module),
+                ("pnpm-lock.yaml", lock),
+                ("BUILD.bazel", build),
+            ]);
+            let new = hubs.edit.map(|edit| edit.new).unwrap_or_default();
+            assert_eq!(
+                new.contains("playwright.from_lock(") && new.contains("//:pnpm-lock.yaml"),
+                adds,
+                "{build} {lock} {new}"
             );
         }
     }

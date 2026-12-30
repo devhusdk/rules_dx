@@ -282,7 +282,13 @@
 			{
 				"attribute": "tsc_worker",
 				"default": "",
-				"note": "The default is the TypeScript compiler worker that rules_dx pins.",
+				"note": "The default is `tsc` when it is the compiler that rules_dx pins, which runs as a persistent worker.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "worker_protocol",
+				"default": "",
+				"note": "rules_dx sets `json` for the compiler that it pins. A `tsc_worker` of your own speaks `proto` unless you set this.",
 				"rules": ["typescript_library"]
 			}
 		],

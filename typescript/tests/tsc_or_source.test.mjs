@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import test, { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
@@ -299,4 +301,46 @@ test("declaration files are checked only when the project asks for it", async ()
 
 	assert.deepEqual(unset.codes, [], unset.stdout);
 	assert.deepEqual(checked.codes, ["TS2304"], checked.stdout);
+});
+
+test("a worker answers each request with the exit code and errors of that compile", async () => {
+	const dir = project({
+		files: { "count.ts": "export const count = 1;\n" },
+	});
+	const worker = spawn(process.execPath, [tool, "--persistent_worker"], {
+		cwd: dir,
+		env: { ...process.env, JS_BINARY__EXECROOT: dir },
+		stdio: ["pipe", "pipe", "inherit"],
+	});
+	const replies = createInterface({ input: worker.stdout })[
+		Symbol.asyncIterator
+	]();
+	const ask = async (requestId) => {
+		worker.stdin.write(
+			`${JSON.stringify({ arguments: ["@params"], requestId })}\n`,
+		);
+		return JSON.parse((await replies.next()).value);
+	};
+	const emitted = () =>
+		fs.readFileSync(path.join(dir, "out", "count.js"), "utf8");
+	fs.writeFileSync(path.join(dir, "params"), "--project\ntsconfig.json\n");
+	try {
+		assert.deepEqual(await ask(0), { exitCode: 0, output: "", requestId: 0 });
+		assert.equal(emitted(), "export const count = 1;\n");
+
+		fs.writeFileSync(
+			path.join(dir, "count.ts"),
+			'export const count: number = "one";\n',
+		);
+		const failed = await ask(1);
+		assert.notEqual(failed.exitCode, 0);
+		assert.equal(failed.requestId, 1);
+		assert.match(failed.output, /TS2322/);
+
+		fs.writeFileSync(path.join(dir, "count.ts"), "export const count = 2;\n");
+		assert.deepEqual(await ask(2), { exitCode: 0, output: "", requestId: 2 });
+		assert.equal(emitted(), "export const count = 2;\n");
+	} finally {
+		worker.stdin.end();
+	}
 });

@@ -1,0 +1,38 @@
+Upstream: held (aspect-build/rules_ts)
+Why: `ts_project` takes a JSON protocol `tsc_worker` whose results are as cacheable as a sandboxed run, so it uploads them to the remote cache and keeps the worker on Windows; the `tsc` of dx is such a worker
+--- a/ts/private/ts_project.bzl
++++ b/ts/private/ts_project.bzl
+@@ -150,7 +150,7 @@
+     elif ctx.attr.supports_workers == 0:
+         supports_workers = False
+ 
+-    if ctx.attr._exec_os[ExecOsInfo].is_windows and supports_workers:
++    if ctx.attr._exec_os[ExecOsInfo].is_windows and supports_workers and ctx.attr.worker_protocol == "proto":
+         supports_workers = False
+ 
+         # buildifier: disable=print
+@@ -171,8 +171,11 @@
+     if supports_workers:
+         execution_requirements["supports-workers"] = "1"
+ 
++        execution_requirements["requires-worker-protocol"] = ctx.attr.worker_protocol
++
+         # Workers may not be fully hermetic so we don't want to potentially poison the remote cache.
+-        execution_requirements["no-remote-cache-upload"] = "1"
++        if ctx.attr.worker_protocol == "proto":
++            execution_requirements["no-remote-cache-upload"] = "1"
+         execution_requirements["worker-key-mnemonic"] = "TsProject"
+         executable = ctx.executable.tsc_worker
+ 
+@@ -429,6 +432,11 @@
+ lib = struct(
+     implementation = _ts_project_impl,
+     attrs = dicts.add(COMPILER_OPTION_ATTRS, STD_ATTRS, OUTPUT_ATTRS, resource_set_attr, {
++        "worker_protocol": attr.string(
++            doc = "The protocol `tsc_worker` speaks. A `json` worker is one that keeps nothing between requests that can change an output, so it runs on every host and its results are uploaded to the remote cache.",
++            default = "proto",
++            values = ["json", "proto"],
++        ),
+         "_exec_os": attr.label(
+             default = "//ts/private:exec_os",
+             cfg = "exec",

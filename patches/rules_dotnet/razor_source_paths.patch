@@ -1,0 +1,26 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+diff -ru a/dotnet/private/compiler_wrapper.sh b/dotnet/private/compiler_wrapper.sh
+--- a/dotnet/private/compiler_wrapper.sh	2026-12-30 02:06:40.221111494 +0000
++++ b/dotnet/private/compiler_wrapper.sh	2026-12-30 02:06:40.237383398 +0000
+@@ -47,5 +47,21 @@
+   PATHMAP="$PATHMAP,$ROOT=."
+ fi
+ 
++# Why: Razor writes each .razor path into its generated code, past the pathmap; only /proc/self/cwd names every exec root alike.
++if [[ -d /proc/self/cwd && $(basename "$COMPILER") == "csc.dll" ]]; then
++  ARGS=()
++  for arg in "$@"; do
++    if [[ "$arg" == @* ]] && grep -q '/_razor/' "${arg#@}"; then
++      PARAMS=$(mktemp)
++      trap 'rm -f "$PARAMS"' EXIT
++      sed -E 's#^(/(additionalfile|analyzerconfig):")([^"]*/(_razor/[^"]*|razor\.editorconfig)")$#\1/proc/self/cwd/\3#' "${arg#@}" >"$PARAMS"
++      arg="@$PARAMS"
++      PATHMAP="$PATHMAP,/proc/self/cwd=."
++    fi
++    ARGS+=("$arg")
++  done
++  set -- "${ARGS[@]}"
++fi
++
+ # shellcheck disable=SC2145
+ ./"$@" "$PATHMAP"

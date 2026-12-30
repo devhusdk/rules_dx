@@ -12,9 +12,9 @@ package(default_testonly = True)
         cmd = """
 context=$@.context.json
 printf '{"assembly":"Short","defines":[],"langversion":"","refs":[],"sources":["%%s"]}' "$(execpath Short.fs)" > "$$context"
-$(execpath @rules_dx//dotnet/private/quality/tools/fsharplint:runner) --context "$$PWD/$$context" %s $$PWD/$(execpath Short.fs) > $@ || test $$? -le 1
+$(execpath @rules_dx//dotnet/private/quality/tools/fsharplint:runner) --context "$$context" %s $(execpath Short.fs) > $@ || test $$? -le 1
 """ % (
-            "--config $$PWD/$(execpath %s)" % configs[0] if configs else ""
+            "--config $(execpath %s)" % configs[0] if configs else ""
         ),
         tools = ["@rules_dx//dotnet/private/quality/tools/fsharplint:runner"],
     )

@@ -67,6 +67,34 @@ rule:
       regex: "\\[([.][^\\]]*|!mayfail|!shouldfail)\\]"
       inside: {stopBy: end, regex: "^(TEMPLATE_)?TEST_CASE"}
 ---
+id: skipped_test
+language: java
+message: Do not skip a test without a reason. Give it to the annotation, or write it in a comment on the line above.
+severity: error
+rule:
+  any: [{kind: marker_annotation}, {kind: annotation}]
+  regex: "^@([A-Za-z_][A-Za-z0-9_]*[.])*(Ignore|Disabled)([(][[:space:]]*[)])?$"
+  not:
+    any:
+      - follows: {any: [{kind: line_comment}, {kind: block_comment}], stopBy: neighbor}
+      - inside:
+          stopBy: {any: [{kind: method_declaration}, {kind: class_declaration}, {kind: record_declaration}, {kind: interface_declaration}, {kind: enum_declaration}]}
+          follows: {any: [{kind: line_comment}, {kind: block_comment}], stopBy: neighbor}
+---
+id: skipped_test
+language: kotlin
+message: Do not skip a test without a reason. Give it to the annotation, or write it in a comment on the line above.
+severity: error
+rule:
+  any: [{kind: annotation}]
+  regex: "^@([A-Za-z_][A-Za-z0-9_]*[.])*(Ignore|Disabled)([(][[:space:]]*[)])?$"
+  not:
+    any:
+      - follows: {any: [{kind: line_comment}, {kind: multiline_comment}], stopBy: neighbor}
+      - inside:
+          stopBy: {any: [{kind: function_declaration}, {kind: class_declaration}, {kind: object_declaration}]}
+          follows: {any: [{kind: line_comment}, {kind: multiline_comment}], stopBy: neighbor}
+---
 id: disabled_warning
 language: python
 message: Do not turn off compiler warnings without a reason. Fix the cause, or write the reason in a comment on the line above.

@@ -57,10 +57,10 @@ on: push
 
 These two findings also need a fix or a comment on the line above:
 
-| Rule               | Finds                                                                                                                |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `skipped_test`     | C++ `DISABLED_` tests, `GTEST_SKIP()` and `SKIP()` with no message, hidden or failing Catch2 tags, `doctest::skip()` |
-| `disabled_warning` | `-w` and `-Wno-*` in the `copts`, `cxxopts` or `conlyopts` of a `BUILD` or `.bzl` file                               |
+| Rule               | Finds                                                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `skipped_test`     | C++ `DISABLED_` tests, `GTEST_SKIP()` and `SKIP()` with no message, hidden or failing Catch2 tags, `doctest::skip()`, Java and Kotlin `@Ignore` and `@Disabled` with no reason |
+| `disabled_warning` | `-w` and `-Wno-*` in the `copts`, `cxxopts` or `conlyopts` of a `BUILD` or `.bzl` file                                                                                         |
 
 ```cpp
 // needs a GPU

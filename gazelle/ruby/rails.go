@@ -106,15 +106,53 @@ func readRailsFiles(dir string) (railsFiles, error) {
 	return found, nil
 }
 
+func isRailsRootName(name string) bool {
+	return !strings.Contains(name, "/") && (isSupported(name) || slices.Contains(railsRootFiles, name))
+}
+
+func railsFilesExpr(patterns []string) build.Expr {
+	var named, matched []string
+	for _, pattern := range patterns {
+		if strings.Contains(pattern, "*") {
+			matched = append(matched, pattern)
+		} else {
+			named = append(named, pattern)
+		}
+	}
+	if len(matched) == 0 {
+		return rule.ExprFromValue(named)
+	}
+	glob := rule.ExprFromValue(rule.GlobValue{Patterns: matched, Excludes: railsExcludes})
+	if len(named) == 0 {
+		return glob
+	}
+	return &build.BinaryExpr{X: rule.ExprFromValue(named), Op: "+", Y: glob}
+}
+
+func isRailsNames(value build.Expr) bool {
+	list, ok := value.(*build.ListExpr)
+	return ok && !slices.ContainsFunc(list.List, func(entry build.Expr) bool {
+		name, isString := entry.(*build.StringExpr)
+		return !isString || !isRailsRootName(name.Value)
+	})
+}
+
 func isRailsGlob(value build.Expr) bool {
 	glob, ok := rule.ParseGlobExpr(value)
 	return ok && slices.Equal(glob.Excludes, railsExcludes) && !slices.ContainsFunc(glob.Patterns, func(pattern string) bool {
 		folder, rest, nested := strings.Cut(pattern, "/")
 		if !nested {
-			return !isSupported(pattern) && !slices.Contains(railsRootFiles, pattern)
+			return true
 		}
 		return !slices.Contains(railsFolders, folder) || !slices.Contains([]string{"**", "**/*.rb", "**/*.rake"}, rest)
 	})
+}
+
+func isRailsFiles(value build.Expr) bool {
+	if sum, ok := value.(*build.BinaryExpr); ok {
+		return sum.Op == "+" && isRailsNames(sum.X) && isRailsGlob(sum.Y)
+	}
+	return isRailsNames(value) || isRailsGlob(value)
 }
 
 func generateRails(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
@@ -133,15 +171,14 @@ func generateRails(args language.GenerateArgs, rep common.Reporter) language.Gen
 	slices.Sort(files.data)
 	gems := "@" + repo
 	root := path.Clean("./" + args.Rel)
-	data := rule.GlobValue{Patterns: files.data, Excludes: railsExcludes}
 
 	library := rule.NewRule(LibraryKind, railsLibraryName)
 	var old *rule.Rule
 	if args.File != nil {
 		old = common.ExistingRule(args.File, LibraryKind, railsLibraryName)
 	}
-	common.SetOwnedAttr(library, old, "srcs", rule.ExprFromValue(rule.GlobValue{Patterns: files.sources, Excludes: railsExcludes}), isRailsGlob)
-	common.SetOwnedAttr(library, old, "data", rule.ExprFromValue(data), isRailsGlob)
+	common.SetOwnedAttr(library, old, "srcs", railsFilesExpr(files.sources), isRailsFiles)
+	common.SetOwnedAttr(library, old, "data", railsFilesExpr(files.data), isRailsFiles)
 	library.SetAttr("deps", []string{gems})
 	library.SetAttr("visibility", []string{"//visibility:public"})
 

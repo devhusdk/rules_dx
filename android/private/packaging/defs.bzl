@@ -170,6 +170,9 @@ def android_apk(
         **kwargs):
     """Packages one APK and one unsigned App Bundle from native CcInfo deps, with a test of both. activity, permissions, version_code and version_name fill the generated manifest and cannot be set with your own manifest."""
     tags = tags or []
+
+    # Why: a wildcard would build these two for the host and pack host libraries; the APK and bundle targets build them for the Android platforms.
+    internal_tags = tags + ["manual"]
     own_manifest_errors = android_apk_own_manifest_errors(
         manifest,
         kwargs.get("manifest_values"),
@@ -240,7 +243,7 @@ def android_apk(
         base_module = inner,
         custom_package = package,
         manifest_values = manifest_values,
-        tags = tags,
+        tags = internal_tags,
         target_compatible_with = compatible,
         testonly = testonly,
         visibility = ["//visibility:private"],
@@ -265,7 +268,7 @@ def android_apk(
         manifest_values = manifest_values,
         resource_files = resource_files,
         deps = deps,
-        tags = tags,
+        tags = internal_tags,
         target_compatible_with = compatible,
         visibility = ["//visibility:private"],
         **kwargs,

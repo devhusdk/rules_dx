@@ -19,8 +19,10 @@ php_test(
     data = [
         "//php/private:tool.php",
         "//php/private/tools:phpstan_autoload.php",
+        "//php/tests:interpreter",
         "@php_composer//:composer.phar",
     ],
+    env = {"PHP": "$(rootpath //php/tests:interpreter)"},
     deps = ["//php:runfiles"],
 )
 

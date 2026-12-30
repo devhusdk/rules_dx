@@ -82,6 +82,17 @@ func TestGenerateTakesFilesOfTheDefaultPackageWithPackagedOnes(t *testing.T) {
 	}
 }
 
+func TestGenerateLeavesSetsOfACrossProjectToTheLibraryJoiningThem(t *testing.T) {
+	files := map[string]string{
+		"jvm/src/main/scala/Platform.scala":                   "package seq\n\nclass Platform\n",
+		"shared/src/main/scala/seq/Paged.scala":               "package seq\n\nclass Paged extends PagedSpecific\n",
+		"shared/src/main/scala-2.13+/seq/PagedSpecific.scala": "package seq\n\ntrait PagedSpecific {\n  def empty: Paged = null\n}\n",
+	}
+	if result := fixture.GenerateAt(t, NewLanguage(), "shared/src/main", files, nil); len(result.Gen) != 0 {
+		t.Errorf("shared/src/main generated %v, want none", result.Gen)
+	}
+}
+
 func TestGenerateMainFollowsSources(t *testing.T) {
 	fixture.RerunAt(t, NewLanguage, "src/main/scala/pkg/demo", "",
 		fixture.Step{Write: map[string]string{"Main.scala": "package demo\n\nobject Main {\n  def main(args: Array[String]): Unit = {}\n}\n"}, Want: map[string]string{"demo.srcs": `["Main.scala"]`, "Main": BinaryKind, "Main.main_class": `"demo.Main"`, "Main.runtime_deps": `[":demo"]`, "Main.srcs": ""}},

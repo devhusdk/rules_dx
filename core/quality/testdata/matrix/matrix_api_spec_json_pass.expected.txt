@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING redocly no-empty-servers matrix/api_spec_root.json 4 4 fixable=false "Servers must be present."
-terminal 1
-terminal WARNING redocly no-empty-servers matrix/api_spec_root.json 4 4 fixable=false "Servers must be present."
 replacements 0

@@ -97,7 +97,15 @@ flutter_web_app(
 and `fonts` come from the `flutter:` section of `pubspec.yaml`. Add assets with
 `flavors` by hand. Targets and `glob()`s you wrote stay as they are.
 
-Add Android and iOS apps by hand, because they need your app id:
+Add Android and iOS apps by hand, because they need your app id. Android also
+needs the SDK license accepted in `MODULE.bazel`:
+
+```python
+dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
+dx_licenses.accept(ids = ["android-sdk-license"])
+```
+
+Then add the app to your `BUILD.bazel`:
 
 ```python
 load("@rules_dx//flutter:defs.bzl", "flutter_android_app")

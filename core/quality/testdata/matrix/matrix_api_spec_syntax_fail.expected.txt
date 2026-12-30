@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING redocly dx/api-spec-syntax matrix/api_spec_syntax.yaml 23 23 fixable=false "not valid YAML or JSON: while parsing a node, did not find expected node content"
-terminal 1
-terminal WARNING redocly dx/api-spec-syntax matrix/api_spec_syntax.yaml 23 23 fixable=false "not valid YAML or JSON: while parsing a node, did not find expected node content"
 replacements 0

@@ -7,7 +7,4 @@ convergence STABLE
 initial 2
 initial WARNING redocly no-empty-servers matrix/api_spec_root_config.yaml 0 0 fixable=false "Servers must be present."
 initial WARNING redocly security-defined matrix/api_spec_root_config.yaml 72 72 fixable=false "Every operation should have security defined on it or on the root level."
-terminal 2
-terminal WARNING redocly no-empty-servers matrix/api_spec_root_config.yaml 0 0 fixable=false "Servers must be present."
-terminal WARNING redocly security-defined matrix/api_spec_root_config.yaml 72 72 fixable=false "Every operation should have security defined on it or on the root level."
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR xml_check syntax matrix/xml_multi/dirty.xml 4 4 fixable=false "extra content at the end of the document"
-terminal 1
-terminal ERROR xml_check syntax matrix/xml_multi/dirty.xml 4 4 fixable=false "extra content at the end of the document"
 replacements 0

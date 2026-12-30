@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR schema_check schema-mismatch matrix/yaml_schema_outer_ref_fail.yaml 92 92 fixable=false "/a: value is not of type \"integer\""
-terminal 1
-terminal ERROR schema_check schema-mismatch matrix/yaml_schema_outer_ref_fail.yaml 92 92 fixable=false "/a: value is not of type \"integer\""
 replacements 0

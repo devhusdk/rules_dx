@@ -1,5 +1,6 @@
 """The repository rule that downloads and unpacks the pinned Qt archives of one cell and Qt module."""
 
+load("//core:cc_driver.bzl", "CL_PATH_MAP_FEATURE")
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:fetch_files.bzl", "fetch_files")
 load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_extract", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_error", "seven_zip_reads_rpm")
@@ -312,7 +313,7 @@ def _count_tests(name, library, private_headers, headers, version, deps):
         "cc_library(",
         '    name = "%s_compile",' % name,
         '    srcs = ["%s"],' % Label("//qt/private:count_tests.cc"),
-        '    features = ["external_include_paths"],',
+        '    features = ["external_include_paths", "%s"],' % CL_PATH_MAP_FEATURE,
         "    linkstatic = True,",
         '    visibility = ["//visibility:private"],',
         '    deps = [":%s"],' % private_headers,

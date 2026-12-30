@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR cue - matrix/cue_tc_bad/lib/greeting.cue 33 33 fixable=false "greeting.name: conflicting values 1 and string (mismatched types int and string)"
-terminal 1
-terminal ERROR cue - matrix/cue_tc_bad/lib/greeting.cue 33 33 fixable=false "greeting.name: conflicting values 1 and string (mismatched types int and string)"
 replacements 0

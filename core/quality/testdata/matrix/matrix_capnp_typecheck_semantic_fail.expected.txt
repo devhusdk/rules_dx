@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR capnp error matrix/capnp_semantic.capnp 46 46 fixable=false "Not defined: Nope"
-terminal 1
-terminal ERROR capnp error matrix/capnp_semantic.capnp 46 46 fixable=false "Not defined: Nope"
 replacements 0

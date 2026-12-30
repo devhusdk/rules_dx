@@ -356,6 +356,24 @@ fn count(spec: &Map<String, Value>, key: &str) -> Result<usize, String> {
         .ok_or_else(|| format!("param_file.{key} is not a count"))
 }
 
+fn quoted(arg: &str) -> String {
+    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+        return arg.to_owned();
+    }
+    let mut line = String::from('"');
+    let mut backslashes = 0;
+    for letter in arg.chars() {
+        if letter == '"' {
+            line.push_str(&"\\".repeat(backslashes + 1));
+        }
+        backslashes = if letter == '\\' { backslashes + 1 } else { 0 };
+        line.push(letter);
+    }
+    line.push_str(&"\\".repeat(backslashes));
+    line.push('"');
+    line
+}
+
 #[derive(Debug)]
 pub struct Base(PathBuf);
 
@@ -715,12 +733,21 @@ fn run_in(
                 .ok_or("argv is shorter than its param file frame")?;
             let (before, remainder) = rest.split_at(head);
             let (body, after) = remainder.split_at(body_len);
-            fs::write(root.join("replay.params"), body.join("\n"))
+            let params = spec.get("path").map_or_else(
+                || "replay.params".to_owned(),
+                |path| mapped(&text(path), strip),
+            );
+            let lines = if spec.get("quoted").is_some_and(flag) {
+                body.iter().map(|arg| quoted(arg)).collect()
+            } else {
+                body.to_vec()
+            };
+            fs::write(root.join(&params), lines.join("\n"))
                 .map_err(|err| format!("write params: {err}"))?;
             let prefix = spec.get("prefix").map_or_else(String::new, text);
             let _framed = command
                 .args(before)
-                .arg(format!("{prefix}replay.params"))
+                .arg(format!("{prefix}{params}"))
                 .args(after);
         }
         None => {

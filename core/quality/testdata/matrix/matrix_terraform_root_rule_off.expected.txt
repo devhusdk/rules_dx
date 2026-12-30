@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING tflint terraform_typed_variables matrix/tflint_root/main.tf 149 165 fixable=false "`spare` variable has no type"
-terminal 1
-terminal WARNING tflint terraform_typed_variables matrix/tflint_root/main.tf 149 165 fixable=false "`spare` variable has no type"
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR xml_check syntax matrix/xml_broken.xml 6 6 fixable=false "entity 'undefined' is not defined"
-terminal 1
-terminal ERROR xml_check syntax matrix/xml_broken.xml 6 6 fixable=false "entity 'undefined' is not defined"
 replacements 0

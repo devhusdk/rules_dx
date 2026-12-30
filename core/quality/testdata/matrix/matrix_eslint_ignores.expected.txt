@@ -8,8 +8,4 @@ initial 3
 initial WARNING eslint no-unused-vars matrix/ignores/eslint/plain_0/a.js 7 13 fixable=false "'unused' is assigned a value but never used."
 initial WARNING eslint no-unused-vars matrix/ignores/eslint/plain_1/a.js 6 12 fixable=false "'unused' is assigned a value but never used."
 initial WARNING eslint no-unused-vars matrix/ignores/eslint/plain_2/a.js 7 13 fixable=false "'unused' is assigned a value but never used."
-terminal 3
-terminal WARNING eslint no-unused-vars matrix/ignores/eslint/plain_0/a.js 7 13 fixable=false "'unused' is assigned a value but never used."
-terminal WARNING eslint no-unused-vars matrix/ignores/eslint/plain_1/a.js 6 12 fixable=false "'unused' is assigned a value but never used."
-terminal WARNING eslint no-unused-vars matrix/ignores/eslint/plain_2/a.js 7 13 fixable=false "'unused' is assigned a value but never used."
 replacements 0

@@ -1,6 +1,6 @@
 # Language skeleton design
 
-This page fixes the shape of a language directory. It is a root directory with a `lang.json`. Platform and packaging directories such as `android` and `msix` are language directories.
+This page fixes the shape of a language directory: a root directory with a `lang.json`. Platform and packaging directories such as `android` and `msix` are language directories.
 
 ## Membership
 

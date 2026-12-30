@@ -11,11 +11,4 @@ initial WARNING regal idiomatic/directory-package-mismatch matrix/ignores/regal/
 initial WARNING regal style/todo-comment matrix/ignores/regal/plain_0/a.rego 17 17 fixable=false "Avoid TODO and FIXME comments"
 initial WARNING regal idiomatic/directory-package-mismatch matrix/ignores/regal/reasoned_0/a.rego 8 8 fixable=false "Directory structure should mirror package"
 initial WARNING regal idiomatic/directory-package-mismatch matrix/ignores/regal/reasonless_0/a.rego 8 8 fixable=false "Directory structure should mirror package"
-terminal 6
-terminal WARNING regal idiomatic/no-defined-entrypoint matrix/ignores/regal/plain_0/a.rego - - fixable=false "Missing entrypoint annotation"
-terminal WARNING regal style/opa-fmt matrix/ignores/regal/plain_0/a.rego 0 0 fixable=false "File should be formatted with `opa fmt`"
-terminal WARNING regal idiomatic/directory-package-mismatch matrix/ignores/regal/plain_0/a.rego 8 8 fixable=false "Directory structure should mirror package"
-terminal WARNING regal style/todo-comment matrix/ignores/regal/plain_0/a.rego 17 17 fixable=false "Avoid TODO and FIXME comments"
-terminal WARNING regal idiomatic/directory-package-mismatch matrix/ignores/regal/reasoned_0/a.rego 8 8 fixable=false "Directory structure should mirror package"
-terminal WARNING regal idiomatic/directory-package-mismatch matrix/ignores/regal/reasonless_0/a.rego 8 8 fixable=false "Directory structure should mirror package"
 replacements 0

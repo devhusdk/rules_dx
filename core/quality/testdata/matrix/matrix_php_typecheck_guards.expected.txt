@@ -8,8 +8,4 @@ initial 3
 initial ERROR phpstan phpstan/property.uninitialized matrix/phpstan_strict_guards.php 172 172 fixable=false "Class Dx\\Math\\Child has an uninitialized property $count. Give it default value or assign it in the constructor."
 initial ERROR phpstan phpstan/missingType.callable matrix/phpstan_strict_guards.php 269 269 fixable=false "Method Dx\\Math\\Child::apply() has parameter $fn with no signature specified for callable."
 initial ERROR phpstan phpstan/return.unusedType matrix/phpstan_strict_guards.php 363 363 fixable=false "Method Dx\\Math\\Child::wide() never returns null so it can be removed from the return type."
-terminal 3
-terminal ERROR phpstan phpstan/property.uninitialized matrix/phpstan_strict_guards.php 172 172 fixable=false "Class Dx\\Math\\Child has an uninitialized property $count. Give it default value or assign it in the constructor."
-terminal ERROR phpstan phpstan/missingType.callable matrix/phpstan_strict_guards.php 269 269 fixable=false "Method Dx\\Math\\Child::apply() has parameter $fn with no signature specified for callable."
-terminal ERROR phpstan phpstan/return.unusedType matrix/phpstan_strict_guards.php 363 363 fixable=false "Method Dx\\Math\\Child::wide() never returns null so it can be removed from the return type."
 replacements 0

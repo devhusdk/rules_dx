@@ -9,9 +9,4 @@ initial ERROR dart syntax matrix/dart_broken.dart 13 13 fixable=false "A functio
 initial ERROR dart syntax matrix/dart_broken.dart 13 13 fixable=false "Expected an identifier."
 initial ERROR dart syntax matrix/dart_broken.dart 13 13 fixable=false "Expected to find ')'."
 initial ERROR dart syntax matrix/dart_broken.dart 13 13 fixable=false "Expected to find '}'."
-terminal 4
-terminal ERROR dart syntax matrix/dart_broken.dart 13 13 fixable=false "A function body must be provided."
-terminal ERROR dart syntax matrix/dart_broken.dart 13 13 fixable=false "Expected an identifier."
-terminal ERROR dart syntax matrix/dart_broken.dart 13 13 fixable=false "Expected to find ')'."
-terminal ERROR dart syntax matrix/dart_broken.dart 13 13 fixable=false "Expected to find '}'."
 replacements 0

@@ -7,6 +7,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING ruff PYI021 matrix/stub_clean.pyi 0 26 fixable=false "Docstrings should not be included in stubs"
-terminal 1
-terminal WARNING ruff PYI021 matrix/stub_clean.pyi 0 26 fixable=false "Docstrings should not be included in stubs"
 replacements 0

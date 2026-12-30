@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR ansible_lint syntax-check[specific] matrix/ansible_broken/playbooks/site.yml 39 39 fixable=false "'bogus_key' is not a valid attribute for a Play"
-terminal 1
-terminal ERROR ansible_lint syntax-check[specific] matrix/ansible_broken/playbooks/site.yml 39 39 fixable=false "'bogus_key' is not a valid attribute for a Play"
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR graphql_eslint graphql/validate matrix/graphql_typecheck_fail.graphql 48 53 fixable=false "Cannot query field \"email\" on type \"User\"."
-terminal 1
-terminal ERROR graphql_eslint graphql/validate matrix/graphql_typecheck_fail.graphql 48 53 fixable=false "Cannot query field \"email\" on type \"User\"."
 replacements 0

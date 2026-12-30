@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR scalafix DisableSyntax.null core/quality/testdata/profiles/scala/Ignored.scala 273 277 fixable=false "null should be avoided, consider using Option instead"
-terminal 1
-terminal ERROR scalafix DisableSyntax.null core/quality/testdata/profiles/scala/Ignored.scala 273 277 fixable=false "null should be avoided, consider using Option instead"
 replacements 0

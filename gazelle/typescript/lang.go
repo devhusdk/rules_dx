@@ -351,7 +351,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return mergeStale(args, result, nil)
 	}
 
-	if common.NoticeRunByDeno(args.Config, args.Rel, append(sources, decls...)) {
+	if common.RunByDeno(args.Config, args.Rel) {
 		return mergeStale(args, result, nil)
 	}
 

@@ -7,7 +7,7 @@ load("//javascript/private:source_specs.bzl", "JSON_SPECS", "JS_LIBRARY_SOURCE_S
 load(":js.bzl", _JS_MEMBER = "MEMBER")
 load(":tsc.bzl", "FRAMEWORKS")
 
-visibility(["//core/quality/testdata/config_files", "//javascript/private", "//typescript/private"])
+visibility(["//core/quality/testdata/config_files", "//javascript/private", "//javascript/private/deno", "//typescript/private"])
 
 _MEMBERS = [_JS_MEMBER, BIOME_MEMBER, LINT_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER]
 

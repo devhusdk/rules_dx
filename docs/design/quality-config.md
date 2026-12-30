@@ -10,9 +10,10 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - A config lists its rules explicitly and is self-contained.
 - A config that disables a rule gives the reason next to it, as a class and a sentence: preview, deprecated, formatter conflict, contradicting pair or project input. A line that disables several rules gives one reason per rule, by name.
 - Where the format has no comments, or the rule is left out rather than disabled, `excluded.txt` next to the config records it as `<rule>: <class>, <reason>`.
-- Formatters run on tool defaults. A formatter knob stays only with a good reason: it is the generally recommended setting, it matches a linter or another formatter, or it fixes a cross-host bug. The config records the reason and its class next to the knob. A knob without a reason is dropped.
+- Formatters run on tool defaults. A formatter knob stays only with a good reason: it is the generally recommended setting, it matches a linter or another formatter, or it fixes a cross-host bug. The config records the reason and its class next to the knob.
 - Compiler warning sets and the `security.toml` and `license.toml` bases are fixed. A plain Bazel build matches dx.
 - To change rules, the user edits the root file, adds one in a subfolder, or binds a `dx_tool_config`.
+- Pure formatters with subfolder configs take no per-target config, unless `DX_FAMILIES` is unset.
 
 ## Gating
 

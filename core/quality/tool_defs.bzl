@@ -92,6 +92,10 @@ def config(
 
 _NO_CONFIG = config(kind = "none")
 
+def applies_in_folder(config):
+    """Returns whether a tool's config in a folder applies to the files below that folder."""
+    return (config.extend_base or config.nearest or config.kind == "flags") and not config.root_only
+
 _LEVELS = ["error", "warning", "info"]
 
 def severity(default = None, categories = {}, floor = None):

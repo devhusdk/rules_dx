@@ -10,6 +10,7 @@ load("//lua:defs.bzl", "lua_library")
 load("//make:defs.bzl", "make_library")
 load("//perl:defs.bzl", "perl_library")
 load("//powershell:defs.bzl", "powershell_source_library")
+load("//python:defs.bzl", "python_library")
 load("//rst:defs.bzl", "rst_library")
 load("//scala:defs.bzl", "scala_library")
 load("//swift:defs.bzl", "swift_library")
@@ -30,16 +31,22 @@ package(
     for tool, row in FOLDER_TOOLS.items()
 ]
 
+dx_tool_config(
+    name = "strict_clang_tidy",
+    src = "relaxed/strict/.clang-tidy",
+    tool = "clang_tidy",
+)
+
 [
     dx_tool_config(
-        name = "strict_" + tool,
-        src = "relaxed/strict/" + FOLDER_TOOLS[tool].config,
+        name = "hint_" + tool,
+        src = "hints/" + config,
         tool = tool,
     )
-    for tool in [
-        "clang_format",
-        "clang_tidy",
-    ]
+    for tool, config in {
+        "ruff": "strict_ruff.toml",
+        "swift_lint": "narrow.swift-format",
+    }.items()
 ]
 
 clang_tidy_profile(
@@ -146,6 +153,14 @@ quality_family(
 )
 
 quality_family(
+    name = "python_family",
+    disabled = ["typecheck"],
+    family_id = "python",
+    format = ["ruff"],
+    lint = ["ruff"],
+)
+
+quality_family(
     name = "qml_family",
     disabled = [
         "lint",
@@ -215,7 +230,7 @@ quality_family(
 
 workspace_policy(
     name = "policy",
-    configs = [":%s_config" % tool for tool in FOLDER_TOOLS],
+    configs = [":%s_config" % tool for tool in FOLDER_TOOLS] + ["//core/quality/configs/ruff:config"],
     families = [
         ":cc_family",
         ":cmake_family",
@@ -227,6 +242,7 @@ workspace_policy(
         ":make_family",
         ":perl_family",
         ":powershell_family",
+        ":python_family",
         ":qml_family",
         ":rst_family",
         ":scala_family",
@@ -251,10 +267,21 @@ cc_library(
 cc_library(
     name = "hinted_c",
     srcs = ["relaxed/dirty.c"],
-    aspect_hints = [
-        ":strict_clang_format",
-        ":strict_clang_tidy",
-    ],
+    aspect_hints = [":strict_clang_tidy"],
+    tags = ["manual"],
+)
+
+python_library(
+    name = "hinted_python",
+    srcs = ["hints/quotes.py"],
+    aspect_hints = [":hint_ruff"],
+    tags = ["manual"],
+)
+
+swift_library(
+    name = "hinted_swift",
+    srcs = ["relaxed/Dirty.swift"],
+    aspect_hints = [":hint_swift_lint"],
     tags = ["manual"],
 )
 
@@ -384,7 +411,7 @@ filegroup(
         source
         for file in {row.file: None for row in FOLDER_TOOLS.values()}
         for source in folder_sources(file)
-    ],
+    ] + ["hints/quotes.py"],
     tags = [
         "negative-fixture",
         "no-format",
@@ -401,6 +428,7 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = [
+        "hints/strict_ruff.toml",
         "relaxed/.bake.toml",
         "relaxed/.fortitude.toml",
         "relaxed/.taplo.toml",

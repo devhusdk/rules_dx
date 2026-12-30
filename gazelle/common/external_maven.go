@@ -27,6 +27,7 @@ var kotlinTestFrameworks = []string{kotlinTestJupiter, kotlinTestJUnit4, "kotlin
 var kotlinTestAnnotations = []string{"AfterTest", "BeforeTest", "Ignore", "Test", "*"}
 
 type mavenManifest struct {
+	groups     map[string]string
 	packages   map[string][]string
 	classes    map[string][]string
 	listed     map[string]bool
@@ -71,7 +72,7 @@ func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 	if lock.Packages == nil {
 		return nil, fmt.Errorf("no packages map; pin it with rules_jvm_external lock format v2 or later")
 	}
-	m := &mavenManifest{packages: map[string][]string{}, classes: map[string][]string{}, processors: map[string][]string{}}
+	m := &mavenManifest{packages: map[string][]string{}, classes: map[string][]string{}, processors: map[string][]string{}, groups: map[string]string{}}
 	for coord, services := range lock.Services {
 		if classes := services[annotationProcessorService]; len(classes) > 0 {
 			m.processors[MavenTargetName(coord)] = classes
@@ -94,6 +95,8 @@ func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 		}
 	}
 	for coord, pkgs := range lock.Packages {
+		group, _, _ := strings.Cut(coord, ":")
+		m.groups[MavenTargetName(coord)] = group
 		for _, pkg := range pkgs {
 			add(m.packages, pkg, MavenTargetName(coord))
 		}
@@ -196,7 +199,7 @@ func (m *mavenManifest) Conjoined(name string) bool {
 
 func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
 	if frameworks := m.packages[name]; m.Conjoined(name) {
-		return append(m.labels(repo, frameworks), m.labels(repo, m.packages[kotlinTest])...), ""
+		return append(m.labels(repo, kotlinTest, frameworks), m.labels(repo, kotlinTest, m.packages[kotlinTest])...), ""
 	}
 	keys := append([]string{name}, JVMCandidates(name)...)
 	if top, member, ok := strings.Cut(name, "."); ok && member != "*" && !strings.Contains(member, ".") {
@@ -210,7 +213,7 @@ func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
 		if len(targets) > 1 {
 			targets = m.withClass(key, name, targets)
 		}
-		return m.labels(repo, targets), ""
+		return m.labels(repo, key, targets), ""
 	}
 	return nil, ""
 }
@@ -221,25 +224,33 @@ func (m *mavenManifest) Objects(repo, name string) []label.Label {
 		return nil
 	}
 	object := keys[len(keys)-1]
+	pkg := object[:max(strings.LastIndexByte(object, '.'), 0)]
 	if owners := m.classes[object]; len(owners) > 0 {
-		return m.labels(repo, owners)
+		return m.labels(repo, pkg, owners)
 	}
-	owners := m.packages[object[:max(strings.LastIndexByte(object, '.'), 0)]]
+	owners := m.packages[pkg]
 	if len(owners) != 1 || slices.ContainsFunc(strings.Split(name, "."), isJVMClass) {
 		return nil
 	}
-	return m.labels(repo, owners)
+	return m.labels(repo, pkg, owners)
 }
 
-func (m *mavenManifest) labels(repo string, targets []string) []label.Label {
+func (m *mavenManifest) labels(repo, pkg string, targets []string) []label.Label {
 	if listed := slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return !m.listed[t] }); len(listed) > 0 {
 		targets = listed
+	}
+	if named := slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return !groupNames(m.groups[t], pkg) }); len(named) == 1 {
+		targets = named
 	}
 	labels := make([]label.Label, 0, len(targets))
 	for _, t := range targets {
 		labels = append(labels, label.New(repo, "", t))
 	}
 	return labels
+}
+
+func groupNames(group, pkg string) bool {
+	return pkg != "" && (pkg == group || strings.HasPrefix(pkg, group+"."))
 }
 
 func (m *mavenManifest) withClass(pkg, name string, targets []string) []string {

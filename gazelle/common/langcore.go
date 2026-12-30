@@ -2094,7 +2094,7 @@ func lookupUnqualified(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec
 			return []resolve.FindResult{{Label: mapped.Abs(from.Repo, from.Pkg)}}
 		}
 		for _, lang := range append([]string{spec.LanguageName}, spec.Peers...) {
-			matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: full}, lang)
+			matches := visibleFrom(from, ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: full}, lang))
 			if len(matches) == 0 {
 				continue
 			}
@@ -2105,6 +2105,13 @@ func lookupUnqualified(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec
 		}
 	}
 	return nil
+}
+
+func visibleFrom(from label.Label, matches []resolve.FindResult) []resolve.FindResult {
+	if !inMainSourceSet(from.Pkg) {
+		return matches
+	}
+	return slices.DeleteFunc(slices.Clone(matches), func(m resolve.FindResult) bool { return inTestSourceSet(m.Label.Pkg) })
 }
 
 func unwrapRefs(raw any, spec ResolveSpec) ([]ImportRef, bool) {

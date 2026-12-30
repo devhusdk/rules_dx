@@ -9,7 +9,7 @@ load("//elixir/private/tools:launcher.bzl", "elixir_root_key", "erl_descriptor_l
 load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
-visibility("private")
+visibility(["//elixir"])
 
 _ELIXIR_TOOLCHAIN_TYPE = Label("//elixir:toolchain_type")
 

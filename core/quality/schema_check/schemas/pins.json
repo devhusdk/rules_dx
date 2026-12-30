@@ -1,0 +1,46 @@
+{
+  "archives": {
+    "compose-spec.json": {
+      "sha256": "49eb9a1e1de41315949f302f8e6221bb42acd6038977f7c0974e38596ec4cdf6",
+      "urls": [
+        "https://raw.githubusercontent.com/compose-spec/compose-spec/2109aa20513b6aa60c40c994b7b1496911734187/schema/compose-spec.json"
+      ]
+    },
+    "compose-spec/LICENSE": {
+      "sha256": "df2620afda09a96364f47f951a8574f9031d51ddebc80b44f1df93c7f54f8224",
+      "urls": [
+        "https://raw.githubusercontent.com/compose-spec/compose-spec/2109aa20513b6aa60c40c994b7b1496911734187/LICENSE"
+      ]
+    },
+    "compose-spec/NOTICE": {
+      "sha256": "b81015606d10bb8640c2f5bf6d71ecbbad62bb8182a760bf7ef5ae36c52f2d86",
+      "urls": [
+        "https://raw.githubusercontent.com/compose-spec/compose-spec/2109aa20513b6aa60c40c994b7b1496911734187/NOTICE"
+      ]
+    },
+    "dependabot-2.0.json": {
+      "sha256": "9cd4cb330a84c55f9793ef68afc11d360ee27ca305aefbfe4c587db8c150cbc3",
+      "urls": [
+        "https://raw.githubusercontent.com/SchemaStore/schemastore/50e00682aeff3489cdde9c856bd0c01b1108b25f/src/schemas/json/dependabot-2.0.json"
+      ]
+    },
+    "github-action.json": {
+      "sha256": "f12f673328ef71029d9795aeb2d110c91ba7ec1192649c1ab497fd5d53e7c25f",
+      "urls": [
+        "https://raw.githubusercontent.com/SchemaStore/schemastore/50e00682aeff3489cdde9c856bd0c01b1108b25f/src/schemas/json/github-action.json"
+      ]
+    },
+    "schemastore/LICENSE": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "urls": [
+        "https://raw.githubusercontent.com/SchemaStore/schemastore/50e00682aeff3489cdde9c856bd0c01b1108b25f/LICENSE"
+      ]
+    },
+    "schemastore/NOTICE": {
+      "sha256": "8ef971b09c8988fab0872f534432611ba90611ed93da61cb9cf2722c69a570ef",
+      "urls": [
+        "https://raw.githubusercontent.com/SchemaStore/schemastore/50e00682aeff3489cdde9c856bd0c01b1108b25f/NOTICE"
+      ]
+    }
+  }
+}

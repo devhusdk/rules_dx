@@ -37,6 +37,7 @@ haskell_cabal_library(
     # Why: the package has a ./configure script, which Cabal runs on Windows only with an MSYS sh (Cabal-8011), and the toolchain has none.
     target_compatible_with = HASKELL_COMPATIBLE_WITH + except_on(["@platforms//os:windows"]),
     version = "1",
+    visibility = ["//haskell/tests/fixtures/runtime:__pkg__"],
     deps = [
         ":mtl",
         "//haskell/lib:base",

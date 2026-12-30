@@ -8,12 +8,25 @@ load("//tools/visibility:visibility.bzl", "VIS_QUALITY_ENV")
 
 package(default_visibility = VIS_QUALITY_ENV)
 
+_SCHEMA_ENV = {
+    "DX_ACTION_SCHEMA": "$(execpath @dx_file_schemas//:github-action.json)",
+    "DX_COMPOSE_SCHEMA": "$(execpath @dx_file_schemas//:compose-spec.json)",
+    "DX_DEPENDABOT_SCHEMA": "$(execpath @dx_file_schemas//:dependabot-2.0.json)",
+}
+
+_SCHEMA_FILES = [
+    "@dx_file_schemas//:compose-spec.json",
+    "@dx_file_schemas//:dependabot-2.0.json",
+    "@dx_file_schemas//:github-action.json",
+]
+
 rust_library(
     name = "quality_schema_check_lib",
     srcs = [
         "src/check.rs",
         "src/entry.rs",
         "src/json.rs",
+        "src/known.rs",
         "src/lib.rs",
         "src/lookalike.rs",
         "src/node.rs",
@@ -21,7 +34,10 @@ rust_library(
         "src/toml.rs",
         "src/yaml.rs",
     ],
+    compile_data = _SCHEMA_FILES,
     crate_name = "quality_schema_check",
+    rustc_env = _SCHEMA_ENV,
+    visibility = VIS_QUALITY_ENV + ["//tools/ci:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/output/clap_errors:dx_clap_errors",
         "//core/quality/file_list:quality_file_list",
@@ -65,6 +81,7 @@ rust_test(
         "src/check.rs",
         "src/entry.rs",
         "src/json.rs",
+        "src/known.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
         "src/lookalike.rs",
@@ -73,9 +90,10 @@ rust_test(
         "src/toml.rs",
         "src/yaml.rs",
     ],
-    compile_data = ["//gazelle/ownership:schema_testdata/cases.json"],
+    compile_data = ["//gazelle/ownership:schema_testdata/cases.json"] + _SCHEMA_FILES,
     coverage_lib = ":quality_schema_check_lib",
     crate_name = "quality_schema_check",
+    rustc_env = _SCHEMA_ENV,
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

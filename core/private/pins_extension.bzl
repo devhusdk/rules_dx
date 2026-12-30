@@ -5,6 +5,7 @@ load("//core:cell_archive.bzl", "cell_archive_rule", "cell_repo")
 load("//core:exec_alias_hub.bzl", "exec_alias_hub")
 load("//core:fetch.bzl", "output_error")
 load("//core:pinned_archive.bzl", "ARCHIVE_TYPES", "pinned_archive")
+load("//core:pinned_files.bzl", "pinned_files")
 load("//core:repo.bzl", "hub_repo")
 load(":pins_data.bzl", "pins_data_files", "pins_data_repo", "pins_tables")
 
@@ -41,6 +42,8 @@ def _dx_pins_impl(mctx):
     tables = pins_tables(mctx.modules, decode)
     pins_data_repo(name = "dx_pins_data", files = pins_data_files(tables))
     for mod in mctx.modules:
+        for tag in mod.tags.files:
+            pinned_files(name = tag.name, files = json.encode(decode(tag.pins)["archives"]))
         for tag in mod.tags.pin:
             pins = tables.pins[tag.name]
             if tag.build == None:
@@ -123,6 +126,13 @@ dx_pins = module_extension(
             attrs = {
                 "name": attr.string(mandatory = True, doc = "Key of the content in DATA."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file of version, cells and archives."),
+            },
+        ),
+        "files": tag_class(
+            doc = "One repository that holds every entry of the archives object of a pins.json as the file it is named by.",
+            attrs = {
+                "name": attr.string(mandatory = True, doc = "Repository name."),
+                "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file with an archives object."),
             },
         ),
         "pin": tag_class(

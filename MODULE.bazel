@@ -232,6 +232,7 @@ single_version_override(
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
         "//patches/llvm:libfuzzer_terminate_process.patch",
+        "//patches/llvm:windows_tool_hard_links.patch",
     ],
     version = "0.8.28",
 )

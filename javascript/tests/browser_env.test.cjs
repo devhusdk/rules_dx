@@ -4,7 +4,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { installed, mismatch, revision } = require("../private/browser_env.cjs");
+const {
+	downloaded,
+	installed,
+	mismatch,
+} = require("../private/browser_env.cjs");
 
 const project = (packages) => {
 	const root = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "project-"));
@@ -23,6 +27,7 @@ const project = (packages) => {
 				revision: "7",
 				browserVersion: "1.2",
 			},
+			{ name: "firefox", revision: "9" },
 		],
 	});
 	return root;
@@ -53,8 +58,8 @@ for (const { packages, name, version } of cases) {
 	assert.deepEqual(installed(project({ ...base, ...packages })), {
 		name,
 		version,
-		revision: "7",
 		browserVersion: "1.2",
+		revisions: { chromium: "7", firefox: "9" },
 	});
 }
 assert.throws(
@@ -62,19 +67,28 @@ assert.throws(
 	/install @playwright\/test or @vitest\/browser-playwright or @vitest\/browser/,
 );
 
-assert.equal(
-	revision("/x/chromium_headless_shell-7/INSTALLATION_COMPLETE"),
-	"7",
-);
+const marked = (folder) => downloaded(`/x/${folder}/INSTALLATION_COMPLETE`);
+assert.deepEqual(marked("chromium_headless_shell-7"), {
+	engine: "chromium",
+	revision: "7",
+});
+assert.deepEqual(marked("firefox-9"), { engine: "firefox", revision: "9" });
 const found = {
 	name: "@vitest/browser-playwright",
 	version: "4.0.0",
-	revision: "7",
+	revisions: { chromium: "7", firefox: "9" },
 };
-assert.equal(mismatch("7", found), null);
+assert.equal(mismatch({ engine: "chromium", revision: "7" }, found), null);
+assert.equal(mismatch({ engine: "firefox", revision: "9" }, found), null);
 assert.equal(
-	mismatch("1", found),
+	mismatch({ engine: "chromium", revision: "1" }, found),
 	"this build has Chromium headless shell revision 1, " +
 		"but the installed @vitest/browser-playwright 4.0.0 needs revision 7; " +
 		'add playwright.from_lock(lock = "//:pnpm-lock.yaml") for the lock that installs it to MODULE.bazel',
+);
+assert.equal(
+	mismatch({ engine: "firefox", revision: "1" }, found),
+	"this build has Firefox revision 1, " +
+		"but the installed @vitest/browser-playwright 4.0.0 needs revision 9; " +
+		'add playwright.from_lock(lock = "//:pnpm-lock.yaml", browsers = ["firefox"]) for the lock that installs it to MODULE.bazel',
 );

@@ -11,6 +11,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
+	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
 
 const (
@@ -20,9 +21,11 @@ const (
 	jestStem     = "jest.config"
 	viteStem     = "vite.config"
 
-	browserAttr           = "browser"
+	browsersAttr          = "browsers"
 	vitestBrowserProvider = "@vitest/browser-playwright"
 )
+
+var vitestEngines = []string{"chromium", "firefox"}
 
 var vitestAttrs = []string{"config", "node_modules", "package_json"}
 
@@ -117,12 +120,39 @@ func vitestConfig(args language.GenerateArgs, top string) (dir, file, stem strin
 	return "", "", ""
 }
 
-func usesBrowser(c *config.Config, dir, file string) (bool, error) {
+func vitestBrowsers(c *config.Config, dir, file string) ([]string, error) {
 	content, err := ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), file))
-	if err != nil {
-		return false, err
+	if err != nil || !slices.Contains(packagesOf(ParseImportRefs(content, dir)), vitestBrowserProvider) {
+		return nil, err
 	}
-	return slices.Contains(packagesOf(ParseImportRefs(content, dir)), vitestBrowserProvider), nil
+	if named := namedEngines(content); len(named) != 0 {
+		return named, nil
+	}
+	return vitestEngines[:1], nil
+}
+
+func namedEngines(src []byte) []string {
+	tree, lang := parseJS(src)
+	defer tree.Release()
+	if tree.Root == nil {
+		return nil
+	}
+	var named []string
+	treesitter.Walk(tree.Root, func(n *treesitter.Node) bool {
+		if n.Type(lang) != "pair" {
+			return true
+		}
+		key, value := n.ChildByFieldName("key", lang), n.ChildByFieldName("value", lang)
+		if key == nil || value == nil || strings.Trim(treesitter.Text(key, src), `"'`) != "browser" {
+			return true
+		}
+		if engine, _, ok := parseQuoted(src, int(value.StartByte())); ok && slices.Contains(vitestEngines, engine) {
+			named = append(named, engine)
+		}
+		return true
+	})
+	slices.Sort(named)
+	return slices.Compact(named)
 }
 
 func configLibrary(args language.GenerateArgs, dir, file, stem string) string {
@@ -149,12 +179,12 @@ func vitestSettings(args language.GenerateArgs) (settings map[string]string, fou
 	settings = map[string]string{"config": ""}
 	if configDir, file, stem := vitestConfig(args, dir); file != "" {
 		settings["config"] = configLibrary(args, configDir, file, stem)
-		browser, readErr := usesBrowser(args.Config, configDir, file)
+		browsers, readErr := vitestBrowsers(args.Config, configDir, file)
 		if readErr != nil {
 			return nil, false, readErr
 		}
-		if browser {
-			settings[browserAttr] = "True"
+		if len(browsers) != 0 {
+			settings[browsersAttr] = strings.Join(browsers, ",")
 		}
 	}
 	if dir != "" {
@@ -186,8 +216,8 @@ func isVitestConfig(args language.GenerateArgs, r *rule.Rule, value string) bool
 
 func applyVitest(args language.GenerateArgs, r, existing *rule.Rule, settings map[string]string) {
 	r.SetAttr("runner", vitestRunner)
-	if settings[browserAttr] != "" {
-		r.SetAttr(browserAttr, true)
+	if settings[browsersAttr] != "" {
+		r.SetAttr(browsersAttr, strings.Split(settings[browsersAttr], ","))
 	}
 	entries := NewEntries(args, nil)
 	for _, attr := range vitestAttrs {

@@ -629,6 +629,31 @@ def dx_generated_policy(name, **_kwargs):
         let fixed = nested_files(&case, configs, "biome", "a config that is no root");
         assert_eq!(fixed, set(&["web/biome.json"]));
 
+        let with_tidy = "--repo_env=DX_CONFIGS=web/.clang-tidy";
+        case.write(
+            "web/.clang-tidy",
+            "Checks: '-*'\nInheritParentConfig: true\n",
+        );
+        let refused = nested_files(&case, with_tidy, "clang_tidy", "a refused setting");
+        assert_eq!(refused, set(&["clang_tidy_unbound_0", "web/.clang-tidy"]));
+        let inherits = case.bazel(&[
+            "build",
+            FAMILIES,
+            with_tidy,
+            "@dx_workspace//:clang_tidy_unbound_0",
+        ]);
+        assert!(!inherits.status.success(), "a refused setting builds");
+        assert!(
+            inherits
+                .combined()
+                .contains("web/.clang-tidy: remove `InheritParentConfig: true`"),
+            "{}",
+            inherits.combined()
+        );
+        case.write("web/.clang-tidy", "Checks: '-*'\n");
+        let alone = nested_files(&case, with_tidy, "clang_tidy", "a config that stands alone");
+        assert_eq!(alone, set(&["web/.clang-tidy"]));
+
         let links = |folder: &str, package: &str| {
             case.write(
                 format!("{folder}package.json"),

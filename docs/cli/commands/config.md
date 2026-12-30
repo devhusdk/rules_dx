@@ -23,7 +23,7 @@ To change a rule, edit the file (say `line-length = 120`) and run any dx command
 - `dx check` doesn't take the Python version from `requires-python`; set `target-version` in `ruff.toml` to match plain ruff.
 - Services that never run dx, such as review bots, can't read a file that extends `.cache/dx/config/`.
 
-For the other tools, your root file replaces the shipped config, so a rule you leave out has the tool's default. Commit it with `.dx/bazelrc`. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) lists the file names dx reads; the first one wins. None of them is read from a subfolder, except [these](#config-in-a-subfolder).
+For the other tools, your root file replaces the shipped config, so a rule you leave out has the tool's default. Commit it with `.dx/bazelrc`. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) lists the file names dx reads; the first one wins. The table also says which tools read a [config in a subfolder](#config-in-a-subfolder).
 
 ### RuboCop config
 
@@ -104,7 +104,7 @@ Write it yourself, then run `dx sync` and commit `.dx/bazelrc` with it. Paths st
 Some tools read one file that can't extend another, such as `.hadolint.yaml`. Start from the shipped one with `dx config override hadolint`. Notes per tool, where dx differs from the plain tool:
 
 - `cfn_lint`: only keys that pick regions or rules, such as `regions` and `ignore_checks`.
-- `clang_tidy`: set `Checks`; `InheritParentConfig` fails; `HeaderFilterRegex` has no effect.
+- `clang_tidy`: set `Checks`; `InheritParentConfig` fails, so copy the checks you need from the other config; `HeaderFilterRegex` has no effect. A header you include is checked with the config of the file that includes it.
 - `credo`: no `requires` or `plugins`; `included` has no effect; only the first of `.credo.exs` and `config/.credo.exs` is read.
 - `fortitude`: set `force-exclude = true` for `exclude` to count; settings in `pyproject.toml` or `fpm.toml` must move to `.fortitude.toml`.
 - `fsharplint`: only the rules in your file run.
@@ -132,7 +132,11 @@ A root `.csharpierrc`, `localSettings.yaml` or `.prettierrc` replaces the shippe
 
 ### Config in a subfolder
 
-A `ruff.toml`, `biome.json` or `clippy.toml` in `sub/` replaces the root file below `sub/`. Extend the root one to keep its rules (`clippy.toml` can't, so copy them):
+For the tools with `yes` under "Works in a subfolder" in the [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files), a config in `sub/` replaces the root file for the files in `sub/` and below. The nearest config above a file wins, also when one target has files from several folders. A `dx_tool_config` in the target's `aspect_hints` still comes first.
+
+After you add or remove one, run `dx sync` and commit `.dx/bazelrc` with it. Until then `dx check` fails.
+
+A config replaces the one above it, so copy the rules you want to keep. For ruff and biome, extend the root file instead:
 
 ```toml
 extend = "../ruff.toml"
@@ -156,7 +160,7 @@ import root from "../eslint.config.mjs";
 export default [...root, { rules: { "no-console": "error" } }];
 ```
 
-Clippy tests use the root `clippy.toml`. Name biome files `biome.json` or `biome.jsonc`, without a leading dot. Vale reads only the root `.vale.ini`. `[tool.ruff]` in `pyproject.toml` is not read; move it to `ruff.toml`.
+Clippy uses one config per crate, the nearest to its root source file. Clippy tests use the root `clippy.toml`. Name biome files `biome.json` or `biome.jsonc`, without a leading dot. Vale reads only the root `.vale.ini`. `[tool.ruff]` in `pyproject.toml` is not read; move it to `ruff.toml`.
 
 ## `dx config`
 

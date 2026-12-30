@@ -14,6 +14,7 @@ TOOLS = [
             files = [".yamlfmt"],
             ext = "yaml",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(
@@ -51,6 +52,7 @@ TOOLS = [
             files = [".yamllint"],
             ext = "yaml",
             ships_config = True,
+            nearest = True,
             rule_keys = ["rules"],
         ),
         severity = severity(

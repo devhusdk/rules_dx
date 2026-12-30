@@ -1,0 +1,175 @@
+load("//cc:defs.bzl", "cc_library")
+load("//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
+load("//core/quality:native_config.bzl", "clang_tidy_profile", "dx_tool_config")
+load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("//core/quality/testdata:folder_configs.bzl", "FOLDER_TOOLS", "folder_sources", "nested_configs")
+load("//dockerfile:defs.bzl", "dockerfile_library")
+load("//lua:defs.bzl", "lua_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+[
+    dx_tool_config(
+        name = tool + "_config",
+        src = "//core/quality/configs/%s:config" % tool,
+        nested = nested_configs(row.config),
+        tool = tool,
+    )
+    for tool, row in FOLDER_TOOLS.items()
+]
+
+[
+    dx_tool_config(
+        name = "strict_" + tool,
+        src = "relaxed/strict/" + FOLDER_TOOLS[tool].config,
+        tool = tool,
+    )
+    for tool in [
+        "clang_format",
+        "clang_tidy",
+    ]
+]
+
+clang_tidy_profile(
+    name = "relaxed_profile",
+    src = "relaxed/.clang-tidy",
+)
+
+quality_family(
+    name = "cc_family",
+    disabled = ["typecheck"],
+    family_id = "cc",
+    format = ["clang_format"],
+    lint = ["clang_tidy"],
+)
+
+quality_family(
+    name = "dockerfile_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "dockerfile",
+    lint = ["hadolint"],
+)
+
+quality_family(
+    name = "lua_family",
+    disabled = [
+        "lint",
+        "typecheck",
+    ],
+    family_id = "lua",
+    format = ["stylua"],
+)
+
+quality_family(
+    name = "yaml_family",
+    disabled = ["typecheck"],
+    family_id = "yaml",
+    format = ["yamlfmt"],
+    lint = ["yamllint"],
+)
+
+workspace_policy(
+    name = "policy",
+    configs = [":%s_config" % tool for tool in FOLDER_TOOLS],
+    families = [
+        ":cc_family",
+        ":dockerfile_family",
+        ":lua_family",
+        ":yaml_family",
+    ],
+)
+
+cc_library(
+    name = "c",
+    srcs = folder_sources("dirty.c"),
+    tags = ["manual"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
+    ],
+)
+
+cc_library(
+    name = "hinted_c",
+    srcs = ["relaxed/dirty.c"],
+    aspect_hints = [
+        ":strict_clang_format",
+        ":strict_clang_tidy",
+    ],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "profiled_c",
+    srcs = [
+        "outside/dirty.c",
+        "relaxed/strict/dirty.c",
+    ],
+    aspect_hints = [":relaxed_profile"],
+    tags = ["manual"],
+)
+
+dockerfile_library(
+    name = "dockerfile",
+    srcs = folder_sources("Dockerfile"),
+    tags = ["manual"],
+)
+
+lua_library(
+    name = "lua",
+    srcs = folder_sources("dirty.lua"),
+    tags = ["manual"],
+)
+
+yaml_library(
+    name = "yaml",
+    srcs = folder_sources("dirty.yaml"),
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = [
+        source
+        for file in [
+            "Dockerfile",
+            "dirty.c",
+            "dirty.lua",
+            "dirty.yaml",
+        ]
+        for source in folder_sources(file)
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "relaxed/strict/stylua.toml",
+        "relaxed/stylua.toml",
+    ],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        "relaxed/.hadolint.yaml",
+        "relaxed/strict/.hadolint.yaml",
+    ],
+)

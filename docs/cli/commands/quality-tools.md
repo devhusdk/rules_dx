@@ -26,7 +26,7 @@ The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html
 You can change a config in four ways:
 
 - **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root, and dx uses it instead of its own. What some may hold: [RuboCop](config.md#rubocop-config), [PHPStan](config.md#phpstan-config), [detekt](config.md#detekt-config), [Stylelint](config.md#stylelint-suppressions), [ESLint](config.md#eslint-suppressions), [ansible-lint](config.md#ansible-lint-config), [Redocly](config.md#redocly-config), [actionlint](config.md#actionlint-config), [configs you copy](config.md#configs-you-copy).
-- **Subfolder.** For ruff, biome and clippy, a config in a folder replaces the root one for the files below it. A nested `biome.json` [needs `"root": false`](config.md#config-in-a-subfolder). Bicep reads the nearest `bicepconfig.json`.
+- **Subfolder.** For many tools, a config in a folder [replaces the root one for the files below it](config.md#config-in-a-subfolder). The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) says which.
 - **One target.** Wrap the file in a `dx_tool_config` and list it in the target's `aspect_hints`.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc`. A `workspace_policy` of your own ignores this unless it sets `shipped_bases` or extends the default.
 

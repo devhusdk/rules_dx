@@ -15,6 +15,7 @@ TOOLS = [
             ext = "yaml",
             comment = "#",
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(default = "warning", categories = {
             "DL1": "error",

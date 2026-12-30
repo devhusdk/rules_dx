@@ -717,6 +717,7 @@ impl Engine<'_> {
         }
         let exec_root = path_text(&self.exec_root)?;
         Self::prepare(tool, command, root, &exec_root)?;
+        let _held = held(tool, &expanded(&command.lock, root, &exec_root))?;
         let mut env: Vec<(OsString, OsString)> = command
             .env
             .iter()
@@ -1317,6 +1318,19 @@ fn read_texts(mappings: &BTreeMap<String, String>) -> Result<Texts, ExecError> {
             Ok((rel, text))
         })
         .collect()
+}
+
+fn held(tool: &str, path: &str) -> Result<Option<fs::File>, ExecError> {
+    if path.is_empty() {
+        return Ok(None);
+    }
+    fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .and_then(|file| file.lock().map(|()| Some(file)))
+        .map_err(|err| failed(tool, format!("lock {path}: {err}")))
 }
 
 #[inline]

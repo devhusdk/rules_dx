@@ -1,0 +1,33 @@
+name: scratch-rubocop-windows
+on:
+  push:
+    branches: [claude/scratch-rubocop-windows]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      BAZEL_CONFIG: --config=ci
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      MSYS2_ARG_CONV_EXCL: "//"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          build-dx: "true"
+      - run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel test --lockfile_mode=error "${options[@]}" --keep_going --test_output=errors //ruby/... //core/quality/runner/... //core/quality/exec/...
+      - if: always()
+        run: dx lint --output=json ruby/...
+      - if: always()
+        run: dx format --output=json ruby/...

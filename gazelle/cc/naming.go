@@ -46,7 +46,7 @@ func IsTestSource(name string) bool { return strings.HasSuffix(sourceStem(name),
 func IsNamedForTests(name string) bool {
 	s := sourceStem(name)
 	return strings.HasPrefix(s, "test_") || s == "test" || s == "tests" ||
-		slices.ContainsFunc([]string{"_tests", "Test", "Tests"}, func(suffix string) bool { return strings.HasSuffix(s, suffix) })
+		slices.ContainsFunc([]string{"_tests", "-test", "-tests", "Test", "Tests"}, func(suffix string) bool { return strings.HasSuffix(s, suffix) })
 }
 
 func sourceStem(name string) string {

@@ -91,7 +91,7 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	}
 }
 
-func TestGenerateSkipsSourcesThatDenoRuns(t *testing.T) {
+func TestGenerateLeavesSourcesThatDenoRuns(t *testing.T) {
 	cases := []struct {
 		name   string
 		files  map[string]string

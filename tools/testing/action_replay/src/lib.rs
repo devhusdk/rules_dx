@@ -217,11 +217,12 @@ fn is_mapped_at_execution(
     Ok(shares_a_path)
 }
 
-fn zip_entries(root: &Path, argv: Vec<String>) -> io::Result<Vec<String>> {
-    if Path::new(argv.first().map_or("", String::as_str))
+// Why: Bazel lists the files of a directory in these commands only when it runs them, so the arguments known during analysis name the directory.
+fn with_files_of_trees(root: &Path, mnemonic: &str, argv: Vec<String>) -> io::Result<Vec<String>> {
+    let zips = Path::new(argv.first().map_or("", String::as_str))
         .file_stem()
-        .is_none_or(|name| name != "zipper")
-    {
+        .is_some_and(|name| name == "zipper");
+    if !zips && mnemonic != "CppArchive" {
         return Ok(argv);
     }
     let mut expanded = Vec::with_capacity(argv.len());
@@ -233,11 +234,13 @@ fn zip_entries(root: &Path, argv: Vec<String>) -> io::Result<Vec<String>> {
         }
         let mut files = Outputs::new();
         read_output(&tree, String::new(), &mut files)?;
-        expanded.extend(
-            files
-                .keys()
-                .map(|file| format!("{}={arg}{file}", file.trim_start_matches('/'))),
-        );
+        expanded.extend(files.keys().map(|file| {
+            if zips {
+                format!("{}={arg}{file}", file.trim_start_matches('/'))
+            } else {
+                format!("{arg}{file}")
+            }
+        }));
     }
     Ok(expanded)
 }
@@ -688,7 +691,8 @@ fn run_in(
             fs::create_dir_all(dir).map_err(|err| format!("{out}: {err}"))?;
         }
     }
-    let argv = zip_entries(root, argv).map_err(|err| format!("list the zipped trees: {err}"))?;
+    let argv = with_files_of_trees(root, &text(&action["mnemonic"]), argv)
+        .map_err(|err| format!("list the files of the trees: {err}"))?;
     let (program, rest) = argv.split_first().ok_or("empty argv")?;
     let mut command = program_command(root, program);
     let tmp = root.join("tmp");

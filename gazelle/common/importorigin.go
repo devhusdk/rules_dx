@@ -80,9 +80,21 @@ var qualifiedClassRe = regexp.MustCompile(`^[a-z_][\w$]*(?:\.[a-z_][\w$]*)*\.[A-
 var qualifiedTemplateRe = regexp.MustCompile(`^(?:[a-z_]\w*\.)+(?:` + strings.Join(TwirlFormats, "|") + `)(?:\.[A-Za-z_][\w$]*)+$`)
 
 func (p *ParsedSource) AddQualifiedClasses(tree *treesitter.Tree, kinds ...string) {
-	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+	p.addQualifiedUnder(tree, tree.Root, kinds)
+}
+
+func (p *ParsedSource) addQualifiedUnder(tree *treesitter.Tree, root *treesitter.Node, kinds []string) {
+	tree.Walk(root, func(n *treesitter.Node) bool {
 		kind := tree.Type(n)
-		if strings.HasPrefix(kind, "import_") || strings.HasPrefix(kind, "package_") {
+		if strings.HasPrefix(kind, "import_") {
+			return false
+		}
+		if strings.HasPrefix(kind, "package_") {
+			for _, c := range n.Children() {
+				if strings.HasSuffix(tree.Type(c), "annotation") {
+					p.addQualifiedUnder(tree, c, kinds)
+				}
+			}
 			return false
 		}
 		if !slices.Contains(kinds, kind) {

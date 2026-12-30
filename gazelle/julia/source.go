@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
 )
 
 type tokenKind int
@@ -27,6 +29,7 @@ type scanner struct {
 	src    string
 	pos    int
 	tokens []token
+	broken bool
 }
 
 type source struct {
@@ -86,6 +89,7 @@ func (s *scanner) comment() {
 			return
 		}
 	}
+	s.broken = true
 }
 
 func (s *scanner) quoted(raw bool) {
@@ -115,12 +119,14 @@ func (s *scanner) quoted(raw bool) {
 				inner := scanner{src: s.src, pos: s.pos}
 				inner.code(true)
 				s.pos = inner.pos
+				s.broken = s.broken || inner.broken
 			}
 		default:
 			s.pos++
 		}
 	}
 	s.emit(computedToken, "")
+	s.broken = true
 }
 
 func (s *scanner) character() {
@@ -144,8 +150,10 @@ func (s *scanner) followsValue() bool {
 	return s.pos > 0 && (isWordPart(before) || strings.ContainsRune(`)]}'".!`, before))
 }
 
+var openers = map[rune]rune{')': '(', ']': '[', '}': '{'}
+
 func (s *scanner) code(nested bool) {
-	depth := 0
+	var open []rune
 	for s.pos < len(s.src) {
 		r, size := utf8.DecodeRuneInString(s.rest())
 		switch {
@@ -177,21 +185,29 @@ func (s *scanner) code(nested bool) {
 			s.pos += size
 			s.emit(symbolToken, string(r))
 			switch r {
-			case '(':
-				depth++
-			case ')':
-				depth--
-				if nested && depth == 0 {
+			case '(', '[', '{':
+				open = append(open, r)
+			case ')', ']', '}':
+				if len(open) == 0 || open[len(open)-1] != openers[r] {
+					s.broken = true
+					continue
+				}
+				open = open[:len(open)-1]
+				if nested && len(open) == 0 {
 					return
 				}
 			}
 		}
 	}
+	s.broken = s.broken || len(open) > 0
 }
 
 func scan(content []byte) []token {
 	s := scanner{src: string(content)}
 	s.code(false)
+	if s.broken {
+		broken.Note(content)
+	}
 	tokens := make([]token, 0, len(s.tokens))
 	for _, t := range s.tokens {
 		if t.kind == newlineToken && len(tokens) > 0 && continues(tokens[len(tokens)-1]) {

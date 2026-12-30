@@ -59,19 +59,19 @@ def _is_release_url(url):
     return "{" not in rest and "}" not in rest
 
 def read_prebuilt(prebuilt):
-    """Checks decoded prebuilt.json: returns struct(error, entries, pins, urls), the checked entries, the sha256 by tool and platform key and the {asset} URL templates of each tool's release."""
-    if type(prebuilt) != "dict" or sorted(prebuilt.keys()) != ["tools", "urls"] or type(prebuilt["tools"]) != "dict":
-        return struct(error = "cli/prebuilt/prebuilt.json: takes tools, an entry by tool, and urls", entries = {}, pins = {}, urls = {})
+    """Checks decoded prebuilt.json: returns struct(error, entries, pins, unpublished, urls), the checked entries, the sha256 by tool and platform key, the issue by tool and platform key of each file not published yet and the {asset} URL templates of each tool's release."""
+    if type(prebuilt) != "dict" or sorted([key for key in prebuilt if key != "unpublished"]) != ["tools", "urls"] or type(prebuilt["tools"]) != "dict":
+        return _prebuilt_error("cli/prebuilt/prebuilt.json: takes tools, an entry by tool, urls and an optional unpublished")
     templates = prebuilt["urls"]
     if type(templates) != "list" or not templates or [url for url in templates if not _is_release_url(url)]:
-        return struct(error = "cli/prebuilt/prebuilt.json: urls is a non-empty list of https URLs with {release} and {asset}", entries = {}, pins = {}, urls = {})
+        return _prebuilt_error("cli/prebuilt/prebuilt.json: urls is a non-empty list of https URLs with {release} and {asset}")
     pins = {}
     urls = {}
     for tool, entry in sorted(prebuilt["tools"].items()):
         where = "cli/prebuilt/prebuilt.json: " + tool
         archive = ARCHIVES.get(tool)
         fields = ["inputs_sha256", "release", "sha256"] if archive and archive.keyed else ["release", "sha256"]
-        platforms = archive.platforms if archive else TOOLS[tool].platforms if tool in PREBUILT_TOOLS else []
+        platforms = _prebuilt_platforms(tool)
         fingerprint = entry.get("fingerprint", {})
         error = ""
         if tool not in PREBUILT_TOOLS and not archive:
@@ -83,11 +83,38 @@ def read_prebuilt(prebuilt):
         elif [sha256 for sha256 in entry["sha256"].values() + fingerprint.values() if not is_sha256(sha256)]:
             error = where + ": each sha256 is 64 lowercase hex digits"
         if error:
-            return struct(error = error, entries = {}, pins = {}, urls = {})
+            return _prebuilt_error(error)
         if not archive:
             pins[tool] = entry["sha256"]
             urls[tool] = [url.replace("{release}", entry["release"]) for url in templates]
-    return struct(error = "", entries = prebuilt["tools"], pins = pins, urls = urls)
+    unpublished = prebuilt.get("unpublished", {})
+    error = _unpublished_error(unpublished, prebuilt["tools"])
+    if error:
+        return _prebuilt_error(error)
+    return struct(error = "", entries = prebuilt["tools"], pins = pins, unpublished = unpublished, urls = urls)
+
+def _prebuilt_error(error):
+    return struct(error = error, entries = {}, pins = {}, unpublished = {}, urls = {})
+
+def _prebuilt_platforms(tool):
+    if tool in ARCHIVES:
+        return ARCHIVES[tool].platforms
+    return TOOLS[tool].platforms if tool in PREBUILT_TOOLS else []
+
+def _unpublished_error(unpublished, entries):
+    where = "cli/prebuilt/prebuilt.json: unpublished"
+    if type(unpublished) != "dict" or [by_platform for by_platform in unpublished.values() if type(by_platform) != "dict" or not by_platform]:
+        return where + " takes an issue number by tool and platform key"
+    for tool, by_platform in sorted(unpublished.items()):
+        platforms = _prebuilt_platforms(tool)
+        for platform, issue in sorted(by_platform.items()):
+            if platform not in platforms:
+                return "{} {} {}: not a platform of a prebuilt tool or archive".format(where, tool, platform)
+            if type(issue) != "int" or issue <= 0:
+                return "{} {} {}: names the number of an open issue".format(where, tool, platform)
+            if platform in entries.get(tool, {}).get("sha256", {}):
+                return "{} {} {}: has a sha256 in tools, so it is published".format(where, tool, platform)
+    return ""
 
 def archive_pin(prebuilt, name, platform):
     """Returns struct(sha256, urls) of the release asset that decoded, checked prebuilt.json pins for an archive on platform, or None without a pin."""
@@ -129,7 +156,7 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
             "downloads.bzl": downloads_bzl(native_tools),
             "dx/BUILD.bazel": dx_subcommand_build(not plan.root, assets),
             "jvm/BUILD.bazel": jvm_build(jars),
-            "prebuilt.bzl": prebuilt_bzl(prebuilt.entries),
+            "prebuilt.bzl": prebuilt_bzl(prebuilt.entries, prebuilt.unpublished),
         },
     )
 
@@ -353,9 +380,9 @@ def downloads_bzl(native_tools):
         lines.append("DOWNLOADED = {}")
     return "\n".join(lines + [""])
 
-def prebuilt_bzl(entries):
-    """Returns the hub prebuilt.bzl text: PREBUILT is entries, the decoded cli/prebuilt/prebuilt.json, which a .bzl file cannot read itself."""
-    return '"""The pins of cli/prebuilt/prebuilt.json."""\n\nPREBUILT = {}\n'.format(json.encode_indent(entries, indent = "    "))
+def prebuilt_bzl(entries, unpublished):
+    """Returns the hub prebuilt.bzl text: PREBUILT is entries and UNPUBLISHED is unpublished, both of the decoded cli/prebuilt/prebuilt.json, which a .bzl file cannot read itself."""
+    return '"""The pins of cli/prebuilt/prebuilt.json."""\n\nPREBUILT = {}\n\nUNPUBLISHED = {}\n'.format(json.encode_indent(entries, indent = "    "), json.encode_indent(unpublished, indent = "    "))
 
 def alias_build(actual):
     """Returns the hub BUILD text that points dx at one label and the tools at their sources."""

@@ -1,0 +1,54 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("//javascript:defs.bzl", "deno_library", "deno_test")
+
+exports_files(["deno.lock"])
+
+deno_library(
+    name = "deno",
+    srcs = ["helpers.ts"],
+    visibility = ["//visibility:public"],
+    deps = [":deno_config"],
+)
+
+deno_test(
+    name = "helpers_test",
+    size = "small",
+    srcs = ["helpers_test.ts"],
+    deps = [
+        ":deno",
+        ":deno_config",
+    ],
+)
+
+deno_test(
+    name = "npm_test",
+    size = "small",
+    srcs = ["npm_test.ts"],
+    args = [
+        "--allow-env",
+        "--allow-read",
+        "--allow-run",
+    ],
+    deps = [
+        ":deno",
+        ":deno_config",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["deno.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+deno_library(
+    name = "deno_config",
+    config = "deno.json",
+    lock = "deno.lock",
+    visibility = ["//visibility:public"],
+    deps = ["@dx_deno_fixture//:deps"],
+)

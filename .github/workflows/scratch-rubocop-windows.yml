@@ -28,6 +28,12 @@ jobs:
           build-dx: "true"
       - run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel test --lockfile_mode=error "${options[@]}" --keep_going --test_output=errors //ruby/... //core/quality/runner/... //core/quality/exec/...
       - if: always()
+        timeout-minutes: 8
         run: dx lint --output=json ruby/...
       - if: always()
+        run: tasklist | grep -iE 'ruby|quality|bazel|java|dx' || true
+      - if: always()
+        timeout-minutes: 8
         run: dx format --output=json ruby/...
+      - if: always()
+        run: tasklist | grep -iE 'ruby|quality|bazel|java|dx' || true

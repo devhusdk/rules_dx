@@ -15,6 +15,7 @@ rust_test(
         "DX_CUDA_ARCHIVES": "$(rootpaths //cuda/tests/fixtures/cuda_app/kernels)",
         "DX_CUDA_BINARY": "$(rootpath //cuda/tests/fixtures/cuda_app/app:cuda_app)",
     },
+    # Why: asserts ELF binaries and .a archives; Windows is untested (#23349).
     target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
     deps = [
         "//tools/testing/image:dx_testing_image",

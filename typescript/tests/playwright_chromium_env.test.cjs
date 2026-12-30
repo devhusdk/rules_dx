@@ -4,7 +4,6 @@ const assert = require("node:assert/strict");
 const childProcess = require("node:child_process");
 const path = require("node:path");
 
-const runfiles = process.env.JS_BINARY__RUNFILES || process.env.RUNFILES_DIR;
 const browsers = path.resolve("browsers");
 const browser = path.join(
 	browsers,
@@ -21,7 +20,7 @@ childProcess.spawn = (command, args, options) => {
 process.env.PLAYWRIGHT_BROWSERS_PATH = browsers;
 process.env.DX_PLAYWRIGHT_CLOSURE = "/dx_closure/lib";
 process.env.LD_LIBRARY_PATH = "/dx_inherited";
-require(path.resolve(runfiles, process.env.DX_PLAYWRIGHT_CHROMIUM_ENV));
+require("../../javascript/private/chromium_env.cjs");
 
 childProcess.spawn(browser, ["--headless"], {
 	env: { HOME: "/home", LD_LIBRARY_PATH: "/dx_given" },

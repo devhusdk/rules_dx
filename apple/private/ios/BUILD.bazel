@@ -7,6 +7,7 @@ ios_binary_check(
     name = "binary_check",
     platform = TARGET_PLATFORM,
     tags = ["manual"],
+    # Why: compiles for the iOS target platform only.
     target_compatible_with = ["@platforms//os:ios"],
     visibility = ["//visibility:public"],
 )

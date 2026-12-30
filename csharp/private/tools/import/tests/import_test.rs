@@ -392,6 +392,31 @@ mod tests {
     }
 
     #[test]
+    fn a_project_keeps_the_warnings_it_turns_off() {
+        for (name, properties, want) in [
+            ("a/A.csproj", "", &["out = A"][..]),
+            (
+                "a/A.csproj",
+                "<NoWarn>$(NoWarn);0168;CA1822;NU1603</NoWarn>",
+                &["out = A", "nowarn = CA1822 CS0168 CS1701 CS1702"][..],
+            ),
+            (
+                "a/A.fsproj",
+                "<NoWarn>$(NoWarn);FS3513;57</NoWarn><WarningsNotAsErrors>$(WarningsNotAsErrors);44</WarningsNotAsErrors>",
+                &[
+                    "out = A",
+                    "nowarn = FS3513 FS57",
+                    "warnings_not_as_errors = FS44",
+                ][..],
+            ),
+        ] {
+            let body = format!("{NET10}<Nullable>enable</Nullable>{properties}");
+            let imported = import(&[(name, &sdk(&body, ""))], &[name]).unwrap();
+            assert_eq!(settings(&imported, "a"), want, "{name} {properties}");
+        }
+    }
+
+    #[test]
     fn a_project_that_writes_a_documentation_file_keeps_it() {
         let asked = "generate_documentation_file = true";
         for (name, properties, want) in [

@@ -154,6 +154,14 @@ javascript_test(
 )
 
 javascript_test(
+    name = "browser_env_test",
+    srcs = ["browser_env.test.cjs"],
+    data = ["//javascript/private:browser_env"],
+    main = "browser_env.test.cjs",
+    runner = "node",
+)
+
+javascript_test(
     name = "vitest_driver_test",
     size = "medium",
     srcs = ["vitest_driver.test.mjs"],

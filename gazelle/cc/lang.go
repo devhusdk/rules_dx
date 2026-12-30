@@ -582,7 +582,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 					}
 				}
 				addTextualSources(args, r, parsed, content)
-				setListed(args, r, sourcesField, r.AttrStrings(sourcesField), goneTextual(args))
+				setListed(args, r, sourcesField, r.AttrStrings(sourcesField), common.NewEntries(args, ccKinds).Gone)
 				if r.Kind() != QtBinaryKind {
 					return nil
 				}

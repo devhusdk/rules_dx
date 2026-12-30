@@ -1,3 +1,19 @@
+pub const HOST_LICENSES: &[&str] = if cfg!(windows) {
+    &["visual-studio-build-tools"]
+} else {
+    &[]
+};
+
+#[must_use]
+#[inline]
+pub fn host_license_args() -> Vec<&'static str> {
+    HOST_LICENSES
+        .iter()
+        .flat_map(|id| ["--accept-license", id])
+        .collect()
+}
+
+#[must_use]
 #[inline]
 pub fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(ToString::to_string).collect()

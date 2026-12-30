@@ -1871,6 +1871,7 @@ dx_pins.archive(
         "//patches:rules_dotnet/program_deps_json.patch",
         "//patches:rules_dotnet/package_metadata.patch",
         "//patches:rules_dotnet/web_framework_assets.patch",
+        "//patches:rules_dotnet/razor_source_paths.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -3469,7 +3470,7 @@ cpan.lock(
 use_repo(cpan, perl_cpan = "perl_app_cpan")
 
 cuda = use_extension("//cuda/private:extensions.bzl", "cuda")
-use_repo(cuda, "cuda", "dx_cuda_toolchain")
+use_repo(cuda, "cuda", "dx_cuda_license", "dx_cuda_toolchain")
 
 register_toolchains("@dx_toolchains//cuda:all")
 

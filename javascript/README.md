@@ -61,6 +61,16 @@ holds its config. For coverage, add `@vitest/coverage-v8` in the same version as
 `vitest` and run `dx generate --apply`. Set `runner = "node"` and a `main` to run
 a file with Node.
 
+For Vitest browser mode, add `@vitest/browser-playwright` and `playwright` 1.66.1
+to `package.json` and set `browser = True` on the test. It runs in a headless
+Chromium that Bazel downloads. To keep another Playwright version, name your pnpm
+lock in `MODULE.bazel`:
+
+```starlark
+playwright = use_extension("@rules_dx//typescript:extensions.bzl", "playwright")
+playwright.from_lock(lock = "//:pnpm-lock.yaml")
+```
+
 `dx generate` picks the runner from the imports (`node:test`, `vitest`,
 `@jest/globals`), else from the nearest `package.json`. It also adds snapshots and
 imported assets such as CSS to `data`.

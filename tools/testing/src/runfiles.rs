@@ -1,7 +1,7 @@
 use crate::files::read;
 use dx_path::host::{EXECUTABLE_SUFFIXES, Os};
 use dx_path::without_verbatim;
-use dx_testing_base::{rlocation, rlocation_key, runfiles_manifest_path};
+use dx_testing_base::{rlocation, rlocation_key, runfile_in_tree, runfiles_manifest_path};
 use std::env;
 use std::fs;
 use std::io::Result as IoResult;
@@ -63,7 +63,9 @@ pub fn resolve_runfiles(rel: &str) -> PathBuf {
 
 #[inline]
 pub fn rules_dx_runfiles() -> Result<PathBuf, String> {
-    let module = module_runfile()?;
+    let module = runfile_in_tree(&rlocation_key("MODULE.bazel")).map_err(|error| {
+        format!("runfile MODULE.bazel: {error}; add //:module_srcs to the test's data")
+    })?;
     let root = module
         .parent()
         .ok_or_else(|| format!("no runfiles root above {}", module.display()))?;

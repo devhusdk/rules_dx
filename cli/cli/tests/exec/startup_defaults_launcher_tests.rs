@@ -412,11 +412,7 @@ fn init_and_completion_run_without_a_workspace() {
         "bare",
     ];
     bare.extend(dx_testing::cli::host_license_args());
-    let (status_5, out_3, err_5) = run_dx(
-        root,
-        &bare,
-        &[("PATH", path.as_ref())],
-    );
+    let (status_5, out_3, err_5) = run_dx(root, &bare, &[("PATH", path.as_ref())]);
     assert_eq!(
         status_5.code(),
         Some(0i32),

@@ -994,12 +994,12 @@ mod tests {
         plan_module,
     };
     use crate::agents;
-    use crate::{AdoptEnv, execute_adoption};
     use crate::pinned_lock::refresh_with_pinned_bazel;
     use crate::test_support::{
         APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, adopt, env, event_kinds, events_of_kind,
         invocation, json_events, run, run_bazels, run_shipped,
     };
+    use crate::{AdoptEnv, execute_adoption};
     use alloc::collections::BTreeSet;
     use dx_adopt::SourceTree;
     use dx_adopt::licenses;
@@ -1096,13 +1096,8 @@ mod tests {
         assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("check tools are built with MSVC"), "{err}");
         assert!(!root.join("MODULE.bazel").exists());
-        let (accepted, errors) = on_windows(&[
-            "init",
-            "--apply",
-            "--no-generate",
-            "--accept-license",
-            vs,
-        ]);
+        let (accepted, errors) =
+            on_windows(&["init", "--apply", "--no-generate", "--accept-license", vs]);
         assert_eq!(accepted, 0i32, "{errors}");
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
         assert!(module.contains(vs), "{module}");

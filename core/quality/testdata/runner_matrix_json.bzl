@@ -24,6 +24,26 @@ JSON_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_jsonc_lint_pass",
+        capability = "lint",
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "jsonc",
+        generated = {
+            "matrix/jsonc_clean.jsonc": "// a comment\n{\"a\": 1}\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_jsonc_lint_fail",
+        capability = "lint",
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "jsonc",
+        generated = {
+            "matrix/jsonc_dup.jsonc": "// a comment\n{\"a\": 1, \"a\": 2}\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_json_format_pass",
         capability = "format",
         tool = "biome",

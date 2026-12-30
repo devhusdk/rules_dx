@@ -72,6 +72,21 @@
 				"windows_x86_64": "1f19c3f0c0e40d27c16583135429a34046f4daf8f8e58ab53e8b46667a15d945"
 			}
 		},
+		"gopackagesdriver": {
+			"fingerprint": {
+				"linux_arm64": "856a7d839bb57e47ffbf13269bf05f18c3a36f98cec3b6173b29c8ff77f7a01f",
+				"linux_x86_64": "76a9bed8bfab2e7abbf078c2c7f1cf96c76903c599740377d0b50ced94103c4d",
+				"windows_arm64": "98c55060e3a9b1d5158a9827fdbeeee1b112e1f941ba3858474f107a0bdc14c8",
+				"windows_x86_64": "24235548119741acca708461d5f54a81c2c2bc05a2ab999652a40f615f529310"
+			},
+			"release": "prebuilt-gopackagesdriver-ce39e982adea",
+			"sha256": {
+				"linux_arm64": "509c7ee7bce2bf2adeb8f59fa57d73fe0df3463485134c3c7b3b82a8417578e8",
+				"linux_x86_64": "23ceac3ee4ee39d027bc287bbf3d802d511be21ab2b48aa6b9d6d13639b29f2d",
+				"windows_arm64": "4a07ce0dc804af94b12d42b3a337c73efb5ce4ce9a3b998a3e732d7b6d238f77",
+				"windows_x86_64": "7c96ef8cdc5c94742a1f30f5973766495f462096bc3ddbaf335a1d0b8f793786"
+			}
+		},
 		"hlint": {
 			"fingerprint": {
 				"linux_arm64": "81423604e16ddec01dfe72081f98f8e662c63caf058113673609b7a3ebf599b5"
@@ -378,14 +393,6 @@
 			"sha256": {
 				"linux_arm64": "95b64b6e351d26cae4482876df71c7bbb1c11c63a0c9fc879f3b4faf833368ee"
 			}
-		}
-	},
-	"unpublished": {
-		"gopackagesdriver": {
-			"linux_arm64": 23384,
-			"linux_x86_64": 23384,
-			"windows_arm64": 23384,
-			"windows_x86_64": 23384
 		}
 	},
 	"urls": [

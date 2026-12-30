@@ -385,6 +385,18 @@ func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, re
 	if e.Kept(r, attr) {
 		return nil
 	}
+	files, err := e.FileRefs(r, attr, sourceExts, refs)
+	if err != nil {
+		return err
+	}
+	owned := OwnsFileRef(append(r.AttrStrings("srcs"), r.AttrString("main")))
+	e.Set(r, attr, files, func(entry string, kind EntryKind) bool {
+		return owned(entry, kind) || left != nil && left(entry)
+	})
+	return nil
+}
+
+func (e *Entries) FileRefs(r *rule.Rule, attr string, sourceExts []string, refs map[string][]string) ([]string, error) {
 	byHand := fmt.Sprintf("write this %s by hand and add # gazelle:exclude", r.Kind())
 	tracked := append(r.AttrStrings("srcs"), r.AttrString("main"))
 	provided := e.mayProvide(e.Existing(r), attr)
@@ -398,27 +410,23 @@ func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, re
 			ref := path.Join(path.Dir(src), raw)
 			switch {
 			case path.IsAbs(raw) || strings.Contains(raw, "\\") || !dirs[path.Dir(ref)]:
-				return fmt.Errorf("%s reads %q outside this directory; move it here or %s", src, raw, byHand)
+				return nil, fmt.Errorf("%s reads %q outside this directory; move it here or %s", src, raw, byHand)
 			case slices.Contains(tracked, ref):
 			case e.index().outputs[ref]:
 				files = append(files, ref)
 			case !slices.Contains(e.args.RegularFiles, ref):
 				if !provided {
-					return fmt.Errorf("%s reads %q, which is missing from this directory and is not an output of a rule here", src, raw)
+					return nil, fmt.Errorf("%s reads %q, which is missing from this directory and is not an output of a rule here", src, raw)
 				}
 			case slices.Contains(sourceExts, filepath.Ext(ref)):
-				return fmt.Errorf("%s imports %q, which generation leaves out of srcs; rename it or %s", src, raw, byHand)
+				return nil, fmt.Errorf("%s imports %q, which generation leaves out of srcs; rename it or %s", src, raw, byHand)
 			default:
 				files = append(files, ref)
 			}
 		}
 	}
 	slices.Sort(files)
-	owned := OwnsFileRef(tracked)
-	e.Set(r, attr, slices.Compact(files), func(entry string, kind EntryKind) bool {
-		return owned(entry, kind) || left != nil && left(entry)
-	})
-	return nil
+	return slices.Compact(files), nil
 }
 
 func OwnsFileRef(tracked []string) EntryOwner {

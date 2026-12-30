@@ -30,10 +30,11 @@ var dKinds = map[string]rule.KindInfo{
 	LibraryKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
-			"deps":        true,
-			"imports":     true,
-			"srcs":        true,
-			"string_srcs": true,
+			"deps":           true,
+			"imports":        true,
+			"srcs":           true,
+			"string_imports": true,
+			"string_srcs":    true,
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	},
@@ -285,6 +286,7 @@ func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.
 	}
 	res = addTest(args, kinds, res, srcs)
 	dubOf(args.Config).apply(args.Rel, res.Gen)
+	res = addStringImportGroup(args, res)
 	return res
 }
 
@@ -358,16 +360,7 @@ func libraryTest(args language.GenerateArgs, lib *rule.Rule, imports []string, s
 		}
 	}
 	entries := common.NewEntries(args, dKinds)
-	files := lib.AttrStrings("string_srcs")
-	owns := common.OwnsFileRef(lib.AttrStrings("srcs"))
-	inherited := lib.Attr("string_srcs")
-	if old := entries.Existing(lib); old != nil && old.Attr("string_srcs") != nil {
-		inherited = old.Attr("string_srcs")
-		if !common.KeptAttr(old, "string_srcs") {
-			inherited = entries.Merge(inherited, files, owns)
-		}
-	}
-	entries.SetInherited(test, "string_srcs", inherited, files, owns)
+	inheritStringImports(entries, lib, test)
 	var external []string
 	for _, imp := range imports {
 		if !own[imp] {
@@ -465,59 +458,6 @@ func checkDubRoot(rel, dubRoot, root string) error {
 	}
 	if root != want {
 		return fmt.Errorf("modules here need import root %q but the dub manifest puts the import root at %s; fix the module declarations or importPaths there", root, dubRoot)
-	}
-	return nil
-}
-
-func trackStringImports(args language.GenerateArgs, r *rule.Rule, contents map[string][]byte, srcs *dirSources) error {
-	entries := common.NewEntries(args, dKinds)
-	if entries.Kept(r, "string_srcs") {
-		return nil
-	}
-	binary := r.Kind() == BinaryKind
-	refs := make(map[string][]string, len(contents))
-	for _, src := range slices.Sorted(maps.Keys(contents)) {
-		info, err := srcs.analyze(contents[src])
-		if err == nil && !binary {
-			err = info.StringImportErr
-		}
-		if err != nil {
-			return fmt.Errorf("%s: %v; use a string literal or write this %s by hand and add # gazelle:exclude", src, err, r.Kind())
-		}
-		refs[src] = info.StringImports
-		if binary {
-			refs[src] = slices.DeleteFunc(slices.Clone(info.StringImports), func(ref string) bool { return strings.ContainsAny(path.Clean(ref), "/\\") })
-		}
-	}
-	if err := entries.SetFileRefs(r, "string_srcs", nil, refs, nil); err != nil {
-		if hinted := dubStringImport(args, r.Kind(), refs); hinted != nil {
-			return hinted
-		}
-		return err
-	}
-	return nil
-}
-
-func dubStringImport(args language.GenerateArgs, kind string, refs map[string][]string) error {
-	dub := dubOf(args.Config)
-	if dub == nil || dub.project == nil {
-		return nil
-	}
-	dirs := dub.project.StringImportPaths
-	if len(dirs) == 0 {
-		dirs = []string{"views"}
-	}
-	for _, src := range slices.Sorted(maps.Keys(refs)) {
-		for _, raw := range refs[src] {
-			if slices.Contains(args.RegularFiles, path.Join(path.Dir(src), raw)) {
-				continue
-			}
-			for _, dir := range dirs {
-				if found := path.Join(dub.rel, dir, raw); common.IsFile(args.Config, found) {
-					return fmt.Errorf("%s reads %q from the DUB string import path at %s, which generation does not support; write this %s by hand and add # gazelle:exclude", src, raw, found, kind)
-				}
-			}
-		}
 	}
 	return nil
 }

@@ -10,6 +10,12 @@ mod tests {
         path::absolute(env_file("FAKE_LLD")).expect("fake rust-lld path")
     }
 
+    const NO_LINKER: &str = if cfg!(windows) {
+        "msvc_link: rust-lld.exe is not on PATH\n"
+    } else {
+        "msvc_link: rust-lld is not on PATH\n"
+    };
+
     struct Execroot {
         _scratch: dx_test_scratch::TempDir,
         root: PathBuf,
@@ -132,7 +138,7 @@ mod tests {
                 &execroot.root,
                 &["/OUT:dx.exe"],
                 &[("PATH", "/nonexistent")],
-                "msvc_link: rust-lld is not on PATH\n",
+                NO_LINKER,
             ),
             (
                 "MSVC_LINK",

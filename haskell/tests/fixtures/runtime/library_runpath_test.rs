@@ -70,6 +70,39 @@ mod tests {
         );
     }
 
+    fn solib_path(directory: &Path) -> PathBuf {
+        directory
+            .components()
+            .skip_while(|part| !part.as_os_str().to_string_lossy().starts_with("_solib_"))
+            .collect()
+    }
+
+    #[test]
+    fn cabal_executable_ships_every_library_it_loads_in_its_runfiles() {
+        let path = env_files("CABAL_EXECUTABLE").remove(0);
+        // Why: the loader takes $ORIGIN of an executable from the path its links resolve to.
+        let path = fs::canonicalize(path).unwrap();
+        let found =
+            elf::dynamic(&path).unwrap_or_else(|| panic!("{} is not an ELF file", path.display()));
+        let bundled: Vec<&String> = found
+            .needed
+            .iter()
+            .filter(|name| !GLIBC.contains(&name.as_str()))
+            .collect();
+        assert!(
+            bundled.iter().any(|name| name.starts_with("libgmp.so.")),
+            "{} does not need GMP: {bundled:?}",
+            path.display()
+        );
+        let runfiles = PathBuf::from(env::var_os("TEST_SRCDIR").unwrap()).join("_main");
+        for name in bundled {
+            let directory = resolve(&path, &found.runpath, name)
+                .unwrap_or_else(|| panic!("{name} is not in {:?}", found.runpath));
+            let shipped = runfiles.join(solib_path(&directory)).join(name);
+            assert!(shipped.is_file(), "{} is not there", shipped.display());
+        }
+    }
+
     #[test]
     fn haskell_library_finds_the_libraries_of_ghc_in_its_runfiles() {
         assert_finds_the_libraries_of_ghc("LIBRARY");

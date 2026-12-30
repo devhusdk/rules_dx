@@ -45,6 +45,10 @@ fn is_driver_warning(line: &str) -> bool {
         && !(escalated && rule.split(',').next() == Some("clang-diagnostic-error"))
 }
 
+fn is_error_limit(line: &str) -> bool {
+    line.starts_with("error: too many errors emitted, stopping now [clang-diagnostic-error")
+}
+
 fn is_absolute(path: &str) -> bool {
     path.starts_with('/')
         || path
@@ -177,7 +181,10 @@ pub fn parse_clang_tidy(
             ));
             continue;
         }
-        if line.starts_with("Error while processing ") || line.starts_with("Found compiler error") {
+        if line.starts_with("Error while processing ")
+            || line.starts_with("Found compiler error")
+            || is_error_limit(line)
+        {
             failed = true;
             context.push(line);
             continue;
@@ -305,6 +312,24 @@ mod tests {
             )
             .expect_err("a fatal clang-tidy error"),
         );
+    }
+
+    #[test]
+    fn the_error_limit_sorted_ahead_of_the_errors_keeps_them() {
+        let limit = "error: too many errors emitted, stopping now [clang-diagnostic-error]";
+        let error = "a.cc:4:3: error: use of undeclared identifier 'x' [clang-diagnostic-error]";
+        for newline in ["\n", "\r\n"] {
+            let log = format!("{limit}{newline}{error}{newline}");
+            let found =
+                parse_clang_tidy(log.as_bytes(), Some(1i32), &["a.cc"]).expect("the located error");
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].finding.severity, ToolSeverity::Error);
+        }
+        let warning = format!("{limit}\na.cc:4:3: warning: odd [misc-odd]\n");
+        let message = parse_clang_tidy(warning.as_bytes(), Some(1i32), &["a.cc"])
+            .expect_err("no error explains the limit")
+            .to_string();
+        assert!(message.contains(limit), "{message}");
     }
 
     #[test]

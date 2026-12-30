@@ -164,7 +164,7 @@ pub fn import(swift: &Path, request: &Request) -> Result<Imported, Error> {
     let mut projects = code::projects(
         request,
         |scratch, _, _| {
-            let mut run = scratch.command(swift);
+            let mut run = scratch.msvc_command(swift);
             let _args = run
                 .args(["package", "--disable-sandbox", "--scratch-path"])
                 .arg(scratch.tmp().join("build"))

@@ -205,7 +205,7 @@ _WEBKIT_X86_64_ONLY = [
     "libpciaccess0",
 ]
 
-_PACKAGES = {
+BROWSER_PACKAGES = {
     "chromium": _SHARED + _CHROMIUM_ONLY,
     "firefox": _SHARED + _FIREFOX_ONLY,
     "webkit": _WEBKIT,
@@ -216,4 +216,4 @@ def browser_closure(engine, platform):
     if not platform.startswith("linux_"):
         return []
     extra = _WEBKIT_X86_64_ONLY if engine == "webkit" and platform == "linux_x86_64" else []
-    return jammy_packages(platform, _PACKAGES[engine] + extra)
+    return jammy_packages(platform, BROWSER_PACKAGES[engine] + extra)

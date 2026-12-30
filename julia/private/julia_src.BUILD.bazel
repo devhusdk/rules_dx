@@ -22,13 +22,26 @@ _MARCH = select({
     "//conditions:default": [],
 })
 
-_CPPFLAGS = [
-    "-DJULIA_HAS_IFUNC_SUPPORT=1",
-    "-DJULIA_NUM_THREADS=1",
-    "-DJL_USE_PERF_JITEVENTS",
-] + select({
+_CPPFLAGS = ["-DJULIA_NUM_THREADS=1"] + select({
+    "@platforms//os:windows": [
+        "-D_WIN32_WINNT=0x0602",
+        "-DHAVE_SSP=1",
+    ],
+    "//conditions:default": [
+        "-DJULIA_HAS_IFUNC_SUPPORT=1",
+        "-DJL_USE_PERF_JITEVENTS",
+    ],
+}) + select({
     "@platforms//cpu:x86_64": ["-DJL_USE_INTEL_JITEVENTS"],
     "//conditions:default": [],
+})
+
+_SHARED_FLAGS = select({
+    "@platforms//os:windows": [],
+    "//conditions:default": [
+        "-fPIC",
+        "-fvisibility=hidden",
+    ],
 })
 
 _C_SHIPFLAGS = _CPPFLAGS + [
@@ -38,7 +51,6 @@ _C_SHIPFLAGS = _CPPFLAGS + [
     "-fasynchronous-unwind-tables",
     "-fno-strict-aliasing",
     "-falign-functions",
-    "-fvisibility=hidden",
     "-ffunction-sections",
     "-fdata-sections",
     "-D_FILE_OFFSET_BITS=64",
@@ -50,7 +62,10 @@ _C_SHIPFLAGS = _CPPFLAGS + [
         "-fno-gnu-unique",
     ],
     "//conditions:default": [],
-})
+}) + select({
+    "@platforms//os:windows": ["-mms-bitfields"],
+    "//conditions:default": [],
+}) + _SHARED_FLAGS
 
 _WARNINGS = [
     "-Wall",
@@ -65,17 +80,27 @@ _WARNINGS = [
         actual = select({
             "@platforms//cpu:aarch64": "@julia_src_{}_aarch64//:{}".format(repo, target),
             "//conditions:default": "@julia_src_{}//:{}".format(repo, target),
-        }),
+        } | ({"@platforms//os:windows": "@julia_src_{}_windows//:{}".format(repo, target)} if windows else {})),
     )
-    for name, repo, target in [
-        ("libllvm_headers", "libllvm", "headers"),
-        ("libllvm_support", "libllvm", "support"),
-        ("libunwind_headers", "libunwind", "headers"),
-        ("libuv", "libuv", "libuv"),
-        ("libuv_headers", "libuv", "headers"),
-        ("zstd_headers", "zstd", "headers"),
+    for name, repo, target, windows in [
+        ("libllvm_headers", "libllvm", "headers", True),
+        ("libllvm_support", "libllvm", "support", True),
+        ("libunwind_headers", "libunwind", "headers", False),
+        ("libuv", "libuv", "libuv", True),
+        ("libuv_headers", "libuv", "headers", True),
+        ("zstd_headers", "zstd", "headers", False),
     ]
 ]
+
+_CXX_LIBRARY_DEPS = select({
+    "@platforms//os:windows": ["@rules_dx//julia/private/runtime:libstdcxx_headers"],
+    "//conditions:default": [],
+})
+
+_UNWIND_DEPS = select({
+    "@platforms//os:windows": [],
+    "//conditions:default": [":libunwind_headers"],
+})
 
 julia_src_gen(
     name = "julia_version_h",
@@ -132,9 +157,16 @@ cc_library(
             "src/support/strptime.c",
             "src/support/MurmurHash3.c",
         ],
-    ),
+    ) + select({
+        "@platforms//os:windows": [
+            "src/support/ENTRY.amd64.h",
+            "src/support/_setjmp.win64.S",
+            "src/support/asprintf.c",
+            "src/support/strptime.c",
+        ],
+        "//conditions:default": [],
+    }),
     copts = _C_SHIPFLAGS + _WARNINGS + [
-        "-fPIC",
         "-DJL_LIBRARY_EXPORTS_INTERNAL",
         "-DUTF8PROC_EXPORTS",
     ],
@@ -160,7 +192,6 @@ cc_library(
     srcs = _FLISP_SRCS,
     hdrs = glob(["src/flisp/*.h"]),
     copts = _C_SHIPFLAGS + _WARNINGS + [
-        "-fPIC",
         "-DJL_LIBRARY_EXPORTS_INTERNAL",
         "-DUTF8PROC_EXPORTS",
         "-DUSE_COMPUTED_GOTO",
@@ -330,7 +361,6 @@ _CXX_SHIPFLAGS = _CPPFLAGS + [
     "-fno-rtti",
     "-fno-strict-aliasing",
     "-falign-functions",
-    "-fvisibility=hidden",
     "-ffunction-sections",
     "-fdata-sections",
     "-pedantic",
@@ -342,18 +372,25 @@ _CXX_SHIPFLAGS = _CPPFLAGS + [
     "-Wformat",
     "-Wformat-security",
     "-Wno-unused-result",
-] + _WARNINGS
+] + _SHARED_FLAGS + _WARNINGS
 
 _RUNTIME_FLAGS = [
     "-fno-omit-frame-pointer",
     "-fno-common",
     "-Wno-comment",
     "-D_GNU_SOURCE",
-    "-DJL_BUILD_UNAME='\"Linux\"'",
-    "-DJL_SYSTEM_IMAGE_PATH='\"../lib/julia/sys.so\"'",
     "-DLLVM_SHLIB",
-    "-fPIC",
 ] + select({
+    "@platforms//os:windows": [
+        "-DJL_BUILD_UNAME='\"NT\"'",
+        "-DJL_LIBJULIA_SONAME='\"libjulia.dll\"'",
+        "-DJL_SYSTEM_IMAGE_PATH='\"../lib/julia/sys.dll\"'",
+    ],
+    "//conditions:default": [
+        "-DJL_BUILD_UNAME='\"Linux\"'",
+        "-DJL_SYSTEM_IMAGE_PATH='\"../lib/julia/sys.so\"'",
+    ],
+}) + select({
     "@platforms//cpu:aarch64": ["-DJL_BUILD_ARCH='\"aarch64\"'"],
     "@platforms//cpu:x86_64": ["-DJL_BUILD_ARCH='\"x86_64\"'"],
 })
@@ -381,7 +418,10 @@ cc_library(
 
 cc_library(
     name = "runtime_c",
-    srcs = ["src/{}.c".format(s) for s in _RUNTIME_SRCS],
+    srcs = ["src/{}.c".format(s) for s in _RUNTIME_SRCS] + select({
+        "@platforms//os:windows": ["src/win32_ucontext.c"],
+        "//conditions:default": [],
+    }),
     copts = _C_SHIPFLAGS + _WARNINGS + _RUNTIME_FLAGS + [
         "-DJL_LIBRARY_EXPORTS_INTERNAL",
         "-Wold-style-definition",
@@ -392,12 +432,11 @@ cc_library(
     deps = [
         ":flisp_lib",
         ":libllvm_headers",
-        ":libunwind_headers",
         ":libuv_headers",
         ":runtime_headers",
         ":support",
         ":zstd_headers",
-    ],
+    ] + _UNWIND_DEPS,
     alwayslink = True,
 )
 
@@ -407,11 +446,10 @@ cc_library(
     copts = _CXX_SHIPFLAGS + _RUNTIME_FLAGS + ["-DJL_LIBRARY_EXPORTS_INTERNAL"],
     deps = [
         ":libllvm_support",
-        ":libunwind_headers",
         ":libuv_headers",
         ":runtime_headers",
         ":support",
-    ],
+    ] + _CXX_LIBRARY_DEPS + _UNWIND_DEPS,
     alwayslink = True,
 )
 
@@ -441,11 +479,10 @@ cc_library(
     ],
     deps = [
         ":libllvm_headers",
-        ":libunwind_headers",
         ":libuv_headers",
         ":runtime_headers",
         ":support_headers",
         ":zstd_headers",
-    ],
+    ] + _CXX_LIBRARY_DEPS + _UNWIND_DEPS,
     alwayslink = True,
 )

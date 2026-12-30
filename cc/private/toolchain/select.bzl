@@ -28,6 +28,11 @@ _LLVM_SANITIZERS = {
     "tsan": str(Label("@llvm//config:tsan")),
 }
 
+_LLVM_NO_CXX_LIBRARY = [
+    str(Label("@llvm//config:nostdincxx")),
+    str(Label("@llvm//config:nostdlibxx")),
+]
+
 def _features(inherited, extra):
     features = list(inherited)
     for f in extra:
@@ -116,12 +121,15 @@ def _files_transition_impl(settings, attr, _platforms):
         _TARGET_COMPILER: _target_compiler(settings, attr.compiler),
         _FEATURES: features,
         _MODE: getattr(attr, "compilation_mode", "") or settings[_MODE],
+    } | {
+        label: settings[label] or getattr(attr, "own_cxx_library", False)
+        for label in _LLVM_NO_CXX_LIBRARY
     }
 
 _files_transition = platforms_transition(
     _files_transition_impl,
-    inputs = [_COMPILER, _FEATURES, _MODE] + COVERAGE_SETTINGS,
-    outputs = [_TARGET_COMPILER, _FEATURES, _MODE] + COVERAGE_SETTINGS,
+    inputs = [_COMPILER, _FEATURES, _MODE] + COVERAGE_SETTINGS + _LLVM_NO_CXX_LIBRARY,
+    outputs = [_TARGET_COMPILER, _FEATURES, _MODE] + COVERAGE_SETTINGS + _LLVM_NO_CXX_LIBRARY,
 )
 
 def _files_impl(ctx):
@@ -134,6 +142,7 @@ _cc_toolchain_files = rule(
     attrs = {
         "compiler": attr.string(doc = "Compiler flag value to build with.", mandatory = True),
         "extra_features": attr.string_list(doc = "Features to enable on top of the command line features, such as dynamic_libstdcxx.", default = []),
+        "own_cxx_library": attr.bool(doc = "The targets bring their own C++ standard library, so the llvm toolchain adds neither its headers nor its library."),
         "platforms": attr.string_list(doc = "Target platform labels.", mandatory = True),
         "srcs": attr.label_list(doc = "Targets to build.", cfg = _files_transition),
     },

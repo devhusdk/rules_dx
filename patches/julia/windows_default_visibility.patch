@@ -1,0 +1,24 @@
+Upstream: held (JuliaLang/julia)
+Why: GCC ignores the hidden visibility pragma for COFF, while clang honours it, so a clang build of the Windows DLLs would not export the functions that other libraries import.
+--- a/src/julia_internal.h
++++ b/src/julia_internal.h
+@@ -34,7 +34,9 @@
+ #endif
+ 
+ // pragma visibility is more useful than -fvisibility
++#ifndef _OS_WINDOWS_
+ #pragma GCC visibility push(hidden)
++#endif
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -2158,7 +2160,9 @@
+ }
+ #endif
+ 
++#ifndef _OS_WINDOWS_
+ #pragma GCC visibility pop
++#endif
+ 
+ 
+ #ifdef USE_DTRACE

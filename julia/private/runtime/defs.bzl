@@ -121,9 +121,10 @@ def _julia_shipped_libs_impl(ctx):
     if missing:
         fail("the Julia toolchain ships no {}".format(", ".join(missing)))
     libraries = [found[name] for name in ctx.attr.libraries]
+    paths = [f.path for f in libraries]
     linker_input = cc_common.create_linker_input(
         owner = ctx.label,
-        user_link_flags = ["-Wl,--push-state,--no-as-needed"] + [f.path for f in libraries] + ["-Wl,--pop-state"],
+        user_link_flags = paths if libraries[0].extension == "dll" else ["-Wl,--push-state,--no-as-needed"] + paths + ["-Wl,--pop-state"],
         additional_inputs = depset(libraries),
     )
     return [CcInfo(linking_context = cc_common.create_linking_context(

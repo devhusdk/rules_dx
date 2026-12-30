@@ -32,6 +32,14 @@
         "https://github.com/JuliaBinaryWrappers/libLLVM_jll.jl/releases/download/libLLVM-v20.1.8%2B2/libLLVM.v20.1.8.aarch64-linux-gnu-cxx11-llvm_version%2B20.tar.gz"
       ]
     },
+    "julia_src_libllvm_windows": {
+      "version": "20.1.8+2",
+      "sha256": "815e580243ee97e5a02a5f775b3c7c64073905652566d47d10c6f7d2b9732d59",
+      "type": "tar.gz",
+      "urls": [
+        "https://github.com/JuliaBinaryWrappers/libLLVM_jll.jl/releases/download/libLLVM-v20.1.8%2B2/libLLVM.v20.1.8.x86_64-w64-mingw32-cxx11-llvm_version%2B20.tar.gz"
+      ]
+    },
     "julia_src_libunwind": {
       "version": "1.8.3+1",
       "sha256": "8c45bece9657cf47c90dc97d007b4d1a4e5f70df5f9e68df7ac9fb91f38b1163",
@@ -62,6 +70,14 @@
       "type": "tar.gz",
       "urls": [
         "https://github.com/JuliaBinaryWrappers/LibUV_jll.jl/releases/download/LibUV-v2.0.1%2B22/LibUV.v2.0.1.aarch64-linux-gnu.tar.gz"
+      ]
+    },
+    "julia_src_libuv_windows": {
+      "version": "2.0.1+22",
+      "sha256": "5a35b6aca751c46c97e3ae75dab0db8c9684e79fe9577cf902a42d8e27bbb4bf",
+      "type": "tar.gz",
+      "urls": [
+        "https://github.com/JuliaBinaryWrappers/LibUV_jll.jl/releases/download/LibUV-v2.0.1%2B22/LibUV.v2.0.1.x86_64-w64-mingw32.tar.gz"
       ]
     },
     "julia_src_utf8proc": {

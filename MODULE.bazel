@@ -291,7 +291,7 @@ llvm_gcc.versions(versions = [
     "14.3.0",
     "17.0.0",
 ])
-use_repo(llvm_gcc, "gcc")
+use_repo(llvm_gcc, "gcc", "gcc_14_3_0")
 
 # floor: equals tested
 bazel_dep(name = "make", version = "4.4.1.bcr.3")
@@ -2712,6 +2712,7 @@ dx_pins.archive(
         "//patches:julia/nonnull_for_analyzer.patch",
         "//patches:julia/host_independent_printable.patch",
         "//patches:julia/ordered_type_cache.patch",
+        "//patches:julia/windows_default_visibility.patch",
     ],
     pins = "//julia:pins.json",
 )
@@ -2724,6 +2725,13 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "julia_src_libllvm_aarch64",
+    build = "//julia/private:libllvm.BUILD.bazel",
+    license = "Apache-2.0",
+    license_texts = ["share/licenses/libLLVM/LICENSE.TXT"],
+    pins = "//julia:pins.json",
+)
+dx_pins.archive(
+    name = "julia_src_libllvm_windows",
     build = "//julia/private:libllvm.BUILD.bazel",
     license = "Apache-2.0",
     license_texts = ["share/licenses/libLLVM/LICENSE.TXT"],
@@ -2752,6 +2760,13 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "julia_src_libuv_aarch64",
+    build = "//julia/private:libuv.BUILD.bazel",
+    license = "MIT",
+    license_texts = ["share/licenses/LibUV/LICENSE"],
+    pins = "//julia:pins.json",
+)
+dx_pins.archive(
+    name = "julia_src_libuv_windows",
     build = "//julia/private:libuv.BUILD.bazel",
     license = "MIT",
     license_texts = ["share/licenses/LibUV/LICENSE"],
@@ -2966,10 +2981,12 @@ use_repo(
     "julia_src",
     "julia_src_libllvm",
     "julia_src_libllvm_aarch64",
+    "julia_src_libllvm_windows",
     "julia_src_libunwind",
     "julia_src_libunwind_aarch64",
     "julia_src_libuv",
     "julia_src_libuv_aarch64",
+    "julia_src_libuv_windows",
     "julia_src_utf8proc",
     "julia_src_zstd",
     "julia_src_zstd_aarch64",

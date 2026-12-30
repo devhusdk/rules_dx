@@ -158,3 +158,11 @@ jobs:
           DX_JOB_TIMEOUT_MINUTES: "360"
           SCOPE: --output=json ${{ inputs.targets }}
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: llvm repo
+        if: always()
+        run: |
+          for r in "$(bazel info output_base)"/external/*llvm-toolchain-minimal-windows-*; do
+            echo "$r"; ls "$r/bin" | wc -l; du -shL "$r/bin"
+            fsutil hardlink list "$(cygpath -w "$r/bin/llvm.exe")" | wc -l
+            "$r/bin/clang.exe" --version
+          done

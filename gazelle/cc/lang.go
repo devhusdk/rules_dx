@@ -568,6 +568,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		Binaries: &common.BinarySpec{
 			AltKinds:  []string{QtBinaryKind, BenchKind},
 			Generated: common.GeneratedAndroidAttr,
+			Companion: isTextual,
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, content []byte, _ common.ParsedSource) error {
 				one := map[string][]byte{src: content}
 				if !existing.Edited {
@@ -581,6 +582,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 					}
 				}
 				addTextualSources(args, r, parsed, content)
+				setListed(args, r, sourcesField, r.AttrStrings(sourcesField), goneTextual(args))
 				if r.Kind() != QtBinaryKind {
 					return nil
 				}

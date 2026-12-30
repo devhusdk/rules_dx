@@ -14,7 +14,10 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 var (
@@ -50,6 +53,18 @@ func optIns(c *config.Config, rel string, test bool) []string {
 		return found.test
 	}
 	return found.main
+}
+
+func declaredByScript(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+	list, literal := value.(*build.ListExpr)
+	if !literal {
+		return false
+	}
+	declared := optIns(args.Config, args.Rel, r.Kind() == TestKind)
+	return !slices.ContainsFunc(list.List, func(item build.Expr) bool {
+		text, quoted := item.(*build.StringExpr)
+		return !quoted || !slices.Contains(declared, text.Value)
+	})
 }
 
 func namesTests(word string) bool { return word == "test" || strings.HasSuffix(word, "Test") }

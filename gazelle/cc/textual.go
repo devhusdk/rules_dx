@@ -109,13 +109,17 @@ func addTextualSources(args language.GenerateArgs, r *rule.Rule, parsed lexCache
 }
 
 func setTextualHeaders(args language.GenerateArgs, r *rule.Rule, parsed lexCache, contents map[string][]byte) {
-	setListed(args, r, textualHdrs, textualFiles(args, parsed, contents), func(name string) bool {
+	setListed(args, r, textualHdrs, textualFiles(args, parsed, contents), goneTextual(args))
+}
+
+func goneTextual(args language.GenerateArgs) func(name string) bool {
+	return func(name string) bool {
 		if !isTextual(name) || strings.ContainsAny(name, ":@") || slices.Contains(args.GenFiles, name) {
 			return false
 		}
 		_, exists := packageFile(args.Dir, args.Rel, name)
 		return !exists
-	})
+	}
 }
 
 func setListed(args language.GenerateArgs, r *rule.Rule, attr string, files []string, stale func(name string) bool) {

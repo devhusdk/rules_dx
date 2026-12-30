@@ -15,6 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const languageName = "d"
@@ -41,6 +42,9 @@ var dKinds = map[string]rule.KindInfo{
 func init() {
 	dKinds[BinaryKind] = dKinds[LibraryKind]
 	dKinds[TestKind] = dKinds[LibraryKind]
+	kinds := []string{LibraryKind, BinaryKind, TestKind}
+	common.RegisterWrittenAttr("versions", kinds, fromDubProject(func(d *dubConfig) []string { return d.project.Versions }))
+	common.RegisterWrittenAttr("linkopts", kinds, fromDubProject((*dubConfig).linkopts))
 }
 
 type dubConfig struct {
@@ -57,14 +61,33 @@ func dubOf(c *config.Config) *dubConfig {
 
 const dubExt = "d.dub"
 
-func (d *dubConfig) apply(rel string, rules []*rule.Rule) {
-	if _, under := d.importRootOf(rel); !under {
-		return
-	}
+func (d *dubConfig) linkopts() []string {
 	var linkopts []string
 	for _, lib := range d.project.Libs {
 		linkopts = append(linkopts, "-l"+lib)
 	}
+	return linkopts
+}
+
+func fromDubProject(derive func(d *dubConfig) []string) func(language.GenerateArgs, *rule.Rule, build.Expr) bool {
+	return func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		d := dubOf(args.Config)
+		if d == nil {
+			return false
+		}
+		if _, under := d.importRootOf(args.Rel); !under {
+			return false
+		}
+		list := derive(d)
+		return len(list) > 0 && common.SameExpr(value, rule.ExprFromValue(list))
+	}
+}
+
+func (d *dubConfig) apply(rel string, rules []*rule.Rule) {
+	if _, under := d.importRootOf(rel); !under {
+		return
+	}
+	linkopts := d.linkopts()
 	for _, r := range rules {
 		if len(d.project.Versions) > 0 {
 			r.SetAttr("versions", d.project.Versions)

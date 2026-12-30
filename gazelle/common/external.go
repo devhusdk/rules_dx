@@ -848,12 +848,12 @@ func loadExternal(parser externalParser, abs, relPath string) (externalManifest,
 	if err != nil || parser.Listed == nil {
 		return manifest, err
 	}
-	catalog, err := os.ReadFile(filepath.Join(filepath.Dir(abs), filepath.FromSlash(parser.Catalog)))
+	catalog, err := ReadSource(filepath.Join(filepath.Dir(abs), filepath.FromSlash(parser.Catalog)))
 	if errors.Is(err, fs.ErrNotExist) {
 		return manifest, nil
 	}
 	if err == nil {
-		manifest, err = parser.Listed(manifest, StripBOM(catalog))
+		manifest, err = parser.Listed(manifest, catalog)
 	}
 	if err != nil {
 		return nil, &ManifestError{Path: path.Join(path.Dir(relPath), parser.Catalog), Err: pathCause(err)}
@@ -879,11 +879,11 @@ func loadManifest(parser externalParser, abs, relPath string) (externalManifest,
 	if ok {
 		return entry.manifest, entry.err
 	}
-	content, err := os.ReadFile(abs)
+	content, err := ReadSource(abs)
 	if err != nil {
 		return nil, pathCause(err)
 	}
-	entry.manifest, entry.err = parser.Parse(StripBOM(content), relPath)
+	entry.manifest, entry.err = parser.Parse(content, relPath)
 	externalCacheMu.Lock()
 	externalCache[key] = entry
 	externalCacheMu.Unlock()

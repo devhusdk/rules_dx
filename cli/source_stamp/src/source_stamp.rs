@@ -488,7 +488,9 @@ mod tests {
         let root = scratch.path();
         let launched = |id: Option<&str>| {
             let mut vars = vec![(OsString::from("BUILD_WORKSPACE_DIRECTORY"), root.into())];
-            vars.extend(id.map(|id| (OsString::from("BUILD_ID"), OsString::from(id))));
+            for name in ["BUILD_ID", "BAZEL_RUN_LOCKS"] {
+                vars.extend(id.map(|id| (OsString::from(name), OsString::from(id))));
+            }
             probe(root, "stamp", &["generate"], vars)
         };
         launched(Some("8f0c-1")).write(b"clean\n");

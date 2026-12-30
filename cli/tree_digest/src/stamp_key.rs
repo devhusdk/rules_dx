@@ -18,7 +18,8 @@ use dx_rc::load_rc;
 
 const FILE_VARS: [&str; 3] = [CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV, "NETRC"];
 
-const SESSION_VARS: [&str; 7] = [
+const SESSION_VARS: [&str; 8] = [
+    "BAZEL_RUN_LOCKS",
     "BUILD_ID",
     "OLDPWD",
     "PWD",
@@ -384,6 +385,7 @@ mod tests {
         let base = fixture.key(&[("EDITOR", "vi")]);
         let session = |shell: &str, cwd: &str, level: &str, agent: &str| {
             fixture.key(&[
+                ("BAZEL_RUN_LOCKS", agent),
                 ("BUILD_ID", shell),
                 ("DX_WORKTREE_HOLDER", agent),
                 ("DX_WORKTREE_SESSION", agent),

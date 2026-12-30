@@ -630,6 +630,29 @@ mod tests {
     }
 
     #[test]
+    fn a_project_for_older_frameworks_is_built_for_one_the_locked_sdk_can_stand_in_for() {
+        let conditional = "<PropertyGroup Condition=\"'$(TargetFramework)' == 'net461'\"><DefineConstants>$(DefineConstants);OLD</DefineConstants></PropertyGroup>";
+        for (frameworks, want) in [
+            (
+                "netstandard2.0;net40;netstandard2.1",
+                &["target_frameworks = netstandard2.1", "out = T"][..],
+            ),
+            ("net461;netcoreapp3.1", &["out = T"]),
+            ("netstandard2.0;net8.0", &["out = T"]),
+        ] {
+            let project = sdk(
+                &format!(
+                    "<TargetFrameworks>{frameworks}</TargetFrameworks><Nullable>enable</Nullable>"
+                ),
+                "",
+            )
+            .replace("</Project>", &format!("{conditional}\n</Project>"));
+            let imported = import(&[("T.csproj", &project)], &["T.csproj"]).unwrap();
+            assert_eq!(settings(&imported, ""), want, "{frameworks}");
+        }
+    }
+
+    #[test]
     fn only_mstest_tests_need_an_entry_point_of_their_own() {
         for (package, want) in [
             (

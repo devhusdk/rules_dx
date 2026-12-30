@@ -12,6 +12,7 @@ javascript_test(
     ],
     config = ":vitest_config",
     data = [
+        "//:node_modules/@vitest/coverage-istanbul",
         "//:node_modules/@vitest/coverage-v8",
         "//:node_modules/vitest",
     ],

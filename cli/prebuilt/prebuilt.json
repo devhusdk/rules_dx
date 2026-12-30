@@ -362,15 +362,21 @@
 			}
 		}
 	},
+	"urls": [
+		"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
+	],
 	"unpublished": {
+		"aapt2": {
+			"linux_arm64": 20601
+		},
 		"gopackagesdriver": {
 			"linux_arm64": 23384,
 			"linux_x86_64": 23384,
 			"windows_arm64": 23384,
 			"windows_x86_64": 23384
+		},
+		"zipalign": {
+			"linux_arm64": 20601
 		}
-	},
-	"urls": [
-		"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
-	]
+	}
 }

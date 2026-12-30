@@ -34,6 +34,11 @@ mod tests {
         (scratch_guard, target)
     }
 
+    fn overwrite(image: &Path, bytes: &[u8]) {
+        let _guard = dx_testing::holding();
+        fs::write(image, bytes).expect("overwrite image");
+    }
+
     fn run_image(image: &Path, args: &[&str]) -> dx_testing::Run {
         let tmp_dir = image.parent().expect("parent").join("tmp");
         fs::create_dir_all(&tmp_dir).expect("tmp");
@@ -243,7 +248,7 @@ mod tests {
         let bytes = fs::read(&source).expect("image");
 
         let (_truncated_scratch, truncated) = relocate(&source, "truncated");
-        fs::write(&truncated, &bytes[..bytes.len().div_euclid(2)]).expect("truncate");
+        overwrite(&truncated, &bytes[..bytes.len().div_euclid(2)]);
         let cut = run_image(&truncated, &[]);
         assert!(!cut.status.success(), "truncated image ran: {}", cut.stdout);
 
@@ -252,7 +257,7 @@ mod tests {
         for byte in &mut damaged[runtime_len..runtime_len.saturating_add(4096)] {
             *byte = 0xff;
         }
-        fs::write(&corrupted, &damaged).expect("corrupt");
+        overwrite(&corrupted, &damaged);
         let broken = run_image(&corrupted, &[]);
         assert!(
             !broken.status.success(),

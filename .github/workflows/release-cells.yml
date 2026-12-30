@@ -82,6 +82,7 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
+          windows-symlinks: "off"
       - name: Build the archive twice and qualify it
         env:
           RUN_ID: ${{ github.run_id }}

@@ -40,8 +40,33 @@ func ImportedFiles(c *config.Config, paths *TSPaths, script string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
+	read, err := readFiles(c, script, content)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range read {
+		if !slices.Contains(files, file) {
+			files = append(files, file)
+		}
+	}
+	return files, nil
+}
+
+func ReadFiles(c *config.Config, script string) ([]string, error) {
+	content, err := ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(script)))
+	if err != nil {
+		return nil, err
+	}
+	return readFiles(c, script, content)
+}
+
+func readFiles(c *config.Config, script string, content []byte) ([]string, error) {
+	var files []string
 	for _, found := range JSOwnPaths(content) {
 		file := path.Join(path.Dir(script), found)
+		if rest, ok := strings.CutPrefix(found, workingDir); ok {
+			file = path.Join(projectDir(c, script), strings.TrimPrefix(rest, "/"))
+		}
 		if strings.HasPrefix(file, "../") || file == script || slices.Contains(files, file) || HasExt(file, JSModuleExts) || path.Ext(file) == jsonExt || slices.Contains(c.ValidBuildFileNames, path.Base(file)) {
 			continue
 		}
@@ -54,6 +79,15 @@ func ImportedFiles(c *config.Config, paths *TSPaths, script string) ([]string, e
 		}
 	}
 	return files, nil
+}
+
+func projectDir(c *config.Config, script string) string {
+	for dir := range Parents(script) {
+		if IsFile(c, path.Join(dir, "package.json")) {
+			return dir
+		}
+	}
+	return ""
 }
 
 func namedImports(c *config.Config, paths *TSPaths, script string, content []byte) ([]string, error) {

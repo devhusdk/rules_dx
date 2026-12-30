@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_test")
+
+javascript_test(
+    name = "search_test",
+    srcs = ["search.test.js"],
+    data = [
+        "//:imported_files",
+        "//:node_modules/vitest",
+    ],
+    runner = "vitest",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

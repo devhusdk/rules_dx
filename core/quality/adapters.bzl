@@ -73,7 +73,6 @@ NOT_APPLICABLE = {
         "starlark": "dynamically typed; no maintained standalone type checker, buildifier covers lint",
         "cmake": "no static type system; build language with untyped strings",
         "css": "no static type system; stylelint covers lint",
-        "perl": "dynamically typed; no maintained type checker",
         "powershell": "no type checker; PSScriptAnalyzer is a linter only",
         "rst": "markup; no static type system",
         "shell": "no static type system; shellcheck covers lint",

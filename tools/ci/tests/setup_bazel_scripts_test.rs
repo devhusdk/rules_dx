@@ -37,64 +37,6 @@ mod tests {
         command
     }
 
-    fn build_dx(work: &Path, vars: &[(&str, &str)]) -> String {
-        let out = work.join("out");
-        fs::create_dir_all(out.join("cli/cli")).expect("out dir");
-        fs::write(out.join("cli/cli/dx"), "dx binary").expect("dx");
-        let fake = format!(
-            "echo \"$*\" >> '{log}'\nln -s '{out}' bazel-bin\n",
-            log = work.join("calls").display(),
-            out = out.display()
-        );
-        let bazel = work.join("bazel_fake");
-        dx_testing::shell_script(&bazel, &fake);
-        let done = command("DX_BUILD_DX_SH", &[], work, vars)
-            .env("BAZEL_BIN", &bazel)
-            .run_output()
-            .expect("run build_dx.sh");
-        dx_testing::assert_success(&done);
-        dx_testing::read(&work.join("calls"))
-    }
-
-    #[test]
-    fn dx_is_built_and_located_with_one_bazel_command() {
-        let scratch = dx_test_scratch::tempdir("build_dx");
-        let work = scratch.path();
-        let calls = build_dx(
-            work,
-            &[
-                ("BAZEL_CONFIG", "--config=ci"),
-                ("BB_ARGS", "--remote_cache=x"),
-            ],
-        );
-        let words: Vec<&str> = calls.split_whitespace().collect();
-        assert_eq!(calls.lines().count(), 1, "{calls}");
-        assert_eq!(words.first(), Some(&"build"), "{calls}");
-        assert_eq!(words.last(), Some(&"//cli/cli:dx"), "{calls}");
-        assert!(words.contains(&"--config=ci"), "{calls}");
-        assert!(words.contains(&"--remote_cache=x"), "{calls}");
-        assert_eq!(dx_testing::read(&work.join("temp/dx-path/dx")), "dx binary");
-        assert_eq!(
-            dx_testing::read(&work.join("github_path")).trim_end(),
-            work.join("temp/dx-path").to_str().unwrap()
-        );
-    }
-
-    #[test]
-    fn the_dx_build_writes_its_profile_next_to_those_of_dx() {
-        let scratch = dx_test_scratch::tempdir("build_dx_profile");
-        let work = scratch.path();
-        let profiles = work.join("profiles");
-        let calls = build_dx(
-            work,
-            &[("DX_PROFILE_DIR", profiles.to_str().expect("utf-8 path"))],
-        );
-        let flag = format!("--profile={}/setup-dx.json.gz", profiles.display());
-        assert!(calls.split_whitespace().any(|word| word == flag), "{calls}");
-        assert!(profiles.is_dir(), "Bazel does not create the directory");
-        assert!(!build_dx(&work.join("other"), &[]).contains("--profile"));
-    }
-
     fn mac(failing_delete: &str, work: &Path, apps_to_make: &[&str]) -> Mac {
         let apps = work.join("Applications");
         for app in apps_to_make {

@@ -2,7 +2,6 @@ load("//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 load("//python:defs.bzl", "python_library")
 load("//tools/docs/python:min_os_tests.bzl", "python_docs_min_os_test")
 load("//tools/docs/site:site.bzl", "docs_site")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -37,7 +36,6 @@ no_build_paths_test(
     name = "griffe_paths_test",
     size = "small",
     output_groups = ["griffe_json"],
-    target_compatible_with = LINUX_X86_64,
     targets = [":mylib.docs"],
 )
 

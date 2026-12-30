@@ -42,6 +42,8 @@ qt_cc_test(
     name = "no_watchdog_test",
     size = "small",
     srcs = ["no_watchdog_test.cc"],
+    # Why: QtTest accepts -callgrindchild only where it is built with Valgrind support.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [":suites"],
 )
 

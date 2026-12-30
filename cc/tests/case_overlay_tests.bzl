@@ -130,6 +130,28 @@ def case_overlay_tests(name):
         size = "small",
         file1 = ":" + name + "_generated",
         file2 = ":" + name + "_written",
+        # Why: NTFS and default APFS keep only one of um/Windows.h and um/windows.h, so the generator, which lists the directory, sees either name.
+        target_compatible_with = ["@platforms//os:linux"],
+    )
+
+    distinct = _tree(name + "_distinct_tree", [file for file in _FILES if file != "um/Windows.h"])
+    case_overlay(
+        name = name + "_distinct_written",
+        testonly = True,
+        roots = distinct,
+        tags = ["manual"],
+    )
+    case_insensitive_vfs_overlay(
+        name = name + "_distinct_generated",
+        testonly = True,
+        roots = distinct,
+        tags = ["manual"],
+    )
+    diff_test(
+        name = name + "_distinct_generator_test",
+        size = "small",
+        file1 = ":" + name + "_distinct_generated",
+        file2 = ":" + name + "_distinct_written",
     )
 
     _tree_artifact(

@@ -403,5 +403,6 @@ def swift_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
         runner_kwargs = {
             "src": ":" + name + "_bin",
             "test_rule": _swift_bench_test,
+            "runtime_dlls": SWIFT_WINDOWS_RUNTIME_DLLS,
         },
     )

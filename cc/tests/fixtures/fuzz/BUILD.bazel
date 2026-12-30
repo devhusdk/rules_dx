@@ -2,6 +2,7 @@ load("//cc:defs.bzl", "cc_fuzz_test", "cc_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core:native_test.bzl", "native_test")
+load("//core:platform_key.bzl", "except_on")
 load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//rust:defs.bzl", "rust_test")
 
@@ -24,6 +25,8 @@ dx_fuzz_run_test(
     ]],
     data = [":parse_fuzz"],
     seed = "corpus/planted",
+    # Why: the planted bug is an out-of-bounds read, which only AddressSanitizer reports, and Windows fuzz binaries are built without it.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 native_test(

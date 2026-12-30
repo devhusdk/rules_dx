@@ -36,7 +36,7 @@ _TOOLCHAINS = {
 
 def header_warning_tests(name):
     """Checks that a warning in an external header, quoted or under an include prefix, passes on each toolchain, and that one in an own header fails on GCC and LLVM."""
-    cc_library(name = "own", srcs = ["own.cc"], hdrs = ["warning.h"], additional_compiler_inputs = ["warning.h"], tags = _TAGS)
+    cc_library(name = "own", srcs = ["own.cc"], hdrs = ["own_warning.h"], additional_compiler_inputs = ["own_warning.h"], tags = _TAGS)
     for case, dep in _EXTERNAL.items():
         cc_library(name = case, srcs = [case + ".cc"], tags = _TAGS, deps = [dep])
     for compiler, compatible in [("gcc", _LINUX), ("llvm", None)]:

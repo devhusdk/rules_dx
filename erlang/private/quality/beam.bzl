@@ -1,6 +1,6 @@
 """Erlang and Elixir real quality aspects."""
 
-load("//core/quality:family_hooks.bzl", "not_planned", "stage", "without")
+load("//core/quality:family_hooks.bzl", "compiler_log_hook", "not_planned", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
@@ -94,28 +94,12 @@ def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
     inputs.extend(beams)
     return real_context(early_inputs = beams, tool_files = tool_files, inputs = inputs)
 
-def _compiler_log_hook(tool, info):
-    """Returns the context hook that hands `tool` the compiler logs and exit codes `info` recorded."""
-
-    def hook(target, ctx, resolved, _capability, _what, _shared):
-        if info not in target:
-            return _without_app(ctx, resolved, tool)
-        recorded = target[info]
-        tool_files = []
-        inputs = []
-        for log, name, status in zip(recorded.logs, recorded.names, recorded.statuses):
-            inputs.append(log)
-            stage(tool_files, inputs, "dx-%s/%s/exit" % (tool, name), status)
-        return real_context(upstream = recorded.logs, late_tool_files = tool_files, late_inputs = inputs)
-
-    return hook
-
 HOOK_ORDER = ["dialyzer", "erlc", "elixirc"]
 
 HOOKS = {
     "dialyzer": _dialyzer_hook,
-    "erlc": _compiler_log_hook("erlc", ErlcInfo),
-    "elixirc": _compiler_log_hook("elixirc", ElixircInfo),
+    "erlc": compiler_log_hook("erlc", ErlcInfo, _without_app),
+    "elixirc": compiler_log_hook("elixirc", ElixircInfo, _without_app),
 }
 
 SHARD_SPECS = {

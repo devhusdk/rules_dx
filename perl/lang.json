@@ -30,7 +30,7 @@
 	"commands": {
 		"carton": "@rules_dx//perl/private/tools:carton"
 	},
-	"tools": ["perlcritic", "perltidy"],
+	"tools": ["perlc", "perlcritic", "perltidy"],
 	"platforms": [
 		"linux_arm64",
 		"linux_x86_64",

@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -565,9 +565,30 @@ fn system_env() -> [(&'static str, OsString); 0] {
     []
 }
 
+const UNDECLARED: [(&str, &str); 4] = [
+    ("Cargo.toml", "[workspace]\nmembers = []\n"),
+    ("go.mod", "module undeclared\n"),
+    ("package.json", "{\"type\": \"module\"}\n"),
+    ("pyproject.toml", "[project]\nname = \"undeclared\"\n"),
+];
+
+fn write_undeclared(root: &Path) -> Result<(), String> {
+    for (name, content) in UNDECLARED {
+        let path = root.join(name);
+        match fs::File::create_new(&path) {
+            Ok(mut file) => file.write_all(content.as_bytes()),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+            Err(err) => Err(err),
+        }
+        .map_err(|err| format!("{}: {err}", path.display()))?;
+    }
+    Ok(())
+}
+
 fn other_host(root: &Path) -> Result<[(&'static str, OsString); 4], String> {
     let home = root.join("home");
     fs::create_dir_all(&home).map_err(|err| format!("{}: {err}", home.display()))?;
+    write_undeclared(root)?;
     Ok([
         ("HOME", home.into_os_string()),
         ("LANG", OsString::from("C.UTF-8")),

@@ -544,16 +544,18 @@ rust_test(
     data = [
         "//.github:actions/free-disk-report/report.sh",
         "//.github:actions/ios-simulator/create.sh",
+        "//.github:actions/linux-runner/add_swap.sh",
         "//.github:actions/setup-bazel/free_macos.sh",
         "//tools/testing/process_probe",
     ],
     env = {
+        "DX_ADD_SWAP_SH": "$(rootpath //.github:actions/linux-runner/add_swap.sh)",
         "DX_CREATE_SIMULATOR_SH": "$(rootpath //.github:actions/ios-simulator/create.sh)",
         "DX_FREE_DISK_REPORT_SH": "$(rootpath //.github:actions/free-disk-report/report.sh)",
         "DX_FREE_MACOS_SH": "$(rootpath //.github:actions/setup-bazel/free_macos.sh)",
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
     },
-    # Why: the scripts run on macOS runners only, and Windows cannot start their stand-in tools.
+    # Why: the scripts run on macOS and Linux runners only, and Windows cannot start their stand-in tools.
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//cli/test_scratch:dx_test_scratch",

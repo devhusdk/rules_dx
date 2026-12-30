@@ -4575,34 +4575,6 @@ crate.annotation(
     gen_build_script = "off",
     repositories = ["dx_crates"],
 )
-crate.from_cargo(
-    name = "dx_crates",
-    cargo_lock = "//:Cargo.lock",
-    cargo_toml = "//:Cargo.toml",
-    incompatible_no_root_alias_targets = True,
-    incompatible_no_root_crate_data = True,
-    platform_triples = [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "aarch64-apple-ios-sim",
-        "aarch64-linux-android",
-        "aarch64-pc-windows-gnullvm",
-        "aarch64-pc-windows-msvc",
-        "aarch64-unknown-linux-gnu",
-        "aarch64-unknown-linux-musl",
-        "armv7-linux-androideabi",
-        "wasm32-unknown-unknown",
-        "wasm32-wasip1",
-        "x86_64-apple-ios",
-        "x86_64-linux-android",
-        "x86_64-pc-windows-gnullvm",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-linux-gnu",
-        "x86_64-unknown-linux-musl",
-    ],
-)
-use_repo(crate, "dx_crates")
-
 crate.annotation(
     crate = "deadnix",
     gen_binaries = ["deadnix"],
@@ -4739,6 +4711,36 @@ crate.from_cargo(
     ],
 )
 use_repo(crate, "dx_ex_fuzz_crates")
+
+# Why: hubs that resolve a crate the same way share the repository of the first hub, and
+# //:Cargo.lock changes most often, so its hub comes last and never renames a published tool's crates.
+crate.from_cargo(
+    name = "dx_crates",
+    cargo_lock = "//:Cargo.lock",
+    cargo_toml = "//:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
+        "aarch64-pc-windows-msvc",
+        "aarch64-unknown-linux-gnu",
+        "aarch64-unknown-linux-musl",
+        "armv7-linux-androideabi",
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "x86_64-apple-ios",
+        "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
+    ],
+)
+use_repo(crate, "dx_crates")
 
 _fixture_repo = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")
 

@@ -589,6 +589,39 @@ fn a_param_file_is_written_where_bazel_writes_it() {
 }
 
 #[test]
+fn another_host_has_manifests_in_the_root_beside_the_declared_ones() {
+    let scratch = dx_test_scratch::tempdir("replay-undeclared");
+    let staged = scratch.path().join("staged");
+    fs::create_dir_all(&staged).unwrap();
+    fs::write(staged.join("go.mod"), "module declared\n").unwrap();
+    let show = if cfg!(windows) {
+        "copy /b go.mod + package.json out & rem"
+    } else {
+        "cat go.mod package.json > out"
+    };
+    let outputs = replay(
+        &json!({
+            "argv": [SHELL[0], SHELL[1], show],
+            "inputs": [["go.mod", "go.mod", false, false]],
+            "maps_paths": false,
+            "mnemonic": "Show",
+            "outputs": [["out", false]],
+        }),
+        &json!({"staged": staged}),
+        &Sandboxes::new(&scratch.path().join("base")),
+        &Surroundings::OtherHost,
+    )
+    .unwrap();
+    assert_eq!(
+        outputs,
+        Outputs::from([(
+            "out".to_owned(),
+            b"module declared\n{\"type\": \"module\"}\n".to_vec()
+        )])
+    );
+}
+
+#[test]
 fn a_param_file_argument_is_quoted_for_windows() {
     for (arg, line) in [
         ("/nologo", "/nologo"),

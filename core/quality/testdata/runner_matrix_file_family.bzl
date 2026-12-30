@@ -1520,6 +1520,16 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_yaml_format_folded_pass",
+        capability = "format",
+        tool = "yamlfmt",
+        binary = "@dx_tools//:yamlfmt",
+        source_class = "yaml",
+        generated = {
+            "matrix/yamlfmt_folded.yaml": "args: >-\n  one\n      && two\n  three\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_workflow_format_pass",
         capability = "format",
         tool = "yamlfmt",

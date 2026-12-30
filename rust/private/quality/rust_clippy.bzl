@@ -37,6 +37,9 @@ UNUSED_CRATE_DEPENDENCIES = "--force-warn=unused_crate_dependencies"
 
 PRINT_FULL_TYPES = "--verbose"
 
+# Why: this lint reads the Cargo.toml of the working directory, which is no input of the action, and Clippy hashes that file into the metadata.
+ALLOW_UNDECLARED_MANIFEST = "-Aclippy::lint_groups_priority"
+
 UNSAFE_CODE_ALLOWED = Label("//rust/private/quality:unsafe_code_allowed")
 
 ALLOW_UNSAFE_CODE = "-Aunsafe_code"
@@ -197,7 +200,7 @@ def _dx_clippy_aspect_impl(target, ctx):
         crate_info = clippy_crate_info,
         config = rust_clippy_action.get_clippy_config(ctx, clippy_crate_info),
         cap_at_warnings = True,
-        extra_clippy_flags = flags + [PRINT_FULL_TYPES],
+        extra_clippy_flags = flags + [PRINT_FULL_TYPES, ALLOW_UNDECLARED_MANIFEST],
         error_format = error_format,
         clippy_diagnostics_file = diagnostics,
         metadata_output = metadata,

@@ -5,6 +5,7 @@ load("//go:defs.bzl", "go_library", "go_test")
 
 package(default_testonly = True)
 
+# Why: cgo does not compile on Windows (#10816).
 _UNIX = only_on([
     "@platforms//os:linux",
     "@platforms//os:macos",

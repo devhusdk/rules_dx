@@ -4,7 +4,6 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tes
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_library", "elixir_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
@@ -297,7 +296,7 @@ rebuilt_identical_test(
     name = "escript_identical_test",
     size = "small",
     given_toolchains = ["coreutils"],
-    target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
     targets = [":hello_upstream"],
 )
 

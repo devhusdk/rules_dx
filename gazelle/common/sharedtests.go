@@ -56,7 +56,7 @@ func (p *ProjectFolders) sharedTestsAt(c *config.Config, dir string, roots []str
 func (p *ProjectFolders) sharedTests(c *config.Config, root string) map[string]bool {
 	return Cached(c, "sharedtests"+p.Exts[0], root, func() map[string]bool {
 		files := p.tree(c, root)
-		return p.circles.sharedTests(absPath(c, root), files, p.Exts)
+		return p.circles.sharedTests(absPath(c, root), files, p.Exts, func(file string) bool { return testsByContent(c, path.Join(root, file)) })
 	})
 }
 
@@ -80,11 +80,12 @@ func (p *ProjectFolders) tree(c *config.Config, root string) []string {
 	return files
 }
 
-func (s *sourceCircles) sharedTests(dir string, files, exts []string) map[string]bool {
+func (s *sourceCircles) sharedTests(dir string, files, exts []string, byContent func(file string) bool) map[string]bool {
 	provided := make(map[string]map[string]bool)
 	mentioned := make(map[string]map[string]bool)
 	for _, file := range files {
-		if !s.names.match(file, exts) {
+		named := s.names.match(file, exts)
+		if !named && !byContent(file) {
 			continue
 		}
 		content, err := ReadSource(filepath.Join(dir, file))
@@ -92,6 +93,9 @@ func (s *sourceCircles) sharedTests(dir string, files, exts []string) map[string
 			continue
 		}
 		src := s.keep(content)
+		if !named && !src.declaresTests() {
+			continue
+		}
 		for _, name := range s.declared(src, file, exts) {
 			addTo(provided, src.Package+"."+name, file)
 			addTo(mentioned, name, file)

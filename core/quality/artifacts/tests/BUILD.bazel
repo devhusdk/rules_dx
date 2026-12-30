@@ -11,7 +11,7 @@ python_test(
         "test_update.py",
         "test_update_archive.py",
     ],
-    data = ["//core/quality/artifacts:tools.lock.json"],
+    data = ["//core/quality/artifacts:json_files"],
     dep_group = "hello",
     imports = ["."],
     deps = [

@@ -15,6 +15,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cell_tests.bzl", "arm64_action_test", "data_paths_test", "dedup_action_test", "unsupported_cpu_test", "x86_64_action_test")
 load(":toolchain_tests.bzl", "appimage_metadata_tests")
 
+# Why: AppImage is a Linux format, so these cases build ELF programs and AppImages.
 _LINUX = ["@platforms//os:linux"]
 
 cc_library(

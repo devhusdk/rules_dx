@@ -240,7 +240,6 @@ pub(super) fn read_lines(path: &Path) -> IoResult<Vec<String>> {
     Ok(text.split('\n').map(str::to_owned).collect())
 }
 
-#[cfg(unix)]
 #[track_caller]
 #[inline]
 pub fn shell_script(path: &Path, body: &str) {

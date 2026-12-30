@@ -17,6 +17,8 @@ const ownershipIndex = "ownership"
 
 const SelfPath = "\x00"
 
+const workingDir = "\x01"
+
 func IsFolderPath(p string) bool { return path.Base(p) == "." || path.Base(p) == ".." }
 
 func ParentPath(p string) string { return path.Join(p, "..") }
@@ -33,6 +35,7 @@ func PackageOf(c *config.Config, file, from string) (pkg, name string) {
 func IsReadableData(c *config.Config, file, languageName string, fail FailFunc) bool {
 	return !strings.HasPrefix(file, "../") && !strings.Contains(file, SelfPath) &&
 		!strings.ContainsFunc(file, func(r rune) bool { return r == ':' || r == '\\' || r < ' ' || r == 0x7f }) &&
+		!slices.Contains(c.ValidBuildFileNames, path.Base(file)) &&
 		IsFile(c, file) && !Excluded(c, file) && !GitIgnored(c, file, false, languageName, fail)
 }
 
@@ -45,7 +48,7 @@ func HolderLabel(c *config.Config, ix *resolve.RuleIndex, file string, from labe
 	return holders[0].Label.Rel(from.Repo, from.Pkg).String(), true
 }
 
-var jsOwnPathWords = [][]byte{[]byte("__dirname"), []byte("__filename"), []byte("import.meta")}
+var jsOwnPathWords = [][]byte{[]byte("__dirname"), []byte("__filename"), []byte("import.meta"), []byte("process.cwd")}
 
 func JSOwnPaths(content []byte) []string { return jsOwnPaths(content, true) }
 
@@ -63,7 +66,7 @@ func jsOwnPaths(content []byte, urls bool) []string {
 	var visit func(n *ts.Node)
 	visit = func(n *ts.Node) {
 		if found, ok := e.eval(n); ok {
-			if !IsFolderPath(found) && !strings.Contains(found, SelfPath) && (urls || !e.bareURL(n)) && !startsWorker(n, content, lang) {
+			if !IsFolderPath(found) && found != workingDir && !strings.Contains(found, SelfPath) && (urls || !e.bareURL(n)) && !startsWorker(n, content, lang) {
 				paths = append(paths, found)
 			}
 			return
@@ -234,6 +237,9 @@ func (e *jsPaths) name(name string) (string, bool) {
 
 func (e *jsPaths) call(n *ts.Node) (string, bool) {
 	function, args := n.ChildByFieldName("function", e.lang), e.args(n)
+	if function != nil && len(args) == 0 && e.text(function) == "process.cwd" {
+		return workingDir, true
+	}
 	if function == nil || len(args) == 0 {
 		return "", false
 	}

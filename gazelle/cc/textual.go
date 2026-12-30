@@ -45,7 +45,7 @@ func packageFile(dir, rel, include string) (string, bool) {
 func inSubpackage(dir, name string) bool {
 	for sub := path.Dir(name); sub != "."; sub = path.Dir(sub) {
 		for _, file := range []string{buildFile, bazelBuild} {
-			if _, err := os.Stat(filepath.Join(dir, sub, file)); err == nil {
+			if info, err := os.Stat(filepath.Join(dir, sub, file)); err == nil && !info.IsDir() {
 				return true
 			}
 		}

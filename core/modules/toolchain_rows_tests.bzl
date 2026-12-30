@@ -5,8 +5,13 @@ load(":toolchain_rows.bzl", "toolchain_rows", "toolchains_error")
 
 visibility("private")
 
+# Why: lists platforms as data and restricts no target.
 _ARM64 = ["@platforms//os:linux", "@platforms//cpu:aarch64"]
+
+# Why: lists platforms as data and restricts no target.
 _X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+
+# Why: lists platforms as data and restricts no target.
 _WASM32 = ["@platforms//os:none", "@platforms//cpu:wasm32"]
 
 def _platform(os, cpu, constraints, names, libc = {}):

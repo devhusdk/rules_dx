@@ -5,7 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/quality:cc.bzl", "real_cc_lint_aspect")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//erlang:defs.bzl", "erlang_app")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
+load("//tools/testing:action_input.bzl", "action_input_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
 visibility(["//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/negative/declared_header", "//erlang/tests/fixtures/negative/listed_srcs", "//erlang/tests/fixtures/negative/missing_dep", "//erlang/tests/fixtures/negative/undeclared_header"])
@@ -67,7 +67,7 @@ _nif_lint_results = rule(
 )
 
 def erlc_warnings_as_errors_test(name, target, expected = True):
-    _warnings_as_errors_test(name = name, size = "small", target_under_test = target, expected = expected, target_compatible_with = LINUX_X86_64)
+    _warnings_as_errors_test(name = name, size = "small", target_under_test = target, expected = expected)
 
 def erlc_input_test(name, target, file, present):
     action_input_test(name, target, "ERLC", file, present)
@@ -83,17 +83,16 @@ def erlang_undeclared_dep_test(name, srcs, file):
     erlc_input_test(name, name + "_app_upstream_beam_files", file, False)
 
 def nif_header_test(name, target, file, present):
-    _header_test(name = name, size = "small", target_under_test = target, file = file, present = present, target_compatible_with = LINUX_X86_64)
+    _header_test(name = name, size = "small", target_under_test = target, file = file, present = present)
 
 def nif_define_test(name, target, define):
-    _define_test(name = name, size = "small", target_under_test = target, define = define, target_compatible_with = LINUX_X86_64)
+    _define_test(name = name, size = "small", target_under_test = target, define = define)
 
 def nif_lint_test(name, target):
-    _nif_lint_results(name = name + "_results", testonly = True, target = target, tags = ["manual"], target_compatible_with = LINUX_X86_64)
+    _nif_lint_results(name = name + "_results", testonly = True, target = target, tags = ["manual"])
     starlark_test(
         name = name,
         size = "small",
         mode = "execution",
         file_checks = {name + "_results": "terminal 0"},
-        target_compatible_with = LINUX_X86_64,
     )

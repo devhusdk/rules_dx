@@ -77,6 +77,7 @@ fn command(mode: &str) -> Command {
         dll_dirs: Vec::new(),
         env: tool_env(),
         inherit: vec!["SystemRoot".to_owned()],
+        lock: String::new(),
         make_archives: Vec::new(),
         make_copies: Vec::new(),
         make_dirs: Vec::new(),

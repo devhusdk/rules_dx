@@ -159,7 +159,7 @@ def _mode_opts(features):
     return _MODE_OPTS["fastbuild"]
 
 def _compile_env(cc, env):
-    """Returns env for a path mapped compile: the values Bazel can map, which start with a generated tool, and the others without PATH, which the launcher sets."""
+    """Returns env for a path mapped compile: the values Bazel can map, which start with a generated tool, and the others without PATH, which the launcher sets, and LIB, which only a link reads."""
     generated = {f.path: f for f in cc.all_files.to_list() if not f.is_source}
     mapped = []
     fixed = {}
@@ -167,7 +167,7 @@ def _compile_env(cc, env):
         path, space, flags = value.partition(" ")
         if path in generated:
             mapped.append(struct(file = generated[path], format = "--env=" + name + "=%s" + space + flags))
-        elif name != "PATH":
+        elif name not in ["LIB", "PATH"]:
             fixed[name] = value
     return struct(fixed = fixed, mapped = mapped)
 

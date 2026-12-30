@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 
 visibility("private")
@@ -49,6 +48,5 @@ def soabi_resolution_tests(name, soabi, target_under_test):
         name = name + "_macos_arm64_test",
         size = "small",
         soabi = soabi,
-        target_compatible_with = platform_constraints("macos_arm64"),
         target_under_test = target_under_test,
     )

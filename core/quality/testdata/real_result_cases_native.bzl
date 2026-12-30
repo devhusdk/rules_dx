@@ -5,6 +5,7 @@ load(":real_result_case_kinds.bzl", "EVERY_PLATFORM", "gated_lint_case", "split_
 
 visibility("private")
 
+# Why: Objective-C needs the Apple SDK.
 _MACOS_ONLY = ["@platforms//os:macos"]
 
 _NOT_WINDOWS = {"windows_arm64": False, "windows_x86_64": False}

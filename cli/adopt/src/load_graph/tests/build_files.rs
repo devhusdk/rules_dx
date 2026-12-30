@@ -22,6 +22,7 @@ fn build_file_labels_keep_the_labels_of_other_repos() {
     assert_eq!(
         build_file_labels(&crate::SourceTree::changing(root)).unwrap(),
         ForeignLabels {
+            browsers: BTreeSet::new(),
             loads: BTreeSet::from([
                 "@more//:defs.bzl".to_owned(),
                 "@other//:defs.bzl".to_owned(),

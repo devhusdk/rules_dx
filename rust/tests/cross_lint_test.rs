@@ -34,7 +34,9 @@ mod tests {
         let key = env::var(fixture).expect("the fixture env must be set");
         let binary = key
             .strip_suffix(ENV_SUFFIX)
-            .and_then(|name| dx_testing::rlocation(name).ok())
+            .and_then(|name| {
+                dx_testing::rlocation(&format!("{name}{}", env::consts::EXE_SUFFIX)).ok()
+            })
             .expect("the lint binary must resolve beside its env file");
         let envs = lint_env(&key);
         let pairs: Vec<(&str, &str)> = envs

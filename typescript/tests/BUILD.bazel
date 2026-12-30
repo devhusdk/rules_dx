@@ -6,7 +6,7 @@ load("//javascript:defs.bzl", "javascript_test")
 load("//javascript/private:browser.bzl", "CLOSURE_DIR")
 load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_library_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_output_options", "typescript_project_defaults", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_compile_kwargs", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
 load("//typescript/private:kwargs.bzl", "typescript_inner_kwargs")
-load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
+load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "FIREFOX_REVISION", "PLAYWRIGHT_VERSION", "WEBKIT_REVISION")
 load(":playwright_lock_tests.bzl", "playwright_lock_tests")
 load(":playwright_tests.bzl", "playwright_compatibility_tests")
 
@@ -68,8 +68,10 @@ javascript_test(
         "DX_PACKAGE_JSON": "$(rlocationpath //:package_json)",
         "DX_PLAYWRIGHT_CHROMIUM_REVISION": CHROMIUM_REVISION,
         "DX_PLAYWRIGHT_CHROMIUM_VERSION": CHROMIUM_VERSION,
+        "DX_PLAYWRIGHT_FIREFOX_REVISION": FIREFOX_REVISION,
         "DX_PLAYWRIGHT_PINS": "$(rlocationpath //typescript/private/playwright:pins)",
         "DX_PLAYWRIGHT_VERSION": PLAYWRIGHT_VERSION,
+        "DX_PLAYWRIGHT_WEBKIT_REVISION": WEBKIT_REVISION,
     },
     main = "playwright_pins.test.cjs",
     runner = "node",
@@ -115,6 +117,53 @@ javascript_test(
         "@dx_playwright_chromium//:marker",
     ],
     runner = "node",
+    # Why: reads DT_NEEDED of the Linux headless shell and its library closure, which exist for Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+javascript_test(
+    name = "playwright_firefox_closure_test",
+    srcs = ["playwright_closure.test.cjs"],
+    data = [
+        "@dx_playwright_firefox//:browsers",
+        "@dx_playwright_firefox//:closure",
+        "@dx_playwright_firefox//:marker",
+    ],
+    env = {
+        "DX_PLAYWRIGHT_CLOSURE_DIR": CLOSURE_DIR,
+        "DX_PLAYWRIGHT_MARKER": "$(rlocationpath @dx_playwright_firefox//:marker)",
+    },
+    main = "playwright_closure.test.cjs",
+    no_copy_to_bin = [
+        "@dx_playwright_firefox//:browsers",
+        "@dx_playwright_firefox//:closure",
+        "@dx_playwright_firefox//:marker",
+    ],
+    runner = "node",
+    # Why: the closure is the ELF libraries of a Linux browser; Windows and macOS builds have none to check.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+javascript_test(
+    name = "playwright_webkit_closure_test",
+    srcs = ["playwright_closure.test.cjs"],
+    data = [
+        "@dx_playwright_webkit//:browsers",
+        "@dx_playwright_webkit//:closure",
+        "@dx_playwright_webkit//:marker",
+    ],
+    env = {
+        "DX_PLAYWRIGHT_CLOSURE_DIR": CLOSURE_DIR,
+        "DX_PLAYWRIGHT_MARKER": "$(rlocationpath @dx_playwright_webkit//:marker)",
+    },
+    main = "playwright_closure.test.cjs",
+    no_copy_to_bin = [
+        "@dx_playwright_webkit//:browsers",
+        "@dx_playwright_webkit//:closure",
+        "@dx_playwright_webkit//:marker",
+    ],
+    runner = "node",
+    # Why: the closure is the ELF libraries of a Linux browser; Windows and macOS builds have none to check.
     target_compatible_with = ["@platforms//os:linux"],
 )
 

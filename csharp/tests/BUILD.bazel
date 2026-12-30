@@ -156,6 +156,7 @@ csharp_proto_library(
     name = "incompatible_cs_proto",
     proto = "//csharp/tests/fixtures/proto:order_proto",
     tags = ["manual"],
+    # Why: incompatible on purpose, so the test below can read the constraint the macro passes on.
     target_compatible_with = ["@platforms//:incompatible"],
 )
 

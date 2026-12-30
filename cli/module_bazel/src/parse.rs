@@ -64,6 +64,7 @@ pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> 
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct BuildLabels {
+    pub browsers: BTreeSet<String>,
     pub loads: Vec<String>,
     pub named: Vec<String>,
 }
@@ -82,19 +83,37 @@ pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
 
 #[inline]
 pub fn build_labels(source: &str) -> Result<BuildLabels, ModuleError> {
-    fn walk(expr: &AstExpr, out: &mut Vec<String>) {
-        if let ExprP::Literal(AstLiteral::String(ref literal)) = expr.node
-            && literal.node.starts_with('@')
-            && literal.node.contains("//")
-        {
-            out.push(literal.node.clone());
+    fn walk(expr: &AstExpr, out: &mut Vec<String>, browsers: &mut BTreeSet<String>) {
+        match expr.node {
+            ExprP::Literal(AstLiteral::String(ref literal))
+                if literal.node.starts_with('@') && literal.node.contains("//") =>
+            {
+                out.push(literal.node.clone());
+            }
+            ExprP::Call(_, ref args) => {
+                for arg in &args.args {
+                    if let ArgumentP::Named(ref key, ref value) = arg.node
+                        && key.node == "browsers"
+                        && let ExprP::List(ref items) = value.node
+                    {
+                        browsers.extend(items.iter().filter_map(|item| match item.node {
+                            ExprP::Literal(AstLiteral::String(ref name)) => Some(name.node.clone()),
+                            _ => None,
+                        }));
+                    }
+                }
+            }
+            _ => {}
         }
-        expr.visit_expr(|child| walk(child, out));
+        expr.visit_expr(|child| walk(child, out, browsers));
     }
     let ast = parse_starlark(source)?;
     let mut named = Vec::new();
-    ast.statement().visit_expr(|expr| walk(expr, &mut named));
+    let mut browsers = BTreeSet::new();
+    ast.statement()
+        .visit_expr(|expr| walk(expr, &mut named, &mut browsers));
     Ok(BuildLabels {
+        browsers,
         loads: loads(&ast),
         named,
     })

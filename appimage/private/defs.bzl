@@ -10,6 +10,7 @@ load(":validate.bzl", "appimage_name_errors")
 
 visibility(["//appimage"])
 
+# Why: AppImage is a Linux format.
 _LINUX_ONLY = select(compat_cases([Label("@platforms//os:linux")], "appimage"))
 
 AppImageInfo = provider(

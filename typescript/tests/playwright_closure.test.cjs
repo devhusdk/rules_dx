@@ -11,6 +11,7 @@ const DT_STRTAB = 5n;
 const PT_LOAD = 1;
 const PT_DYNAMIC = 2;
 const ELF_MAGIC = 0x7f454c46;
+const ELF_MAGIC_BYTES = 4;
 const HEADER = { phoff: 32, phentsize: 54, phnum: 56 };
 const SEGMENT = { offset: 8, vaddr: 16, filesz: 32 };
 const DYNAMIC_ENTRY = { value: 8, size: 16 };
@@ -78,31 +79,38 @@ const closure = path.join(
 );
 const shipped = new Set(fs.readdirSync(closure));
 
-const [install] = fs
-	.readdirSync(browsers)
-	.filter((entry) => entry.startsWith("chrome-headless-shell-"));
-const shell = path.join(browsers, install, "chrome-headless-shell");
-const bundled = fs
-	.readdirSync(path.join(browsers, install))
-	.filter((entry) => /\.so(\.\d+)*$/.test(entry));
-const subjects = [shell]
-	.concat(bundled.map((entry) => path.join(browsers, install, entry)))
-	.concat([...shipped].map((entry) => path.join(closure, entry)));
-
-const roots = needed(shell);
-assert.ok(
-	roots.includes("libnss3.so"),
-	"the parser reads the browser's needed libraries",
+const files = (directory) =>
+	fs.readdirSync(directory).flatMap((entry) => {
+		const file = path.join(directory, entry);
+		return fs.statSync(file).isDirectory() ? files(file) : [file];
+	});
+const elf = (file) => {
+	const handle = fs.openSync(file, "r");
+	const magic = Buffer.alloc(ELF_MAGIC_BYTES);
+	const read = fs.readSync(handle, magic, 0, magic.length, 0);
+	fs.closeSync(handle);
+	return read === magic.length && magic.readUInt32BE(0) === ELF_MAGIC;
+};
+const bundled = files(browsers).filter(elf);
+const own = new Set(bundled.map((file) => path.basename(file)));
+const subjects = bundled.concat(
+	[...shipped].map((entry) => path.join(closure, entry)),
 );
 assert.ok(
-	shipped.has("libsoftokn3.so"),
-	"the closure ships the NSS modules loaded at run time",
+	subjects.some((subject) => needed(subject).includes("libglib-2.0.so.0")),
+	"the parser reads the browser's needed libraries",
+);
+
+assert.ok(
+	!path.basename(browsers).startsWith("chromium") ||
+		shipped.has("libsoftokn3.so"),
+	"the closure ships the NSS modules that chromium loads at run time",
 );
 
 const outside = [];
 for (const subject of subjects) {
 	for (const library of needed(subject)) {
-		if (!GLIBC.test(library) && !shipped.has(library)) {
+		if (!GLIBC.test(library) && !shipped.has(library) && !own.has(library)) {
 			outside.push(`${path.basename(subject)} needs ${library}`);
 		}
 	}

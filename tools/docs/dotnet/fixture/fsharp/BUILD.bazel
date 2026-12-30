@@ -2,7 +2,6 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//fsharp:defs.bzl", "fsharp_library")
 load("//tools/docs/dotnet:testing.bzl", "fsharp_runfiles_only_api")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -48,7 +47,6 @@ fsharp_runfiles_only_api(
     name = "ledger_runfiles_only_api",
     library = ":ledger",
     tags = ["manual"],
-    target_compatible_with = LINUX_X86_64,
 )
 
 filegroup(
@@ -64,7 +62,6 @@ diff_test(
     failure_message = "The F# API JSON depends on .NET SDK files that are not inputs of the action.",
     file1 = ":ledger_api",
     file2 = ":ledger_runfiles_only_api",
-    target_compatible_with = LINUX_X86_64,
 )
 
 starlark_library(

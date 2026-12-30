@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ocaml:defs.bzl", "ocaml_module")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
+load("//tools/testing:action_input.bzl", "action_input_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_rule")
 
@@ -28,7 +28,7 @@ def _hermetic_impl(ctx):
     actions = [a for a in analysistest.target_actions(env) if a.mnemonic.startswith("LinkOCaml")]
     asserts.true(env, len(actions) > 0, "no link action")
     for action in actions:
-        for name in ["CONDA_OCAML_AR", "CONDA_OCAML_AS", "CONDA_OCAML_CC", "CONDA_OCAML_MKEXE"]:
+        for name in ctx.attr.tools:
             value = action.env.get(name, "")
             asserts.true(env, value.startswith("external/"), name + "=" + value)
         path = action.env.get("PATH", "")
@@ -37,16 +37,17 @@ def _hermetic_impl(ctx):
 
 _hermetic_test = analysistest.make(
     _hermetic_impl,
+    attrs = {"tools": attr.string_list()},
     config_settings = {_EMITTER: "sys"},
 )
 
-def ocaml_hermetic_link_test(name, target):
-    """Checks the native link action names hermetic C tools and no host path."""
+def ocaml_hermetic_link_test(name, target, tools):
+    """Checks the native link action names hermetic C tools in the variables tools and no host path."""
     _hermetic_test(
         name = name,
         size = "small",
         target_under_test = target,
-        target_compatible_with = LINUX_X86_64,
+        tools = tools,
     )
 
 def _link_archive_impl(ctx):
@@ -71,7 +72,6 @@ def ocaml_link_archive_test(name, target, archive):
         size = "small",
         target_under_test = target,
         archive = archive,
-        target_compatible_with = LINUX_X86_64,
     )
 
 def _archive_impl(ctx):
@@ -79,7 +79,7 @@ def _archive_impl(ctx):
     actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "ArchiveOCamlLibrary"]
     asserts.equals(env, 1, len(actions))
     asserts.equals(env, ctx.attr.members, [arg.rpartition("/")[2] for arg in actions[0].argv if arg.endswith(".cmx")])
-    asserts.equals(env, ctx.attr.outs, sorted([f.basename for f in actions[0].outputs.to_list()]))
+    asserts.equals(env, sorted(ctx.attr.outs), sorted([f.basename for f in actions[0].outputs.to_list()]))
     return analysistest.end(env)
 
 _archive_test = analysistest.make(
@@ -96,7 +96,6 @@ def ocaml_archive_test(name, target, members, outs):
         target_under_test = target,
         members = members,
         outs = outs,
-        target_compatible_with = LINUX_X86_64,
     )
 
 def _toolchain_options_impl(ctx):
@@ -120,7 +119,6 @@ def ocaml_toolchain_options_test(name, target, expected):
         size = "small",
         target_under_test = target,
         expected = expected,
-        target_compatible_with = LINUX_X86_64,
     )
 
 _bytecode_path_mapped_test = path_mapped_actions_rule({_EMITTER: "vm"})
@@ -132,7 +130,6 @@ def ocaml_bytecode_path_mapped_test(name, target, mnemonic):
         size = "small",
         target_under_test = target,
         mnemonics = [mnemonic],
-        target_compatible_with = LINUX_X86_64,
     )
 
 _native_path_mapped_test = path_mapped_actions_rule({_EMITTER: "sys"})
@@ -144,5 +141,4 @@ def ocaml_native_path_mapped_test(name, target, mnemonic):
         size = "small",
         target_under_test = target,
         mnemonics = [mnemonic],
-        target_compatible_with = LINUX_X86_64,
     )

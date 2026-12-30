@@ -373,10 +373,6 @@ def rust_browser_cell_tests(name, target):
         name = name,
         size = "small",
         target_under_test = target,
-        target_compatible_with = [
-            "@platforms//cpu:x86_64",
-            "@platforms//os:linux",
-        ],
     )
 
 _WASM_BINDGEN_TOOLCHAIN = Label("//rust/private/toolchain/types:wasm_bindgen")

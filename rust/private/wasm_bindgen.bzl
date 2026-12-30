@@ -233,6 +233,7 @@ def rust_wasm_bindgen_binary(
 
 _TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
 
+# Why: only the platforms with a pinned test browser can run browser tests.
 _BROWSER_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for platform in browser_platforms(PINS)], "rust"))
 
 def _browser_compatible_with(kwargs):

@@ -11,6 +11,7 @@ visibility(["//terraform", "//terraform/tests"])
 
 PLATFORM_TARGETS = {key: platform_name(key, "go") for key in HOST_PLATFORMS}
 
+# Why: the constraint of each provider archive's platform, for every host platform; it limits no check.
 TARGETS = {PLATFORM_TARGETS[key]: platform_constraints(key) for key in HOST_PLATFORMS}
 
 def hub_build(providers):

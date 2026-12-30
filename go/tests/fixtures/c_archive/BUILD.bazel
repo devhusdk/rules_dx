@@ -1,17 +1,12 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_test")
-load("//core:platform_key.bzl", "only_on")
 load("//go:defs.bzl", "go_binary")
 
 package(default_testonly = True)
 
 # gazelle:resolve cc go/tests/fixtures/c_archive/doubled.h //go/tests/fixtures/c_archive:doubled
 
-_CGO_HOSTS = only_on([
-    "@platforms//os:linux",
-    "@platforms//os:macos",
-    "@platforms//os:windows",
-])
+_CGO_HOSTS = []
 
 go_binary(
     name = "doubled",

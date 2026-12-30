@@ -40,6 +40,7 @@ def source_exec_compatible_with(platform, downloaded, source_constraints):
         return []
     return source_constraints
 
+# Why: a platform without prebuilt libraries builds them from source, which needs a Linux exec host.
 SOURCE_EXEC_COMPATIBLE_WITH = {
     platform: source_exec_compatible_with(platform, DOWNLOADED, ["@platforms//os:linux"])
     for platform in SOURCE_PLATFORMS

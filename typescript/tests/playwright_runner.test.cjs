@@ -136,7 +136,7 @@ function run(manifestPath) {
 			DELETED: JSON.stringify(deleted),
 			DX_PLAYWRIGHT_CLOSURE_DIR: "closure",
 			DX_PLAYWRIGHT_CONFIG: "playwright.config.ts",
-			DX_PLAYWRIGHT_MARKER: marker,
+			DX_PLAYWRIGHT_MARKERS: marker,
 			JS_BINARY__PATCH_NODE_FS: "0",
 			JS_BINARY__RUNFILES: tree,
 			LISTED: listed,

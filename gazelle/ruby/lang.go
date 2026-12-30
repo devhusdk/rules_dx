@@ -7,9 +7,11 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/buildtools/build"
 )
@@ -17,9 +19,9 @@ import (
 const languageName = "ruby"
 
 var rubyKinds = map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo(),
-	BinaryKind:  common.LibraryKindInfo(),
-	TestKind:    common.LibraryKindInfo("data"),
+	LibraryKind: kindInfo(),
+	BinaryKind:  kindInfo(),
+	TestKind:    kindInfo(dataAttr),
 }
 
 type rubyLang struct{ *common.SingleLang }
@@ -58,6 +60,11 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 			resolve.ImportSpec{Lang: languageName, Imp: RelativeKey(pkg, src)})
 	}
 	return l.Indexed(r, f, specs)
+}
+
+func (l *rubyLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
+	resolveData(c, ix, r, from)
 }
 
 func markTestSupport(args language.GenerateArgs, rules []*rule.Rule) {
@@ -154,6 +161,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 	}, rep)
 	markTestSupport(args, result.Gen)
+	for _, r := range result.Gen {
+		planData(args, kinds, r, rep)
+	}
 	for i, r := range result.Gen {
 		if runner := runners[r.Name()]; runner != "" {
 			set := common.MustAs[common.ImportSet](result.Imports[i])

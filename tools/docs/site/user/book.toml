@@ -23,5 +23,6 @@ enable = false
 
 [output.html.search]
 enable = true
+heading-split-level = 2
 boost-title = 1
 boost-hierarchy = 4

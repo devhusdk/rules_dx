@@ -179,6 +179,7 @@ def recipe_config_tests(name, tools, recipes, shared):
     _no_xcode_test(
         name = name + "_no_xcode",
         size = "small",
+        # Why: Xcode actions exist on macOS only.
         target_compatible_with = ["@platforms//os:macos"],
         target_under_test = ":" + name + "_xcode_actions",
     )
@@ -189,6 +190,7 @@ def recipe_config_tests(name, tools, recipes, shared):
     _shared_tools_test(
         name = name + "_shared_tools",
         size = "small",
+        # Why: the shared recipes build on ANY_HOST only.
         target_compatible_with = platform_constraints(ANY_HOST),
         target_under_test = ":" + name + "_bundle_roots",
     )

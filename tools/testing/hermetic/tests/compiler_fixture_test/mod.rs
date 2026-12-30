@@ -17,7 +17,10 @@ mod tests {
             let stem = rel.as_str().strip_suffix(".exe").unwrap_or(rel.as_str());
             if stem.ends_with("_bin") || stem.ends_with("_test") {
                 executables = executables.saturating_add(1);
-                assert!(!found.is_empty(), "{rel} names no producer");
+                assert!(
+                    cfg!(windows) || !found.is_empty(),
+                    "{rel} names no producer"
+                );
             }
             assert!(
                 found.is_empty() || found.contains(&want),

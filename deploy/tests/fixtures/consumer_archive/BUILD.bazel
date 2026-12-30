@@ -79,8 +79,8 @@ rust_test(
         "DX_ARCHIVE_NOTICE": "consumer-release NOTICE",
         "DX_ARCHIVE_TARBALL": "$(rootpath :consumer_release_archive)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
@@ -257,6 +257,11 @@ filegroup(
     srcs = ["@consumer_archive_repo//:NOTICE.txt"],
 )
 
+_EXTERNAL_RUNTIME_ENV = on_windows(
+    {"DX_ARCHIVE_RUNTIME": "msvcp140.dll,msvcp140_1.dll,msvcp140_2.dll,notices/msvc_vcruntime,vcruntime140.dll,vcruntime140_1.dll"},
+    {},
+)
+
 consumer_archive(
     name = "external_release",
     app = "@consumer_archive_repo//:external_app",
@@ -286,9 +291,9 @@ rust_test(
         "DX_ARCHIVE_GREETING": "Hello from the external native library, external",
         "DX_ARCHIVE_NOTICE": "external-release NOTICE",
         "DX_ARCHIVE_TARBALL": "$(rootpath :external_release_archive)",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
+    } | _EXTERNAL_RUNTIME_ENV,
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
@@ -308,9 +313,9 @@ rust_test(
         "DX_REPO_ROOT_TARBALL": "$(rootpath @consumer_archive_repo//:repo_root_release_archive)",
         "DX_WORKSPACE_TARBALL": "$(rootpath :external_release_archive)",
         "RUST_TEST_THREADS": "1",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
+    } | _EXTERNAL_RUNTIME_ENV,
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
@@ -503,7 +508,6 @@ rust_test(
     env = {
         "DX_LONG_TARBALL": "$(rootpath :long_path_release_archive)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",

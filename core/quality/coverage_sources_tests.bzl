@@ -14,8 +14,7 @@ visibility(["//core/..."])
 _PACKAGE = "core/quality/testdata/coverage_sources/"
 _FIXTURES = "//core/quality/testdata/coverage_sources:"
 
-_ZIG_COVERAGE_COMPATIBLE_WITH = only_on([Label("@platforms//os:linux"), Label("@platforms//os:macos")])
-
+# Why: Fortran coverage uses kcov, which runs on Linux only.
 _KCOV_COVERAGE_COMPATIBLE_WITH = only_on([Label("@platforms//os:linux")])
 
 _VUE_TEST_ROWS = ["test source vue/tests/fixtures/hello/" + name for name in [
@@ -163,7 +162,7 @@ def coverage_sources_analysis_tests(name):
         ({}, "rust", "split_lib", _owned(split)),
         ({}, "rust_test", "split_lib_test", _owned(split)),
         (tests_on, "self_contained", "self_contained_test", _owned(["self_contained.rs"]) + _rows("test", ["unit.rs"])),
-        ({"target_compatible_with": _ZIG_COVERAGE_COMPATIBLE_WITH}, "zig_test", "calc_test", _owned(["calc.zig"])),
+        ({}, "zig_test", "calc_test", _owned(["calc.zig"])),
         ({"target_compatible_with": _KCOV_COVERAGE_COMPATIBLE_WITH}, "fortran_test", "fcalc_test", _owned(["calc.f90"])),
         ({}, "header", "header_lib", _owned(["header.cc", "header.h"])),
         ({}, "testonly", "helper_lib", _rows("test", ["helper.cc"])),

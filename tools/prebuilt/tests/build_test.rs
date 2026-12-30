@@ -38,14 +38,10 @@ esac
     }
 
     fn build_tools(dir: &TempDir, which: &str, tools: &str) -> Output {
-        Command::new("bash")
+        dx_testing::script_command(&dir.path().join("bin"))
             .arg(dx_testing::env_file("DX_PREBUILT_BUILD"))
             .args([which, which])
             .current_dir(dir.path())
-            .env(
-                "PATH",
-                dx_testing::path_prepended([dir.path().join("bin").as_path()]),
-            )
             .env("HOME", dir.path())
             .env("USER", "someone")
             .env("LANG", "C.UTF-8")
@@ -170,9 +166,14 @@ esac
                 }
             }
         }
-        Command::new("bash")
+        let step = dir.path().join("step.sh");
+        dx_testing::shell_script(
+            &step,
+            r#"exec "$BASH" "$1" compare . '["linux_x86_64","windows_x86_64"]'"#,
+        );
+        dx_testing::script_command(dir.path())
+            .arg(step)
             .arg(dx_testing::env_file("DX_PREBUILT_STDLIB"))
-            .args(["compare", ".", r#"["linux_x86_64","windows_x86_64"]"#])
             .current_dir(dir.path())
             .run_output()
             .expect("run stdlib.sh")
@@ -252,14 +253,10 @@ esac
             for digest in digests {
                 write_file(dir.path(), &format!("bin-dir/python/tests/{digest}"), text);
             }
-            Command::new("bash")
+            dx_testing::script_command(&dir.path().join("bin"))
                 .arg(dx_testing::env_file("DX_PREBUILT_STDLIB"))
                 .args(["build", "out"])
                 .current_dir(dir.path())
-                .env(
-                    "PATH",
-                    dx_testing::path_prepended([dir.path().join("bin").as_path()]),
-                )
                 .run_output()
                 .expect("run stdlib.sh")
         };

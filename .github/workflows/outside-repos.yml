@@ -95,7 +95,7 @@ jobs:
             done
             echo "== llvm links"
             for r in /c/bz/*/external/*llvm-toolchain-minimal-windows-*/; do
-              echo "$r"; du -sm -L "$r/bin"; fsutil hardlink list "$(cygpath -w "$r/bin/llvm.exe")" | wc -l
+              echo "$r"; du -sm -L "$r/bin" || true; fsutil hardlink list "$(cygpath -w "$r/bin/llvm.exe")" | wc -l || true
             done
             echo "== big files"
             find /c/bz -xdev -type f -size +20M -printf '%s\t%p\n' | sort -rn > "$RUNNER_TEMP/big.txt" || true

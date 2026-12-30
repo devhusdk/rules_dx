@@ -125,6 +125,7 @@ dx.tools(language = "cc")
 ```
 
 C and C++ warnings fail the build unless you set `warnings_as_errors = False`.
+Turn off one with `copts`, such as `copts = ["-Wno-unused-value"]`.
 With a `select` on `cgo`, they don't: add `-Werror` to `copts` in a matching
 `select`. The Go compiler has no warnings, so `warnings_as_errors` without cgo
 fails.

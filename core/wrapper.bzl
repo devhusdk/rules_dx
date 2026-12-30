@@ -689,6 +689,10 @@ def dx_append_flags(kwargs, key, flags):
         out[key] = merged
     return out
 
+def dx_prepend_flags(kwargs, key, flags):
+    """Returns a copy of kwargs with flags before the list or select() at key, so the flags already there win. Repeated flags stay."""
+    return dict(kwargs, **{key: flags + dx_list(kwargs.get(key))})
+
 def dx_list(value):
     """Returns a list attribute that may be None or a select() as one that takes + with a list."""
     return value if type(value) == "select" else list(value or [])
@@ -704,9 +708,9 @@ def dx_warnings_as_errors(kwargs, on, off = []):
     return out, (off if setting == False else on)
 
 def dx_warnings_flags(kwargs, attr, on, off = []):
-    """Returns kwargs without warnings_as_errors and with the on or off flags appended at attr."""
+    """Returns kwargs without warnings_as_errors and with the on or off flags before the user's at attr."""
     rest, flag = dx_warnings_as_errors(kwargs, on, off)
-    return dx_append_flags(rest, attr, flag)
+    return dx_prepend_flags(rest, attr, flag)
 
 def dx_without_warnings_attr(kwargs):
     """Returns kwargs without warnings_as_errors."""

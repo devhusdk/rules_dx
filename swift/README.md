@@ -168,8 +168,9 @@ targets of locked `@swiftpkg` packages get their resources too.
 
 Your targets use Swift 6 with `-warnings-as-errors`,
 `-strict-concurrency=complete`, `-strict-memory-safety` and several upcoming
-features such as `ExistentialAny` and `InternalImportsByDefault`. Loosen one
-target:
+features such as `ExistentialAny` and `InternalImportsByDefault`. Keep one warning
+group from failing a target with `copts`, such as
+`copts = ["-Wwarning", "DeprecatedDeclaration"]`. Loosen one target:
 
 ```python
 swift_library(

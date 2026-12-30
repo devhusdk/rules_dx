@@ -176,9 +176,8 @@ def _jvm_check_impl(target, ctx):
     info = target[JavaInfo].compilation_info
     (classes, processor_jars, processor_data) = _plugin_data(target, attrs)
     classpath = _depset(info.compilation_classpath)
-    options = javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
+    options = JAVAC_STRICT_FLAGS + javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
     boot_classpath = _depset([] if "--release" in options else info.boot_classpath)
-    options += JAVAC_STRICT_FLAGS
     error_prone_flags = ctx.file._error_prone_config
     error_prone_jars = depset(transitive = [helper_target(dep)[JavaInfo].transitive_runtime_jars for dep in [ctx.attr._error_prone, ctx.attr._error_prone_dataflow]])
 

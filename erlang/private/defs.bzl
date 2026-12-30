@@ -425,29 +425,23 @@ erlang_release = rule(
     provides = [DefaultInfo],
 )
 
-def _test_opts(kwargs):
-    """Returns the kwargs of an app for its test variant, with TEST defined on top of its own erlc_opts."""
-    if kwargs.get("erlc_opts") == None:
-        return kwargs
-    return kwargs | {"erlc_opts": kwargs["erlc_opts"] + ["-DTEST=1"]}
-
 def erlang_app(name, app_name = None, visibility = None, testonly = False, **kwargs):
     """Compiles the application app_name, by default name, from src/ and include/, and writes its .app file. Tests use <name>_test_app, the same app built with TEST defined."""
     kwargs["app_name"] = app_name or name
     _declare_app(_erlang_app, _DEFAULT_ERLC_OPTS, name, testonly, visibility, kwargs)
-    test_kwargs = _test_opts(kwargs) | {"tags": dx_with_tag(kwargs.get("tags"), "no-docs")}
+    test_kwargs = kwargs | {"tags": dx_with_tag(kwargs.get("tags"), "no-docs")}
     _declare_app(_erlang_test_app, DEFAULT_TEST_ERLC_OPTS, name + TEST_APP_SUFFIX, True, visibility, test_kwargs)
 
 def _warning_erlc_opts_impl(ctx):
     base = ctx.attr.base[_ErlcOptsInfo].values if ctx.attr.base else []
-    return [_ErlcOptsInfo(values = [opt for opt in base if opt != "-Werror"] + ctx.attr.values)]
+    return [_ErlcOptsInfo(values = ctx.attr.values + [opt for opt in base if opt != "-Werror"])]
 
 _warning_erlc_opts = rule(
     implementation = _warning_erlc_opts_impl,
-    doc = "The erlc options of base without -Werror, followed by values.",
+    doc = "values, followed by the erlc options of base without -Werror.",
     attrs = {
         "base": attr.label(providers = [_ErlcOptsInfo], doc = "The erlc_opts target the build named."),
-        "values": attr.string_list(doc = "Options added after those of base."),
+        "values": attr.string_list(doc = "Options added before those of base."),
     },
     provides = [_ErlcOptsInfo],
 )

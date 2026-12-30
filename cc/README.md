@@ -232,8 +232,20 @@ for `cc_fuzz_test` and `cc_bench`), so don't reuse those names.
 
 Warnings fail the build: `-Wall -Wextra -Werror` with GCC and Clang, `/W4 /WX`
 with MSVC and clang-cl, plus a strict set such as `-Wpedantic`, `-Wshadow` and
-`-Wconversion`. Set `warnings_as_errors = False` on a target to only print them.
-Headers from other modules don't count.
+`-Wconversion`. Headers from other modules don't count.
+
+Turn off one warning on a target with `copts`:
+
+```python
+cc_library(
+    name = "legacy",
+    srcs = ["legacy.cc"],
+    copts = ["-Wno-old-style-cast"],
+)
+```
+
+Your flags come after the defaults, so they win. The others still fail the build.
+Set `warnings_as_errors = False` to only print the warnings of a target.
 
 ## Shared libraries
 

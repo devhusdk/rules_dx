@@ -71,34 +71,22 @@ dx_wrapper_contract_tests(
             "empty gains lint and fatal warnings",
             scala_scalacopts_with_warnings_as_errors(_ON)["scalacopts"],
             [
-                "-deprecation",
-                "-feature",
-                "-Werror",
-            ],
-        ),
-        expect_equal(
-            "existing flag is kept without duplication",
-            scala_scalacopts_with_warnings_as_errors(dict(
-                _ON,
-                scalacopts = ["-Werror"],
-            ))["scalacopts"],
-            [
                 "-Werror",
                 "-deprecation",
                 "-feature",
             ],
         ),
         expect_equal(
-            "other flags are kept",
+            "the flags of the user come last",
             scala_scalacopts_with_warnings_as_errors(dict(
                 _ON,
                 scalacopts = ["-explain"],
             ))["scalacopts"],
             [
-                "-explain",
+                "-Werror",
                 "-deprecation",
                 "-feature",
-                "-Werror",
+                "-explain",
             ],
         ),
         expect_equal(
@@ -113,8 +101,8 @@ dx_wrapper_contract_tests(
             "Java gains lint and errors",
             scala_scalacopts_with_warnings_as_errors(_ON)["javacopts"],
             [
-                "-Xlint:all,-processing,-serial",
                 "-Werror",
+                "-Xlint:all,-processing,-serial",
             ],
         ),
         expect_equal(

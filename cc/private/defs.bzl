@@ -20,7 +20,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
@@ -310,11 +310,24 @@ def _werror(kwargs):
         return []
     return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]})
 
+_WARNING_PREFIXES = ("-W", "/clang:-W")
+
+_FORWARDING_PREFIXES = ("-Wa,", "-Wl,", "-Wp,")
+
+def cc_repeated_warnings(copts):
+    """Returns the warning flags of the user's copts to repeat in cxxopts and conlyopts, or the whole value when it is a select()."""
+
+    # Why: rules_cc puts cxxopts and conlyopts after copts, so the warnings dx adds for one language would undo the copts of the user.
+    if type(copts) == "select":
+        return copts
+    return [flag for flag in copts or [] if flag.startswith(_WARNING_PREFIXES) and not flag.startswith(_FORWARDING_PREFIXES)]
+
 def _cc_compile_kwargs(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    rest["copts"] = _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + _werror(kwargs) + (rest.get("copts") or [])
-    rest["cxxopts"] = _STRICT_CXX_WARNINGS + (rest.get("cxxopts") or [])
-    rest["conlyopts"] = _STRICT_C_WARNINGS + (rest.get("conlyopts") or [])
+    repeated = cc_repeated_warnings(rest.get("copts"))
+    rest = dx_prepend_flags(rest, "copts", _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + _werror(kwargs))
+    rest = dx_prepend_flags(rest, "cxxopts", _STRICT_CXX_WARNINGS + repeated)
+    rest = dx_prepend_flags(rest, "conlyopts", _STRICT_C_WARNINGS + repeated)
     return dx_append_flags(rest, "features", [CL_PATH_MAP_FEATURE] + flag)
 
 def _runtime_dlls(runtime_dlls):

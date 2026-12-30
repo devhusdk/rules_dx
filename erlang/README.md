@@ -215,7 +215,9 @@ dx.tools(language = "erlang", lint = ["-elvis"])
 ```
 
 `dx typecheck` checks each `erlang_app`. Put a module in one to have it checked.
-Compiler warnings fail the build unless you set `warnings_as_errors = False`.
+Compiler warnings fail the build. Turn off one on a target with `erlc_opts`, such
+as `erlc_opts = ["+nowarn_missing_spec"]`. Set `warnings_as_errors = False` to
+only print them.
 
 ### Run or turn off one check
 

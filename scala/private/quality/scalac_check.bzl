@@ -136,10 +136,7 @@ def _scalac_check(target, ctx, attrs):
     if not ctx.rule.kind.endswith("_test"):
         wart_files.append(ctx.file._warts_main)
     own = [o for o in list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", [])) if not o.startswith("-P:semanticdb:")]
-    options = [option for option in release.check_options if option not in own] + own
-
-    if not jars.scala3:
-        options.append("-Wconf:cat=unused:w")
+    options = [option for option in release.check_options if option not in own] + ([] if jars.scala3 else ["-Wconf:cat=unused:w"]) + own
 
     unexpanded = [o for o in options if "$(" in o]
     if unexpanded:

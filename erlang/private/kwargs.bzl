@@ -2,7 +2,7 @@
 
 load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
-load("//core:wrapper.bzl", "dx_language_kwargs", "dx_platform_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
+load("//core:wrapper.bzl", "dx_language_kwargs", "dx_platform_kwargs", "dx_prepend_flags", "dx_warnings_as_errors", "dx_warnings_flags", "dx_without_warnings_attr")
 load("//erlang/private/toolchain:pins.bzl", "CELLS")
 
 visibility("public")
@@ -32,9 +32,7 @@ def erlang_kwargs(kwargs):
     """Returns kwargs with the Erlang platform guard appended."""
     return dx_language_kwargs(kwargs, ERLANG_COMPATIBLE_WITH)
 
-_WERROR = ["-Werror"]
-
-_WARNINGS = _WERROR + ["+warn_untyped_record", "+warn_unused_import", "+warn_export_vars"]
+_WARNINGS = ["-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_vars"]
 
 _APP_WARNINGS = _WARNINGS + ["+warn_export_all", "+warn_missing_spec"]
 
@@ -44,21 +42,12 @@ def erlc_warning_flags(test):
     """Returns the erlc flags warnings_as_errors turns on: test code may export_all and leave out specs."""
     return _TEST_WARNINGS if test else _APP_WARNINGS
 
-def _without_werror(opts):
-    return [opt for opt in opts if opt not in _WERROR]
-
 def erlang_erlc_kwargs(kwargs, defaults, test = False):
-    """Returns erlang_kwargs with the strict erlc flags on erlc_opts following warnings_as_errors."""
+    """Returns erlang_kwargs with the strict erlc flags that follow warnings_as_errors, then defaults, before the user's erlc_opts."""
     if kwargs.get("beam_files") != None:
         return erlang_kwargs(dx_without_warnings_attr(kwargs))
-    rest, flag = dx_warnings_as_errors(kwargs, erlc_warning_flags(test))
-    opts = rest.get("erlc_opts")
-    if opts == None:
-        opts = _without_werror(defaults)
-    elif type(opts) == "list":
-        opts = _without_werror(opts)
-    rest["erlc_opts"] = opts + flag
-    return erlang_kwargs(rest)
+    kwargs = dx_prepend_flags(kwargs, "erlc_opts", [opt for opt in defaults if opt != "-Werror"])
+    return erlang_kwargs(dx_warnings_flags(kwargs, "erlc_opts", erlc_warning_flags(test)))
 
 def erlang_bytecode_kwargs(kwargs):
     """Returns the erlang_bytecode kwargs without erlc_opts, the erlc_opts target it named, and the strict erlc flags."""

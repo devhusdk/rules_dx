@@ -2,12 +2,12 @@
 
 load("//core/testing:check_targets.bzl", "check_results_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test", "dx_typecheck_test")
 
 visibility(["//java/tests/fixtures/checks", "//kotlin/tests/fixtures/checks", "//scala/tests/fixtures/checks"])
 
-def jvm_checks_tests(name, owners, typecheck_error, size = "small"):
-    """Tests the results of each owner, given as a suffix of name, and the tags of the `_library`, `_no_lint`, `_fuzz` and `_bench` targets."""
+def jvm_checks_tests(name, owners, typecheck_error, relaxed = {}, size = "small"):
+    """Tests the results of each owner, given as a suffix of name, that the typecheck of each relaxed target, a dict from suffix to source, reports nothing, and the tags of the `_library`, `_no_lint`, `_fuzz` and `_bench` targets."""
     tests = []
     for suffix, shards in owners.items():
         tests += check_results_tests(name = name + suffix, families = shards)
@@ -18,6 +18,15 @@ def jvm_checks_tests(name, owners, typecheck_error, size = "small"):
         target = ":" + name + "_typecheck_dirty.typecheck",
         **typecheck_error,
     )
+    for suffix, source in relaxed.items():
+        tests.append(name + suffix + "_test")
+        dx_typecheck_test(
+            name = tests[-1],
+            size = size,
+            lang = typecheck_error["lang"],
+            source = source,
+            target = ":" + name + suffix + ".typecheck",
+        )
     tests.append(name + "_tags")
     starlark_test(
         name = tests[-1],

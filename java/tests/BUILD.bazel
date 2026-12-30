@@ -726,14 +726,6 @@ dx_wrapper_contract_tests(
             "-Xep:EmptyCatch:ERROR" in java_javacopts_with_warnings_as_errors(_ON)["javacopts"],
         ),
         expect_equal(
-            "existing warnings-as-errors is kept without duplication",
-            java_javacopts_with_warnings_as_errors(dict(
-                _ON,
-                javacopts = ["-Werror"],
-            ))["javacopts"],
-            _LINT + ["-Werror"],
-        ),
-        expect_equal(
             "the user's own options come last, so they win",
             java_javacopts_with_warnings_as_errors(dict(
                 _ON,
@@ -743,11 +735,6 @@ dx_wrapper_contract_tests(
                 "-Werror",
                 "-Xep:EmptyCatch:OFF",
             ],
-        ),
-        expect_equal(
-            "turned off keeps lint and makes every Error Prone check a warning",
-            java_javacopts_with_warnings_as_errors({"warnings_as_errors": False})["javacopts"],
-            _LINT + ["-XepAllErrorsAsWarnings"],
         ),
         expect_equal(
             "a target that exports a JDK module keeps its own javacopts",

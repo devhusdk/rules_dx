@@ -103,6 +103,7 @@ rust_test(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/tree_digest:dx_tree_digest",
         "//cli/update:dx_update",
+        "//core/modules:dx_module_deps",
         "//tools/testing:dx_testing",
     ],
 )

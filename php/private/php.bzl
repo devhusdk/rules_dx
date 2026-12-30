@@ -84,7 +84,7 @@ def _php_info(ctx, srcs, data = []):
         package_files = depset(transitive = [info.package_files for info in deps]),
         packages = depset(transitive = [info.packages for info in deps]),
         transitive_data = depset(_staged_data(ctx) + data, transitive = [info.transitive_data for info in deps]),
-        transitive_srcs = depset(srcs, transitive = [info.transitive_srcs for info in deps]),
+        transitive_srcs = depset(srcs + getattr(ctx.files, "cycle_srcs", []), transitive = [info.transitive_srcs for info in deps]),
     )
 
 def _lint(ctx, srcs):
@@ -290,7 +290,7 @@ def _php_library_impl(ctx):
     info = _php_info(ctx, srcs)
     return [
         info,
-        DefaultInfo(files = depset(srcs), runfiles = _runfiles(ctx, srcs, [])),
+        DefaultInfo(files = depset(srcs), runfiles = _runfiles(ctx, srcs + ctx.files.cycle_srcs, [])),
         OutputGroupInfo(_validation = depset(_lint(ctx, srcs))),
         _instrumented(ctx),
     ]
@@ -386,6 +386,7 @@ php_library = rule(
     doc = "A set of PHP sources other PHP targets load through the Composer classmap autoloader.",
     attrs = _COMMON_ATTRS | {
         "autoload_files": attr.label_list(allow_files = PHP_SOURCE_EXTS, doc = "Sources required on every run, like Composer's `files` autoload."),
+        "cycle_srcs": attr.label_list(allow_files = PHP_SOURCE_EXTS, doc = "Sources of libraries that need this one and that it names back, so loadable without a `deps` cycle."),
         "srcs": attr.label_list(allow_files = PHP_SOURCE_EXTS, doc = "PHP sources; every class in them joins the classmap."),
     },
     provides = [PhpInfo],

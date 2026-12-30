@@ -11,6 +11,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 )
 
 func writeFiles(t *testing.T, root string, files map[string]string) {
@@ -405,9 +407,7 @@ func TestGitIgnoredTSConfigParent(t *testing.T) {
 	if err := os.Mkdir(unreadable, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("tsconfig.json", filepath.Join(unreadable, "tsconfig.json")); err != nil {
-		t.Fatal(err)
-	}
+	linktest.Link(t, "tsconfig.json", filepath.Join(unreadable, "tsconfig.json"))
 	for _, tc := range []struct{ rel, parents, wantErr, hint string }{
 		{"absent", "//shared:tsconfig", "", "//absent/.svelte-kit/tsconfig.json"},
 		{"present", "//shared:tsconfig", "", ""},

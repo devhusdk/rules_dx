@@ -270,9 +270,14 @@ var binaryAttrs = map[string]attrCheck{
 	"main":               anyValue,
 	"name":               anyValue,
 	"testonly":           onlyValue(true),
-	"tsconfig": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
-		return strings.HasSuffix(value, ":tsconfig") || strings.HasSuffix(value, ":"+SpecConfigName)
+	"tsconfig": textValue(func(args language.GenerateArgs, _ *rule.Rule, value string) bool {
+		return strings.HasSuffix(value, ":tsconfig") || strings.HasSuffix(value, ":"+SpecConfigName) || namesTypesConfig(args, value)
 	}),
+}
+
+func namesTypesConfig(args language.GenerateArgs, value string) bool {
+	project, found, err := NearestTypesProject(args.Config, args.Rel)
+	return err == nil && found && value == project.ConfigLabel(args.Config, args.Rel)
 }
 
 var rustCrateKinds = []string{"rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"}

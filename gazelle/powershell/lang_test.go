@@ -11,6 +11,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -117,9 +118,7 @@ func TestGenerateFollowsSymlinksInADotSourcedFolder(t *testing.T) {
 		"Public/Plain.ps1":  "function Get-Plain { 'hi' }\n",
 		"Root.ps1":          "function Get-Root { 'hi' }\n",
 	})
-	if err := os.Symlink(filepath.Join(dir, "shared", "Linked.ps1"), filepath.Join(dir, "Public", "Linked.ps1")); err != nil {
-		t.Fatal(err)
-	}
+	linktest.Link(t, filepath.Join("..", "shared", "Linked.ps1"), filepath.Join(dir, "Public", "Linked.ps1"))
 	c := &config.Config{RepoRoot: root}
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "pkg/greet", RegularFiles: regular})
@@ -138,9 +137,7 @@ func TestGenerateFailsOnADotSourcedFolderItCannotRead(t *testing.T) {
 		"Greet.psm1": "Get-ChildItem $PSScriptRoot/Public/*.ps1 | ForEach-Object { . $_ }\n",
 	})
 	loop := filepath.Join(dir, "Public")
-	if err := os.Symlink(loop, loop); err != nil {
-		t.Fatal(err)
-	}
+	linktest.Link(t, "Public", loop)
 	lang := NewLanguage()
 	lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular})
 	if !common.MustAs[*pwshLang](lang).Failed() {

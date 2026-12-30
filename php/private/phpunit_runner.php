@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Dx\PhpUnit;
 
-use Composer\Autoload\ClassLoader;
 use PHPUnit\Runner\Version;
 
 const OLDEST = [9 => "9.6", 10 => "10.5", 11 => "11.5", 12 => "12.5"];
@@ -357,31 +356,6 @@ function writableSymfony(): void
     }
 }
 
-function loadOwnClassesByTheirRealPaths(mixed $loader): void
-{
-    if (!($loader instanceof ClassLoader)) {
-        fail("vendor/autoload.php did not return the Composer loader");
-    }
-    $resolved = [];
-    foreach ($loader->getClassMap() as $class => $file) {
-        if (
-            !str_starts_with($class, "PHPUnit\\") &&
-            !str_starts_with($class, "SebastianBergmann\\")
-        ) {
-            continue;
-        }
-        // Why: on Windows without symlinks a runfiles tree has a junction to a
-        // junction, and one realpath call follows only the first. PHPUnit's
-        // preload would declare a class again under the second path.
-        do {
-            $previous = $file;
-            $file = realpath($previous) ?: $previous;
-        } while ($file !== $previous);
-        $resolved[$class] = $file;
-    }
-    $loader->addClassMap($resolved);
-}
-
 $argv = commandLine();
 $at = array_search("--bootstrap", $argv, true);
 if ($at === false || !isset($argv[$at + 1])) {
@@ -398,10 +372,7 @@ if (!$pest) {
     // already declared replacements for some of them.
     define("PHPUNIT_COMPOSER_INSTALL", $autoload);
 }
-$loader = require $autoload;
-if (!$pest) {
-    loadOwnClassesByTheirRealPaths($loader);
-}
+require $autoload;
 writableLaravel($argv);
 laravelBasePath(testFiles($argv));
 writableSymfony();

@@ -887,6 +887,7 @@ single_version_override(
         "//patches/rules_jvm_external:compile_jar_jvm_flags.patch",
         "//patches/rules_jvm_external:break_dependency_cycles.patch",
         "//patches/rules_jvm_external:index_downloaded_aar.patch",
+        "//patches/rules_jvm_external:pom_url_separators.patch",
     ],
     version = "7.2",
 )

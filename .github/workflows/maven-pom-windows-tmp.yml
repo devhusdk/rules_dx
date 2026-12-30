@@ -1,0 +1,38 @@
+---
+name: maven-pom-windows-tmp
+on:
+  push:
+    branches: [claude/maven-pom-windows-tmp]
+permissions:
+  contents: read
+jobs:
+  run:
+    name: run (${{ matrix.runner }}, ${{ matrix.variant }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+        variant: [patched, unpatched]
+    env:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      MSYS2_ARG_CONV_EXCL: "//"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+      - name: Use the BuildBuddy remote cache
+        run: bash tools/ci/remote_cache_rc.sh
+      - name: Test
+        shell: bash
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -uo pipefail
+          if [ "$VARIANT" = unpatched ]; then
+            sed -i '/pom_url_separators.patch",/d' MODULE.bazel
+          fi
+          bazel test ${BAZEL_CONFIG} --lockfile_mode=update --//config:prebuilt=false --test_output=errors //java/private/tools/lock:resolve_test

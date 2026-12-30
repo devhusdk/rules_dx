@@ -387,8 +387,8 @@ Put a `deno.json` or `deno.jsonc` in a folder that has no nearer `package.json`.
 The sources below it run with Deno, not Node.
 
 1. Write `deno.lock` with your own Deno, for example `deno install`.
-2. Declare the lock in `MODULE.bazel`. It downloads the `jsr:` and `https:`
-   modules by the checksums in the lock:
+2. Declare the lock in `MODULE.bazel`. It downloads the `jsr:`, `npm:` and
+   `https:` modules by the checksums in the lock:
 
    ```starlark
    deno = use_extension("@rules_dx//javascript:extensions.bzl", "deno")
@@ -413,7 +413,9 @@ error fails it. Tests can't download modules. They get no Deno permissions, so
 add the flags a test needs, such as `args = ["--allow-read"]`, to its
 `deno_test`. `--test_filter` and `bazel coverage` work.
 
-`npm:` modules are not supported.
+`npm:` packages come from `registry.npmjs.org`, or from the `tarball` URL the
+lock holds. Private registries that need a login are not supported. npm
+lifecycle scripts do not run.
 
 ## Quality
 

@@ -8,7 +8,7 @@ use dx_lock::{Error, Scratch};
 use serde::Deserialize;
 
 const ITEMS: &str = "-getItem:Compile,PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content,InternalsVisibleTo,AssemblyAttribute";
-const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,DocumentationFile,LangVersion,MaxSupportedLangVersion,Nullable,RestoreProjectStyle,RootNamespace,TreatWarningsAsErrors";
+const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,DocumentationFile,LangVersion,MaxSupportedLangVersion,Nullable,RestoreProjectStyle,RootNamespace,TreatWarningsAsErrors,SignAssembly,AssemblyOriginatorKeyFile,PublicSign,DelaySign";
 const JOBS: usize = 8;
 
 #[derive(Debug, Deserialize)]
@@ -72,14 +72,19 @@ pub(crate) struct Properties {
     pub(crate) allow_unsafe_blocks: String,
     pub(crate) assembly_name: String,
     pub(crate) define_constants: String,
+    pub(crate) delay_sign: String,
     pub(crate) documentation_file: String,
+    #[serde(rename = "AssemblyOriginatorKeyFile")]
+    pub(crate) key_file: String,
     #[serde(rename = "FSCorePackageVersion")]
     pub(crate) fsharp_core: String,
     pub(crate) lang_version: String,
     pub(crate) max_supported_lang_version: String,
     pub(crate) nullable: String,
+    pub(crate) public_sign: String,
     pub(crate) restore_project_style: String,
     pub(crate) root_namespace: String,
+    pub(crate) sign_assembly: String,
     pub(crate) target_framework: String,
     pub(crate) target_framework_version: String,
     pub(crate) target_frameworks: String,

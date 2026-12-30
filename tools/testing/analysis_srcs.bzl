@@ -5,6 +5,7 @@ visibility(["//tools/testing/consumer"])
 ANALYSIS_BASENAMES = [
     ".bazelversion",
     "BUILD",
+    "downloader.cfg",
     "dscanner_githash.txt",
 ]
 

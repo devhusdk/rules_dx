@@ -399,7 +399,7 @@ var writtenAttrs = map[string]attrCheck{
 	}), ofKinds(anyValue, "ocaml_library")),
 	"node_modules": anyOf(onlyValue(RootNodeModules), vitestSuffix("node_modules")),
 	"node_options": onlyValue([]string{"--experimental-vm-modules"}),
-	"package_name": ofKinds(anyValue, swiftKinds...),
+	"package_name": anyOf(ofKinds(anyValue, "dart_package_metadata"), ofKinds(anyValue, swiftKinds...)),
 	"package_json": anyOf(onlyValue(RootPackageJSON), vitestSuffix("package_json")),
 	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
 	pluginsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {

@@ -158,11 +158,11 @@
 		},
 		"maven_resolver": {
 			"fingerprint": {
-				"any": "e7991c38de42bba63f49205ee4d8cd8d4858479e663efe90a179a8bab5a5b50d"
+				"any": "575268f756bd1e5e7fdd6aeb6e80d72e90ea9126ebd9840a77779d7eddc20e3b"
 			},
-			"release": "prebuilt-maven_resolver-d173b987441b",
+			"release": "prebuilt-maven_resolver-5d1fb7f6e551",
 			"sha256": {
-				"any": "8742eafa00000aac8845d313f8a5a50b4c66686441c8322821d50d9459449201"
+				"any": "750a179746290e95f0ebfca1c6d1b5f3594a2b19327faeb725088cdaf252e2a4"
 			}
 		},
 		"nixfmt": {
@@ -222,7 +222,7 @@
 		},
 		"pmd_patch": {
 			"fingerprint": {
-				"any": "57c8e48777319aeaf2f487a6f26253dfbbf486d3926d883525f91d312c46919b"
+				"any": "aedbaf7914d6348262844e42624466872173afaf6065aa844c4f1d1f6f99b628"
 			},
 			"release": "prebuilt-pmd_patch-a85c2871a17b",
 			"sha256": {
@@ -362,23 +362,21 @@
 			}
 		}
 	},
-	"unpublished": {
-		"aapt2": {
-			"linux_arm64": 20601
-		},
-		"zipalign": {
-			"linux_arm64": 20601
-		}
-	},
 	"urls": [
 		"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
 	],
 	"unpublished": {
+		"aapt2": {
+			"linux_arm64": 20601
+		},
 		"gopackagesdriver": {
 			"linux_arm64": 23384,
 			"linux_x86_64": 23384,
 			"windows_arm64": 23384,
 			"windows_x86_64": 23384
+		},
+		"zipalign": {
+			"linux_arm64": 20601
 		}
 	}
 }

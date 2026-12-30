@@ -1,69 +1,48 @@
-Upstream: held (bazelbuild/bazel)
-Why: Makes a Java library with a `module-info.java` compile in a sandbox. Before, javac reported `file should be on source path, or on patch path for module` for every source file.
-JavaBuilder sets the source path to the directory of module-info.java. javac resolves symlinks before
-it checks that each source file is below that directory, and in a sandbox the source files are symlinks
-to files outside of it. Count the source files that Bazel passes as part of the source path.
-Drop this patch when rules_java ships a java_tools release with the fix.
+Upstream: bazelbuild/bazel#34171
+Why: JavaBuilder set the source path to the directory of `module-info.java`, and javac resolves symlinks and rejects each source outside of it. So a module with generated sources, or any module in a sandbox, failed with `file should be on source path, or on patch path for module`.
 --- a/file/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java
 +++ b/file/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java
-@@ -15,6 +15,7 @@
+@@ -15,7 +15,6 @@
  package com.google.devtools.build.buildjar.javac;
  
  import static com.google.common.collect.ImmutableList.toImmutableList;
-+import static com.google.common.collect.ImmutableSet.toImmutableSet;
- import static com.google.common.collect.Iterables.getOnlyElement;
+-import static com.google.common.collect.Iterables.getOnlyElement;
  import static com.google.common.collect.MoreCollectors.toOptional;
  import static java.nio.charset.StandardCharsets.UTF_8;
-@@ -24,6 +25,7 @@
- import com.google.common.annotations.VisibleForTesting;
- import com.google.common.collect.ImmutableList;
- import com.google.common.collect.ImmutableSet;
-+import com.google.common.collect.Streams;
- import com.google.devtools.build.buildjar.InvalidCommandLineException;
- import com.google.devtools.build.buildjar.javac.BlazeJavacResult.Status;
- import com.google.devtools.build.buildjar.javac.CancelCompilerPlugin.CancelRequestException;
-@@ -56,6 +58,7 @@
- import java.util.regex.Pattern;
- import javax.tools.Diagnostic;
- import javax.tools.DiagnosticListener;
-+import javax.tools.FileObject;
- import javax.tools.StandardLocation;
- 
- /**
-@@ -128,7 +131,8 @@
-     Options options = Options.instance(context);
-     options.put("-Xlint:path", "path");
- 
--    try (ClassloaderMaskingFileManager fileManager = new ClassloaderMaskingFileManager(context)) {
-+    try (ClassloaderMaskingFileManager fileManager =
-+        new ClassloaderMaskingFileManager(context, arguments.sourceFiles())) {
- 
-       setLocations(fileManager, arguments);
- 
-@@ -354,8 +358,25 @@
-   @Trusted
-   private static class ClassloaderMaskingFileManager extends JavacFileManager {
- 
--    public ClassloaderMaskingFileManager(Context context) {
-+    private final ImmutableSet<Path> sourceFiles;
-+
-+    public ClassloaderMaskingFileManager(Context context, ImmutableList<Path> sourceFiles) {
-       super(context, true, UTF_8);
-+      this.sourceFiles =
-+          Streams.stream(getJavaFileObjectsFromPaths(sourceFiles))
-+              .map(this::asPath)
-+              .collect(toImmutableSet());
-+    }
-+
-+    /**
-+     * Counts each source file of the compilation as part of the source path. javac compares real
-+     * paths, so in a sandbox, where a source file is a symlink to a file outside of the source path,
-+     * it rejects every source file of a module.
-+     */
-+    @Override
-+    public boolean contains(Location location, FileObject file) throws IOException {
-+      return (location == StandardLocation.SOURCE_PATH && sourceFiles.contains(asPath(file)))
-+          || super.contains(location, file);
+ import static java.util.Comparator.comparing;
+@@ -292,6 +291,11 @@
      }
+   }
  
-     @Override
++  private static boolean hasModuleInfo(BlazeJavacArguments arguments) {
++    return arguments.sourceFiles().stream()
++        .anyMatch(f -> f.getFileName().toString().equals("module-info.java"));
++  }
++
+   private static void setLocations(JavacFileManager fileManager, BlazeJavacArguments arguments) {
+     try {
+       fileManager.setLocationFromPaths(StandardLocation.CLASS_PATH, arguments.classPath());
+@@ -306,20 +310,10 @@
+             ImmutableList.of(arguments.nativeHeaderOutput()));
+       }
+ 
+-      ImmutableList<Path> sourcePath = arguments.sourcePath();
+-      if (sourcePath.isEmpty()) {
+-        // javac expects a module-info-relative source path to be set when compiling modules,
+-        // otherwise it reports an error:
+-        // "file should be on source path, or on patch path for module"
+-        ImmutableList<Path> moduleInfos =
+-            arguments.sourceFiles().stream()
+-                .filter(f -> f.getFileName().toString().equals("module-info.java"))
+-                .collect(toImmutableList());
+-        if (moduleInfos.size() == 1) {
+-          sourcePath = ImmutableList.of(getOnlyElement(moduleInfos).toAbsolutePath().getParent());
+-        }
++      // With a source path, even an empty one, javac rejects the sources of a module outside of it.
++      if (!arguments.sourcePath().isEmpty() || !hasModuleInfo(arguments)) {
++        fileManager.setLocationFromPaths(StandardLocation.SOURCE_PATH, arguments.sourcePath());
+       }
+-      fileManager.setLocationFromPaths(StandardLocation.SOURCE_PATH, sourcePath);
+ 
+       Path system = arguments.system();
+       if (system != null) {

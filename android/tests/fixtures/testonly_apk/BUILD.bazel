@@ -14,6 +14,7 @@ cc_library(
     name = "app_jni",
     testonly = True,
     srcs = ["activity.c"],
+    hdrs = ["activity.h"],
     alwayslink = True,
 )
 

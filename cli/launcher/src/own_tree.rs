@@ -3,7 +3,6 @@ use std::env::{current_dir, set_current_dir};
 use std::ffi::OsString;
 use std::fs::{self, DirBuilder};
 use std::io;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use dx_path_resolve::Resolver;
@@ -11,6 +10,20 @@ use dx_path_resolve::Resolver;
 pub(crate) struct OwnTree {
     pub env: Vec<(String, OsString)>,
     pub resolver: Resolver,
+}
+
+#[cfg(unix)]
+pub(crate) fn symlink(original: &Path, at: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(original, at)
+}
+
+#[cfg(windows)]
+pub(crate) fn symlink(original: &Path, at: &Path) -> io::Result<()> {
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+    if original.is_dir() {
+        return symlink_dir(original, at);
+    }
+    symlink_file(original, at)
 }
 
 fn is_script(path: &Path) -> bool {
@@ -32,7 +45,7 @@ fn mirror(from: &Path, to: &Path, copies: &HashSet<PathBuf>) -> io::Result<()> {
             let linked = fs::read_link(&source)
                 .ok()
                 .filter(|link| link.is_absolute());
-            symlink(linked.unwrap_or(source), &target)?;
+            symlink(&linked.unwrap_or(source), &target)?;
         }
     }
     Ok(())

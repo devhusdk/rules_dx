@@ -170,6 +170,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 
 func generateSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	reportManifest(args, rep)
+	if isSnippetFolder(args) {
+		return generateSnippets(args, kinds, rep)
+	}
 	args, _, joined := targetFolders.Join(args, kinds, languageName, rep)
 	if !joined {
 		return language.GenerateResult{}

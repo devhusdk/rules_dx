@@ -40,8 +40,8 @@ pub use fakes::{
 };
 pub use files::{
     Staged, cached_tree, canonical_tempdir, copy_executable, copy_test_logs, empty_git_repo,
-    executable_script, path_text, pinned_dir, read, read_bytes, read_json, shadow_tree,
-    shell_script, write, write_at, write_json,
+    executable_script, path_text, pinned_dir, read, read_bytes, read_if_present, read_json,
+    shadow_tree, shell_script, write, write_at, write_json,
 };
 pub use fork::{ForkGuard, for_each_parallel, forking, holding, serial, spawning};
 pub use jvm::{JvmBatch, JvmRun, JvmTool};

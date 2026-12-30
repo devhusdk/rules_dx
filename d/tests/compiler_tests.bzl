@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
-load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
+load("//d/private:kwargs.bzl", "D_COMPATIBLE_WITH")
 load("//d/private/toolchain:archives.bzl", "COMPILER_DIR")
 
 visibility("private")

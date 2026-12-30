@@ -225,6 +225,17 @@ pub fn read(path: &Path) -> String {
 #[must_use]
 #[track_caller]
 #[inline]
+pub fn read_if_present(path: &Path) -> Option<String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => panic!("read {}: {error}", path.display()),
+    }
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
 pub fn read_bytes(path: &Path) -> Vec<u8> {
     fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }

@@ -383,7 +383,9 @@ fn cases() -> Vec<(&'static str, Invocation)> {
                 Path::new("/scratch/dx-detekt-default/detekt.yml"),
                 None,
                 Path::new("/scratch/.dx-detekt/report.xml"),
-            ),
+                &[],
+            )
+            .expect("detekt"),
         ),
         (
             "detekt with a baseline",
@@ -393,7 +395,9 @@ fn cases() -> Vec<(&'static str, Invocation)> {
                 Path::new("/scratch/detekt.yml"),
                 Some(Path::new("/scratch/detekt-baseline.xml")),
                 Path::new("/scratch/.dx-detekt/report.xml"),
-            ),
+                &[Path::new("/scratch/dx-detekt/aux/0-a.jar")],
+            )
+            .expect("detekt"),
         ),
         ("clang-format check", clang_format_check(bin, &[c], None)),
         (
@@ -1343,6 +1347,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "/scratch/detekt.yml",
                 "--baseline",
                 "/scratch/detekt-baseline.xml",
+                "--classpath",
+                "/scratch/dx-detekt/aux/0-a.jar",
                 "--report",
                 "xml:/scratch/.dx-detekt/report.xml",
                 "--input",

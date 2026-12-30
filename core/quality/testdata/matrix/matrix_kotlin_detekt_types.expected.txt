@@ -1,0 +1,10 @@
+producer //core/quality/testdata:matrix_kotlin_detekt_types
+capability LINT
+stages 1
+stage detekt classes=kotlin sources=matrix/detekttypes/Types.kt
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING detekt CanBeNonNullable matrix/detekttypes/Types.kt 52 52 fixable=false "The nullable parameter 'value' can be made non-nullable."
+initial WARNING detekt UnsafeCallOnNullableType matrix/detekttypes/Types.kt 75 75 fixable=false "Calling !! on a nullable type will throw a NullPointerException at runtime in case the value is null. It should be avoided."
+replacements 0

@@ -1,7 +1,8 @@
 """Kotlin real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
-load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook")
+load("@rules_java//java/common:java_info.bzl", "JavaInfo")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook", "jvm_classpath")
 load(":kotlinc_check.bzl", "KotlincCheckInfo", "kotlinc_check_aspect")
 
 visibility(["//core/quality/testdata", "//kotlin/tests", "//tools/testing/conformance"])
@@ -33,9 +34,16 @@ SHARD_SPECS = {
     },
 }
 
-HOOK_ORDER = ["kotlinc"]
+def _detekt_hook(target, _ctx, _resolved, _capability, _what, _shared):
+    if JavaInfo not in target:
+        return real_context()
+    owned = [output.compile_jar for output in target[JavaInfo].java_outputs if output.compile_jar != None]
+    return real_context(classpath = jvm_classpath(target[JavaInfo], owned))
+
+HOOK_ORDER = ["detekt", "kotlinc"]
 
 HOOKS = {
+    "detekt": _detekt_hook,
     "kotlinc": jvm_check_hook("kotlinc", KotlincCheckInfo),
 }
 

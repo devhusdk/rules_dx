@@ -63,8 +63,8 @@ def _write_pubspec_stub(ctx, output, stub):
         lines.add_joined(stub.own_name_first, join_with = "\n", format_each = "  %s: any", format_joined = "dependencies:\n#%s")
     ctx.actions.write(output, lines)
 
-def _dart_context(target, ctx, what, capability, config_packages = []):
-    """Writes the package config that gives each Dart file the language version Dart itself would use, and returns it with the packages it lists."""
+def _dart_context(target, ctx, what, capability, checked, config_packages):
+    """Writes the package config that gives each Dart file the language version Dart itself would use, and the stub pubspecs of the checked paths, and returns them with the packages the config lists."""
     info = _dart_info(target, what)
     mode = DART_FORMAT if capability == "format" else DART_ANALYZE
     packages = info.transitive_packages.to_list()
@@ -78,7 +78,7 @@ def _dart_context(target, ctx, what, capability, config_packages = []):
     ctx.actions.write(output = options, content = "")
     stubs = []
     if mode == DART_ANALYZE:
-        for index, stub in enumerate(dart_pubspec_stubs(packages)):
+        for index, stub in enumerate(dart_pubspec_stubs(packages, checked)):
             output = ctx.actions.declare_file("%s-dart-pubspec-%s-%d.yaml" % (target.label.name, capability, index))
             _write_pubspec_stub(ctx, output, stub)
             stubs.append((stub.path, output))
@@ -115,7 +115,7 @@ def _dart_summaries(ctx, info):
         files = depset([summaries.sdk or analyzer.sdk_summary], transitive = [summaries.deps], order = "preorder"),
     )
 
-def _dart_hook(target, ctx, _resolved, capability, what, _shared):
+def _dart_hook(target, ctx, resolved, capability, what, _shared):
     config_packages = []
     config_files = []
     if capability != "format":
@@ -124,7 +124,8 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
             config_packages.extend(dart_config[DartConfigInfo].packages.to_list())
             config_files.extend(dart_config[DartConfigInfo].srcs.to_list())
             config_files.extend(dart_config[DartConfigInfo].resources.to_list())
-    (packages, package_config, dart_options, stubs) = _dart_context(target, ctx, what, capability, config_packages)
+    checked = [path for resolved_stage in resolved if resolved_stage["tool"] == "dart" for path in resolved_stage["sources"]]
+    (packages, package_config, dart_options, stubs) = _dart_context(target, ctx, what, capability, checked, config_packages)
 
     pairs = []
     resolve_lists = []

@@ -59,10 +59,20 @@ def dart_package_entry(pkg):
         entry["languageVersion"] = version
     return json.encode(entry)
 
-def dart_pubspec_stubs(packages):
-    """Returns one stub pubspec per in-repo package root, sorted by root: its path, the lines before its dependencies and every package name with its own first, or None if it is the only package."""
+def _ancestor_dirs(paths):
+    """Returns the set of directories that hold one of the paths at any depth, with "" for the workspace root."""
+    ancestors = {"": True}
+    for directory in {path.rpartition("/")[0]: True for path in paths}:
+        parts = directory.split("/")
+        for depth in range(len(parts)):
+            ancestors["/".join(parts[:depth + 1])] = True
+    return ancestors
+
+def dart_pubspec_stubs(packages, checked):
+    """Returns one stub pubspec per in-repo package root above a checked path, because the analyzer reads the pubspec of no other package, sorted by root: its path, the lines before its dependencies and every package name with its own first, or None if it is the only package."""
     versions = {}
     chosen = {}
+    ancestors = _ancestor_dirs(checked)
     for pkg in packages:
         name = pkg.package_name
         if not name:
@@ -70,7 +80,7 @@ def dart_pubspec_stubs(packages):
         version = getattr(pkg, "language_version", "")
         if version and name not in versions:
             versions[name] = version
-        if not _is_external(pkg.package_root) and name <= chosen.get(pkg.package_root, name):
+        if pkg.package_root in ancestors and name <= chosen.get(pkg.package_root, name):
             chosen[pkg.package_root] = name
     names = sorted({pkg.package_name: True for pkg in packages if pkg.package_name})
     shared = depset(names)

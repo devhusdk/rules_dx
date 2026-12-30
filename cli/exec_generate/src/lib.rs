@@ -1,6 +1,5 @@
 extern crate alloc;
 
-mod host_inputs;
 mod lock_stamp;
 mod locks;
 mod targets;
@@ -255,7 +254,11 @@ fn run_generate_request(
         .as_ref()
         .and_then(SourceStamp::read)
         .and_then(|body| recorded_run(&body))
-        .filter(|run| run.host.iter().all(|input| host_inputs::holds(input)));
+        .filter(|run| {
+            run.host
+                .iter()
+                .all(|input| dx_source_stamp::host_inputs::holds(input))
+        });
     let unchanged = recorded.is_some();
     let committed_lock = if apply || unchanged {
         None
@@ -438,7 +441,7 @@ fn recorded_host_inputs(request: &GenerateRequest, env: &Env<'_>) -> Option<BTre
     }
     .output_base()
     .ok()?;
-    host_inputs::recorded(env.workspace, Path::new(&output_base)).ok()
+    dx_source_stamp::host_inputs::recorded(env.workspace, Path::new(&output_base)).ok()
 }
 
 fn clean_body(

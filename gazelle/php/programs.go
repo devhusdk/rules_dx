@@ -66,7 +66,7 @@ func (p packageSources) planPrograms(args language.GenerateArgs, kinds map[strin
 		}
 		programs = append(programs, common.Program{Source: src, Binary: common.BinaryName(target), Srcs: []string{src}})
 	}
-	if libName, err := common.PackageTargetName(args); err == nil {
+	if libName, err := common.PackageLibraryName(args, languageName, kinds); err == nil {
 		args = common.WithoutRules(args, func(r *rule.Rule) bool {
 			return r.Kind() == LibraryKind && (r.Name() == libName || r.Name() == libName+supportSuffix)
 		})

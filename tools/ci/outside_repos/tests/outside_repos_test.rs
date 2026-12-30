@@ -167,7 +167,11 @@ mod tests {
         ] {
             let mut fixture = fixture(name, script);
             fixture.runner.android_home = sdk.map(Into::into);
-            assert_eq!(report_of(&fixture)["repos"][0]["passed"], json!(true), "{name}");
+            assert_eq!(
+                report_of(&fixture)["repos"][0]["passed"],
+                json!(true),
+                "{name}"
+            );
         }
     }
 

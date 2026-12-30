@@ -35,6 +35,8 @@ const BinaryKind = "cc_binary"
 
 const BenchKind = "cc_bench"
 
+const CudaBenchKind = "cuda_bench"
+
 const QtBinaryKind = "qt_cc_binary"
 
 const QtModuleKind = "qt_qml_module"

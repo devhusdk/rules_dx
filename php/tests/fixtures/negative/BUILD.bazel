@@ -35,6 +35,24 @@ php_library(
 )
 
 php_binary(
+    name = "ini_with_line_break",
+    testonly = True,
+    ini = {"display_errors": "1\nerror_log=x"},
+    main = "Answer.php",
+    tags = [
+        "manual",
+        "negative-fixture",
+        "no-typecheck",
+    ],
+)
+
+failure_test(
+    name = "ini_with_a_line_break_fails_test",
+    expected_failure_substring = "cannot hold a line break or tab",
+    target = ":ini_with_line_break",
+)
+
+php_binary(
     name = "undeclared_dep",
     testonly = True,
     main = "Dependent.php",

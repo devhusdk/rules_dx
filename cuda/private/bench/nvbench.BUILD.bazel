@@ -1,0 +1,136 @@
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cuda//cuda:defs.bzl", "cuda_library")
+
+_ARCHS = ["compute_75"]
+
+_COPTS = select({
+    "@platforms//os:windows": [
+        "/std:c++17",
+        "/Zc:preprocessor",
+    ],
+    "//conditions:default": ["-std=c++17"],
+})
+
+_NVCC_COPTS = select({
+    "@platforms//os:windows": [
+        "-std=c++17",
+        "-Xcompiler=/Zc:preprocessor",
+    ],
+    "//conditions:default": ["-std=c++17"],
+})
+
+_FEATURES = ["nvcc_relative_source_path"] + select({
+    "@rules_dx//cc:gcc_selected": [],
+    "//conditions:default": ["nvcc_allow_unsupported_compiler"],
+})
+
+_DEPS = [
+    "@fmt//:fmt",
+    "@nlohmann_json//:json",
+    "@cuda//:profiler_api",
+    "@rules_cuda//cuda:runtime",
+]
+
+expand_template(
+    name = "config",
+    out = "nvbench/config.cuh",
+    substitutions = {
+        "#cmakedefine NVBENCH_HAS_NVML": "",
+        "#cmakedefine NVBENCH_HAS_CUPTI": "",
+    },
+    template = "nvbench/config.cuh.in",
+)
+
+genrule(
+    name = "version",
+    outs = ["nvbench/detail/version.cuh"],
+    cmd = "printf '#pragma once\\n#define NVBENCH_VERSION_MAJOR 0\\n#define NVBENCH_VERSION_MINOR 1\\n#define NVBENCH_VERSION_PATCH 0\\n' > $@",
+)
+
+genrule(
+    name = "git_revision",
+    outs = ["nvbench/detail/git_revision.cuh"],
+    cmd = "printf '#pragma once\\n#define NVBENCH_GIT_BRANCH \"main\"\\n#define NVBENCH_GIT_SHA1 \"{version}\"\\n#define NVBENCH_GIT_VERSION \"0.1.0\"\\n' > $@",
+)
+
+[
+    genrule(
+        name = text,
+        srcs = ["docs/%s.md" % text],
+        outs = ["nvbench/internal/%s.cuh" % text],
+        cmd = "{ printf '#include <string>\\nconst std::string %s_text = R\"expected(' && cat $< && printf ')expected\";\\n'; } > $@" % text,
+    )
+    for text in [
+        "cli_help",
+        "cli_help_axis",
+    ]
+]
+
+_HEADERS = glob(["nvbench/**/*.cuh"]) + [
+    ":cli_help",
+    ":cli_help_axis",
+    ":config",
+    ":git_revision",
+    ":version",
+]
+
+cc_library(
+    name = "host",
+    srcs = glob(
+        ["nvbench/**/*.cxx"],
+        exclude = [
+            "nvbench/cupti_profiler*.cxx",
+            "nvbench/json_printer.cxx",
+        ],
+    ),
+    hdrs = _HEADERS,
+    copts = _COPTS,
+    # Why: fmt asserts /utf-8 on MSVC and cudafe cannot evaluate that check, so nvbench's CMake turns it off too.
+    defines = select({
+        "@platforms//os:windows": ["FMT_UNICODE=0"],
+        "//conditions:default": [],
+    }),
+    includes = ["."],
+    deps = _DEPS,
+)
+
+cuda_library(
+    name = "nvbench",
+    srcs = glob(
+        ["nvbench/**/*.cu"],
+        exclude = [
+            "nvbench/detail/measure_cupti.cu",
+            "nvbench/main.cu",
+        ],
+    ),
+    hdrs = _HEADERS,
+    archs = _ARCHS,
+    copts = _NVCC_COPTS,
+    features = _FEATURES,
+    includes = ["."],
+    visibility = ["//visibility:public"],
+    deps = _DEPS + [":host"],
+)
+
+cuda_library(
+    name = "main_object",
+    srcs = ["nvbench/main.cu"],
+    archs = _ARCHS,
+    copts = _NVCC_COPTS,
+    features = _FEATURES,
+    deps = [":nvbench"],
+)
+
+cc_library(
+    name = "main",
+    linkopts = select({
+        "@platforms//os:windows": ["/INCLUDE:main"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [
+        ":main_object",
+        ":nvbench",
+    ],
+)

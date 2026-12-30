@@ -10,6 +10,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     visibility = [
         "//cc/private/bench:__pkg__",
+        "//cuda/private/bench:__pkg__",
         "//go/private/bench:__pkg__",
         "//haskell/private/bench:__pkg__",
         "//rego/private/launcher:__pkg__",

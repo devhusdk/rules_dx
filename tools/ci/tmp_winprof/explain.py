@@ -86,9 +86,9 @@ run("git", "init", "-q")
 run("git", "add", "-A")
 run("git", "-c", "user.name=ci", "-c", "user.email=ci@example.invalid", "commit", "-qm", "base")
 run(dx, "generate", "--apply")
-run(dx, "check", "//ts/...")
+run(dx, "check", "//...")
 rc.write_text(base + "test --build_event_json_file=%s\n" % bep.as_posix())
-run(dx, "check", "//ts/...")
+run(dx, "check", "//...")
 expanded = []
 options = []
 for line in bep.read_text(errors="replace").splitlines():

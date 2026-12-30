@@ -156,7 +156,7 @@ mod tests {
     fn home(root: &Path, user: &str) -> String {
         let name = user.split(':').next().unwrap_or_default();
         let name = if name.is_empty() { "0" } else { name };
-        let users = fs::read_to_string(inside(root, "etc/passwd")).unwrap_or_default();
+        let users = dx_testing::read_if_present(&inside(root, "etc/passwd")).unwrap_or_default();
         users
             .lines()
             .map(|line| line.split(':').collect::<Vec<_>>())

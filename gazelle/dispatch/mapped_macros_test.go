@@ -90,6 +90,22 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		"p/c/a.cc":      "#include \"q/q.h\"\n",
 		"q/q.h":         "",
 	}
+	kept := func(content, kind string) string {
+		return strings.Replace(content, "\n"+kind+"(\n", "\n# keep\n"+kind+"(\n", 1)
+	}
+	other := func(name string) string {
+		return "\n" + name + "(\n    name = \"other\",\n    hdrs = [\"b.h\"],\n)\n"
+	}
+	malformed := func(file string) string {
+		return "dx cannot use the label " + file + "; write it as //folder:file.bzl"
+	}
+	var badLabels []step
+	for _, file := range []string{"p:defs.bzl", "/p:defs.bzl", "sub//p:defs.bzl", "@a!b//p:defs.bzl", "//p:defs", "//p", "//p/:defs.bzl", "//p:../p/defs.bzl", "//p:a:b.bzl", "//p:a\\b.bzl", "//p:é.bzl"} {
+		badLabels = append(badLabels, step{
+			write:   files{app: mapKind("cc_library", "lax", file)},
+			failure: "# gazelle:map_kind cc_library lax " + file + " applies to //p/c, but " + malformed(file),
+		})
+	}
 	for _, tc := range []struct {
 		name  string
 		steps []step
@@ -121,7 +137,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				{
 					remove:  []string{"p/c/defs.bzl"},
 					want:    files{app: target("//p/c:defs.bzl", "laxer")},
-					notices: []string{"p/c/BUILD.bazel loads laxer from //p/c:defs.bzl, but p/c/defs.bzl does not exist; create it, or correct the label"},
+					notices: []string{"p/c/BUILD.bazel loads //p/c:defs.bzl, but p/c/defs.bzl does not exist; create it, or correct the label"},
 				},
 				{
 					write: files{app: strings.ReplaceAll(target("", "cc_library"), "load(\"\", \"cc_library\")\n\n", "")},
@@ -173,17 +189,17 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				{
 					write:   files{app: strings.Replace(strings.Replace(target("//p/c:gone.bzl", "lax"), "\"lax\"", "\"OPTS\", \"lax\"", 1), "[\"-Wall\"]", "OPTS", 1)},
 					want:    files{app: strings.Replace(strings.Replace(target("//p:defs.bzl", "lax"), "\n", "\nload(\"//p/c:gone.bzl\", \"OPTS\")\n", 1), "[\"-Wall\"]", "OPTS", 1)},
-					notices: []string{"p/c/BUILD.bazel loads OPTS from //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
+					notices: []string{"p/c/BUILD.bazel loads //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
 				},
 				{
 					write:   files{app: strings.Replace(target("//p/c:gone.bzl", "mine"), "\"mine\"", "mine = \"lax\"", 1)},
 					want:    files{app: strings.Replace(target("//p/c:gone.bzl", "mine"), "\"mine\"", "mine = \"lax\"", 1)},
-					notices: []string{"p/c/BUILD.bazel loads mine from //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
+					notices: []string{"p/c/BUILD.bazel loads //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
 				},
 				{
 					write:   files{app: target("//p/c:gone.bzl", "mine")},
 					want:    files{app: target("//p/c:gone.bzl", "mine")},
-					notices: []string{"p/c/BUILD.bazel loads mine from //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
+					notices: []string{"p/c/BUILD.bazel loads //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
 				},
 				{
 					write: files{"p/fixture/BUILD.bazel": "load(\"//p:gone.bzl\", \"fixture\")\n\nfixture(name = \"broken\")\n", app: strings.ReplaceAll(target("", "cc_library"), "load(\"\", \"cc_library\")\n\n", "")},
@@ -191,7 +207,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 						"p/fixture/BUILD.bazel": "load(\"//p:gone.bzl\", \"fixture\")\n\nfixture(name = \"broken\")\n",
 						app:                     target("//p:defs.bzl", "lax"),
 					},
-					notices: []string{"p/fixture/BUILD.bazel loads fixture from //p:gone.bzl, but p/gone.bzl does not exist; create it, or correct the label"},
+					notices: []string{"p/fixture/BUILD.bazel loads //p:gone.bzl, but p/gone.bzl does not exist; create it, or correct the label"},
 				},
 				{
 					remove: []string{"p/fixture/BUILD.bazel"},
@@ -213,7 +229,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				{
 					write:   files{app: mapKind("cc_library", "laxer", "//p/c:gone.bzl") + target("//p/c:gone.bzl", "laxer")},
 					want:    files{app: mapKind("cc_library", "laxer", "//p/c:gone.bzl") + target("//p/c:gone.bzl", "laxer")},
-					notices: []string{"p/c/BUILD.bazel loads laxer from //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
+					notices: []string{"p/c/BUILD.bazel loads //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
 				},
 				{
 					write: files{app: mapKind("cc_library", "laxer", "@other//p:gone.bzl") + target("//p:defs.bzl", "lax")},
@@ -475,8 +491,70 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 			steps: []step{{
 				write:   files{app: target("//p/c:a:b.bzl", "lax")},
 				want:    files{app: target("//p/c:a:b.bzl", "lax")},
-				notices: []string{"//p/c:own: lax from //p/c:a:b.bzl stays, but # gazelle:map_kind gives this folder lax from //p:defs.bzl; to use that, change the target and its load"},
+				notices: []string{"p/c/BUILD.bazel loads //p/c:a:b.bzl, but " + malformed("//p/c:a:b.bzl")},
 			}},
+		},
+		{
+			name: "a mapping to a label that Bazel cannot load",
+			steps: append(badLabels,
+				step{
+					write:   files{app: mapKind("cc_library", "lax", "p:defs.bzl") + target("//p:defs.bzl", "lax")},
+					failure: "# gazelle:map_kind cc_library lax p:defs.bzl applies to //p/c, but " + malformed("p:defs.bzl"),
+				},
+				step{
+					write:   files{app: mapKind("cc_library", "lax", "//p/:defs.bzl") + "load(\"//p:defs.bzl\", \"OPTS\")\n\nprint(OPTS)\n"},
+					failure: "# gazelle:map_kind cc_library lax //p/:defs.bzl applies to //p/c, but " + malformed("//p/:defs.bzl"),
+				},
+				step{
+					write:   files{app: mapKind("cc_library", "lax", "p:defs.bzl") + target("p:defs.bzl", "lax")},
+					want:    files{app: mapKind("cc_library", "lax", "p:defs.bzl") + target("p:defs.bzl", "lax")},
+					notices: []string{"p/c/BUILD.bazel loads p:defs.bzl, but " + malformed("p:defs.bzl")},
+				},
+				step{
+					write: files{"p/c/defs.bzl": macro("lax"), app: mapKind("cc_library", "lax", "defs.bzl") + target("//p:defs.bzl", "lax")},
+					want:  files{app: mapKind("cc_library", "lax", "defs.bzl") + target("defs.bzl", "lax")},
+				},
+				step{
+					write: files{"p/defs.scl": macro("lax"), app: mapKind("cc_library", "lax", "//p:defs.scl") + target("//p:defs.bzl", "lax")},
+					want:  files{app: mapKind("cc_library", "lax", "//p:defs.scl") + target("//p:defs.scl", "lax")},
+				},
+			),
+		},
+		{
+			name: "two loads of one missing file",
+			steps: []step{{
+				write:   files{app: "load(\"//p/c:gone.bzl\", \"mine\")\nload(\"//p/c:gone.bzl\", \"yours\")\n\nmine(name = \"own\")\n\nyours(name = \"other\")\n"},
+				remove:  []string{"p/c/a.cc"},
+				notices: []string{"p/c/BUILD.bazel loads //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
+			}},
+		},
+		{
+			name: "a target marked keep",
+			steps: []step{
+				{
+					write: files{"p/c/defs.bzl": macro("laxer"), app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + kept(target("//p:defs.bzl", "lax"), "lax")},
+					want:  files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + kept(target("//p:defs.bzl", "lax"), "lax")},
+				},
+				{
+					write: files{"p/c/b.h": "", app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + kept(target("//p:defs.bzl", "lax"), "lax") + other("lax")},
+					want:  files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + "load(\"//p:defs.bzl\", \"lax\")\n" + strings.Replace(kept(target("//p/c:defs.bzl", "laxer"), "laxer"), "\nlaxer(", "\nlax(", 1) + other("laxer")},
+				},
+				{
+					write: files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + kept(strings.Replace(target("//p:defs.bzl", "lax"), "\nlax(\n", "\nmaybe(\n    lax,\n", 1), "maybe")},
+					want:  files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + kept(strings.Replace(target("//p:defs.bzl", "lax"), "\nlax(\n", "\nmaybe(\n    lax,\n", 1), "maybe")},
+				},
+				{
+					write:   files{"n/BUILD.bazel": "", "n/x.bzl": macro("lax"), app: mapKind("cc_library", "lax", "//n:x.bzl") + kept(target("//p:defs.bzl", "lax"), "lax") + other("lax")},
+					want:    files{app: mapKind("cc_library", "lax", "//n:x.bzl") + kept(target("//p:defs.bzl", "lax"), "lax") + other("lax")},
+					notices: []string{"//p/c:other: lax from //p:defs.bzl stays, but # gazelle:map_kind gives this folder lax from //n:x.bzl; to use that, change the target and its load"},
+				},
+				{
+					write:   files{app: kept(target("//p/c:gone.bzl", "lax"), "lax")},
+					remove:  []string{"p/c/b.h"},
+					want:    files{app: kept(target("//p/c:gone.bzl", "lax"), "lax")},
+					notices: []string{"p/c/BUILD.bazel loads //p/c:gone.bzl, but p/c/gone.bzl does not exist; create it, or correct the label"},
+				},
+			},
 		},
 		{
 			name: "a dead load where no mapping applies",

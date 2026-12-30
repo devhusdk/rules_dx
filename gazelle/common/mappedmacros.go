@@ -49,7 +49,16 @@ func inheritMappedMacros(c *config.Config, f *rule.File) []mappedMacro {
 	return seen
 }
 
+func validLoad(load string) bool {
+	file, err := label.Parse(load)
+	clean := path.Clean("/"+file.Pkg) == "/"+file.Pkg && path.Clean("/"+file.Name) == "/"+file.Name
+	return err == nil && clean && slices.Contains([]string{".bzl", ".scl"}, path.Ext(file.Name))
+}
+
 func macroFiles(c *config.Config, pkg, load string) []label.Label {
+	if !validLoad(load) {
+		return []label.Label{{Name: load, Relative: true}}
+	}
 	var files []label.Label
 	for root := range Ancestors(pkg) {
 		repo := ""
@@ -86,6 +95,9 @@ func missingMacro(c *config.Config, file label.Label) bool {
 }
 
 func macroProblem(c *config.Config, pkg, load string) string {
+	if !validLoad(load) {
+		return "dx cannot use the label " + load + "; write it as //folder:file.bzl"
+	}
 	problem := func(file label.Label) string {
 		name := path.Join(file.Pkg, file.Name)
 		if file.Repo != "" || file.Relative {
@@ -122,6 +134,10 @@ func (m loadedMacro) is(c *config.Config, f *rule.File, to config.MappedKind) bo
 }
 
 func (m loadedMacro) usedBy(r *rule.Rule) bool {
+	return !r.ShouldKeep() && m.namedBy(r)
+}
+
+func (m loadedMacro) namedBy(r *rule.Rule) bool {
 	return r.Kind() == m.name || m.firstArg(r) != nil
 }
 
@@ -187,8 +203,9 @@ func FollowMappedMacros(c *config.Config, f *rule.File) {
 }
 
 func (m loadedMacro) taken(c *config.Config, f *rule.File, to config.MappedKind) bool {
+	kept := slices.ContainsFunc(f.Rules, func(r *rule.Rule) bool { return r.ShouldKeep() && m.namedBy(r) })
 	return slices.ContainsFunc(f.Loads, func(load *rule.Load) bool {
-		return (load != m.load || m.name != to.KindName) && load.Has(to.KindName) && (load.Unalias(to.KindName) != to.KindName || macroFile(c, f.Pkg, load.Name()) != macroFile(c, f.Pkg, to.KindLoad))
+		return (load != m.load || m.name != to.KindName || kept) && load.Has(to.KindName) && (load.Unalias(to.KindName) != to.KindName || macroFile(c, f.Pkg, load.Name()) != macroFile(c, f.Pkg, to.KindLoad))
 	})
 }
 
@@ -196,10 +213,13 @@ func (m loadedMacro) replace(c *config.Config, f *rule.File, to config.MappedKin
 	old := *loadOf(f, m.load, m.name)
 	if m.name != to.KindName {
 		for _, r := range f.Rules {
+			if !m.usedBy(r) {
+				continue
+			}
 			if r.Kind() == m.name {
 				r.SetKind(to.KindName)
-			} else if ident := m.firstArg(r); ident != nil {
-				ident.Name = to.KindName
+			} else {
+				m.firstArg(r).Name = to.KindName
 			}
 		}
 		f.Sync()
@@ -325,7 +345,7 @@ func noticeLoad(c *config.Config, f *rule.File, load *rule.Load) {
 		depNotices.add(BuildNotice{Path: fileBuildPath(f), Message: fmt.Sprintf(format, args...)})
 	}
 	if problem := macroProblem(c, f.Pkg, load.Name()); problem != "" {
-		notice("%s loads %s from %s, but %s", fileBuildPath(f), strings.Join(load.Symbols(), ", "), load.Name(), problem)
+		notice("%s loads %s, but %s", fileBuildPath(f), load.Name(), problem)
 		return
 	}
 	seen := As[[]mappedMacro](c.Exts[mappedMacrosKey])

@@ -387,9 +387,9 @@ Good to know:
 
 ### Macros in place of rules
 
-`# gazelle:map_kind cc_library my_cc_library //app:defs.bzl` makes dx write `my_cc_library` for `cc_library` in that directory and below. A line in a subdirectory replaces it there, and existing targets move to the nearest line. The run fails and writes nothing when dx would add a load of a `.bzl` file that Bazel cannot load: the file does not exist, or its folder has no `BUILD.bazel` or `BUILD` file.
+`# gazelle:map_kind cc_library my_cc_library //app:defs.bzl` makes dx write `my_cc_library` for `cc_library` in that directory and below. A line in a subdirectory replaces it there, and existing targets move to the nearest line. The run fails and writes nothing when dx would add a load of a `.bzl` file that Bazel cannot load: the label is malformed, the file does not exist, or its folder has no `BUILD.bazel` or `BUILD` file.
 
-When you remove a line and its `.bzl` file still exists, its targets keep the macro. Change them back yourself.
+When you remove a line, or change the macro name in it, its old targets keep the old macro while its `.bzl` file exists. Change them yourself.
 
 In these directories, dx prints a notice and goes on when your file already has a load of a `.bzl` file that Bazel cannot load.
 

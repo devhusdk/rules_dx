@@ -514,7 +514,7 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
     assert_eq!(
         read("DX_SCAFFOLD_MODULE").unwrap(),
         format!(
-            "# dx: yours; dx adds its missing lines\nmodule(name = \"myproj\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n",
+            "# dx: yours; dx adds its missing lines\nmodule(name = \"myproj\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\ndx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\ndx_licenses.accept(\n    ids = [\"visual-studio-build-tools\"],\n    terms_sha256 = {{\"visual-studio-build-tools\": \"3a6b4f656ef527d164dc7d0ba1410752c1d147f2c430c1f59ddc86cc16d3a64f\"}},\n)\n",
             release()
         )
     );

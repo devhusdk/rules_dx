@@ -10,9 +10,9 @@ use crate::{
     Drain, Finished, RootPath, Seeded, alive_lock_held, assert_alive_lock_released,
     assert_exit_code, assert_success, assert_valid_json, contains_bytes, copy_tree, expect_absent,
     expect_contains, fake_generate_bazel_path, for_each_parallel, parse_rootpaths, process_probe,
-    read, read_json, resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version,
-    run, runfiles_manifest, snapshot_diff, starlark_const, wait_armed, workflow_paths, write,
-    write_at, write_json,
+    read, read_json, resolve_runfiles, rlocation, rlocation_key, rules_dx_runfiles,
+    rules_dx_source, rules_dx_version, run, runfiles_manifest, snapshot_diff, starlark_const,
+    wait_armed, workflow_paths, write, write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;
@@ -410,6 +410,30 @@ fn fake_generate_bazel_path_places_the_three_tools() {
         let file = bin.join(host_filename(name));
         assert!(file.exists(), "{}", file.display());
     }
+}
+
+#[test]
+fn the_rules_dx_runfiles_are_the_tree_even_when_a_manifest_names_the_checkout() {
+    if let Some(dir) = child_dir() {
+        assert_eq!(rules_dx_runfiles(), Ok(dir.join("tree").join("_main")));
+        return;
+    }
+    let dir = dx_test_scratch::tempdir("dx-testing-tree-");
+    let checkout = write_at(dir.path(), "checkout/MODULE.bazel", "");
+    let _unused = write_at(dir.path(), "tree/_main/MODULE.bazel", "");
+    let manifest = write_at(
+        dir.path(),
+        "MANIFEST",
+        format!("_main/MODULE.bazel {}\n", checkout.display()),
+    );
+    in_child(
+        "tests::the_rules_dx_runfiles_are_the_tree_even_when_a_manifest_names_the_checkout",
+        dir.path(),
+        &[
+            ("RUNFILES_MANIFEST_FILE", &manifest),
+            ("RUNFILES_DIR", &dir.path().join("tree")),
+        ],
+    );
 }
 
 fn in_child(name: &str, dir: &Path, envs: &[(&str, &Path)]) {

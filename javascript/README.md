@@ -63,8 +63,10 @@ a file with Node.
 
 For Vitest browser mode, add `@vitest/browser-playwright` and `playwright` 1.66.1
 to `package.json` and set `browser = True` on the test. It runs in a headless
-Chromium that Bazel downloads. To keep another Playwright version, name your pnpm
-lock in `MODULE.bazel`:
+Chromium that Bazel downloads. `dx generate` sets `browser = True` when the
+Vitest config imports `@vitest/browser-playwright`. To keep another Playwright version, name your pnpm
+lock in `MODULE.bazel`. `dx generate --apply` adds these lines when the lock has
+Playwright:
 
 ```starlark
 playwright = use_extension("@rules_dx//typescript:extensions.bzl", "playwright")
@@ -378,6 +380,40 @@ PORT=4000 dx run //:site
 
 A module that downloads files while it builds, such as `@nuxt/fonts`, needs
 `tags = ["requires-network"]`.
+
+## Deno
+
+Put a `deno.json` or `deno.jsonc` in a folder that has no nearer `package.json`.
+The sources below it run with Deno, not Node.
+
+1. Write `deno.lock` with your own Deno, for example `deno install`.
+2. Declare the lock in `MODULE.bazel`. It downloads the `jsr:` and `https:`
+   modules by the checksums in the lock:
+
+   ```starlark
+   deno = use_extension("@rules_dx//javascript:extensions.bzl", "deno")
+   deno.lock(name = "deno_deps", lock = "//:deno.lock")
+   use_repo(deno, "deno_deps")
+   ```
+
+3. Generate, test and check:
+
+   ```sh
+   dx generate --apply
+   dx test //:all
+   dx check
+   ```
+
+`dx generate` writes a `deno_library` for the sources of each folder and a
+`deno_test` for each `*_test.*` and `*.test.*` file. `deno_config` holds
+`deno.json` and `deno.lock`, and the others get the import map from it.
+
+The build runs `deno check` on every `deno_library` and `deno_test`, so a type
+error fails it. Tests can't download modules. They get no Deno permissions, so
+add the flags a test needs, such as `args = ["--allow-read"]`, to its
+`deno_test`. `--test_filter` and `bazel coverage` work.
+
+`npm:` modules are not supported.
 
 ## Quality
 

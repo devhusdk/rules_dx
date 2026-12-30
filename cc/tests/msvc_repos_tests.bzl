@@ -74,7 +74,7 @@ def _checks():
         expect_equal(
             "unaccepted text",
             UNACCEPTED,
-            "dx_msvc: the Visual Studio Build Tools license (https://visualstudio.microsoft.com/license-terms/) is not accepted; add dx_licenses.accept(ids = [\"visual-studio-build-tools\"]) to the root MODULE.bazel",
+            "dx_msvc: the Visual Studio Build Tools license (https://visualstudio.microsoft.com/license-terms/) is not accepted; add dx_licenses.accept(ids = [\"visual-studio-build-tools\"]) to the root MODULE.bazel. Every Windows workspace needs it, because rules_dx's check tools are built with MSVC; dx init --apply --accept-license visual-studio-build-tools writes it",
         ),
         expect_contains("vcruntime notice carries the copyright line", vcruntime_notice(), "Copyright (c) Microsoft Corporation. All rights reserved."),
         expect_contains("vcruntime notice carries the license url", vcruntime_notice(), LICENSE_URL),

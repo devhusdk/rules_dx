@@ -118,6 +118,7 @@ starlark_library(
         "BUILD.bazel",
         "apple_platforms.bzl",
         "bindings.bzl",
+        "compile_env.bzl",
         "extensions.bzl",
         "gcc_files.bzl",
         "gcc_releases.bzl",

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
 )
 
 func TestParseSource(t *testing.T) {
@@ -43,5 +45,26 @@ func TestParseSource(t *testing.T) {
 				t.Errorf("parseSource = %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestParseSourceNotesBrokenSources(t *testing.T) {
+	for _, tc := range []struct {
+		content string
+		want    bool
+	}{
+		{"f(x) = [x' for x in \"$(g(\"(\"))\"]\nc = '('\n# (\n#= [ =#\n", false},
+		{"T{Int}(:(a[1]))\n", false},
+		{")]}\nusing A\n", true},
+		{"f(1]\n", true},
+		{"g(1\n", true},
+		{"x = \"open\n", true},
+		{"x = \"$(f(\"\n", true},
+		{"#= open\n", true},
+	} {
+		parseSource([]byte(tc.content))
+		if got := broken.Is([]byte(tc.content)); got != tc.want {
+			t.Errorf("%q noted as broken = %v, want %v", tc.content, got, tc.want)
+		}
 	}
 }

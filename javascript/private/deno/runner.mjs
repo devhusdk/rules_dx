@@ -79,10 +79,141 @@ async function cacheModule(cache, entry, content) {
 	await Deno.writeFile(file, bytes);
 }
 
-async function fillCache(cache, { index, files }) {
-	const entries = JSON.parse(await Deno.readTextFile(await locate(index)));
+const BLOCK = 512;
+const NAME_AT = 0;
+const NAME_END = 100;
+const MODE_AT = 100;
+const MODE_END = 108;
+const SIZE_AT = 124;
+const SIZE_END = 136;
+const TYPE_AT = 156;
+const MAGIC_AT = 257;
+const MAGIC_END = 263;
+const PREFIX_AT = 345;
+const PREFIX_END = 500;
+const OCTAL = 8;
+const EXECUTE_DIGIT = /[1357]/;
+const PERMISSION_DIGITS = 3;
+const EXECUTABLE = 0o755;
+const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
+const BASE32_CHUNK = /.{1,5}/g;
+const BASE32_BITS = 5;
+const BYTE_BITS = 8;
+
+function field(bytes, start, end) {
+	const part = bytes.subarray(start, end);
+	const nul = part.indexOf(0);
+	return new TextDecoder().decode(nul < 0 ? part : part.subarray(0, nul));
+}
+
+function paxPath(data) {
+	return new TextDecoder().decode(data).match(/^\d+ path=(.*)$/m)?.[1];
+}
+
+function ustarName(header) {
+	const name = field(header, NAME_AT, NAME_END);
+	const ustar = field(header, MAGIC_AT, MAGIC_END) === "ustar";
+	const prefix = ustar ? field(header, PREFIX_AT, PREFIX_END) : "";
+	return prefix ? `${prefix}/${name}` : name;
+}
+
+function isExecutable(header) {
+	const mode = field(header, MODE_AT, MODE_END).trim();
+	return EXECUTE_DIGIT.test(mode.slice(-PERMISSION_DIGITS));
+}
+
+function* tarFiles(bytes) {
+	let offset = 0;
+	let longName;
+	while (offset + BLOCK <= bytes.length && bytes[offset] !== 0) {
+		const header = bytes.subarray(offset, offset + BLOCK);
+		const length = field(header, SIZE_AT, SIZE_END).trim() || "0";
+		const size = Number.parseInt(length, OCTAL);
+		const data = bytes.subarray(offset + BLOCK, offset + BLOCK + size);
+		const type = String.fromCharCode(header[TYPE_AT]);
+		offset += BLOCK + Math.ceil(size / BLOCK) * BLOCK;
+		if (type === "x") {
+			longName = paxPath(data) ?? longName;
+		} else if (type === "L") {
+			longName = field(data, 0, data.length);
+		} else {
+			if (type === "0" || type === "\0") {
+				const name = longName ?? ustarName(header);
+				yield { name, executable: isExecutable(header), data };
+			}
+			longName = undefined;
+		}
+	}
+}
+
+async function unpack(archive, directory) {
+	const stream = new Blob([await Deno.readFile(archive)])
+		.stream()
+		.pipeThrough(new DecompressionStream("gzip"));
+	const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+	for (const { name, executable, data } of tarFiles(bytes)) {
+		const parts = name.split("/").slice(1);
+		if (parts.length === 0 || parts.includes("..")) {
+			throw new Error(`${archive}: unsafe path ${name}`);
+		}
+		const file = `${directory}/${parts.join("/")}`;
+		Deno.mkdirSync(dirname(file), { recursive: true });
+		Deno.writeFileSync(file, data);
+		if (executable && Deno.build.os !== "windows") {
+			Deno.chmodSync(file, EXECUTABLE);
+		}
+	}
+}
+
+function base32(text) {
+	const bits = Array.from(new TextEncoder().encode(text), (byte) =>
+		byte.toString(2).padStart(BYTE_BITS, "0"),
+	).join("");
+	return bits
+		.match(BASE32_CHUNK)
+		.map((chunk) => BASE32[Number.parseInt(chunk.padEnd(BASE32_BITS, "0"), 2)])
+		.join("");
+}
+
+function packageDirectory(cache, name) {
+	const directory = name === name.toLowerCase() ? name : `_${base32(name)}`;
+	return `${cache}/npm/registry.npmjs.org/${directory}`;
+}
+
+async function cachePackages(cache, packages, files) {
+	const registries = Map.groupBy(packages, (entry) => entry.name);
 	await Promise.all(
-		entries.map(async (entry) =>
+		Array.from(registries, async ([name, entries]) => {
+			const directory = packageDirectory(cache, name);
+			const versions = Object.fromEntries(
+				entries.map(({ version, url, integrity }) => [
+					version,
+					{ version, dist: { tarball: url, integrity } },
+				]),
+			);
+			await Deno.mkdir(directory, { recursive: true });
+			await Deno.writeTextFile(
+				`${directory}/registry.json`,
+				JSON.stringify({ name, "dist-tags": {}, versions }),
+			);
+			await Promise.all(
+				entries
+					.filter((entry) => entry.file)
+					.map(async ({ version, file }) =>
+						unpack(await locate(files[file]), `${directory}/${version}`),
+					),
+			);
+		}),
+	);
+}
+
+async function fillCache(cache, { index, files }) {
+	const { modules, npm } = JSON.parse(
+		await Deno.readTextFile(await locate(index)),
+	);
+	await cachePackages(cache, npm, files);
+	await Promise.all(
+		modules.map(async (entry) =>
 			cacheModule(
 				cache,
 				entry,

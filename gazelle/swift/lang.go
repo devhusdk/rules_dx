@@ -313,7 +313,7 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		}
 		common.SetOwnedAttr(r, old, "target_compatible_with", compatible, common.IsPlatformSelect)
 		module := ModuleName(target.name)
-		if r.Kind() == BinaryKind || r.Kind() == LibraryKind && module != ModuleName(r.Name()) {
+		if r.Kind() == BinaryKind || r.Kind() == TestKind || module != ModuleName(r.Name()) {
 			r.SetAttr("module_name", module)
 		}
 		if len(target.copts) > 0 {

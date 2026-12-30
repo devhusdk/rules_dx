@@ -70,6 +70,22 @@ dx_hello_output_test(
     expected = "9 lives",
 )
 
+swift_test(
+    name = "program_module_test",
+    srcs = ["program_module_test.swift"],
+)
+
+swift_binary(
+    name = "whoami",
+    srcs = ["whoami.swift"],
+)
+
+dx_hello_output_test(
+    name = "program_module_name_test",
+    binary = ":whoami",
+    expected = "swift_tests_fixtures_module_names_whoami",
+)
+
 swift_binary(
     name = "counter",
     srcs = ["count.swift"],

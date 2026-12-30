@@ -10,6 +10,7 @@ swift_test(
     ],
     copied_resources = ["Fixtures"],
     language_mode = "5",
+    module_name = "GreeterTests",
     programs = ["//Examples/greet"],
     resources = glob(
         ["Fixtures/**"],

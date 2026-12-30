@@ -1,0 +1,2 @@
+pkg/demo/src/detect.cc is in no target: every preprocessor branch in it is an #error, so it is a configure probe
+pkg/demo/test/checks.h includes <gtest/gtest.h> from the Bazel module googletest, which MODULE.bazel does not declare: run `dx add --apply bazel:googletest <version>`

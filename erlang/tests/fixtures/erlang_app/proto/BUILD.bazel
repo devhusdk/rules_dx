@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test", "erlang_xrl_yrl")
-load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
+load("@rules_dx//erlang/private:kwargs.bzl", "ERLANG_COMPATIBLE_WITH")
 
 APPS = ["//erlang/tests/fixtures/erlang_app:__subpackages__"]
 

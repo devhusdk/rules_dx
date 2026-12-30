@@ -7,7 +7,7 @@ load("//core:platform_key.bzl", "exe_name")
 load("//core:rlocation.bzl", "repo_relative_path", "runfiles_path")
 load(":providers.bzl", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
 
-visibility(["//lua/private/quality", "//lua/tests"])
+visibility(["//lua", "//lua/private/quality", "//lua/tests"])
 
 LUA_TOOLCHAIN_TYPE = Label("//lua:toolchain_type")
 

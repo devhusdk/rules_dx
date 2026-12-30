@@ -10,7 +10,8 @@ mod tests {
         "external-release NOTICE\nThird-party licenses for the external consumer application.\n";
     const GREET_MESSAGE: &str = "Hello from the external native library, external";
 
-    fn verify(variable: &str, name: &str, runtime: &str) {
+    fn verify(variable: &str, name: &str) {
+        let runtime = env::var("DX_ARCHIVE_RUNTIME").unwrap_or_default();
         let tarball = dx_testing::env_file(variable);
         let scratch = dx_test_scratch::tempdir(name);
         let dir = scratch.path().join("installed");
@@ -64,17 +65,16 @@ mod tests {
 
     #[test]
     fn workspace_package_archive_has_relative_layout() {
-        let runtime = env::var("DX_ARCHIVE_RUNTIME").unwrap_or_default();
-        verify("DX_WORKSPACE_TARBALL", "external_release", &runtime);
+        verify("DX_WORKSPACE_TARBALL", "external_release");
     }
 
     #[test]
     fn external_root_package_archive_has_relative_layout() {
-        verify("DX_REPO_ROOT_TARBALL", "repo_root_release", "");
+        verify("DX_REPO_ROOT_TARBALL", "repo_root_release");
     }
 
     #[test]
     fn external_nested_package_archive_has_relative_layout() {
-        verify("DX_REPO_NESTED_TARBALL", "repo_nested_release", "");
+        verify("DX_REPO_NESTED_TARBALL", "repo_nested_release");
     }
 }

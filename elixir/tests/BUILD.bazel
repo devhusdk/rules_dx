@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//elixir/private:kwargs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "elixir_wrapper_contract_tests")
 load(":skip_notes_tests.bzl", "elixir_skip_notes_tests")

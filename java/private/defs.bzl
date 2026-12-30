@@ -1,6 +1,6 @@
 """Minimal Java wrappers."""
 
-load("@rules_java//java:defs.bzl", _java_binary = "java_binary", _java_library = "java_library", _java_plugin = "java_plugin", _java_test = "java_test")
+load("@rules_java//java:defs.bzl", _java_binary = "java_binary", _java_library = "java_library", _java_test = "java_test")
 load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:wrapper.bzl", "dx_language_spec", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
@@ -30,8 +30,6 @@ def _java_entry_kwargs_or_fail(name, srcs, kwargs, attr):
     if error:
         fail(error)
     return java_entry_kwargs(name, srcs, package, kwargs, attr)
-
-java_plugin = _java_plugin
 
 def java_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over java_library."""

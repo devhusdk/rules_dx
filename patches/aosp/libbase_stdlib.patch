@@ -1,0 +1,13 @@
+Upstream: held (aosp-mirror/platform_system_libbase)
+Why: process.cpp calls atoi without <stdlib.h>, which only the AOSP build includes for it through another header.
+diff --git a/system/libbase/process.cpp b/system/libbase/process.cpp
+--- a/system/libbase/process.cpp
++++ b/system/libbase/process.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "android-base/process.h"
++#include <stdlib.h>
+ 
+ namespace android {
+ namespace base {

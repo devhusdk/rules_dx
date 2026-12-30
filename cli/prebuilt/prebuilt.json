@@ -377,6 +377,14 @@
 			}
 		}
 	},
+	"unpublished": {
+		"aapt2": {
+			"linux_arm64": 20601
+		},
+		"zipalign": {
+			"linux_arm64": 20601
+		}
+	},
 	"urls": [
 		"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
 	]

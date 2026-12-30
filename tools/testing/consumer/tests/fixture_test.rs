@@ -4,6 +4,9 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use dx_adopt::render_license_accept;
+use dx_module_bazel::{ModuleFile, RULES_DX};
+
 const STORED_MODULE: &str = "consumer.MODULE.bazel";
 
 const CORE_LOAD: &str = "load(\"@rules_dx//core:defs.bzl\"";
@@ -105,6 +108,23 @@ fn init(root: &Path, licenses: &[String]) -> Result<dx_testing::Run, String> {
     run_dx(root, &args)
 }
 
+fn without_licenses(module: &str, added: &[&str], stored: &[String]) -> String {
+    let (before, block) = module
+        .split_once("\ndx_licenses = ")
+        .unwrap_or_else(|| panic!("dx init writes no license block\n{module}"));
+    let (block, after) = block
+        .split_once("\n)\n")
+        .unwrap_or_else(|| panic!("the license block does not end\n{module}"));
+    for id in added {
+        assert!(block.contains(id), "{id} is not accepted\n{module}");
+    }
+    let parsed = ModuleFile::parse(before)
+        .unwrap_or_else(|error| panic!("MODULE.bazel does not parse: {error}\n{module}"));
+    let ids = stored.iter().cloned().collect();
+    let kept = render_license_accept(&parsed, RULES_DX, &ids);
+    format!("{before}{kept}{after}")
+}
+
 fn drop_host_licenses(root: &Path, stored: &[String]) {
     let added: Vec<&str> = dx_testing::cli::HOST_LICENSES
         .iter()
@@ -116,13 +136,7 @@ fn drop_host_licenses(root: &Path, stored: &[String]) {
     }
     let path = root.join("MODULE.bazel");
     let module = dx_testing::read(&path);
-    let (kept, block) = module
-        .split_once("\ndx_licenses = ")
-        .unwrap_or_else(|| panic!("dx init writes no license block\n{module}"));
-    for id in added {
-        assert!(block.contains(id), "{id} is not accepted\n{module}");
-    }
-    dx_testing::write(&path, kept);
+    dx_testing::write(&path, without_licenses(&module, &added, stored));
 }
 
 struct ModuleTemplate {
@@ -340,6 +354,28 @@ mod tests {
             "module()\nversion = \"{version}\"\nmore()\n"
         );
         assert_eq!(template.refreshed(STORED_MODULE, own, have), have);
+    }
+
+    #[test]
+    fn only_the_licenses_of_the_host_are_dropped() {
+        let host = "visual-studio-build-tools";
+        let apple = "apple-xcode-license".to_owned();
+        let before = "module(name = \"m\")\n";
+        let after = "\npub = use_extension(\"@rules_dx//flutter:extensions.bzl\", \"pub\")\nuse_repo(\n    pub,\n    \"deps\",\n)\n";
+        let module = ModuleFile::parse(before).expect("the module parses");
+        for stored in [vec![], vec![apple]] {
+            let accept = |ids: &[String]| {
+                let block =
+                    render_license_accept(&module, RULES_DX, &ids.iter().cloned().collect());
+                format!("{before}{block}{after}")
+            };
+            let mut all = stored.clone();
+            all.push(host.to_owned());
+            assert_eq!(
+                without_licenses(&accept(&all), &[host], &stored),
+                accept(&stored)
+            );
+        }
     }
 
     #[test]

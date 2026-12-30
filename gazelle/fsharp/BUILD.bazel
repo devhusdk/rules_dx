@@ -59,15 +59,3 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
-
-filegroup(
-    name = "testdata/linked_sources/Shared/Helpers.fs.compiled",
-    srcs = ["testdata/linked_sources/Shared/Helpers.fs"],
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "testdata/linked_sources/build/Info.fs.compiled",
-    srcs = ["testdata/linked_sources/build/Info.fs"],
-    visibility = ["//visibility:public"],
-)

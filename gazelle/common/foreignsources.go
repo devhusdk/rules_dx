@@ -62,7 +62,7 @@ func (f foreignSources) index(c *config.Config, fail FailFunc) map[string][]stri
 	return Cached(c, "foreign sources", f.projectExt, func() map[string][]string {
 		found := make(map[string][]string)
 		err := WalkSources(c, f.language, fail, func(rel string) error {
-			if path.Ext(rel) != f.projectExt {
+			if path.Ext(rel) != f.projectExt || excludedBelow(c, parentDir(rel))(rel) {
 				return nil
 			}
 			read, err := readDotnetProject(absPath(c, rel))

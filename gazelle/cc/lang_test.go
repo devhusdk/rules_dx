@@ -879,6 +879,12 @@ func TestRemovedSourcesLeaveNoStaleTargets(t *testing.T) {
 			want:  map[string]string{"tool": ""},
 		},
 		{
+			name:  "program source renamed to another extension",
+			build: "cc_binary(\n    name = \"tool\",\n    srcs = [\"tool.cc\"],\n)\n",
+			files: map[string]string{"tool.cxx": main},
+			want:  map[string]string{"tool": "cc_binary", "tool.srcs": "[\"tool.cxx\"]"},
+		},
+		{
 			name:  "moc header",
 			build: "qt_cc_test(\n    name = \"panel_test\",\n    srcs = [\"panel_test.cc\"],\n    moc_hdrs = [\"panel_test.h\"],\n)\n",
 			files: map[string]string{"panel_test.cc": "#include <QtTest/QTest>\n\nQTEST_MAIN(PanelTest)\n"},

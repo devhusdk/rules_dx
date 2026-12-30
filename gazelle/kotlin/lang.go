@@ -40,6 +40,7 @@ func NewLanguage() language.Language {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
+		ParsesAhead:    true,
 		IsStdLib:       IsStdLib,
 		Companions:     common.KotlinTestAnnotationOwners,
 		Candidates:     common.JVMCandidates,

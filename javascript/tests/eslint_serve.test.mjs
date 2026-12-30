@@ -4,7 +4,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tool = path.join(here, "../private/quality/bin/eslint.mjs");
@@ -27,10 +27,9 @@ const scratch = (loaded, strict) => {
 	for (const [file, text] of Object.entries(files)) {
 		fs.writeFileSync(path.join(root, file), text);
 	}
-	fs.symlinkSync(config, path.join(root, "base.mjs"));
 	fs.writeFileSync(
 		path.join(root, "config.mjs"),
-		'import base from "./base.mjs";\n\nexport default [...base];\n',
+		`import base from ${JSON.stringify(pathToFileURL(config).href)};\n\nexport default [...base];\n`,
 	);
 	return root;
 };

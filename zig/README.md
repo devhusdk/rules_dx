@@ -18,9 +18,10 @@ Every package needs a `.url` and `.hash`: use `https` archives (`.tar.gz`,
 on GitHub, GitLab, Codeberg or sr.ht. `zig fetch --save <url>` writes both (dx has
 no such command). A wrong `.hash` is reported with the right one.
 
-dx does not run a package's `build.zig`, so a package that generates modules there
-does not compile. Path dependencies are skipped: use the `zig_library` in that
-directory.
+dx does not run a package's `build.zig`. It reads the `b.addOptions()` constants
+there, so those modules work. A package that generates other modules does not
+compile. Path dependencies are
+skipped: use the `zig_library` in that directory.
 
 ### Writing targets
 
@@ -28,6 +29,21 @@ directory.
 lists the other files. Import a `zig_library` by its target name, or set
 `import_name`. A `cc_library` in `deps` is `@import("c")`, and `extra_srcs` holds
 files you `@embedFile`. Other attributes pass to `rules_zig`.
+
+`build_options` adds modules of constants, as `b.addOptions()` does in
+`build.zig`. Each key is an import name:
+
+```starlark
+zig_library(
+    name = "server",
+    build_options = {"build": [
+        "blocking: bool = false",
+        "greeting: []const u8 = \"hello\"",
+    ]},
+)
+```
+
+Here `@import("build").blocking` is `false`.
 
 Binaries and tests build in ReleaseSafe, also under `-c opt`. Choose another with
 `--@rules_dx//zig:mode`; ReleaseFast (also via `zigopts` or an `@file`) needs
@@ -70,6 +86,9 @@ targets, and a library whose root gains one becomes a binary.
 - A main file with a `test` block gets `<target>_test` (tag `manual` gets none).
 - `@import("name")` adds the matching library; `.zon` imports and `@embedFile`
   files go to `extra_srcs`.
+- `b.addOptions()` attached to a module with `addOptions` becomes `build_options`
+  on its target. Values written as literals, and the `orelse` default of
+  `b.option`, are read. Declare any other value yourself.
 - `.link_libc = true` on a module in `build.zig` sets `link_libc = True` on its
   target, which links libc into that target and what depends on it.
 - A module can span directories: if `clap.zig` imports `clap/args.zig`, `clap/`

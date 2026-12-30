@@ -130,13 +130,26 @@ watch() {
   done
 }
 
+command_pid=
+missed=
+forward() {
+  if [[ -n ${command_pid} ]]; then
+    kill "-$1" -- "-${command_pid}" 2>/dev/null || true
+  else
+    missed=$1
+  fi
+}
+
+trap 'forward INT' INT
+trap 'forward TERM' TERM
 report "start"
 set -m
 "$@" &
 command_pid=$!
 set +m
-trap 'kill -INT -- "-${command_pid}" 2> /dev/null || true' INT
-trap 'kill -TERM -- "-${command_pid}" 2> /dev/null || true' TERM
+if [[ -n ${missed} ]]; then
+  forward "${missed}"
+fi
 watch "${command_pid}" &
 watch_pid=$!
 code=0

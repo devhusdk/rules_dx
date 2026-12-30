@@ -366,7 +366,7 @@ pub(super) fn find(graph: &Graph<'_>, resolved: &[ResolvedTarget]) -> Result<Fin
     let mut out = Findings::default();
     for target in readable(resolved) {
         let set = &target.set;
-        let Some(eco) = Language::of_ecosystem(set.ecosystem) else {
+        let Some(eco) = dx_depcheck::manifest_language(set.ecosystem) else {
             continue;
         };
         let manifests = package_manifests(workspace, set.ecosystem, &set.manifests)?;
@@ -462,7 +462,7 @@ pub(super) fn find_missing(
     let mut out = Vec::new();
     for target in readable(resolved) {
         let set = &target.set;
-        let Some(eco) = Language::of_ecosystem(set.ecosystem) else {
+        let Some(eco) = dx_depcheck::manifest_language(set.ecosystem) else {
             continue;
         };
         let HubState::Ready(hub) = hubs.of(set)? else {

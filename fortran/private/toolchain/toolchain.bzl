@@ -38,6 +38,10 @@ def target_flags(triple, modules_dir):
     """Returns the Flang flags that compile for a target; Flang looks up a nested intrinsic module by the path it found, so "." is an intrinsic directory too."""
     return ["--target=" + triple, "-fintrinsic-modules-path", modules_dir, "-fintrinsic-modules-path", "."]
 
+def bitcode_compiler_flags(triple):
+    """Returns the Clang flags that add libFuzzer's coverage to the bitcode of a fuzz build."""
+    return ["--target=" + triple, "-O1", "-fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp"]
+
 def _dx_fortran_toolchain_impl(ctx):
     compiler = ctx.executable.compiler
     archiver = ctx.executable.archiver
@@ -49,7 +53,12 @@ def _dx_fortran_toolchain_impl(ctx):
         flags += deployment_flags(str(xcode_config.minimum_os_for_platform_type(apple_common.platform_type.macos)))
     if target_is_windows(ctx):
         flags += msvc_runtime_flags(ctx.features, ctx.var["COMPILATION_MODE"])
-    info = FortranToolchainInfo(**toolchain_fields(compiler, archiver, all_files, ctx.attr.runtime[CcInfo], flags))
+    fields = toolchain_fields(compiler, archiver, all_files, ctx.attr.runtime[CcInfo], flags)
+    if target_is_windows(ctx) and ctx.attr.fuzzing:
+        # Why: lld-link cannot run the sancov pass at link time, as the other linkers do.
+        fields["bitcode_compiler"] = ctx.executable.bitcode_compiler
+        fields["bitcode_compiler_flags"] = bitcode_compiler_flags(ctx.attr.target_triple[0])
+    info = FortranToolchainInfo(**fields)
     return [platform_common.ToolchainInfo(fortran = info), info]
 
 dx_fortran_toolchain = rule(
@@ -57,7 +66,9 @@ dx_fortran_toolchain = rule(
     doc = "Declares Flang as the rules_fortran compiler with flang-rt as the runtime.",
     attrs = {
         "archiver": attr.label(mandatory = True, allow_single_file = True, executable = True, cfg = "exec", doc = "llvm-ar."),
+        "bitcode_compiler": attr.label(mandatory = True, allow_single_file = True, executable = True, cfg = "exec", doc = "Clang, which instruments the bitcode of a Windows fuzz build."),
         "compiler": attr.label(mandatory = True, allow_single_file = True, executable = True, cfg = "exec", doc = "The Flang driver."),
+        "fuzzing": attr.bool(doc = "Whether this is a libFuzzer build."),
         "intrinsic_modules": attr.label(mandatory = True, allow_files = [".mod"], doc = "The target's intrinsic modules, all in one directory."),
         "runtime": attr.label(mandatory = True, providers = [CcInfo], doc = "The flang-rt cc_library."),
         "target_triple": attr.string_list(mandatory = True, doc = "The one LLVM triple that Flang compiles for."),

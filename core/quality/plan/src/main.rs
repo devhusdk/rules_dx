@@ -1,3 +1,3 @@
 use dx_subcommand::main;
 
-main!(run, "quality_plan", quality_runner::split::plan_cli);
+main!(run, "quality_plan", quality_plan::split::plan_cli);

@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "defs.bzl",
+    "extensions.bzl",
     "proto.bzl",
     "README.md",
     "lang.json",

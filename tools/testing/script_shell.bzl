@@ -2,6 +2,8 @@
 
 load("//core:platform_key.bzl", "on_windows")
 
+visibility(["//tools/ci/...", "//tools/prebuilt"])
+
 _BASH = "//core/msys2:bash"
 
 SCRIPT_SHELL_DATA = on_windows([Label(_BASH)], [])

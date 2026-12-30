@@ -677,16 +677,17 @@ rust_binary(
         base.get_or_init(|| url).clone()
     }
 
-    fn first_run_files() -> BTreeMap<String, String> {
+    fn first_run_files(name: &str) -> BTreeMap<String, String> {
+        let fixture = format!("tools/ci/{name}/");
         dx_testing::env_text("DX_E2E_FIRST_RUN")
             .split_whitespace()
             .map(|key| {
                 let rel = key
-                    .split_once("tools/ci/first_run/")
-                    .and_then(|(_, rel)| rel.strip_suffix(".txt"))
+                    .split_once(&fixture)
+                    .and_then(|(_, rel)| rel.rsplit_once('.'))
                     .expect("DX_E2E_FIRST_RUN");
                 let path = dx_testing::rlocation(key).expect("DX_E2E_FIRST_RUN");
-                (rel.to_owned(), dx_testing::read(&path))
+                (rel.0.to_owned(), dx_testing::read(&path))
             })
             .collect()
     }
@@ -1107,7 +1108,7 @@ rust_binary(
                 .join("release")
                 .join(name);
             let release = publish_release(&release, &checkout, &version);
-            for (rel, text) in first_run_files() {
+            for (rel, text) in first_run_files(name) {
                 case.write(rel, &text);
             }
             allow_path_mapping(&case);
@@ -1147,6 +1148,16 @@ rust_binary(
                 done.combined()
             );
         }
+    }
+
+    #[test]
+    fn a_fresh_project_in_the_other_languages_passes_from_init_to_check() {
+        let project = FirstRun::new("first_run_languages");
+        project.passes(INIT, false);
+        project.passes(&["generate", "--apply"], true);
+        project.passes(&["build", "//..."], true);
+        project.passes(&["test", "//..."], true);
+        project.passes(&["check"], true);
     }
 
     #[test]

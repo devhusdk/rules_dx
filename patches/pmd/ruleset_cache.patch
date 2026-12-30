@@ -1,0 +1,135 @@
+Upstream: held (pmd/pmd)
+Why: Makes a JVM that runs PMD more than once, such as the dx lint worker, parse an unchanged ruleset once. Each later load of a ruleset with the same content, at any path, copies the parsed rules after it reads every referenced file again and finds the same bytes. At most 8 parses are kept. Before, every load parsed a whole category file again for each rule reference.
+The patch applies to the sources of pmd-core that java/pins.json pins; the pmd tool compiles the patched class.
+--- a/net/sourceforge/pmd/lang/rule/RuleSetLoader.java
++++ b/net/sourceforge/pmd/lang/rule/RuleSetLoader.java
+@@ -7,13 +7,20 @@
+ import java.io.ByteArrayInputStream;
+ import java.io.IOException;
+ import java.io.InputStream;
++import java.lang.reflect.InvocationTargetException;
++import java.lang.reflect.Proxy;
++import java.nio.ByteBuffer;
+ import java.nio.charset.StandardCharsets;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.Collection;
++import java.util.Collections;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
+ import java.util.Objects;
+ import java.util.Properties;
++import java.util.concurrent.atomic.AtomicBoolean;
+ 
+ import org.apache.commons.lang3.StringUtils;
+ import org.checkerframework.checker.nullness.qual.NonNull;
+@@ -37,6 +44,16 @@
+ public final class RuleSetLoader {
+     private static final Logger LOG = LoggerFactory.getLogger(RuleSetLoader.class);
+ 
++    private static final int KEPT = 8;
++
++    private static final Map<List<Object>, Loaded> LOADED =
++        Collections.synchronizedMap(new LinkedHashMap<List<Object>, Loaded>(KEPT, 0.75f, true) {
++            @Override
++            protected boolean removeEldestEntry(Map.Entry<List<Object>, Loaded> eldest) {
++                return size() > KEPT;
++            }
++        });
++
+     private LanguageRegistry languageRegistry = LanguageRegistry.PMD;
+     private ResourceLoader resourceLoader = new ResourceLoader(RuleSetLoader.class.getClassLoader());
+     private RulePriority minimumPriority = RulePriority.LOW;
+@@ -136,7 +153,90 @@
+      * @throws RuleSetLoadException If any error occurs (eg, invalid syntax, or resource not found)
+      */
+     public RuleSet loadFromResource(String rulesetPath) {
+-        return loadFromResource(new RuleSetReferenceId(rulesetPath, null));
++        byte[] top;
++        try {
++            top = read(resourceLoader, rulesetPath);
++        } catch (IOException e) {
++            return loadFromResource(new RuleSetReferenceId(rulesetPath, null));
++        }
++        List<Object> key = Arrays.asList(ByteBuffer.wrap(top), minimumPriority, warnDeprecated,
++            includeDeprecatedRuleReferences, languageRegistry, resourceLoader.getClassLoader());
++        Loaded cached = LOADED.get(key);
++        if (cached != null && cached.isCurrent(resourceLoader)) {
++            return new RuleSet(cached.ruleSet);
++        }
++        Map<String, byte[]> reads = new LinkedHashMap<>();
++        AtomicBoolean reported = new AtomicBoolean();
++        ResourceLoader original = this.resourceLoader;
++        PmdReporter originalReporter = this.reporter;
++        RuleSet loaded;
++        try {
++            this.resourceLoader = recording(original, reads);
++            this.reporter = watching(originalReporter, reported);
++            loaded = loadFromResource(new RuleSetReferenceId(rulesetPath, null));
++        } finally {
++            this.resourceLoader = original;
++            this.reporter = originalReporter;
++        }
++        byte[] parsed = reads.remove(rulesetPath);
++        if (!reported.get() && Arrays.equals(parsed, top)) {
++            LOADED.put(key, new Loaded(new RuleSet(loaded), reads));
++        }
++        return loaded;
++    }
++
++    private static ResourceLoader recording(ResourceLoader original, Map<String, byte[]> reads) {
++        return new ResourceLoader(original.getClassLoader()) {
++            @Override
++            public @NonNull InputStream loadResourceAsStream(String name) throws IOException {
++                byte[] content = read(original, name);
++                reads.put(name, content);
++                return new ByteArrayInputStream(content);
++            }
++        };
++    }
++
++    private static PmdReporter watching(PmdReporter original, AtomicBoolean reported) {
++        return (PmdReporter) Proxy.newProxyInstance(PmdReporter.class.getClassLoader(),
++            new Class<?>[] {PmdReporter.class}, (proxy, method, arguments) -> {
++                if (!"isLoggable".equals(method.getName()) && !"numErrors".equals(method.getName())) {
++                    reported.set(true);
++                }
++                try {
++                    return method.invoke(original, arguments);
++                } catch (InvocationTargetException e) {
++                    throw e.getCause();
++                }
++            });
++    }
++
++    private static byte[] read(ResourceLoader loader, String name) throws IOException {
++        try (InputStream stream = loader.loadResourceAsStream(name)) {
++            return stream.readAllBytes();
++        }
++    }
++
++    private static final class Loaded {
++        private final RuleSet ruleSet;
++        private final Map<String, byte[]> reads;
++
++        private Loaded(RuleSet ruleSet, Map<String, byte[]> reads) {
++            this.ruleSet = ruleSet;
++            this.reads = reads;
++        }
++
++        private boolean isCurrent(ResourceLoader loader) {
++            for (Map.Entry<String, byte[]> read : reads.entrySet()) {
++                try {
++                    if (!Arrays.equals(read(loader, read.getKey()), read.getValue())) {
++                        return false;
++                    }
++                } catch (IOException e) {
++                    return false;
++                }
++            }
++            return true;
++        }
+     }
+ 
+     /**

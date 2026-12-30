@@ -530,6 +530,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, scanErr)
 	}
 	dropGoneIncludeRoots(args)
+	args.RegularFiles = withoutModuleSources(args, parsed, rep)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -617,6 +618,25 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(sourceRoots)
+}
+
+func withoutModuleSources(args language.GenerateArgs, parsed lexCache, rep common.Reporter) []string {
+	owners := common.FileOwners(args, ccKinds)
+	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool {
+		if !IsSource(name) || len(owners.Of(name)) > 0 {
+			return false
+		}
+		content, err := os.ReadFile(filepath.Join(args.Dir, name))
+		if err != nil {
+			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+			return false
+		}
+		if !parsed.get(content).usesModules() {
+			return false
+		}
+		common.NoticeSkippedFile(path.Join(args.Rel, name), "is in no target: it declares or imports a C++20 module, and rules_dx does not build C++ modules yet")
+		return true
+	})
 }
 
 func isGone(args language.GenerateArgs, name string) bool {

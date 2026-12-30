@@ -23,18 +23,10 @@ jobs:
         with:
           build-dx: "true"
       - if: always()
-        run: dx format --output=json //qt/tests:windows_test_console_check; echo "exit $?"
+        run: dx format --apply //qt/tests:windows_test_console_check; echo "exit $?"
         shell: bash --noprofile --norc {0}
       - if: always()
-        run: dx lint --output=json //qt/tests:windows_test_console_check; echo "exit $?"
-        shell: bash --noprofile --norc {0}
-      - if: always()
-        run: dx typecheck --output=json //qt/tests:windows_test_console_check; echo "exit $?"
-        shell: bash --noprofile --norc {0}
-      - if: always()
-        run: printf 'int   dx_planted( ){int unused;return 0 ;}\n' >> qt/private/windows_test_console.cc
-      - if: always()
-        run: dx format --output=json //qt/tests:windows_test_console_check; echo "exit $?"
+        run: git diff; echo "exit $?"
         shell: bash --noprofile --norc {0}
       - if: always()
         run: dx lint --output=json //qt/tests:windows_test_console_check; echo "exit $?"

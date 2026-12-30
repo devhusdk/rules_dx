@@ -1,5 +1,10 @@
 #ifdef _WIN32
 #include <windows.h>
+#include <consoleapi.h>
+#include <consoleapi3.h>
+#include <processenv.h>
+#include <winbase.h>
+#include <winuser.h>
 
 namespace {
 
@@ -8,9 +13,9 @@ struct HiddenConsole {
     if (GetConsoleWindow() != nullptr) {
       return;
     }
-    const HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
-    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-    const HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+    auto *const in = GetStdHandle(STD_INPUT_HANDLE);
+    auto *const out = GetStdHandle(STD_OUTPUT_HANDLE);
+    auto *const err = GetStdHandle(STD_ERROR_HANDLE);
     FreeConsole();
     AllocConsole();
     ShowWindow(GetConsoleWindow(), SW_HIDE);

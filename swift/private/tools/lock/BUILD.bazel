@@ -52,6 +52,12 @@ rust_test(
         "GOLDEN": "$(rootpath testdata/multi.lock.json)",
         "SWIFT": "$(rootpath //swift/private/tools:swift)",
     },
+    # Why: swift finds the host's MSVC and Windows SDK through these, and a Windows test does not get them.
+    env_inherit = [
+        "ProgramData",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+    ],
     shard_count = 4,
     tags = ["block-network"],
     deps = all_crate_deps(

@@ -41,6 +41,12 @@ rust_test(
     srcs = ["tests/import_test.rs"],
     data = ["//swift/private/tools:swift"],
     env = {"SWIFT": "$(rootpath //swift/private/tools:swift)"},
+    # Why: swift finds the host's MSVC and Windows SDK through these, and a Windows test does not get them.
+    env_inherit = [
+        "ProgramData",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+    ],
     tags = ["block-network"],
     deps = [
         ":swift_import_lib",

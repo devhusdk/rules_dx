@@ -328,7 +328,7 @@ fn plan_module(
     text = with_licenses(root, text, licenses)?;
     if lacks_rules_dx(root)? {
         plan.notes.push(format!(
-            "{prefix}{MODULE_BAZEL}: it has no bazel_dep for rules_dx, so Bazel cannot load .dx/bazelrc; add bazel_dep(name = \"rules_dx\", version = \"{}\"), then run `dx init --apply` again",
+            "{prefix}{MODULE_BAZEL}: it has no bazel_dep for rules_dx, so Bazel cannot load .dx/bazelrc; add bazel_dep(name = \"rules_dx\", version = \"{}\"), then run the same command again",
             dx_adopt::DX_VERSION
         ));
     }

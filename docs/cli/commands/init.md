@@ -191,7 +191,7 @@ Init leaves old build scripts (Makefiles, `CMakeLists.txt`, `build.gradle`, just
 
 ## A module without rules_dx
 
-If your `MODULE.bazel` has no `bazel_dep` for `rules_dx`, init prints the line to add and accepts no license. Add the line, then run `dx init --apply` again.
+If your `MODULE.bazel` has no `bazel_dep` for `rules_dx`, `dx init --apply` prints the line to add and accepts no license. Add the line, then run the same command again.
 
 ## Licenses
 

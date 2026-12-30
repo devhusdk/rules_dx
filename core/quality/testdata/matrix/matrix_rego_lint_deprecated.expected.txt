@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_rego_lint_deprecated
+capability LINT
+stages 1
+stage regal classes=rego sources=matrix/regal_deprecated/policy.rego
+completed_rounds 1
+convergence STABLE
+initial 3
+initial WARNING regal imports/use-rego-v1 matrix/regal_deprecated/policy.rego 0 0 fixable=false "Use `import rego.v1`"
+initial WARNING regal idiomatic/use-if matrix/regal_deprecated/policy.rego 33 33 fixable=false "Use the `if` keyword"
+initial WARNING regal bugs/deprecated-builtin matrix/regal_deprecated/policy.rego 44 44 fixable=false "Avoid using deprecated built-in functions"
+replacements 0

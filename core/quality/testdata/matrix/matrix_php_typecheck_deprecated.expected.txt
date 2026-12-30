@@ -1,0 +1,9 @@
+producer //core/quality/testdata:matrix_php_typecheck_deprecated
+capability TYPECHECK
+stages 1
+stage phpstan classes=php sources=matrix/phpstan_deprecated.php
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR phpstan phpstan/method.deprecated matrix/phpstan_deprecated.php 227 227 fixable=false "Call to deprecated method sum() of class Dx\\Math\\Calc."
+replacements 0

@@ -25,7 +25,11 @@ func listsOwnModule(args language.GenerateArgs, r *rule.Rule, value build.Expr) 
 		return false
 	}
 	from := label.New(args.Config.RepoName, args.Rel, r.Name())
-	return !slices.ContainsFunc(ListedStrings(list), func(dep string) bool { return !testsOwnModule(from, CanonicalLabel(from, dep)) })
+	return !slices.ContainsFunc(ListedStrings(list), func(dep string) bool { return !seesInternals(from, CanonicalLabel(from, dep)) })
+}
+
+func seesInternals(from, dep label.Label) bool {
+	return testsOwnModule(from, dep) || variantOfOwnModule(from, dep)
 }
 
 func rememberAssociable(args language.GenerateArgs, gen []*rule.Rule) {
@@ -63,7 +67,7 @@ func stayingDeps(file *rule.File, deps build.Expr) []string {
 
 func (g *buildGraph) splitAssociates(r *rule.Rule, from label.Label, libraryKind string, deps []string) (associates, others []string) {
 	state := As[associable](r.PrivateAttr(associableKey))
-	foreign := func(actual label.Label) bool { return g.kinds[actual] != libraryKind || !testsOwnModule(from, actual) }
+	foreign := func(actual label.Label) bool { return g.kinds[actual] != libraryKind || !seesInternals(from, actual) }
 	for _, dep := range deps {
 		target := CanonicalLabel(from, dep)
 		switch {

@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_rst_lychee_fail
+capability LINT
+stages 1
+stage lychee classes=rst sources=matrix/lychee_dirty/page.rst
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING lychee broken-link matrix/lychee_dirty/page.rst 11 11 fixable=false "matrix/lychee_dirty/missing.rst: File not found. Check if file exists and path is correct"
+terminal 1
+terminal WARNING lychee broken-link matrix/lychee_dirty/page.rst 11 11 fixable=false "matrix/lychee_dirty/missing.rst: File not found. Check if file exists and path is correct"
+replacements 0

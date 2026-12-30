@@ -1,5 +1,6 @@
 import JuliaFormatter
 import JuliaSyntax
+using DxServe: DxServe
 
 function syntax_errors(path, text)
     stream = JuliaSyntax.ParseStream(text)
@@ -16,7 +17,7 @@ function syntax_errors(path, text)
     return errors
 end
 
-function main(args)
+function format(args)
     if length(args) < 2 || !(args[1] in ("--check", "--apply"))
         println(stderr, "usage: format.jl --check|--apply FILE...")
         return 2
@@ -51,9 +52,13 @@ function main(args)
     return (failed || (!isempty(unformatted) && !apply)) ? 1 : 0
 end
 
-try
-    exit(main(ARGS))
-catch err
-    println(stderr, "format.jl: error: $(sprint(showerror, err))")
-    exit(2)
+function cli(args)
+    try
+        return format(args)
+    catch err
+        println(stderr, "format.jl: error: $(sprint(showerror, err))")
+        return 2
+    end
 end
+
+exit(DxServe.main(cli))

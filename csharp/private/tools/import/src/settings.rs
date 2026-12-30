@@ -6,7 +6,7 @@ use dx_import::{Attribute, AttributeValue, Attributes, Rules};
 use dx_lock::Error;
 
 use crate::evaluate::Evaluation;
-use crate::files::{Embedded, RESX, copied, embedded, removed, usings};
+use crate::files::{Embedded, RESX, Signing, copied, embedded, removed, signing, usings};
 use crate::xml::Element;
 use crate::{folder, joined, key, read_if_there};
 
@@ -76,6 +76,7 @@ fn attributes(
     all: &[Evaluation],
     content: Vec<String>,
     resources: Vec<String>,
+    keyfile: Option<String>,
 ) -> Vec<Attribute> {
     let properties = &chosen.properties;
     let language = if is_csharp { "csharp" } else { "fsharp" };
@@ -90,11 +91,13 @@ fn attributes(
         name: name.to_owned(),
         on: Rules::Every(kinds(KINDS.len())),
         value,
+        is_file: false,
     };
     let one = |name: &str, value| Attribute {
         name: name.to_owned(),
         on: Rules::FirstAlone(kinds(NAMED_KINDS)),
         value,
+        is_file: false,
     };
     let mut defines: Vec<String> = Vec::new();
     for define in properties.define_constants.split([';', ',', ' ']) {
@@ -111,6 +114,14 @@ fn attributes(
             == properties.max_supported_lang_version.trim_end_matches(".0");
     let nullable = properties.nullable.to_ascii_lowercase();
     let mut found = Vec::new();
+    if is_standard(name(chosen)) {
+        found.push(Attribute {
+            name: "target_frameworks".to_owned(),
+            on: Rules::Every(vec![format!("{language}_library")]),
+            value: AttributeValue::Names(vec![name(chosen).to_ascii_lowercase()]),
+            is_file: false,
+        });
+    }
     if !properties.assembly_name.is_empty() {
         found.push(one(
             "out",
@@ -161,6 +172,7 @@ fn attributes(
             name: "internals_visible_to".to_owned(),
             on: Rules::Every(vec![format!("{language}_library")]),
             value: AttributeValue::Names(friends.into_iter().map(str::to_owned).collect()),
+            is_file: false,
         });
     }
     if let Some(runner) = runner(chosen, all) {
@@ -168,6 +180,13 @@ fn attributes(
             name: "runner".to_owned(),
             on: Rules::FirstAlone(kinds(1)),
             value: AttributeValue::Text(runner.to_owned()),
+            is_file: false,
+        });
+    }
+    if let Some(path) = keyfile {
+        found.push(Attribute {
+            is_file: true,
+            ..every("keyfile", AttributeValue::Text(path))
         });
     }
     if !content.is_empty() {
@@ -186,15 +205,36 @@ fn attributes(
 }
 
 fn chosen<'all>(framework: &str, all: &'all [Evaluation]) -> Option<&'all Evaluation> {
-    let asked = |evaluation: &&Evaluation| {
-        evaluation
-            .properties
-            .target_framework
-            .split('-')
-            .next()
-            .is_some_and(|name| name.eq_ignore_ascii_case(framework))
+    let asked = all
+        .iter()
+        .find(|evaluation| name(evaluation).eq_ignore_ascii_case(framework));
+    let modern = || all.iter().find(|evaluation| is_modern(name(evaluation)));
+    let standard = || {
+        all.iter()
+            .filter(|evaluation| is_standard(name(evaluation)))
+            .max_by_key(|evaluation| name(evaluation).to_ascii_lowercase())
     };
-    all.iter().find(asked).or_else(|| all.first())
+    asked
+        .or_else(modern)
+        .or_else(standard)
+        .or_else(|| all.first())
+}
+
+fn name(evaluation: &Evaluation) -> &str {
+    let framework = &evaluation.properties.target_framework;
+    framework.split('-').next().unwrap_or_default()
+}
+
+fn is_modern(framework: &str) -> bool {
+    let framework = framework.to_ascii_lowercase();
+    framework.starts_with("netcoreapp")
+        || framework
+            .strip_prefix("net")
+            .is_some_and(|version| version.starts_with(char::is_numeric) && version.contains('.'))
+}
+
+fn is_standard(framework: &str) -> bool {
+    framework.to_ascii_lowercase().starts_with("netstandard")
 }
 
 fn some(files: &[String]) -> String {
@@ -265,9 +305,21 @@ impl Settings {
         let project = root.join(dir);
         let content = copied(&project, &chosen.items);
         let Embedded { resources, unnamed } = embedded(&project, chosen);
+        let signing = signing(root, dir, &chosen.properties);
+        if let Signing::Unsupported(what) = &signing {
+            self.manual(
+                file,
+                what,
+                "set `keyfile` and `compiler_options` of the BUILD target",
+            );
+        }
+        let keyfile = match signing {
+            Signing::Key(path) => Some(path),
+            Signing::Off | Signing::Unsupported(_) => None,
+        };
         self.attributes.entry(dir.to_owned()).or_default().push((
             file.to_owned(),
-            attributes(is_csharp, chosen, all, content.kept, resources),
+            attributes(is_csharp, chosen, all, content.kept, resources, keyfile),
         ));
         if is_csharp {
             self.usings

@@ -462,3 +462,68 @@ fn each_build_puts_back_the_lint_fixes_its_own_error_names() {
     );
     assert_eq!(harness.build_argv.borrow().len(), 3, "{out}{err}");
 }
+
+struct ResultsPerBuild<R> {
+    builds: RefCell<VecDeque<R>>,
+}
+
+impl<R: Runner> Runner for ResultsPerBuild<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let mut builds = self.builds.borrow_mut();
+        let status = builds.front().expect("a build").run(argv, cwd, env);
+        if builds.len() > 1 {
+            drop(builds.pop_front());
+        }
+        status
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.builds
+            .borrow()
+            .front()
+            .map(Runner::vars)
+            .unwrap_or_default()
+    }
+}
+
+fn step(before: &[u8], after: &[u8], start: u64, end: u64, replacement: &[u8]) -> Vec<u8> {
+    let edits = vec![proto::Edit {
+        start_byte: start,
+        end_byte: end,
+        replacement: replacement.to_vec(),
+    }];
+    result_for(&digest(before), after, edits)
+}
+
+#[test]
+fn lint_applies_the_fixes_its_own_fixes_introduce() {
+    for (codes, text, builds) in [
+        (vec![0i32, 0i32, 0i32], "y = 2\n", 3usize),
+        (vec![0i32, 0i32, 1i32], "y = 1\n", 3),
+    ] {
+        let (mut harness, _) = setup("lint-follow-on");
+        harness.launch_codes = codes;
+        let mut results = VecDeque::new();
+        for (label, result) in [
+            ("//test:one", step(b"x = 1\n", b"y = 1\n", 0, 1, b"y")),
+            ("//test:two", step(b"y = 1\n", b"y = 2\n", 4, 5, b"2")),
+            ("//test:three", step(b"y = 1\n", b"y = 2\n", 4, 5, b"2")),
+        ] {
+            harness.results.clear();
+            drop(harness.results.insert(label.to_owned(), result));
+            results.push_back(harness.runner());
+        }
+        let runner = ResultsPerBuild {
+            builds: RefCell::new(results),
+        };
+        let inv = invocation(&["lint", "--apply", "--output=json"]);
+        let (_, out, err) = harness.execute_with(&inv, &runner);
+        assert_eq!(source(&harness), text.as_bytes(), "{out}{err}");
+        assert_eq!(harness.build_argv.borrow().len(), builds, "{out}{err}");
+        let events = json_events(&out);
+        let changes = events_of_kind(&events, "change");
+        assert_eq!(changes.len(), 1, "{out}");
+        assert_eq!(changes[0]["effect"], serde_json::json!("applied"), "{out}");
+        assert_eq!(events_of_kind(&events, "error").len(), 0, "{out}");
+    }
+}

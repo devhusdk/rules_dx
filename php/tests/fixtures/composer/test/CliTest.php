@@ -360,7 +360,7 @@ final class CliTest extends TestCase
             }
         }
         [$code, $out] = $this->start([
-            PHP_BINARY,
+            (string) realpath((string) getenv("PHP")),
             "-n",
             (string) getenv("TOOL"),
             "autoload",
@@ -382,7 +382,7 @@ final class CliTest extends TestCase
     private function checkExtensions(string $marker, string ...$names): array
     {
         return $this->start([
-            PHP_BINARY,
+            (string) realpath((string) getenv("PHP")),
             "-n",
             (string) getenv("TOOL"),
             "extensions",

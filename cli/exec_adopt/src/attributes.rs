@@ -4,7 +4,7 @@ use std::path::Path;
 
 use dx_exec_core::common::emit_started;
 use dx_import::{Attribute, AttributeValue, Attributes, Rules};
-use dx_module_bazel::{Call, ModuleFile, NewAttribute, starlark_string};
+use dx_module_bazel::{Call, ModuleFile, NewAttribute, Value, starlark_string};
 use dx_output::{FileWrite, OutputMode};
 use dx_path::bazel_package::package_file;
 use dx_plan::args::Invocation;
@@ -27,7 +27,14 @@ pub fn execute_attributes(
     let mut done = Done::default();
     for (folder, wanted) in attributes {
         let added = reachable(root, folder, wanted, &mut done.notes)
-            .and_then(|wanted| spread(root, folder, wanted, attributes));
+            .and_then(|wanted| labelled(root, folder, wanted))
+            .and_then(|(wanted, exports)| {
+                let mut files = spread(root, folder, wanted, attributes)?;
+                for (package, name) in exports {
+                    files.extend(export(root, &package, &name)?);
+                }
+                Ok(files)
+            });
         match added {
             Ok(files) => done
                 .wrote
@@ -67,6 +74,79 @@ fn reachable(
         found.push(attribute);
     }
     Ok(found)
+}
+
+type Exports = Vec<(String, String)>;
+
+fn labelled(
+    root: &Path,
+    folder: &str,
+    wanted: Vec<Attribute>,
+) -> Result<(Vec<Attribute>, Exports), String> {
+    let mut exports = Vec::new();
+    let mut found = Vec::new();
+    for mut attribute in wanted {
+        if attribute.is_file
+            && let AttributeValue::Text(path) = &attribute.value
+        {
+            let (package, name) = owning_package(root, path)?;
+            let is_missing = is_missing(root, folder, &attribute)?;
+            attribute.value = AttributeValue::Text(if package == folder {
+                name
+            } else {
+                let label = format!("//{package}:{name}");
+                if is_missing {
+                    exports.push((package, name));
+                }
+                label
+            });
+        }
+        found.push(attribute);
+    }
+    Ok((found, exports))
+}
+
+fn is_missing(root: &Path, folder: &str, attribute: &Attribute) -> Result<bool, String> {
+    let Some((file, text)) = build_file(root, folder)? else {
+        return Ok(false);
+    };
+    let build = ModuleFile::parse_build(&text).map_err(|error| format!("{file}: {error}"))?;
+    Ok(!absent(&build, attribute).is_empty())
+}
+
+fn owning_package(root: &Path, path: &str) -> Result<(String, String), String> {
+    for (at, _) in path.rmatch_indices('/') {
+        let (package, name) = path.split_at(at);
+        if build_file(root, package)?.is_some() {
+            return Ok((package.to_owned(), name.trim_start_matches('/').to_owned()));
+        }
+    }
+    Ok((String::new(), path.to_owned()))
+}
+
+fn export(root: &Path, package: &str, name: &str) -> Result<Option<String>, String> {
+    let Some((file, text)) = build_file(root, package)? else {
+        return Err(format!(
+            "{name}: {package:?} has no BUILD file to export it from"
+        ));
+    };
+    let build = ModuleFile::parse_build(&text).map_err(|error| format!("{file}: {error}"))?;
+    let is_exported = build.calls_named("exports_files").any(|call| {
+        matches!(
+            call.positional.first(),
+            Some(Value::List(files))
+                if files.iter().any(|one| matches!(one, Value::Str(one) if one.value == name))
+        )
+    });
+    if is_exported {
+        return Ok(None);
+    }
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let gap = if text.ends_with('\n') { eol } else { "" };
+    let edited = format!("{text}{gap}exports_files([{}]){eol}", starlark_string(name));
+    dx_atomic_fs::write_user_file(&root.join(&file), edited.as_bytes())
+        .map_err(|error| format!("{file}: {error}"))?;
+    Ok(Some(file))
 }
 
 fn package_below(root: &Path, folder: &str, name: &str) -> Result<Option<String>, String> {
@@ -238,6 +318,7 @@ mod tests {
             name: name.to_owned(),
             on,
             value,
+            is_file: false,
         }
     }
 
@@ -298,6 +379,53 @@ mod tests {
         );
         let events = json_events(&out);
         assert_eq!(events_of_kind(&events, "change").len(), 1);
+    }
+
+    #[test]
+    fn a_file_setting_names_the_file_by_label_and_exports_it_once() {
+        let dir = tempdir("dx-attributes-file-");
+        let library = "app_library(\n    name = \"app\",\n)\n";
+        for (file, text) in [
+            ("BUILD.bazel", "exports_files([\"old.key\"])\n"),
+            ("app/BUILD.bazel", library),
+            ("lib/BUILD.bazel", library),
+        ] {
+            write(dir.path(), file, text).expect("write");
+        }
+        let file = |folder: &str, path: &str| {
+            let mut wanted = attribute(
+                "keyfile",
+                Rules::Every(kinds()),
+                AttributeValue::Text(path.to_owned()),
+            );
+            wanted.is_file = true;
+            (folder.to_owned(), vec![wanted])
+        };
+        for (folder, path, label) in [
+            ("app", "app/keys/own.key", "keys/own.key"),
+            ("lib", "all.key", "//:all.key"),
+        ] {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let wanted = Attributes::from([file(folder, path)]);
+            for _ in 0..2 {
+                let code = execute_attributes(
+                    &invocation(&["init", "--apply", "--output=json"]),
+                    dir.path(),
+                    &wanted,
+                    &mut out,
+                    &mut err,
+                );
+                assert_eq!(code, 0);
+            }
+            assert_eq!(
+                fs::read_to_string(dir.path().join(folder).join("BUILD.bazel")).expect("read"),
+                format!("app_library(\n    name = \"app\",\n    keyfile = \"{label}\",\n)\n")
+            );
+        }
+        assert_eq!(
+            fs::read_to_string(dir.path().join("BUILD.bazel")).expect("read"),
+            "exports_files([\"old.key\"])\n\nexports_files([\"all.key\"])\n"
+        );
     }
 
     #[cfg(unix)]

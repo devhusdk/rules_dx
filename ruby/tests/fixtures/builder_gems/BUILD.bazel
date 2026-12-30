@@ -138,6 +138,7 @@ ruby_test(
 platform_transition_filegroup(
     name = "arm64_gems",
     srcs = [":installed_gems"],
+    tags = ["manual"],
     target_platform = "//platforms:linux_arm64",
 )
 

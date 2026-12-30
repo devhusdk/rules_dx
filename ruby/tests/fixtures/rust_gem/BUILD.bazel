@@ -21,6 +21,7 @@ ruby_test(
 platform_transition_filegroup(
     name = "arm64_gem",
     srcs = ["@rust_gem_fixture//blake3-rb"],
+    tags = ["manual"],
     target_platform = "//platforms:linux_arm64",
 )
 

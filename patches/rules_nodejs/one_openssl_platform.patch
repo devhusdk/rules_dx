@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_nodejs)
+Upstream: bazel-contrib/rules_nodejs#3945, held (bazel-contrib/rules_nodejs)
 Why: a Node.js download holds a copy of the OpenSSL headers for each of 21 platforms, 54 MB in all, and a compiler for the platform of the download reads one of them; the other copies are deleted, so they take no disk space and are no input of the actions that take the npm files
 
 --- a/nodejs/repositories.bzl

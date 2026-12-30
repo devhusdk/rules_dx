@@ -21,7 +21,10 @@ julia_binary(
     srcs = ["lint.jl"],
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     visibility = ["//visibility:private"],
-    deps = [":DxLint"],
+    deps = [
+        ":DxLint",
+        "//julia/private/tools/serve:DxServe",
+    ],
 )
 
 dx_julia_tool(

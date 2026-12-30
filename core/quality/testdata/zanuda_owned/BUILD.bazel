@@ -1,4 +1,5 @@
 load("//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "except_on")
 load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_module")
 
@@ -37,6 +38,8 @@ check_target_result_test(
         "list_length_comparisons",
     ],
     target = ":dirty.lint",
+    # Why: zanuda has no Windows build, so the Windows lint never runs it.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 starlark_library(

@@ -2,6 +2,8 @@
 
 load("@rules_haskell//haskell:providers.bzl", "HaskellInfo")
 
+visibility(["//haskell/tests/fixtures/runtime"])
+
 def _haskell_interfaces_impl(ctx):
     files = depset(transitive = [target[HaskellInfo].interface_dirs for target in ctx.attr.targets])
     return [DefaultInfo(files = files, runfiles = ctx.runfiles(transitive_files = files))]

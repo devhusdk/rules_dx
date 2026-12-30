@@ -533,7 +533,8 @@ mod tests {
         let host = dx_test_scratch::tempdir("dx-shim-");
         let sdk = host.path().join("sdk.conf");
         let marker = fixture.outputs.path().join("external/+sdk.marker");
-        fs::write(&marker, format!("0123\nFILE:{} ENOENT\n", sdk.display())).expect("marker");
+        let recorded = sdk.display().to_string().replace('\\', "/");
+        fs::write(&marker, format!("0123\nFILE:{recorded} ENOENT\n")).expect("marker");
         fs::write(root.join("main.rs"), "fn main() { again() }\n").expect("edit");
         settle();
         assert_eq!(builds("nine"), 6);

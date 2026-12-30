@@ -36,6 +36,8 @@ cc_toolchain_test(
     name = "geohash_gcc_test",
     size = "small",
     compiler = "gcc",
+    # Why: the pinned GCC toolchain exists for Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
     test = ":test_geohash",
 )
 

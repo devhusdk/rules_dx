@@ -1,7 +1,6 @@
 use super::*;
-use crate::vuln;
 use crate::vuln::LockedPackage;
-use crate::vuln::parse_snapshot;
+use crate::vuln::{match_packages, parse_snapshot};
 use std::net::TcpListener;
 
 const CRATES_URL: &str = "https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip";
@@ -60,45 +59,49 @@ fn an_osv_archive_becomes_one_snapshot_the_audit_can_read() {
 
 #[test]
 fn the_snapshot_bytes_do_not_depend_on_the_archive_entry_order() {
-    let forward = merge_entries("cargo", &entries()).expect("converts");
     let mut reversed = entries();
     reversed.reverse();
     assert_eq!(
-        forward,
-        merge_entries("cargo", &reversed).expect("converts")
+        osv_records("cargo", &zip(&entries())).expect("converts"),
+        osv_records("cargo", &zip(&reversed)).expect("converts")
     );
 }
 
 #[test]
 fn every_broken_entry_is_reported_with_its_name() {
+    let converted = |body: &str| osv_records("cargo", &zip(&[entry("all/1.json", body)]));
+    let names_the_entry = |error: &FetchError| {
+        let shown = error.to_string();
+        assert!(shown.contains("all/1.json"), "{shown}");
+    };
     for body in ["{", "", "[{\"id\":}]"] {
-        let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("broken JSON");
+        let error = converted(body).expect_err("broken JSON");
         assert!(
             matches!(error, FetchError::BadEntryJson { .. }),
             "{body:?}: {error}"
         );
-        assert!(error.to_string().contains("all/1.json"), "{error}");
+        names_the_entry(&error);
     }
-    for body in ["42", "\"text\"", "null", "true"] {
-        let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("not one");
+    for body in ["42", "\"text\"", "null", "true", "{\"id\":\"GHSA-bad\"}"] {
+        let error = converted(body).expect_err("not one");
         assert!(
             matches!(error, FetchError::BadEntry { .. }),
             "{body:?}: {error}"
         );
-        assert!(error.to_string().contains("all/1.json"), "{error}");
+        names_the_entry(&error);
     }
 }
 
 #[test]
 fn an_archive_without_advisories_is_refused() {
     assert_eq!(
-        merge_entries("cargo", &[]),
+        osv_records("cargo", &zip(&[entry("README.txt", "not json")])),
         Err(FetchError::NoJsonEntries {
             family: "cargo".to_owned()
         })
     );
     assert_eq!(
-        merge_entries("cargo", &[entry("all/1.json", "[]")]),
+        osv_records("cargo", &zip(&[entry("all/1.json", "[]")])),
         Err(FetchError::NoAdvisories {
             family: "cargo".to_owned()
         })
@@ -212,7 +215,7 @@ fn the_cpan_release_becomes_cpan_advisories() {
     assert_eq!(advisories.len(), 2);
     assert_eq!(advisories[0].set, "cpan");
     assert_eq!(advisories[0].versions, ">=7.0, <7.58");
-    let (findings, _) = vuln::match_packages(
+    let (findings, _) = match_packages(
         &[
             LockedPackage::new("cpan", "Mojolicious", "7.57"),
             LockedPackage::new("cpan", "Mojolicious", "7.58"),
@@ -247,7 +250,7 @@ fn yanked_versions_become_sorted_synthetic_advisories() {
 #[test]
 fn a_yanked_uv_version_matches_only_the_yanked_locked_version() {
     let advisories = yanked_advisories("uv", &[("old-pkg".to_owned(), "1.0".to_owned())]);
-    let (findings, _) = vuln::match_packages(
+    let (findings, _) = match_packages(
         &[
             LockedPackage::new("uv", "Old_Pkg", "1.0"),
             LockedPackage::new("uv", "Old_Pkg", "1.1"),

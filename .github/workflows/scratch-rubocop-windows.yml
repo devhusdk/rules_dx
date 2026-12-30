@@ -26,12 +26,20 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           build-dx: "true"
-      - run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel test --lockfile_mode=error "${options[@]}" --test_output=all //ruby/tests:rubocop_server_test
+      - run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel build --lockfile_mode=error "${options[@]}" //ruby/private/quality/rubocop:rubocop_server
         timeout-minutes: 30
       - if: always()
         timeout-minutes: 8
-        run: dx lint --output=json ruby/tests/conformance/greet.rb
+        run: |
+          server="$PWD/$(ls bazel-bin/ruby/private/quality/rubocop/rubocop_server.{exe,cmd,bat} 2>/dev/null | head -1)"
+          echo "$server"
+          ls bazel-bin/ruby/private/quality/rubocop/
+          cat "${server%.*}.cmd" 2>/dev/null || true
+          mkdir -p "$RUNNER_TEMP/probe" && cd "$RUNNER_TEMP/probe"
+          printf 'puts 1\n' > a.rb
+          echo '--- version'; timeout 90 "$server" --version; echo "exit $?"
+          echo '--- serve, stdin closed'; printf '{"argv":["--version"],"cwd":"."}\n' | timeout 90 "$server" --dx-serve; echo "exit $?"
+          echo '--- serve, stdin open'; (printf '{"argv":["--version"],"cwd":"."}\n'; sleep 60) | timeout 80 "$server" --dx-serve; echo "exit $?"
       - if: always()
-        run: tasklist | grep -iE 'ruby|quality|cmd' || true
-      - if: always()
-        run: tail -n 40 "$(bazel info output_base)"/bazel-workers/*.log || true
+        timeout-minutes: 15
+        run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel test --lockfile_mode=error "${options[@]}" --test_output=streamed //ruby/tests:rubocop_server_test

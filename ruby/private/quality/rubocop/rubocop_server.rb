@@ -4,6 +4,9 @@ require "json"
 require "rubocop"
 require "stringio"
 
+STDERR.sync = true
+STDERR.puts "trace boot #{ARGV.inspect} #{Dir.pwd}"
+
 module DxRubocopServer
   SERVE = "--dx-serve"
 
@@ -42,10 +45,13 @@ module DxRubocopServer
   def self.serve(requests, replies)
     launched = ENV.to_h
     first = nil
+    STDERR.puts "trace serving"
     requests.each_line do |line|
+      STDERR.puts "trace got #{line.bytesize}"
       request = JSON.parse(line)
       ENV.replace(launched.merge(request.fetch("env", {})))
       code, out, err = answer(request)
+      STDERR.puts "trace answered #{code} #{out.bytesize} #{err.bytesize}"
       first ||= loaded
       break replies.write("spawn\n") unless first == loaded
 

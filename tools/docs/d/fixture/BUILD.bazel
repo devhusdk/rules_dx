@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//d:defs.bzl", "d_library")
-load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
+load("//d/private:kwargs.bzl", "D_COMPATIBLE_WITH")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 

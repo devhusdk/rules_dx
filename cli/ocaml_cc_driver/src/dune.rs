@@ -287,13 +287,18 @@ pub(crate) fn path_prefixes(
 ) -> Result<Vec<(String, PathBuf)>, String> {
     let real = real_compiler(root, ocaml_bin)?;
     let mut prefixes = vec![
-        ("/dx/scratch".to_owned(), scratch.to_owned()),
         ("/dx/root".to_owned(), root.to_owned()),
+        ("/dx/scratch".to_owned(), scratch.to_owned()),
     ];
     if let (Some(real_tree), Some(tree)) =
         (real.parent().and_then(Path::parent), ocaml_bin.parent())
     {
-        prefixes.push((format!("/dx/root/{}", tree.display()), real_tree.to_owned()));
+        let mapped = format!("/dx/root/{}", tree.display());
+        let literal = root.join(tree.components().collect::<PathBuf>());
+        if literal != real_tree {
+            prefixes.push((mapped.clone(), literal));
+        }
+        prefixes.push((mapped, real_tree.to_owned()));
     }
     Ok(prefixes)
 }

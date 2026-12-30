@@ -4,7 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 _VISIBILITY = [
     "//docs:__pkg__",
     "//cli/generate:__subpackages__",
-    "//core/quality/runner:__subpackages__",
+    "//core/quality/plan:__subpackages__",
     "//go/tests:__subpackages__",
     "//go/private/tools/analysis:__subpackages__",
     "//core/quality/testdata:__subpackages__",

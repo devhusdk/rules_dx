@@ -1,0 +1,38 @@
+load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+cc_library(
+    name = "test",
+    srcs = [
+        "test-main.cc",
+        "util.cc",
+    ],
+    hdrs = [
+        "checks.h",
+        "util.h",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "basic_test",
+    srcs = ["basic-test.cc"],
+    deps = [":test"],
+)
+
+cc_test(
+    name = "mock_test",
+    srcs = ["mock-test.cc"],
+    additional_compiler_inputs = ["//pkg/demo/src:posix.cc.included"],
+    deps = [
+        ":test",
+        "//pkg/demo/include/demo",
+        "//pkg/demo/src",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

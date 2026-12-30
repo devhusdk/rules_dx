@@ -44,7 +44,7 @@ func generateNapi(args language.GenerateArgs, parsed lexCache, rep common.Report
 	add := func(r *rule.Rule, sources []string) {
 		var imports []string
 		for _, src := range sources {
-			_, found := expandTextual(args, parsed, read(src))
+			_, found, _ := expandTextual(args, parsed, read(src))
 			for _, include := range found {
 				if !slices.Contains(nodeAPIHeaders, strings.TrimPrefix(include, systemInclude)) && !slices.Contains(imports, include) {
 					imports = append(imports, include)

@@ -23,7 +23,11 @@ func ModuleOf(pkgRel, file, declared string) (string, error) {
 	if declared != "" {
 		return declared, nil
 	}
-	s := stem(file)
+	s := stem(path.Base(file))
+	pkgRel = path.Join(pkgRel, path.Dir(file))
+	if pkgRel == "." {
+		pkgRel = ""
+	}
 	if s == "package" {
 		if pkgRel == "" {
 			return "", fmt.Errorf("%s declares no module and sits at the repo root; add a module declaration", file)
@@ -42,6 +46,12 @@ func ImportRoot(pkgRel, file, declared string) (string, error) {
 		return "", err
 	}
 	segs := strings.Split(module, ".")
+	below := []string{}
+	if sub := path.Dir(file); sub != "." {
+		below = strings.Split(sub, "/")
+		pkgRel = path.Join(pkgRel, sub)
+		file = path.Base(file)
+	}
 	dirSegs := []string{}
 	if pkgRel != "" {
 		dirSegs = strings.Split(pkgRel, "/")
@@ -63,6 +73,10 @@ func ImportRoot(pkgRel, file, declared string) (string, error) {
 		if dirSegs[len(dirSegs)-len(pkgSegs)+i] != seg {
 			return "", mismatch(module, pkgRel, file)
 		}
+	}
+	up -= len(below)
+	if up < 0 {
+		return strings.Join(below[:-up], "/"), nil
 	}
 	if up == 0 {
 		return ".", nil

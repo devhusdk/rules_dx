@@ -59,7 +59,9 @@ configuration that names it. With vibe.d:
 
 ## Generate
 
-`dx generate` writes one `d_library` per directory of D modules.
+`dx generate` writes one `d_library` per directory of D modules. When the
+directories of a `dub.json` import root import each other, it writes one
+`d_library` for the whole import root, because Bazel allows no dependency cycle.
 
 - The `module` line must match the file path (`module app.util;` in
   `app/util.d`). A file with `main` that becomes its own `d_binary` can use any

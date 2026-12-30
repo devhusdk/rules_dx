@@ -56,6 +56,12 @@ pub(crate) fn drop_constraint_files(root: &Path, projects: &mut Files) {
     });
 }
 
+pub(crate) fn only_requirements(files: &[(String, Project)]) -> bool {
+    files
+        .iter()
+        .all(|(file, _)| kind_of(file) == Kind::Requirements)
+}
+
 pub(crate) fn by_folder(projects: Files) -> BTreeMap<String, Files> {
     let mut folders: BTreeMap<String, Files> = BTreeMap::new();
     for (file, project) in projects {

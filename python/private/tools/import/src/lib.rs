@@ -40,6 +40,21 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         });
     }
     let mut fitted = fit(tools, &base, merged)?;
+    if fitted.lock.as_ref().is_err_and(lock::has_no_solution) {
+        let left = leave_unfit(tools, &base, &settings, &mut projects)?;
+        if !left.is_empty() {
+            unmoved.extend(left);
+            let (rest, notes) = settings.with(projects.clone());
+            if rest.is_empty() {
+                return Ok(Imported {
+                    unmoved,
+                    ..Imported::default()
+                });
+            }
+            fitted = fit(tools, &base, rest)?;
+            merge_notes = notes;
+        }
+    }
     if excludes(tools, &base, &settings, &projects, &fitted) {
         match split::split(tools, &base, &settings, projects) {
             Ok(None) => {}
@@ -80,6 +95,34 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         unmoved,
         ..Imported::default()
     })
+}
+
+fn leave_unfit(
+    tools: &Tools,
+    base: &DocumentMut,
+    settings: &Merged,
+    projects: &mut sources::Files,
+) -> Result<Vec<Unmoved>, Error> {
+    let mut unfit = Vec::new();
+    for (folder, files) in sources::by_folder(projects.clone()) {
+        if !folder.is_empty()
+            && sources::only_requirements(&files)
+            && !split::fits(tools, base, settings.with_every_requirement(files.clone()))?
+        {
+            unfit.extend(files.into_iter().map(|(file, _)| file));
+        }
+    }
+    projects.retain(|(file, _)| !unfit.contains(file));
+    let version = &settings.python_version;
+    Ok(unfit
+        .into_iter()
+        .map(|file| Unmoved {
+            file,
+            line: None,
+            next: "add its packages by hand".to_owned(),
+            what: format!("its packages, because no versions of them fit Python {version}"),
+        })
+        .collect())
 }
 
 fn excludes(

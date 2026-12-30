@@ -9,6 +9,7 @@ rust_library(
     name = "dx_source_stamp",
     srcs = [
         "src/git.rs",
+        "src/host_inputs.rs",
         "src/lib.rs",
         "src/source_stamp.rs",
         "src/workspace_walk.rs",
@@ -22,6 +23,8 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/process:dx_process",
         "//cli/tree_digest:dx_tree_digest",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
     ],
 )
 

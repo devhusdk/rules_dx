@@ -54,6 +54,22 @@ build --@rules_dx//config:config_roslyn=//:roslyn_config
 
 `dx_tool_config` does not check the file in its `src`; `dx generate` lists it in a library. To skip a check for one target, tag it `no-lint`, `no-format` or `no-typecheck`.
 
+## Skip one linter
+
+To skip one linter for a target and keep the others, tag it `no-lint-<tool>`:
+
+```starlark
+java_library(
+    name = "generated",
+    srcs = ["Generated.java"],
+    tags = ["no-lint-pmd"],
+)
+```
+
+- Write the tool as `dx lint` prints it in `[tool/rule]`, for example `no-lint-clang_tidy`. A name dx doesn't know fails the build of the package.
+- `dx lint` prints a note with the files the linter skipped.
+- A tool that doesn't run on the target changes nothing. The tag turns off linting only, so the tool still formats and type-checks.
+
 ## Tool config files
 
 Some tools limit what your config may say:

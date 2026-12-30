@@ -9,7 +9,8 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", "dx_test_runner_error")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
-load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
+load("//core/quality:adapters.bzl", "REAL_ADAPTERS")
+load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "skipped_linters", "upstream_tags")
 load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "public_dir_error", "quality_sources_info", "single_target", "site_root_error", "spec_source_files")
 load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
@@ -830,9 +831,12 @@ def _check_tags(kind, owner_tags):
     return copied + [DX_UPSTREAM_TAG, "dx-check", "dx-" + kind] + manual_owner
 
 def dx_owner_tags_error(name, tags):
-    """Returns the error for a hand-written dx-has-checks tag, or None. The tag turns off the checks of a target that has no check targets."""
+    """Returns the error for a hand-written dx-has-checks tag, which turns off the checks of a target that has no check targets, or for a no-lint-<tool> tag that names no tool, or None."""
     if HAS_CHECKS_TAG in (tags or []):
         return name + ": remove the tag " + HAS_CHECKS_TAG + "; only a macro that declares check targets sets it"
+    unknown = [tool for tool in skipped_linters(tags) if tool not in REAL_ADAPTERS]
+    if unknown:
+        return name + ": the tag no-lint-" + unknown[0] + " names no tool that dx knows; write the tool as dx lint prints it in [tool/rule], or use no-lint to skip every linter"
     return None
 
 def _declare_outputs(owner, target, outputs, kwargs):

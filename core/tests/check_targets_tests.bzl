@@ -106,10 +106,21 @@ _LIBRARY_CASES = [
     ("say that the user made the owner manual", {"tags": ["manual"]}, _want(tags = ["dx-manual-owner"])),
     ("replace a manual owner tag the user wrote", {"tags": ["dx-manual-owner"]}, _want()),
     ("leave out a kind the owner turns off", {"tags": ["no-lint"]}, _want(kinds = ["format", "typecheck"], tags = ["no-lint"])),
+    ("keep every kind when the owner turns off one linter", {"tags": ["no-lint-pmd"]}, _want(tags = ["no-lint-pmd"])),
     ("are testonly also when their owner is", {"testonly": True}, _want()),
     ("know the platform limit of their owner and carry none of their own", {"target_compatible_with": ["@platforms//:incompatible"]}, _want(owner_compatible_with = ["@platforms//:incompatible"])),
     ("check the library built for its min_os", {"min_os": _IOS, "tags": ["gpu"]}, _want(target = "x_min_os", tags = ["gpu"])),
     ("tell a manual min_os library from one the macro makes manual", {"min_os": _IOS, "tags": ["manual"]}, _want(target = "x_min_os", tags = ["dx-manual-owner"])),
+]
+
+_TAG_ERRORS = [
+    ("a hand-written owner tag", ["gpu", "dx-has-checks"], "x: remove the tag dx-has-checks; only a macro that declares check targets sets it"),
+    ("a no-lint tag for an unknown tool", ["no-lint", "no-lint-pmd", "no-lint-pdm"], "x: the tag no-lint-pdm names no tool that dx knows; write the tool as dx lint prints it in [tool/rule], or use no-lint to skip every linter"),
+    ("a tool written with a hyphen", ["no-lint-clang-tidy"], "x: the tag no-lint-clang-tidy names no tool that dx knows; write the tool as dx lint prints it in [tool/rule], or use no-lint to skip every linter"),
+    ("a tool with an underscore", ["no-lint-clang_tidy"], None),
+    ("a tool that only formats", ["no-lint-rustfmt"], None),
+    ("another tag", ["gpu"], None),
+    ("no tags", None, None),
 ]
 
 def check_targets_tests(name):
@@ -151,6 +162,9 @@ def check_targets_tests(name):
             expect_equal("the docs target of " + what, want, _output(**kwargs))
             for what, kwargs, want in _OUTPUT_CASES
         ] + [
+            expect_equal("the error for " + what, want, dx_owner_tags_error("x", tags))
+            for what, tags, want in _TAG_ERRORS
+        ] + [
             expect_equal("only the public library holds the options of its outputs", ["x"], _option_holders()),
             expect_equal("the private upstream target gets no owner tag", ["manual"], _tags(_declared(_MACROS["a library"]), "x_upstream")),
             expect_equal("the check targets have the limits that the target with the sources lacks", _want(target = "x_", compatible_with = ["@platforms//:incompatible"]), _checks(_declared(_MACROS["a plain rule"], checked_target = "x_", checks_compatible_with = ["@platforms//:incompatible"]))),
@@ -162,7 +176,5 @@ def check_targets_tests(name):
             expect_equal("dx fuzz does not find a runner whose fuzz test names dx-fuzz itself", ["gpu", "manual"], sorted(native.existing_rule(name + "_tagged_fuzz_run")["tags"])),
             expect_equal("a bench binary leads to its public name", ["dx-has-checks", "dx-public-x", "manual"], _tags(bench, "x_bin")),
             expect_equal("the check targets of a bench binary", _want(owner = "x_bin", tags = ["dx-manual-owner", "dx-public-x"]), _checks(bench)),
-            expect_equal("a hand-written owner tag is rejected", "x: remove the tag dx-has-checks; only a macro that declares check targets sets it", dx_owner_tags_error("x", ["gpu", "dx-has-checks"])),
-            expect_equal("other tags are accepted", [None, None], [dx_owner_tags_error("x", tags) for tags in [None, ["gpu"]]]),
         ],
     )

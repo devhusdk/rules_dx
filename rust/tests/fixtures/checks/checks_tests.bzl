@@ -7,7 +7,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "declared_check_
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
-load("//rust/tests:rust_clippy_tests.bzl", "clippy_graph_test", "clippy_unsafe_code_test")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_graph_test", "clippy_notes_test", "clippy_unsafe_code_test")
 
 visibility(["//rust/tests/fixtures/checks"])
 
@@ -17,6 +17,8 @@ _KINDS = ["format", "lint", "typecheck"]
 
 # Why: a constraint nothing satisfies, to check that the generated targets copy it.
 _NOWHERE = [str(Label("@platforms//:incompatible"))]
+
+_NO_CLIPPY_TAGS = ["negative-fixture", "no-lint-clippy"]
 
 def _tagged(owner, tag):
     return [tag in native.existing_rule(owner + "." + kind)["tags"] for kind in _KINDS]
@@ -48,6 +50,7 @@ def rust_checks_tests(name):
     rust_library(name = name + "_old_os", srcs = ["greet.rs"], min_os = {"macos": "15.0"})
     rust_library(name = name + "_select", srcs = select({"@platforms//os:windows": ["greet.rs"], "//conditions:default": ["greet.rs"]}), crate_root = "greet.rs", tags = ["manual"])
     rust_library(name = name + "_no_lint", srcs = ["greet.rs"], tags = ["negative-fixture", "no-lint"])
+    rust_library(name = name + "_no_clippy", srcs = ["greet.rs"], tags = _NO_CLIPPY_TAGS)
     rust_static_library(name = name + "_static", srcs = ["greet.rs"])
     rust_shared_library(name = name + "_shared", srcs = ["greet.rs"])
     rust_proc_macro(name = name + "_macro", srcs = ["noop_derive.rs"])
@@ -73,6 +76,13 @@ def rust_checks_tests(name):
         allow_unsafe_code = True,
         deps = ["//rust:wasm_bindgen_test"],
     )
+    rust_wasm_bindgen_test(
+        name = name + "_web_no_clippy",
+        size = "small",
+        srcs = ["web_browser.rs"],
+        tags = _NO_CLIPPY_TAGS,
+        deps = deps + ["//rust:wasm_bindgen_test"],
+    )
     rust_wasm_bindgen_test(name = name + "_web_crate", crate = ":" + web, tags = ["manual"])
 
     tests = []
@@ -93,6 +103,18 @@ def rust_checks_tests(name):
         (name + "_web_unit", name + "_web_unit_test_crate"),
     ]:
         tests += check_results_tests(name = owner, families = _SHARDS, target = target)
+    for owner, target, source in [
+        (name + "_no_clippy", name + "_no_clippy", "greet.rs"),
+        (name + "_web_no_clippy", name + "_web_no_clippy_test_crate", "web_browser.rs"),
+    ]:
+        tests += check_results_tests(name = owner, families = _SHARDS | {"lint": ["text"]}, target = target)
+        tests.append(owner + "_notes")
+        clippy_notes_test(
+            name = tests[-1],
+            size = "small",
+            notes = ["clippy on %s/%s: skipped, the target is tagged no-lint-clippy\n" % (native.package_name(), source)],
+            target_under_test = ":" + target,
+        )
     tests.append(name + "_web_unit_cfg_test")
     _browser_test_crate_test(
         name = tests[-1],
@@ -128,6 +150,7 @@ def rust_checks_tests(name):
             expect_equal("a no-lint library has the other check targets", declared_check_kinds(name + "_no_lint"), ["format", "typecheck"]),
             expect_equal("a no-lint build script has the other check targets", declared_check_kinds(name + "_manual_script"), ["format", "typecheck"]),
             expect_equal("a no-lint target has no lint tests", [_lint_tests(name + owner) for owner in ["_no_lint", "_manual_script_"]], [[]] * 2),
+            expect_equal("a no-lint-clippy target has no lint tests, which run Clippy only", [_lint_tests(name + owner) for owner in ["_no_clippy", "_web_no_clippy_test_crate"]], [[]] * 2),
             expect_equal("the lint tests of a library read it built for its min_os", [_lint_tests(name + owner) for owner in ["_old_os", "_old_os_min_os"]], [[], ["_lint_test", "_cross_lint_test"]]),
             expect_equal("the checks and the lint test of a build script are limited as it is", [_limits(name + "_other_os_script" + check) for check in ["." + kind for kind in _KINDS] + ["__lint_test"]], [_NOWHERE] * 4),
             expect_equal("a browser test of a crate has every check target", declared_check_kinds(name + "_web_crate"), _KINDS),

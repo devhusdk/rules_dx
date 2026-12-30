@@ -1,0 +1,13 @@
+Upstream: held (aspect-build/rules_py)
+Why: the image layer awk spawns `readlink` per row, which Windows lacks, and a MinGW gawk in a Bazel action cannot spawn a shell to find that out
+--- a/py/private/modify_mtree.awk
++++ b/py/private/modify_mtree.awk
+@@ -179,7 +179,7 @@
+     #     it's a regular file and the row passes through unchanged.
+     is_hot_path = source_type == "link" && source_field ~ /^link=/
+     is_slow_path = source_type == "file" && source_field ~ /^content=/
+-    if (is_hot_path || is_slow_path) {
++    if ((is_hot_path || is_slow_path) && PROCINFO["platform"] != "mingw") {
+         path = source_path
+         symlink_map[path] = $1
+ 

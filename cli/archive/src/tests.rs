@@ -1611,3 +1611,72 @@ fn top_dir_is_the_only_directory_every_member_is_below() {
     assert_eq!(top(&["pkg", "pkg/a"]), None);
     assert_eq!(top(&[]), None);
 }
+
+fn gnu_tar(files: &[(&str, u32, &[u8])]) -> Vec<u8> {
+    let mut tar = tar::Builder::new(Vec::new());
+    for &(name, mode, data) in files {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(u64::try_from(data.len()).expect("size"));
+        header.set_mode(mode);
+        header.set_uid(0);
+        header.set_gid(0);
+        tar.append_data(&mut header, name, data).expect("file");
+    }
+    let mut dir = tar::Header::new_gnu();
+    dir.set_entry_type(tar::EntryType::Directory);
+    dir.set_size(0);
+    dir.set_mode(0o755);
+    tar.append_data(&mut dir, "app/", io::empty()).expect("dir");
+    let mut link = tar::Header::new_gnu();
+    link.set_entry_type(tar::EntryType::Symlink);
+    link.set_size(0);
+    tar.append_link(&mut link, "app/alias", "lib.so")
+        .expect("symlink");
+    tar.into_inner().expect("tar")
+}
+
+#[test]
+fn hardlink_duplicates_stores_one_copy_of_equal_files() {
+    let long = format!("app/{}/libcopy.so", "deep".repeat(40));
+    let original = format!("app/{}/lib.so.1", "deep".repeat(40));
+    let tar = gnu_tar(&[
+        (&original, 0o755, b"code"),
+        (&long, 0o755, b"code"),
+        ("app/lib.so", 0o755, b"code"),
+        ("app/plain", 0o644, b"code"),
+        ("app/empty", 0o755, b""),
+        ("app/empty2", 0o755, b""),
+    ]);
+    let mut out = Vec::new();
+    hardlink_duplicates(tar.as_slice(), &mut out).expect("dedupe");
+    let file = |name: &str, body: &[u8]| (name.to_owned(), EntryKind::File, None, body.to_vec());
+    let link = |name: &str| {
+        let target = Some(original.clone());
+        (name.to_owned(), EntryKind::HardLink, target, Vec::new())
+    };
+    assert_eq!(
+        visit_tar_all(&out).expect("visit"),
+        [
+            file(&original, b"code"),
+            link(&long),
+            link("app/lib.so"),
+            file("app/plain", b"code"),
+            file("app/empty", b""),
+            file("app/empty2", b""),
+            ("app".to_owned(), EntryKind::Dir, None, Vec::new()),
+            (
+                "app/alias".to_owned(),
+                EntryKind::Symlink,
+                Some("lib.so".to_owned()),
+                Vec::new()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn hardlink_duplicates_refuses_a_repeated_name() {
+    let tar = gnu_tar(&[("a", 0o644, b"x"), ("a", 0o644, b"y")]);
+    let error = hardlink_duplicates(tar.as_slice(), Vec::new()).expect_err("repeated");
+    assert_eq!(error.to_string(), "tar holds a twice");
+}

@@ -42,6 +42,7 @@ cuda_windows_static_runtime(
     files = "@cuda//:cudart_all_files",
     runtime = "@cuda//:cuda_runtime",
     tags = ["manual"],
+    # Why: these are the static runtime libraries of the Windows CUDA archive; the `runtime_static` alias picks them on Windows only.
     target_compatible_with = ["@platforms//os:windows"],
 )
 

@@ -32,6 +32,7 @@ cc_library(
     name = "msvc_iso_stdio",
     srcs = ["msvc_iso_stdio.c"],
     local_defines = ["_CRT_STDIO_INLINE=__attribute__((weak))"],
+    # Why: it redefines _CRT_STDIO_INLINE, which only the MSVC C runtime headers have.
     target_compatible_with = ["@platforms//os:windows"],
     alwayslink = True,
 )

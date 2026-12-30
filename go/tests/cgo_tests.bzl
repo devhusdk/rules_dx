@@ -1,7 +1,8 @@
 """Tests for the cgo toolchain check."""
 
+load("//core:mingw.bzl", "mingw_platforms")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//go/private:cgo.bzl", "cgo_toolchain_error", "mingw_platforms", "missing_cgo_toolchain_error")
+load("//go/private:cgo.bzl", "cgo_toolchain_error", "missing_cgo_toolchain_error")
 
 visibility("private")
 

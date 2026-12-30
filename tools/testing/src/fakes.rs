@@ -1,4 +1,6 @@
 use crate::env_inputs::env_file;
+#[cfg(windows)]
+use crate::env_inputs::env_rlocation;
 use crate::files::{copy_executable, write};
 use dx_path::host::{Os, host_filename};
 use dx_path_resolve::lookup;
@@ -52,11 +54,63 @@ where
     lookup::join_around(front, &ambient, []).expect("join PATH")
 }
 
-#[cfg(unix)]
 #[must_use]
 #[inline]
 pub fn path_with_system_tools(fakes: &Path) -> OsString {
-    path_value([fakes, Path::new("/usr/bin"), Path::new("/bin")])
+    #[cfg(not(windows))]
+    let system = [PathBuf::from("/usr/bin"), PathBuf::from("/bin")];
+    #[cfg(windows)]
+    let system = [script_shell().with_file_name("")];
+    path_value(std::iter::once(fakes.to_path_buf()).chain(system))
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn script_shell() -> PathBuf {
+    #[cfg(not(windows))]
+    let shell = PathBuf::from("bash");
+    // Why: Windows finds System32's WSL launcher first when asked for bash by name.
+    #[cfg(windows)]
+    let shell = env_rlocation("DX_MSYS2_BASH");
+    shell
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn script_command(fakes: &Path) -> Command {
+    let mut command = Command::new(script_shell());
+    let _cleared = command
+        .env_clear()
+        .env("PATH", path_with_system_tools(fakes));
+    #[cfg(windows)]
+    {
+        for name in ["TMP", "TEMP"] {
+            let _temp = command.env(name, crate::env_inputs::env_text("TEST_TMPDIR"));
+        }
+    }
+    command
+}
+
+#[must_use]
+#[inline]
+pub fn script_path(path: &Path) -> String {
+    let text = path.display().to_string();
+    #[cfg(windows)]
+    let text = match text.replace('\\', "/").split_once(":/") {
+        Some((drive, rest)) => format!("/{}/{rest}", drive.to_ascii_lowercase()),
+        None => text.replace('\\', "/"),
+    };
+    text
+}
+
+#[track_caller]
+#[inline]
+pub fn shim_script(path: &Path, program: &Path, windows_flags: &str) {
+    let program = program.display().to_string().replace('\\', "/");
+    let flags = if cfg!(windows) { windows_flags } else { "" };
+    crate::files::shell_script(path, &format!("exec '{program}' {flags} \"$@\""));
 }
 
 #[must_use]

@@ -12,6 +12,7 @@ powershell_test(
         "WithoutSymlinks.psm1",
         "without_symlinks.Describe.ps1",
     ],
+    # Why: the module under test is Windows-only PowerShell.
     target_compatible_with = ["@platforms//os:windows"],
     deps = ["//powershell/private/coverage:dx_coverage"],
 )

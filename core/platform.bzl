@@ -144,6 +144,7 @@ def moved_platform(attr, current):
         return []
     return [target]
 
+# Why: names the iOS constraint to select on and restricts no target.
 _IOS = Label("@platforms//os:ios")
 
 _WASM_PLATFORMS = {str(PLATFORM_LABELS[name]): name for name in ["wasip1_wasm32", "web_wasm32"]}

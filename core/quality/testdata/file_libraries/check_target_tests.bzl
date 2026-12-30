@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:defs.bzl", "css_library", "cue_library", "gherkin_library", "go_module_library", "graphql_library", "html_library", "html_template_library", "json_library", "jsonnet_library", "jupyter_library", "latex_library", "markdown_library", "nix_library", "pkl_library", "shell_library", "starlark_library", "text_library", "toml_library", "typst_library", "xml_library", "yaml_library")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "except_on")
 load("//core/quality:source_libraries.bzl", "source_library_classes")
 load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo")
 load("//core/quality/testdata:check_target_results.bzl", "result_text_test")
@@ -17,6 +17,7 @@ _SPLIT = "//core/quality/testdata/split_sources:"
 
 _STEADY = "//core/quality/testdata/steady_sources:"
 
+# Why: nixfmt has no Windows build, see core/quality/artifacts/hub.bzl, so the nix result test cannot run there.
 _LIBRARIES = {
     "css": struct(library = css_library, classes = ["clean.css", "clean.less", "clean.scss"], dirty = "unformatted.css", tool = "prettier"),
     "cue": struct(library = cue_library, dirty = "unformatted.cue", tool = "cue", misspelled = "misspelled.cue"),
@@ -30,7 +31,7 @@ _LIBRARIES = {
     "jupyter": struct(library = jupyter_library, dirty = _TESTDATA + "jupyter/format_dirty.ipynb", tool = "ruff", misspelled = "misspelled.ipynb"),
     "latex": struct(library = latex_library, dirty = _SPLIT + "unformatted.tex", tool = "latexindent", misspelled = "misspelled.tex"),
     "markdown": struct(library = markdown_library, dirty = "unformatted.md", tool = "prettier", config = "steady"),
-    "nix": struct(library = nix_library, dirty = _STEADY + "dirty.nix", tool = "nixfmt", misspelled = "misspelled.nix"),
+    "nix": struct(library = nix_library, dirty = _STEADY + "dirty.nix", tool = "nixfmt", misspelled = "misspelled.nix", not_on = ["@platforms//os:windows"]),
     "pkl": struct(library = pkl_library, dirty = "unformatted.pkl", tool = "pkl", misspelled = "misspelled.pkl"),
     "shell": struct(library = shell_library, dirty = _TESTDATA + "real_format_dirty.sh", tool = "shfmt"),
     "starlark": struct(library = starlark_library, dirty = "unformatted.bzl", tool = "buildifier"),
@@ -75,7 +76,7 @@ def _path(source):
     label = native.package_relative_label(source)
     return label.package + "/" + label.name
 
-def _result_test(name, check, config, dirty = None, tool = None, tools = [], clean = None, finding = None):
+def _result_test(name, check, config, dirty = None, tool = None, tools = [], clean = None, finding = None, not_on = []):
     """Tests that each tool of the check target reports the dirty file and no other, or that the check target checks the clean file without the finding and without any finding of the tools."""
     tool_ids = tools or ([tool] if tool else [])
     result_text_test(
@@ -86,7 +87,7 @@ def _result_test(name, check, config, dirty = None, tool = None, tools = [], cle
         contains = [_path(dirty or clean)],
         reported = [{"tool": id, "path": _path(dirty)} for id in tool_ids] if dirty else [],
         subject = ":" + check,
-        target_compatible_with = platform_constraints("linux_x86_64"),
+        target_compatible_with = except_on(not_on),
     )
 
 def _formats_nothing_impl(ctx):
@@ -117,11 +118,10 @@ def check_target_tests(name):
         kinds[language] = declared_check_kinds(owner)
         check_tools_tests(name = every_class, only_classes = source_library_classes(language), owner = every_class)
         _classes_test(name = every_class + "_classes", size = "small", classes = sorted(source_library_classes(language)), target_under_test = ":" + every_class)
-        _result_test(owner + "_result", owner + "." + getattr(row, "kind", "format"), getattr(row, "config", "default"), dirty = row.dirty, tool = row.tool)
+        _result_test(owner + "_result", owner + "." + getattr(row, "kind", "format"), getattr(row, "config", "default"), dirty = row.dirty, tool = row.tool, not_on = getattr(row, "not_on", []))
     html_template_library(name = "html_template_unconfigured", testonly = True, srcs = [_SPLIT + "unformatted.jinja"], tags = ["manual"])
     _formats_nothing_test(
         name = "html_template_unconfigured_format_test",
-        target_compatible_with = platform_constraints("linux_x86_64"),
         target_under_test = ":html_template_unconfigured.format",
     )
     for check, row in _FURTHER_CHECKS.items():

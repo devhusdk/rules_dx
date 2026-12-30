@@ -2750,6 +2750,7 @@ python_library(
     name = "python_files",
     testonly = True,
     srcs = ["ansible_collection_cfg/hello.py"],
+    # Why: ansible-core does not support Windows.
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["@dx_quality_pypi//ansible_core"],
 )

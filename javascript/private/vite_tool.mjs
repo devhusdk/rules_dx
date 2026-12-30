@@ -3,10 +3,11 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
+const NUXT_STEP = "nuxt-step";
 const WRITABLE_MODE = 0o755;
 const STEP_OUTPUT_LIMIT = 268_435_456;
 const MODULE_LINK = /^(?:.*\/)?node_modules\//;
@@ -85,10 +86,12 @@ function hideBinLink(root, text) {
 }
 
 function formatMessage(prefix, root, message) {
-	const loc = message.loc ?? {};
+	const loc = message.loc ?? message.location ?? {};
 	const place = message.place?.start ?? message.place ?? {};
 	const clean = (text) => hideBinLink(root, stripVTControlCharacters(text));
-	const reason = clean(String(message.reason ?? message.message ?? message))
+	const reason = clean(
+		String(message.reason ?? message.message ?? message.text ?? message),
+	)
 		.split("\n")[0]
 		.trim();
 	const quoted = /\((\d+):(\d+)(?:-\d+:\d+)?\)$/.exec(reason) ?? [];
@@ -139,25 +142,31 @@ function keepBuildTreePaths(root, bin) {
 		enforce: "pre",
 		async resolveId(source, importer, options) {
 			const skipSelf = { ...options, skipSelf: true };
-			let resolved = await this.resolve(source, importer, skipSelf);
-			if (!resolved) {
-				const dir =
-					source.startsWith(".") && importer
-						? path.posix.dirname(importer)
-						: "";
-				const inBin = pathInBin(path.posix.join(dir, source));
-				if (inBin !== undefined) {
-					resolved = await this.resolve(
-						path.posix.join(bin, inBin),
-						importer,
-						skipSelf,
-					);
-				}
-			}
+			const dir =
+				source.startsWith(".") && importer
+					? path.posix.dirname(toPosix(importer))
+					: "";
+			const written = pathInBin(path.posix.join(dir, source));
+			const resolved =
+				(await this.resolve(source, importer, skipSelf)) ??
+				(written === undefined
+					? null
+					: await this.resolve(
+							path.posix.join(bin, written),
+							importer,
+							skipSelf,
+						));
 			if (!resolved || resolved.external) {
 				return resolved;
 			}
-			const [file] = resolved.id.split(/[?#]/, 1);
+			const [id] = resolved.id.split(/[?#]/, 1);
+			const file = toPosix(id);
+			const movedTo = (target) => ({
+				...resolved,
+				id:
+					(id === file ? target : path.normalize(target)) +
+					resolved.id.slice(id.length),
+			});
 			if (!path.isAbsolute(file) || file.startsWith(`${root}/`)) {
 				return resolved;
 			}
@@ -165,7 +174,7 @@ function keepBuildTreePaths(root, bin) {
 			const inCopy =
 				inBin === undefined ? undefined : path.posix.join(bin, inBin);
 			if (inCopy && fs.existsSync(inCopy)) {
-				return { ...resolved, id: inCopy + resolved.id.slice(file.length) };
+				return movedTo(inCopy);
 			}
 			const locals = pathsInBuildTree(root, file).filter((candidate) =>
 				fs.existsSync(candidate),
@@ -175,10 +184,10 @@ function keepBuildTreePaths(root, bin) {
 					this.resolve(candidate, undefined, { skipSelf: true }),
 				),
 			);
-			const local = locals.find((_, index) => targets[index]?.id === file);
-			return local
-				? { ...resolved, id: local + resolved.id.slice(file.length) }
-				: resolved;
+			const local = locals.find(
+				(_, index) => targets[index] && toPosix(targets[index].id) === file,
+			);
+			return local ? movedTo(local) : resolved;
 		},
 	};
 }
@@ -327,20 +336,28 @@ async function buildAstro({ prefix, tree, out, config }) {
 	return { [out]: outDir };
 }
 
-function packageBin(root, name) {
+function installedPackage(root, name) {
 	for (let dir = root; dir !== path.dirname(dir); dir = path.dirname(dir)) {
 		const folder = path.join(dir, "node_modules", name);
 		const manifest = path.join(folder, "package.json");
 		if (fs.existsSync(manifest)) {
-			const { bin } = JSON.parse(fs.readFileSync(manifest, "utf8"));
-			const [entry] =
-				typeof bin === "string" ? [bin] : Object.values(bin ?? {});
-			return entry
-				? path.join(folder, entry)
-				: usage(`the package ${name} has no command`);
+			return { folder, ...JSON.parse(fs.readFileSync(manifest, "utf8")) };
 		}
 	}
 	return usage(`cannot find '${name}' from ${root}; add it to node_modules`);
+}
+
+function packageBin(root, name) {
+	const { folder, bin } = installedPackage(root, name);
+	const [entry] = typeof bin === "string" ? [bin] : Object.values(bin ?? {});
+	return entry
+		? path.join(folder, entry)
+		: usage(`the package ${name} has no command`);
+}
+
+function importInstalled(root, name) {
+	const { folder, exports } = installedPackage(root, name);
+	return import(pathToFileURL(path.join(folder, exports["."].import)).href);
 }
 
 const SOURCE = /(?<!\.d)\.[cm]?[jt]sx?$/;
@@ -485,12 +502,18 @@ function declareSources(root, generated) {
 	}
 }
 
-function runPackage({ root, prefix }, name, command, env = process.env) {
-	const run = spawnSync(
-		process.execPath,
-		[packageBin(root, name), ...command],
-		{ cwd: root, env, encoding: "utf8", maxBuffer: STEP_OUTPUT_LIMIT },
-	);
+function runPackage(app, name, command, env = process.env) {
+	const argv = [packageBin(app.root, name), ...command];
+	runNode(app, [name, ...command].join(" "), argv, env);
+}
+
+function runNode({ root, prefix }, label, argv, env) {
+	const run = spawnSync(process.execPath, argv, {
+		cwd: root,
+		env,
+		encoding: "utf8",
+		maxBuffer: STEP_OUTPUT_LIMIT,
+	});
 	if (run.status !== 0) {
 		const said = stripVTControlCharacters(
 			`${run.stdout ?? ""}${run.stderr ?? ""}`,
@@ -498,16 +521,20 @@ function runPackage({ root, prefix }, name, command, env = process.env) {
 		process.stderr.write(hideBinLink(root, said).replaceAll(root, prefix));
 		const died = run.error?.message ?? run.signal;
 		if (died) {
-			usage(`\`${[name, ...command].join(" ")}\` did not finish: ${died}`);
+			usage(`\`${label}\` did not finish: ${died}`);
 		}
 		process.exit(DIAGNOSTICS);
 	}
 }
 
-function buildNext({ prefix, tree, out }) {
+function materializeApp(tree) {
 	const up = tree.bindir.split(path.sep).map(() => "..");
 	const execroot = path.resolve(tree.bin, ...up);
-	const { root } = materialize(tree, () => true, execroot);
+	return materialize(tree, () => true, execroot);
+}
+
+function buildNext({ prefix, tree, out }) {
+	const { root } = materializeApp(tree);
 	runPackage({ root, prefix }, "next", ["build", "--webpack"], {
 		...process.env,
 		NEXT_TELEMETRY_DISABLED: "1",
@@ -517,11 +544,48 @@ function buildNext({ prefix, tree, out }) {
 	return { [out]: outDir };
 }
 
+function buildNuxt({ prefix, tree, out, config }) {
+	const { root, bin } = materializeApp(tree);
+	const argv = [fileURLToPath(import.meta.url), NUXT_STEP, prefix, bin, config];
+	runNode({ root, prefix }, "nuxt build", argv, {
+		...process.env,
+		NODE_ENV: "production",
+	});
+	return { [out]: path.join(root, out) };
+}
+
+async function runNuxt([prefix, bin, config]) {
+	const root = process.cwd();
+	const { build, loadNuxt } = await importInstalled(root, "nuxt");
+	const keep = () => keepBuildTreePaths(toPosix(root), toPosix(bin));
+	await reportErrors(prefix, root, async () => {
+		const nuxt = await loadNuxt({
+			cwd: root,
+			configFile: config,
+			overrides: {
+				logLevel: "silent",
+				vite: { plugins: [keep()] },
+				nitro: {
+					externals: { chmod: true },
+					rollupConfig: { plugins: [keep()] },
+				},
+			},
+		});
+		await build(nuxt);
+		await nuxt.close();
+	});
+}
+
 function serveNext(args) {
 	const bin = packageBin(process.cwd(), "next");
 	process.env.NEXT_TELEMETRY_DISABLED = "1";
 	process.argv = [process.execPath, bin, "start", ...args];
 	createRequire(bin)(bin);
+}
+
+async function serveNuxt() {
+	const server = path.resolve(".output", "server", "index.mjs");
+	await import(pathToFileURL(server).href);
 }
 
 function pointIntoCopy(copy, generated) {
@@ -632,6 +696,7 @@ async function reportErrors(prefix, root, build) {
 const BUILDERS = {
 	astro: buildAstro,
 	next: buildNext,
+	nuxt: buildNuxt,
 	types: generateTypes,
 	vite: buildVite,
 };
@@ -639,6 +704,14 @@ const BUILDERS = {
 async function main([builder, ...args]) {
 	if (builder === "serve-next") {
 		serveNext(args);
+		return;
+	}
+	if (builder === NUXT_STEP) {
+		await runNuxt(args);
+		return;
+	}
+	if (builder === "serve-nuxt") {
+		await serveNuxt();
 		return;
 	}
 	const [out, config, ssrEntry] = args;

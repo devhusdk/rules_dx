@@ -23,12 +23,22 @@ const languageName = "php"
 
 const quotedPrefix = "quoted "
 
+const cycleSrcsAttr = "cycle_srcs"
+
+const sourcesSuffix = ".srcs"
+
 const runfilesClass = `Bazel\Runfiles\Runfiles`
 
 var phpKinds = map[string]rule.KindInfo{
-	LibraryKind: kindInfo("autoload_files"),
+	LibraryKind: libraryKindInfo(),
 	TestKind:    testKindInfo(),
 	BinaryKind:  kindInfo(),
+}
+
+func libraryKindInfo() rule.KindInfo {
+	info := kindInfo("autoload_files")
+	info.ResolveAttrs[cycleSrcsAttr] = true
+	return info
 }
 
 func testKindInfo() rule.KindInfo {
@@ -39,10 +49,11 @@ func testKindInfo() rule.KindInfo {
 
 type phpLang struct {
 	*common.SingleLang
+	libraries map[label.Label]bool
 }
 
 func NewLanguage() language.Language {
-	return &phpLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	return &phpLang{libraries: map[label.Label]bool{}, SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		ExtraKinds:     []string{TestKind, BinaryKind},
@@ -61,6 +72,9 @@ func NewLanguage() language.Language {
 func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	defer common.KeepDeps(c, from, r)
 	spec := l.ResolveSpecFor(c, r, from)
+	if r.Kind() == LibraryKind {
+		spec.BorrowCycle = l.borrowCycle
+	}
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
 		if name == runfilesClass {
@@ -193,6 +207,7 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 	}
 	autoload := common.LocalSources(f, r, "autoload_files")
 	listed := slices.Concat(common.LocalSources(f, r, "srcs"), autoload)
+	l.libraries[label.New("", f.Pkg, r.Name())] = true
 	for _, src := range common.LocalSources(f, r, "srcs") {
 		if isSupported(src) {
 			specs = append(specs, fileSpec(path.Join(f.Pkg, src)))
@@ -230,6 +245,24 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 		}
 	}
 	return specs
+}
+
+func (l *phpLang) borrowCycle(r *rule.Rule, from label.Label, members []label.Label) bool {
+	var srcs []string
+	for _, member := range members {
+		if !l.libraries[member] {
+			return false
+		}
+		sources := label.New(member.Repo, member.Pkg, member.Name+sourcesSuffix)
+		srcs = append(srcs, sources.Rel(from.Repo, from.Pkg).String())
+	}
+	if len(srcs) == 0 {
+		return false
+	}
+	srcs = append(srcs, r.AttrStrings(cycleSrcsAttr)...)
+	slices.Sort(srcs)
+	r.SetAttr(cycleSrcsAttr, slices.Compact(srcs))
+	return true
 }
 
 func filter(names []string, keep func(name string) bool) []string {

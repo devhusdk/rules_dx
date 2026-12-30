@@ -109,6 +109,14 @@ _php_forward_test = dx_executable_forward_rule(
 def php_library(name, srcs = None, visibility = None, **kwargs):
     """PHP sources other targets load through the Composer classmap; every source is linted with php -l."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
+    native.filegroup(
+        name = name + ".srcs",
+        srcs = (srcs or []) + (kwargs.get("autoload_files") or []),
+        testonly = kwargs.get("testonly"),
+        compatible_with = kwargs.get("compatible_with"),
+        tags = ["manual"],
+        visibility = visibility,
+    )
     dx_wrap(name, _php_library, _php_library_forward, srcs, checks = PHP_CHECKS, outputs = {"docs": php_library_docs}, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs, kwargs.get("autoload_files")), **kwargs)
 
 def php_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):

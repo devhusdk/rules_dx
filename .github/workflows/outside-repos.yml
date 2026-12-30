@@ -75,6 +75,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: |
+          set +e +o pipefail
           out="$(cygpath -u "$RUNNER_TEMP")/out/disk.txt"
           {
             df -h /c /d

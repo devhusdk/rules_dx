@@ -2,11 +2,11 @@
 	"tools": {
 		"aapt2": {
 			"fingerprint": {
-				"linux_arm64": "b902d102baded68f3718ffa9c541567f655a8b2f2751de9245bb59a1806c8749"
+				"linux_arm64": "f7620822e08ffcabfb2a9e8079187e237c177136feb3a081c548a16b9b199091"
 			},
-			"release": "prebuilt-aapt2-7328a707dd3d",
+			"release": "prebuilt-aapt2-690d9aeda779",
 			"sha256": {
-				"linux_arm64": "dbfbd91c9f89e868543ef6d99ef6026a1aa178ddc8611e0995dced1d5deadef4"
+				"linux_arm64": "d6da0e88b0bf04c4ab3b43f4706a570294982b77d3662ee21749fabb3a3eefda"
 			}
 		},
 		"capnp": {

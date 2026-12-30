@@ -4,7 +4,6 @@ load("@rules_dx//zig:defs.bzl", "zig_library")
 zig_library(
     name = "build_script",
     main = "build.zig",
-    tags = ["no-typecheck"],
     visibility = ["//visibility:public"],
 )
 

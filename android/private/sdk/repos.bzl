@@ -6,7 +6,7 @@ load("//core:host.bzl", "host_cell")
 load("//core:module_tags.bzl", "merged_list", "only_tag")
 load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
 
-visibility(["//android/private/aosp", "//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
+visibility(["//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
 
 ANDROID_NDK_RELEASE = "r27"
 

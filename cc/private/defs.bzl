@@ -20,7 +20,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_list", "dx_prepend_flags", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
@@ -284,12 +284,12 @@ _MSVC_WARNINGS = [
     "/wd5045",
 ]
 
-def _clang_cl(flags):
-    return ["/clang:" + flag for flag in flags]
+_CLANG_STRICT_WARNINGS = struct(both = _CLANG_WARNINGS, cxx = _GNU_CXX_WARNINGS, c = _GNU_C_WARNINGS)
 
+# Why: clang-cl applies a /clang: flag after all others, so one would undo the flags of the user.
 CC_STRICT_WARNINGS = {
-    "clang": struct(both = _CLANG_WARNINGS, cxx = _GNU_CXX_WARNINGS, c = _GNU_C_WARNINGS),
-    "clang-cl": struct(both = _clang_cl(_CLANG_WARNINGS), cxx = _clang_cl(_GNU_CXX_WARNINGS), c = _clang_cl(_GNU_C_WARNINGS)),
+    "clang": _CLANG_STRICT_WARNINGS,
+    "clang-cl": _CLANG_STRICT_WARNINGS,
     "gcc": struct(both = _GCC_WARNINGS, cxx = _GCC_CXX_WARNINGS, c = _GNU_C_WARNINGS),
     "mingw-gcc": struct(both = _GCC_WARNINGS, cxx = _GCC_CXX_WARNINGS, c = _GNU_C_WARNINGS),
     "msvc-cl": struct(both = _MSVC_WARNINGS, cxx = [], c = []),
@@ -313,14 +313,11 @@ def _werror(kwargs):
 
 def _cc_compile_kwargs(name, kwargs, testonly):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    copts = rest.get("copts")
     repeated = []
-    if copts:
+    if rest.get("copts") or rest.get("conlyopts") or rest.get("cxxopts"):
         # Why: rules_cc puts cxxopts and conlyopts after copts, so the warnings dx adds for one language would undo the copts of the user.
         repeated = [WARNING_COPTS]
-        toolchains = dx_list(rest.get("toolchains"))
-        warning_copts(name + "_warning_copts", copts, toolchains, testonly = testonly)
-        rest["toolchains"] = toolchains + [":" + name + "_warning_copts"]
+        rest = warning_copts(name, rest, testonly)
     rest = dx_prepend_flags(rest, "copts", _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + _werror(kwargs))
     rest = dx_prepend_flags(rest, "cxxopts", _STRICT_CXX_WARNINGS + repeated)
     rest = dx_prepend_flags(rest, "conlyopts", _STRICT_C_WARNINGS + repeated)

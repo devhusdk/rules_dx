@@ -3,7 +3,9 @@
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_helper.bzl", "cc_helper")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//cc/private:warning_copts.bzl", "CcTargetWarningsInfo")
 load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_argv", "nvcc_syntax_select", "nvcc_syntax_source")
 load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_identity", "cc_toolchain_info")
 load("//cc/private/toolchain:compile_env.bzl", "cl_compile_env")
@@ -372,11 +374,25 @@ def _literal_copts(rule):
     # Why: the copts of a Swift library are flags of swiftc.
     if rule.kind == "swift_library" or type(copts) != "list":
         return []
-    return [opt for opt in copts if type(opt) == "string" and "$" not in opt]
+    literals = [opt for opt in copts if type(opt) == "string" and "$" not in opt]
+    if "no_copts_tokenization" in getattr(rule.attr, "features", []):
+        return literals
+    tokens = []
+    for opt in literals:
+        cc_helper.tokenize(tokens, opt)
+    return tokens
 
 def _cpp_std_copts(rule):
     """Returns the copts of a rule that select a C++ standard."""
     return [opt for opt in _literal_copts(rule) if opt.startswith(_CPP_STD_PREFIXES)]
+
+def _target_warnings(rule, action_name):
+    """Returns the warning flags a rule sets for the language of an action, which follow all others."""
+    for toolchain in getattr(rule.attr, "toolchains", []):
+        if CcTargetWarningsInfo in toolchain:
+            info = toolchain[CcTargetWarningsInfo]
+            return info.c if action_name == ACTION_NAMES.c_compile else info.cpp
+    return []
 
 def _holds_cpp(rule):
     if "c++" in getattr(rule.attr, "tags", []):
@@ -525,7 +541,7 @@ def _header_parse_actions(target, ctx, identity):
         class_id = "objc" if class_id == "c" and ctx.rule.kind in _OBJC_KINDS else class_id
         language = _HEADER_LANGUAGES[class_id]
         user_flags = ctx.fragments.cpp.copts + (ctx.fragments.cpp.conlyopts + _literal_copts(ctx.rule) if language.action == ACTION_NAMES.c_compile else ctx.fragments.cpp.cxxopts + _cpp_std_copts(ctx.rule))
-        actions.append(_compile_action(compiler, language.action, hdr, user_flags + header_language_flags(class_id, identity), defines))
+        actions.append(_compile_action(compiler, language.action, hdr, user_flags + _target_warnings(ctx.rule, language.action) + header_language_flags(class_id, identity), defines))
     return actions
 
 _RULES_CUDA_TOOLCHAIN_TYPE = Label("@rules_cuda//cuda:toolchain_type")

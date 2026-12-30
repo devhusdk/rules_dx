@@ -1,12 +1,13 @@
-"""Tests that the copts of a C or C++ target turn off one warning with each compiler."""
+"""Tests that the flags of a C or C++ target win over the warnings dx adds, with each compiler."""
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//cc:defs.bzl", "cc_library")
-load("//cc/private:warning_copts.bzl", "warning_flags")
-load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
+load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_files", "toolchain_transition")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 visibility("private")
@@ -15,6 +16,7 @@ _SOURCES = "//cc/tests/fixtures/warnings:"
 _TAGS = ["manual", "negative-fixture", "no-lint", "no-typecheck"]
 _NO_CAST = ["-Wno-old-style-cast"]
 _NO_PROTOTYPE = ["-Wno-missing-declarations", "-Wno-missing-prototypes"]
+_NO_CONVERSION = ["-Wno-conversion", "-Wno-float-conversion"]
 _UNRELATED = ["-DDX_UNRELATED"]
 _INCLUDE_ONCE = select({
     "@rules_cc//cc/compiler:clang-cl": ["/FI", "$(execpath %sonce.h)" % _SOURCES],
@@ -22,21 +24,37 @@ _INCLUDE_ONCE = select({
 })
 
 _FAILING = {
-    "cast": ("cast.cc", None, "use of old-style cast"),
-    "cast_unrelated": ("cast.cc", _UNRELATED, "use of old-style cast"),
-    "prototype": ("prototype.c", None, "no previous prototype"),
-    "prototype_unrelated": ("prototype.c", _UNRELATED, "no previous prototype"),
-    "unused_c": ("warn.c", _NO_PROTOTYPE, "unused variable"),
-    "unused_cc": ("unused.cc", select({"//conditions:default": _NO_CAST}), "unused variable"),
+    "cast": ("cast.cc", {}, "use of old-style cast"),
+    "cast_in_define": ("cast.cc", {"copts": ["-DDX_FLAGS=\\ " + _NO_CAST[0]]}, "use of old-style cast"),
+    "cast_unrelated": ("cast.cc", {"copts": _UNRELATED}, "use of old-style cast"),
+    "prototype": ("prototype.c", {}, "no previous prototype"),
+    "prototype_unrelated": ("prototype.c", {"copts": _UNRELATED}, "no previous prototype"),
+    "unused_c": ("warn.c", {"copts": _NO_PROTOTYPE}, "unused variable"),
+    "unused_cc": ("unused.cc", {"copts": select({"//conditions:default": _NO_CAST})}, "unused variable"),
 }
 
 _BUILDING = {
-    "cast_list": ("cast.cc", _NO_CAST),
-    "cast_one_string": ("cast.cc", [" ".join(_UNRELATED + _NO_CAST)]),
-    "cast_select": ("cast.cc", select({"//conditions:default": _NO_CAST})),
-    "include_once_c": ("once.c", _INCLUDE_ONCE),
-    "include_once_cc": ("once.cc", select({"//conditions:default": _NO_CAST}) + _INCLUDE_ONCE),
-    "prototype_select": ("prototype.c", select({"//conditions:default": _NO_PROTOTYPE})),
+    "cast_cxxopts": ("cast.cc", {"cxxopts": _NO_CAST}),
+    "cast_cxxopts_after_copts": ("cast.cc", {"copts": ["-Wold-style-cast"], "cxxopts": _NO_CAST}),
+    "cast_list": ("cast.cc", {"copts": _NO_CAST}),
+    "cast_make_variable": ("cast.cc", {"copts": ["$(DX_RELAX)"], "toolchains": [":warnings_relax"]}),
+    "cast_one_string": ("cast.cc", {"copts": [" ".join(_UNRELATED + _NO_CAST)]}),
+    "cast_select": ("cast.cc", {"copts": select({"//conditions:default": _NO_CAST})}),
+    "include_once_c": ("once.c", {"copts": _INCLUDE_ONCE}),
+    "include_once_cc": ("once.cc", {"copts": select({"//conditions:default": _NO_CAST}) + _INCLUDE_ONCE}),
+    "prototype_conlyopts": ("prototype.c", {"conlyopts": _NO_PROTOTYPE}),
+    "prototype_conlyopts_after_copts": ("prototype.c", {"copts": ["-Wmissing-prototypes"], "conlyopts": _NO_PROTOTYPE}),
+    "prototype_select": ("prototype.c", {"copts": select({"//conditions:default": _NO_PROTOTYPE})}),
+    "quoted_define": ("warn_free.c", {"copts": ["-DDX_FLAGS='\"-O2 -Wall\"'"]}),
+}
+
+_HEADERS = {
+    "c": ("narrow.h", {}, 1),
+    "c_conlyopts": ("narrow.h", {"conlyopts": _NO_CONVERSION}, 0),
+    "c_copts": ("narrow.h", {"copts": _NO_CONVERSION}, 0),
+    "c_one_string": ("narrow.h", {"copts": [" ".join(_NO_CONVERSION)]}, 0),
+    "cpp": ("unused.hpp", {"copts": ["-Werror=unused-variable"]}, 1),
+    "cpp_cxxopts": ("unused.hpp", {"copts": ["-Werror=unused-variable"], "cxxopts": ["-Wno-unused-variable"]}, 0),
 }
 
 _COMPILERS = {
@@ -45,28 +63,38 @@ _COMPILERS = {
     "gcc": struct(compiler = "gcc", platforms = [], target_compatible_with = platform_constraints("linux_x86_64")),
 }
 
-_FLAGS = {
-    "a forwarded argument is no warning": (["-Wl,-s", "-Wp,-DX"], {}, "", []),
-    "a level of cl is no warning": (["-W4", "-WX"], {}, "", []),
-    "a make variable expands": (["$(RELAX)"], {"RELAX": "-O2 -Wno-shadow"}, "", ["-Wno-shadow"]),
-    "one prefix is added": (["-Wno-shadow", "/clang:-Wno-undef"], {}, "/clang:", ["/clang:-Wno-shadow", "/clang:-Wno-undef"]),
-}
+def _relax_impl(_ctx):
+    return [platform_common.TemplateVariableInfo({"DX_RELAX": _NO_CAST[0]})]
+
+_relax = rule(
+    implementation = _relax_impl,
+    doc = "Supplies a warning flag as the make variable DX_RELAX.",
+)
+
+def _header_status_impl(ctx):
+    return [DefaultInfo(files = depset(ctx.attr.library[0][ClangSyntaxInfo].statuses))]
+
+_header_status = rule(
+    implementation = _header_status_impl,
+    doc = "Returns the exit code of the typecheck of a library with one header.",
+    attrs = {
+        "compiler": attr.string(doc = "C++ compiler flag value to check with."),
+        "library": attr.label(doc = "Library to check.", aspects = [clang_syntax_aspect], cfg = toolchain_transition, mandatory = True),
+        "platforms": attr.string_list(doc = "Target platform label to check for, or empty to keep the command line value."),
+    },
+)
 
 def cc_warning_tests(name):
-    """Builds each source of _BUILDING and checks the message of each of _FAILING, with every compiler of _COMPILERS."""
-    starlark_test(
-        name = name + "_flags_test",
-        size = "small",
-        mode = "load",
-        checks = [
-            expect_equal(case, warning_flags(copts, variables, prefix), flags)
-            for case, (copts, variables, prefix, flags) in _FLAGS.items()
-        ],
-    )
-    for case, (src, copts, _) in _FAILING.items():
-        cc_library(name = "%s_%s" % (name, case), srcs = [_SOURCES + src], copts = copts, tags = _TAGS)
-    for case, (src, copts) in _BUILDING.items():
-        cc_library(name = "%s_%s" % (name, case), srcs = [_SOURCES + src], additional_compiler_inputs = [_SOURCES + "once.h"], copts = copts, tags = _TAGS)
+    """Builds each source of _BUILDING, checks the message of each of _FAILING and the exit code of the typecheck of each of _HEADERS, with every compiler of _COMPILERS."""
+    _relax(name = name + "_relax")
+    for case, (src, flags, _) in _FAILING.items():
+        cc_library(name = "%s_%s" % (name, case), srcs = [_SOURCES + src], tags = _TAGS, **flags)
+    for case, (src, flags) in _BUILDING.items():
+        cc_library(name = "%s_%s" % (name, case), srcs = [_SOURCES + src], additional_compiler_inputs = [_SOURCES + "once.h"], tags = _TAGS, **flags)
+    for case, (hdr, flags, _) in _HEADERS.items():
+        cc_library(name = "%s_header_%s" % (name, case), hdrs = [_SOURCES + hdr], tags = _TAGS, **flags)
+    for code in [0, 1]:
+        write_file(name = "%s_exit_%d" % (name, code), out = "%s_exit_%d.txt" % (name, code), content = [str(code), ""], newline = "unix")
     for key, compiler in _COMPILERS.items():
         compile_failures_test(
             name = "%s_%s_fail_test" % (name, key),
@@ -89,3 +117,20 @@ def cc_warning_tests(name):
             size = "small",
             targets = ["%s_%s_files" % (name, key)],
         )
+        for case, (_, _, code) in _HEADERS.items():
+            _header_status(
+                name = "%s_%s_header_%s_status" % (name, key, case),
+                testonly = True,
+                compiler = compiler.compiler,
+                library = "%s_header_%s" % (name, case),
+                platforms = compiler.platforms,
+                tags = ["manual"],
+                target_compatible_with = compiler.target_compatible_with,
+            )
+            diff_test(
+                name = "%s_%s_header_%s_test" % (name, key, case),
+                size = "small",
+                file1 = "%s_exit_%d" % (name, code),
+                file2 = "%s_%s_header_%s_status" % (name, key, case),
+                target_compatible_with = compiler.target_compatible_with,
+            )

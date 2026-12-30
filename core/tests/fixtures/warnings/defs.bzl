@@ -117,3 +117,18 @@ def relaxed_warning_tests(name):
             size = "small",
             targets = [":%s_relaxed" % case],
         )
+
+def printed_warning_test(name):
+    """Checks that warnings_as_errors = False keeps the strict Erlang warnings on: the -Werror of the user still finds one."""
+    erlang_app(
+        name = name + "_app",
+        srcs = ["printed_spec.erl"],
+        app_version = "1.0.0",
+        erlc_opts = ["-Werror"],
+        tags = _TAGS,
+        warnings_as_errors = False,
+    )
+    compile_failures_test(
+        name = name,
+        cases = {":%s_app_upstream_beam_files" % name: ("ERLC", "missing specification")},
+    )

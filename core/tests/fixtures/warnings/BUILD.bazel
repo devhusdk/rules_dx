@@ -1,7 +1,7 @@
 load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_build_script", "rust_library")
-load(":defs.bzl", "relaxed_warning_tests", "warning_tests")
+load(":defs.bzl", "printed_warning_test", "relaxed_warning_tests", "warning_tests")
 
 warning_tests(
     name = "warnings",
@@ -14,6 +14,8 @@ warning_tests(
 
 relaxed_warning_tests(name = "relaxed")
 
+printed_warning_test(name = "erlang_printed_warning_test")
+
 filegroup(
     name = "unchecked",
     srcs = [
@@ -25,6 +27,7 @@ filegroup(
         "UnusedLocal.hs",
         "cast.cc",
         "no_spec.erl",
+        "printed_spec.erl",
         "relaxed_spec.erl",
         "unreachable.rs",
         "unused.cc",

@@ -7,9 +7,12 @@ exports_files([
     "once.c",
     "once.cc",
     "once.h",
+    "narrow.h",
     "prototype.c",
     "unused.cc",
+    "unused.hpp",
     "warn.c",
+    "warn_free.c",
 ])
 
 filegroup(
@@ -17,12 +20,15 @@ filegroup(
     testonly = True,
     srcs = [
         "cast.cc",
+        "narrow.h",
         "once.c",
         "once.cc",
         "once.h",
         "prototype.c",
         "unused.cc",
+        "unused.hpp",
         "warn.c",
+        "warn_free.c",
     ],
     tags = [
         "negative-fixture",

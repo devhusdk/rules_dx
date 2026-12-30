@@ -245,6 +245,9 @@ fn module_patches(source: &str) -> Result<serde_json::Value, String> {
                     &format!("{name} is With: {host_name}, which has no override above it"),
                 ));
             }
+            if call.name == "archive_override" && dep.is_some_and(|found| found.dev) {
+                continue;
+            }
             let opt_in = dep.is_none_or(|found| found.dev);
             overrides.extend(row(call, name, version, opt_in, with)?);
         } else if let Some(name) = call.name.strip_suffix(".patch") {
@@ -696,6 +699,21 @@ archive_override(
             good(source)["overrides"],
             json!([{"name": "pin", "patches": ["pin/a.patch"], "version": "4.0"}])
         );
+    }
+
+    #[test]
+    fn a_dev_only_archive_override_is_not_copied_to_consumers() {
+        let source = r#"
+bazel_dep(name = "pin", version = "4.0", dev_dependency = True)
+archive_override(
+    module_name = "pin",
+    patches = ["//patches/pin:a.patch"],
+    urls = ["https://example.com/pin.tar.gz"],
+)
+"#;
+        let found = good(source);
+        assert_eq!(found["overrides"], json!([]));
+        assert_eq!(found["applied"], json!(["pin/a.patch"]));
     }
 
     #[test]

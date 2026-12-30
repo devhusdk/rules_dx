@@ -330,6 +330,45 @@ For a TypeScript project with router from `npm create vue@latest`:
 
 5. Run `dx build //:site` and `dx run //:preview`.
 
+### Build and run a Nuxt app
+
+`vue_nuxt_app` runs `nuxt build` with `bazel build` and starts the Nitro server
+with `dx run`. For an app from `npm create nuxt@latest`:
+
+1. Run `dx generate --apply`.
+2. Add the app to the root `BUILD.bazel`:
+
+   ```starlark
+   load("@rules_dx//vue:defs.bzl", "vue_nuxt_app")
+
+   vue_nuxt_app(
+       name = "site",
+       srcs = [
+           "tsconfig.json",
+           ":bundle_sources",
+       ],
+       public = glob(["public/**"]),
+   )
+   ```
+
+3. Run `dx generate --apply` again. It writes `bundle_sources`, which lists the
+   files of every folder below. Run it after you add, move or delete a folder.
+
+```sh
+dx run //:site              # http://localhost:3000
+PORT=4000 dx run //:site
+```
+
+| Attribute      | Default          | Use                           |
+| -------------- | ---------------- | ----------------------------- |
+| `config`       | `nuxt.config.ts` | The Nuxt config file.         |
+| `node_modules` | `:node_modules`  | The packages of the app.      |
+| `package_json` | `package.json`   | The manifest of the app.      |
+| `public`       | none             | The files served as they are. |
+
+A module that downloads files while it builds, such as `@nuxt/fonts`, needs
+`tags = ["requires-network"]`.
+
 ## Quality
 
 | Check     | Tools                                  |

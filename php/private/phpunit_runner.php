@@ -175,23 +175,28 @@ function pestPlugins(string $vendor): array
     return $plugins;
 }
 
+function slashed(string $path): string
+{
+    return str_replace(DIRECTORY_SEPARATOR, "/", $path);
+}
+
 /**
- * @param list<string> $files
+ * @param array<string, string> $files
  * @return array{string, string}
  */
 function pestFolders(array $files, string $tree): array
 {
-    if ($files === []) {
+    $file = array_key_first($files);
+    if ($file === null) {
         return [$tree, "."];
     }
-    $tree = str_replace(DIRECTORY_SEPARATOR, "/", $tree);
-    $first = str_replace(DIRECTORY_SEPARATOR, "/", dirname($files[0]));
-    $dir = $first;
-    while (str_starts_with($dir, $tree . "/")) {
+    $first = slashed(dirname($files[$file]));
+    [$staged, $dir] = [slashed(dirname($file)), $first];
+    while (str_starts_with($staged, slashed($tree) . "/")) {
         if (in_array(basename($dir), ["tests", "test"], true)) {
             return [dirname($dir), basename($dir)];
         }
-        $dir = dirname($dir);
+        [$staged, $dir] = [dirname($staged), dirname($dir)];
     }
 
     return [$first, "."];
@@ -227,10 +232,7 @@ function pest(array $argv, string $vendor): int
     $argv = [...$argv, "--ci", "--cache-directory", $scratch . "/cache"];
     $_SERVER["argv"] = $argv;
 
-    [$root, $tests] = pestFolders(
-        array_values($files),
-        dirname((string) realpath($vendor . "/autoload.php"), 2),
-    );
+    [$root, $tests] = pestFolders($files, dirname($vendor));
     $suite = ["Pest\\TestSuite", "getInstance"];
     $boot = ["Pest\\Kernel", "boot"];
     $input = "Symfony\\Component\\Console\\Input\\ArgvInput";

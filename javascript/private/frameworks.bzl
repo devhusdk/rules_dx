@@ -251,14 +251,14 @@ def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_module
     if ssr_entry:
         _dx_framework_run(name + "_ssr", builder, [name + "_ssr"], srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))
 
-def javascript_next_app(name, srcs, config = "next.config.ts", node_modules = [":node_modules"], package_json = "package.json", public = None, visibility = None, tags = [], testonly = None, target_compatible_with = None):
-    """Builds a Next.js app with `next build` into `.next` and serves it with `next start` when `<name>` runs."""
+def dx_framework_app(name, builder, mnemonic, out, srcs, config, node_modules, package_json = None, public = None, visibility = None, tags = [], testonly = None, target_compatible_with = None, **kwargs):
+    """Builds a server app into `out` with the `builder` of vite_tool, and serves it when `<name>` runs."""
     tool = _dx_framework_tool(name, tags, testonly)
     build = name + "_build"
-    _dx_framework_run(build, "next", [".next"], srcs, config, node_modules, [], "Next", package_json, public, dx_list(node_modules), ["//visibility:private"], tags, testonly, target_compatible_with, tool)
+    _dx_framework_run(build, builder, [out], srcs, config, node_modules, [], mnemonic, package_json, public, dx_list(node_modules), ["//visibility:private"], tags, testonly, target_compatible_with, tool, deprecation = kwargs.get("deprecation"))
     js_binary(
         name = name,
-        fixed_args = ["serve-next"],
+        fixed_args = ["serve-" + builder],
         chdir = native.package_name(),
         data = dx_list(srcs) + dx_list(node_modules) + [config, package_json, ":" + build] + dx_list(public),
         entry_point = ":" + name + "_dx_tool_entry",
@@ -266,7 +266,12 @@ def javascript_next_app(name, srcs, config = "next.config.ts", node_modules = ["
         testonly = testonly,
         target_compatible_with = target_compatible_with,
         visibility = visibility,
+        **kwargs,
     )
+
+def javascript_next_app(name, srcs, config = "next.config.ts", node_modules = [":node_modules"], package_json = "package.json", public = None, visibility = None, **kwargs):
+    """Builds a Next.js app with `next build` into `.next` and serves it with `next start` when `<name>` runs."""
+    dx_framework_app(name, "next", "Next", ".next", srcs, config, node_modules, package_json = package_json, public = public, visibility = visibility, **kwargs)
 
 def javascript_vite_build(name, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, **kwargs):
     """Builds one plain Vite app, such as a React one, into a bundled web app tree and an optional SSR tree."""

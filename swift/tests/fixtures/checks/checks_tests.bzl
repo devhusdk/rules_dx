@@ -1,6 +1,5 @@
 """Tests that every public Swift macro declares check targets that run the tools of its sources."""
 
-load("//core:platform_key.bzl", "only_on")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//swift:defs.bzl", "swift_bench", "swift_binary", "swift_fuzz_test", "swift_library", "swift_test")
@@ -22,7 +21,6 @@ def swift_checks_tests(name):
     swift_bench(
         name = name + "_bench",
         srcs = ["bench.swift"],
-        target_compatible_with = only_on(["@platforms//os:linux", "@platforms//os:macos"]),
         deps = deps,
     )
 

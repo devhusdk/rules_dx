@@ -64,7 +64,7 @@ fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let dir = entry.path();
-        let has_build = dir.join("BUILD").is_file() || dir.join("BUILD.bazel").is_file();
+        let has_build = dx_path::bazel_package::is_package_dir(&dir);
         let distance = edit_distance(&missing, &name);
         if dir.is_dir() && has_build && distance <= 2 {
             ranked.push((distance, name));

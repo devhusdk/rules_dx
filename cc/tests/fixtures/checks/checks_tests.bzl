@@ -16,6 +16,8 @@ def cc_checks_tests(name):
     cc_library(name = name + "_old_os", srcs = ["twice.cc"], hdrs = ["twice.h"], min_os = {"macos": "15.0"})
     cc_library(name = name + "_mixed", srcs = ["half.c", "twice.cc"], hdrs = ["half.h", "twice.h"])
     cc_library(name = name + "_no_lint", srcs = ["twice.cc"], hdrs = ["twice.h"], tags = ["negative-fixture", "no-lint"])
+
+    # Why: needs the Apple toolchain, which only macOS has.
     cc_objc_library(name = name + "_objc", srcs = ["greet.m"], tags = ["negative-fixture", "no-format"], target_compatible_with = ["@platforms//os:macos"])
     cc_binary(name = name + "_binary", srcs = ["main.cc"], deps = deps)
     cc_test(name = name + "_unit", srcs = ["main.cc"], deps = deps)

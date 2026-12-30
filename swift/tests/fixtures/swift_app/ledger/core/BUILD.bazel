@@ -1,19 +1,11 @@
 load("//core:defs.bzl", "starlark_library")
 load("//core:failure_test.bzl", "failure_test")
-load("//core:platform_key.bzl", "on_os")
 load("//swift:defs.bzl", "swift_library", "swift_test")
 load("//swift/tests:defs_tests.bzl", "swift_library_provider_test")
 
 package(
     default_testonly = True,
     default_visibility = ["//swift/tests/fixtures/swift_app:__subpackages__"],
-)
-
-_TESTING = on_os(
-    ["@platforms//:incompatible"],
-    linux = [],
-    macos = [],
-    windows = ["@platforms//cpu:x86_64"],
 )
 
 swift_library(
@@ -35,7 +27,6 @@ swift_test(
     name = "testing",
     srcs = ["ledger_testing.swift"],
     tags = ["block-network"],
-    target_compatible_with = _TESTING,
     deps = [":core"],
 )
 

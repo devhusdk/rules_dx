@@ -33,6 +33,7 @@ func PackageOf(c *config.Config, file, from string) (pkg, name string) {
 func IsReadableData(c *config.Config, file, languageName string, fail FailFunc) bool {
 	return !strings.HasPrefix(file, "../") && !strings.Contains(file, SelfPath) &&
 		!strings.ContainsFunc(file, func(r rune) bool { return r == ':' || r == '\\' || r < ' ' || r == 0x7f }) &&
+		!slices.Contains(c.ValidBuildFileNames, path.Base(file)) &&
 		IsFile(c, file) && !Excluded(c, file) && !GitIgnored(c, file, false, languageName, fail)
 }
 

@@ -92,6 +92,7 @@ def cc_macos_coverage_tools_test(name, target, size):
         name = name,
         size = size,
         target_under_test = target,
+        # Why: asserts the actions of the macOS toolchain.
         target_compatible_with = ["@platforms//os:macos"],
     )
 
@@ -217,6 +218,7 @@ def cc_build_id_test(name, target):
         name = name,
         size = "small",
         target_under_test = target,
+        # Why: the build-id flag is for ELF links; PE and Mach-O linkers have none.
         target_compatible_with = ["@platforms//os:linux"],
     )
 
@@ -235,6 +237,7 @@ def cc_macos_static_link_test(name, target):
         size = "small",
         target_under_test = target,
         suffixes = [".dylib"],
+        # Why: asserts the actions of the macOS toolchain.
         target_compatible_with = ["@platforms//os:macos"],
     )
 
@@ -245,6 +248,7 @@ def cc_windows_static_link_test(name, target):
         size = "small",
         target_under_test = target,
         suffixes = [".if.lib"],
+        # Why: asserts the MSVC ABI link inputs, which exist on Windows only.
         target_compatible_with = ["@platforms//os:windows"],
     )
 
@@ -260,6 +264,7 @@ def cc_macos_no_dylib_test(name, target):
         name = name,
         size = "small",
         target_under_test = target,
+        # Why: asserts the actions of the macOS toolchain.
         target_compatible_with = ["@platforms//os:macos"],
     )
 

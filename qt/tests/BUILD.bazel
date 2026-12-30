@@ -21,14 +21,19 @@ load(":cell_tests.bzl", "qt_cell_tests")
 load(":rules_tests.bzl", "qt_rules_tests")
 load(":toolchain_tests.bzl", "qt_metadata_tests")
 
+# Why: each cell target runs the Qt tools of its own cell, which execute only on that host.
 _MACOS_ARM64 = platform_constraints("macos_arm64")
 
+# Why: each cell target runs the Qt tools of its own cell, which execute only on that host.
 _LINUX_ARM64 = platform_constraints("linux_arm64")
 
+# Why: each cell target runs the Qt tools of its own cell, which execute only on that host.
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
+# Why: each cell target runs the Qt tools of its own cell, which execute only on that host.
 _WINDOWS_ARM64 = platform_constraints("windows_arm64")
 
+# Why: each cell target runs the Qt tools of its own cell, which execute only on that host.
 _WINDOWS_X86_64 = platform_constraints("windows_x86_64")
 
 qt_frameworks(
@@ -158,6 +163,7 @@ _QT_FONTS = on_os(
         name = name + "_child",
         binary = "@dx_qt//:" + name,
         tags = ["manual"],
+        # Why: only the Windows child process check takes these .exe wrappers.
         target_compatible_with = ["@platforms//os:windows"],
     )
     for name in _WINDOWS_CHILD_TOOLS
@@ -255,6 +261,7 @@ rust_test(
         "block-network",
         "row:qt",
     ],
+    # Why: Qt is published for these five cells only.
     target_compatible_with = select({
         "@dx_qt//:linux_arm64": [],
         "@dx_qt//:linux_x86_64": [],
@@ -297,6 +304,7 @@ rust_test(
     tags = [
         "block-network",
     ],
+    # Why: reads the ELF NEEDED entries of the Linux Qt libraries.
     target_compatible_with = select({
         "@dx_qt//:linux_arm64": [],
         "@dx_qt//:linux_x86_64": [],
@@ -359,6 +367,7 @@ cc_toolchain_test(
     tags = [
         "block-network",
     ],
+    # Why: MSVC exists for Windows only.
     target_compatible_with = ["@platforms//os:windows"],
     test = ":qt_test",
 )
@@ -367,6 +376,7 @@ cc_toolchain_test(
     name = "gui_test_msvc",
     size = "small",
     compiler = "msvc",
+    # Why: MSVC exists for Windows only.
     target_compatible_with = ["@platforms//os:windows"],
     test = ":gui_test",
 )
@@ -618,6 +628,7 @@ rust_test(
         "@dx_qt//:rcc",
         "@dx_qt//:uic",
     ],
+    # Why: checks the dylib dependencies of the macOS Qt tools.
     target_compatible_with = ["@platforms//os:macos"],
     deps = ["//tools/testing:dx_testing_artifacts"],
 )
@@ -670,6 +681,7 @@ qt_cc_test(
         } | {
             "DX_QT_RUNTIME_RECORD": "msvc_vcruntime * app_local" if os == "windows" else ("os_runtime_" + cell + " " + glibc + " os_supplied" if glibc else ""),
         } | ({"DX_QT_TASKS_RECORD": "runtime_runtime " + QT_VERSION + " os_supplied"} if os != "windows" else {}),
+        # Why: each test links the consumer archive of its own cell.
         target_compatible_with = [
             "@platforms//os:" + os,
             "@platforms//cpu:" + cpu,
@@ -731,6 +743,7 @@ cc_library(
     name = "windows_test_console_check",
     srcs = ["//qt/private:windows_test_console.cc"],
     tags = ["manual"],
+    # Why: compiles a source against the Windows console API.
     target_compatible_with = ["@platforms//os:windows"],
 )
 

@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//erlang:defs.bzl", "erlang_escript_archive")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
+load("//erlang/private:kwargs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 erlang_escript_archive(

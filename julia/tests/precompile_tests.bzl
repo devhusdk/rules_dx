@@ -1,10 +1,11 @@
 """Test rules for the precompile step and the JuliaInfo of Julia libraries."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "except_on")
-load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH", "JuliaInfo")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH")
 
 visibility(["//julia/tests", "//julia/tests/fixtures/hello"])

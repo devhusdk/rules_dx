@@ -13,11 +13,9 @@ load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//d/private/quality:checks.bzl", "D_CHECKS", "D_SOURCE_SPECS")
 load("//tools/docs/d:aspect.bzl", "D_DOCS_ATTRS", "d_library_docs")
-load(":kwargs.bzl", "d_kwargs", _D_COMPATIBLE_WITH = "D_COMPATIBLE_WITH")
+load(":kwargs.bzl", "D_COMPATIBLE_WITH", "d_kwargs")
 
 visibility(["//d", "//d/private/fuzz", "//d/tests", "//d/tests/conformance", "//d/tests/fixtures/bench", "//d/tests/fixtures/cc_interop", "//d/tests/fixtures/coverage", "//d/tests/fixtures/d_app/diagnostics", "//d/tests/fixtures/fuzz", "//d/tests/fixtures/hello", "//d/tests/fixtures/library_link", "//tools/docs/d/fixture"])
-
-D_COMPATIBLE_WITH = _D_COMPATIBLE_WITH
 
 _D_EXEC_PROVIDES = DX_EXEC_PROVIDES
 

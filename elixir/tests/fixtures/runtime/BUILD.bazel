@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
-load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("@rules_dx//elixir/private:kwargs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("@rules_dx//elixir/private/toolchain:pins.bzl", "ELIXIR_VERSION")
 load("@rules_dx//erlang:defs.bzl", "erlang_app")
 load("@rules_dx//erlang/private/toolchain:pins.bzl", "OTP_RELEASE")

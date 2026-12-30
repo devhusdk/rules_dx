@@ -12,7 +12,7 @@ load("//core:platform_key.bzl", "on_os", "on_windows")
 load("//core:wrapper.bzl", "dx_declare_library", "dx_forward_data_attr", "dx_forwarded_runtime_providers", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_binary", "dx_wrap_forward_kwargs", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
-load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
+load(":bundle.bzl", "qt_plugins_rejection")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
 load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS", "qt_library_checks")
 load(":constants.bzl", "QT_CC_HDRS", "QT_CC_SRCS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
@@ -27,7 +27,6 @@ visibility("public")
 _QT_TIDY_PROFILE = Label("//qt/private:clang_tidy_profile")
 _QT_TIDY_PROFILE_TEST = Label("//qt/private:clang_tidy_profile_test")
 
-qt_bundle = _qt_bundle
 QT_BUNDLE_RUNPATH = "-Wl,--disable-new-dtags,-rpath,$$ORIGIN/resources/lib"
 QT_BUNDLE_MACOS_RUNPATH = "-Wl,-rpath,@executable_path/resources/lib"
 

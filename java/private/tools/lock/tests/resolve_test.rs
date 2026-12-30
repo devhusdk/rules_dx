@@ -1090,9 +1090,11 @@ mod tests {
         let mixed = json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.jupiter:junit-jupiter-engine": api, "org.junit.platform:junit-platform-commons": commons, "org.junit.platform:junit-platform-launcher": old});
         let other = json!({"group": "a"});
         let own = json!({"group": "org.junit.platform", "artifact": "junit-platform-launcher", "version": "1.8.2"});
+        let newer = json!({"group": "org.junit.platform", "artifact": "junit-platform-launcher", "version": "6.0.1"});
         for (listed, artifacts, want) in [
             (&other, mixed.clone(), Some(json!([other, launcher]))),
-            (&own, mixed, None),
+            (&own, mixed.clone(), Some(json!([launcher]))),
+            (&newer, mixed, None),
             (
                 &other,
                 json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.platform:junit-platform-commons": commons}),

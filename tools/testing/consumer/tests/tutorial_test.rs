@@ -123,9 +123,15 @@ impl Newcomer {
         ];
         let mut command =
             dx_testing::command_for(&dx_testing::dx_binary(), &envs).expect("dx command");
+        let accepts = if matches!(args, ["init", ..]) && args.contains(&"--apply") {
+            dx_testing::cli::host_license_args()
+        } else {
+            Vec::new()
+        };
         run(dx_testing::hermetic_env(&mut command, &self.home)
             .current_dir(&self.cwd)
             .args(args)
+            .args(accepts)
             .arg("--workspace")
             .arg(&self.cwd));
     }

@@ -3,15 +3,18 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//javascript:defs.bzl", "javascript_test")
+load("//javascript/private:browser.bzl", "CLOSURE_DIR")
 load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_library_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_output_options", "typescript_project_defaults", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_compile_kwargs", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
 load("//typescript/private:kwargs.bzl", "typescript_inner_kwargs")
-load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
+load(":playwright_lock_tests.bzl", "playwright_lock_tests")
 load(":playwright_tests.bzl", "playwright_compatibility_tests")
 
 package(default_testonly = True)
 
 playwright_compatibility_tests(name = "playwright_compatibility_tests")
+
+playwright_lock_tests(name = "playwright_lock_tests")
 
 build_test(
     name = "windows_ts_actions_build_test",
@@ -58,6 +61,7 @@ javascript_test(
     data = [
         "//:node_modules",
         "//:package_json",
+        "//javascript/private:browser_env",
         "//typescript/private/playwright:pins",
     ],
     env = {
@@ -87,8 +91,7 @@ javascript_test(
 javascript_test(
     name = "playwright_chromium_env_test",
     srcs = ["playwright_chromium_env.test.cjs"],
-    data = ["//typescript/private/playwright:chromium_env"],
-    env = {"DX_PLAYWRIGHT_CHROMIUM_ENV": "$(rlocationpath //typescript/private/playwright:chromium_env)"},
+    data = ["//javascript/private:browser_env"],
     main = "playwright_chromium_env.test.cjs",
     runner = "node",
 )
@@ -1073,6 +1076,7 @@ starlark_library(
     testonly = True,
     srcs = [
         "BUILD.bazel",
+        "playwright_lock_tests.bzl",
         "playwright_tests.bzl",
     ],
 )

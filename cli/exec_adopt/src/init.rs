@@ -241,10 +241,15 @@ fn license_ids(
     let clauses: Vec<String> = missing
         .iter()
         .map(|needed| {
-            format!(
-                "{} needs license {}; accept it with --accept-license {}",
-                needed.language, needed.id, needed.id
-            )
+            let id = &needed.id;
+            let why = if needed.tools {
+                format!(
+                    "every Windows workspace needs license {id}, because rules_dx's check tools are built with MSVC"
+                )
+            } else {
+                format!("{} needs license {id}", needed.language)
+            };
+            format!("{why}; accept it with --accept-license {id}")
         })
         .collect();
     Err(DxError::failure(clauses.join("; ")))
@@ -459,6 +464,7 @@ pub(crate) fn execute_init(
 ) -> i32 {
     let releases = Releases::of(&env);
     let AdoptEnv {
+        host,
         workspace,
         runner,
         query_runner,
@@ -479,7 +485,7 @@ pub(crate) fn execute_init(
     if !invocation.applies() {
         return check_init(invocation, &target, out, err);
     }
-    let licenses = match license_ids(&invocation.accept_license, root, dx_adopt::host_platform()) {
+    let licenses = match license_ids(&invocation.accept_license, root, host) {
         Ok(ids) => ids,
         Err(error) => {
             return license_failure(invocation, &target, out, err, &error);
@@ -988,17 +994,18 @@ mod tests {
         plan_module,
     };
     use crate::agents;
-    use crate::execute_adoption;
     use crate::pinned_lock::refresh_with_pinned_bazel;
     use crate::test_support::{
         APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, adopt, env, event_kinds, events_of_kind,
         invocation, json_events, run, run_bazels, run_shipped,
     };
+    use crate::{AdoptEnv, execute_adoption};
     use alloc::collections::BTreeSet;
     use dx_adopt::SourceTree;
     use dx_adopt::licenses;
     use dx_adopt::licenses::license_extension_line;
     use dx_error::{DxError, ErrorKind, Location};
+    use dx_module_deps::RULES_DX_DEPS;
     use dx_process::pre_exec_code;
     use dx_process::root_lock::ROOT_LOCK;
     use dx_process_core::shell::word_for;
@@ -1038,10 +1045,19 @@ mod tests {
         assert_eq!(
             license_ids(&[], root, Some("windows_x86_64")),
             Err(DxError::failure(format!(
-                "cc needs license {vs}; accept it with --accept-license {vs}"
+                "every Windows workspace needs license {vs}, because rules_dx's check tools are built with MSVC; accept it with --accept-license {vs}"
             )))
         );
         assert_eq!(license_ids(&[], root, Some("linux_x86_64")), Ok(ids(&[])));
+        fs::remove_file(root.join("main.cc")).expect("remove cc");
+        for platform in ["windows_arm64", "windows_x86_64"] {
+            assert_eq!(
+                license_ids(&[], root, Some(platform)),
+                Err(DxError::failure(format!(
+                    "every Windows workspace needs license {vs}, because rules_dx's check tools are built with MSVC; accept it with --accept-license {vs}"
+                )))
+            );
+        }
         let module = root.join("MODULE.bazel");
         fs::create_dir_all(&module).expect("module folder");
         let unreadable = license_ids(&[], root, Some("windows_x86_64")).expect_err("unreadable");
@@ -1057,6 +1073,34 @@ mod tests {
             license_ids(slice::from_ref(&vs), root, Some("windows_x86_64")),
             Ok(ids(&[]))
         );
+    }
+
+    #[test]
+    fn a_windows_host_needs_the_tool_license_for_a_python_project() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-tool-license-");
+        let root = scratch.path();
+        fs::write(root.join("main.py"), "print(1)\n").expect("source");
+        let on_windows = |words: &[&str]| {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = execute_adoption(
+                &invocation(words),
+                AdoptEnv {
+                    host: Some("windows_x86_64"),
+                    ..env(root, &mut out, &mut err)
+                },
+            );
+            (code, String::from_utf8(err).expect("stderr"))
+        };
+        let vs = "visual-studio-build-tools";
+        let (code, err) = on_windows(&["init", "--apply", "--no-generate"]);
+        assert_eq!(code, 1i32, "{err}");
+        assert!(err.contains("check tools are built with MSVC"), "{err}");
+        assert!(!root.join("MODULE.bazel").exists());
+        let (accepted, errors) =
+            on_windows(&["init", "--apply", "--no-generate", "--accept-license", vs]);
+        assert_eq!(accepted, 0i32, "{errors}");
+        let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
+        assert!(module.contains(vs), "{module}");
     }
 
     #[test]
@@ -1609,7 +1653,7 @@ mod tests {
                 (*name, code, out)
             })
             .collect();
-        let rules_cc = dx_adopt::preflight::RULES_DX_DEPS
+        let rules_cc = RULES_DX_DEPS
             .iter()
             .find_map(|&(name, version)| (name == "rules_cc").then_some(version))
             .expect("rules_dx depends on rules_cc");

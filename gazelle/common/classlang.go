@@ -57,14 +57,21 @@ type ClassLangSpec struct {
 	Processors     bool
 	SourcePlugins  func(imports []string) []string
 	PluginKind     string
+	ParsesAhead    bool
 	OptIns         func(c *config.Config, rel string, test bool) []string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
 	isTest := func(name string) bool { return s.TestNames.match(name, s.Exts) }
+	var ahead *parseAhead
+	if s.ParsesAhead {
+		ahead = &parseAhead{parse: s.Parse, exts: s.Exts}
+		s.Parse = ahead.get
+	}
 	parse := s.Parse
 	if s.Projects != nil && s.Projects.circles != nil {
+		s.Projects.circles.parse = s.Parse
 		parse = s.Projects.circles.take
 	}
 	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, layout: s.MavenLayout, benches: s.BenchKind != "", read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
@@ -137,6 +144,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		External:       s.External,
 		LowerObjects:   s.LowerObjects,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			if ahead != nil {
+				ahead.start(args.Config.RepoRoot)
+			}
 			if s.Resources && inResources(args.Config, args.Rel) {
 				return language.GenerateResult{}
 			}
@@ -274,12 +284,21 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					dir.IsSource, dir.Tests = isSource, nil
 				}
 			}
+			var replaced *replacedTest
+			if s.Dotnet && !project && shared != nil && s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) {
+				if name, err := dirLibraryName(args, dir); err == nil {
+					if replaced = lostProjectTest(args, kinds, shared.Kind, name); replaced != nil {
+						args = WithoutRules(args, func(r *rule.Rule) bool { return r.Kind() == shared.Kind && r.Name() == name })
+					}
+				}
+			}
 			linked := s.linkedProjects(args, references)
 			if s.Dotnet && dir.OrderSrcs != nil {
 				dir.OrderSrcs = projectOrdered(dir.OrderSrcs, compileOrder(args))
 			}
 			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
+			replaced.into(&result, s.LibraryKind)
 			razor, unread, readErr := s.razorProject(args)
 			if readErr != nil {
 				FailRead(rep.Fail, s.LanguageName, args.Rel, unread, readErr)

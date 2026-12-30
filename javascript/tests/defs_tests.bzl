@@ -94,6 +94,14 @@ def javascript_wrapper_contract_tests(name):
                 ],
             ),
             expect_equal(
+                "only vitest has a browser mode",
+                [javascript_test_rejection("t", runner, None, None, {}, True) for runner in ["jest", "vitest"]],
+                [
+                    "javascript_test //javascript/tests:t with runner = \"jest\" has no browser mode; `browser` needs runner = \"vitest\".",
+                    None,
+                ],
+            ),
+            expect_equal(
                 "node needs main",
                 javascript_test_rejection("t", "node", None, None, {}),
                 "javascript_test //javascript/tests:t with runner = \"node\" needs main.",

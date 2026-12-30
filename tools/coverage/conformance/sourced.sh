@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 
 greet() {
-	printf 'hello %s\n' "$1"
+  printf 'hello %s\n' "$1"
 }

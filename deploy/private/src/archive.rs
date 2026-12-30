@@ -406,6 +406,12 @@ fn set_member_mode(path: &Path, mode: u32) -> io::Result<()> {
     fs::set_permissions(path, Permissions::from_mode(mode & 0o7777))
 }
 
+pub(crate) fn hardlink_tar_duplicates(src: &Path, dst: &Path) -> io::Result<()> {
+    let source = io::BufReader::new(File::open(src)?);
+    let sink = io::BufWriter::new(File::create(dst)?);
+    dx_archive::hardlink_duplicates(source, sink)
+}
+
 pub(crate) fn archive_file(src: &Path, dst: &Path) -> io::Result<()> {
     let name = basename(src)?;
     archive_members(&[(name.as_str(), src, true)], dst)

@@ -26,7 +26,6 @@ genrule(
     srcs = ["add.s"],
     outs = ["add.o"],
     cmd = "CC_WRAPPER_CC_PATH=$(CC) $(execpath @rules_haskell//haskell:cc_wrapper-python) -Werror=unused-command-line-argument {} -x assembler -c $< -o $@".format(" ".join(_GHC_FLAGS)),
-    target_compatible_with = ["@platforms//os:linux"],
     toolchains = ["@rules_cc//cc:current_cc_toolchain"],
     tools = [
         "@rules_cc//cc:current_cc_toolchain",

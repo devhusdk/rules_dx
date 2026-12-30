@@ -29,7 +29,7 @@ load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_
 load("//tools/docs/rust:aspect.bzl", "RUST_DOCS_ATTRS", "rust_library_docs")
 load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_fuzz_binary_rule = "rust_fuzz_binary", _rust_test_rule = "rust_test")
 
-visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
+visibility(["//qt/private", "//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
 
 _DX_FORWARD_PROVIDES = [
     _rust_common.crate_info,
@@ -332,7 +332,7 @@ def _with_linkopts(name, kwargs, testonly = None):
     out["link_deps"] = (out.get("link_deps") or []) + [":" + name + "_linkopts"]
     return out
 
-def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, link = False, extra_forward_kwargs = {}, checked_target = None, outputs = None):
+def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, link = False, extra_forward_kwargs = {}, checked_target = None, outputs = None, checks = RUST_CHECKS):
     """Declares one crate through wrap with the lint, crate name, libstdc++ and warning settings every crate macro shares. checked_target names the target the checks read when that is not name. The lint tests of a library with min_os read <name>_min_os, as its check targets do, because name fails in a build for an older OS."""
     kwargs = cross_lint_compile_only(rust_allow_unsafe_code(what, name, kwargs, allow_unsafe_code))
     built = name + LIBRARY_MIN_OS_SUFFIX if wrap == dx_wrap and "min_os" in kwargs else None
@@ -345,7 +345,7 @@ def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name,
         visibility = visibility,
         upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition, rustc_env = rust_package_name_env(name, kwargs.get("rustc_env"))), link = link),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")) | extra_forward_kwargs,
-        checks = RUST_CHECKS,
+        checks = checks,
         **(kwargs | ({"checked_target": checked_target} if checked_target else {}) | ({"outputs": outputs} if outputs else {})),
     )
 
@@ -540,7 +540,11 @@ def rust_static_library(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_static_library. allow_unsafe_code = True lets the crate use unsafe code."""
-    _wrap_crate(dx_wrap, "rust_static_library", _rust_static_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), outputs = {"docs": rust_library_docs})
+    rust_static_library_with_checks(RUST_CHECKS, name, srcs, crate_name, edition, visibility, allow_unsafe_code, **kwargs)
+
+def rust_static_library_with_checks(checks, name, srcs, crate_name = None, edition = RUST_EDITION, visibility = None, allow_unsafe_code = False, **kwargs):
+    """rust_static_library whose check targets are those of checks, for a language that has to move the checks to its own platform."""
+    _wrap_crate(dx_wrap, "rust_static_library", _rust_static_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), outputs = {"docs": rust_library_docs}, checks = checks)
 
 _FUZZ_RUSTC_FLAGS = [
     "-Zsanitizer=address",

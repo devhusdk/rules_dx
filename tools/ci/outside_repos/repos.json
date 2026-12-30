@@ -651,6 +651,23 @@
 		"commit": "7cea8c87d5cbc27d682b7aff1066647935cd381c",
 		"languages": ["java", "kotlin"],
 		"accept_licenses": ["android-sdk-license"],
+		"expect_findings": {
+			"tools": [
+				"ast_grep",
+				"clang_tidy",
+				"detekt",
+				"javac",
+				"kotlinc",
+				"markdown_check",
+				"pmd",
+				"shellcheck",
+				"spotbugs",
+				"typos",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Kotlin, Java and C sources, the documents, the workflow and gradlew"
+		},
 		"allow_warnings": "okio's own Gradle build compiles these Kotlin sources with warnings, among them deprecated members it keeps for compatibility"
 	},
 	{

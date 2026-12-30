@@ -7,17 +7,15 @@ package(default_visibility = ["//visibility:public"])
 javascript_library(
     name = "runner",
     srcs = ["runner.cjs"],
-    deps = [":pins"],
+    deps = [
+        ":pins",
+        "//javascript/private:browser_env",
+    ],
 )
 
 javascript_library(
     name = "pins",
     srcs = ["pins.cjs"],
-)
-
-javascript_library(
-    name = "chromium_env",
-    srcs = ["chromium_env.cjs"],
 )
 
 javascript_library(
@@ -29,7 +27,6 @@ module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
-        "chromium_env.cjs",
         "pins.cjs",
         "runfiles_links.cjs",
         "runner.cjs",
@@ -43,6 +40,7 @@ starlark_library(
         "archives.bzl",
         "closure.bzl",
         "extensions.bzl",
+        "lock.bzl",
         "pins.bzl",
         "repos.bzl",
     ],

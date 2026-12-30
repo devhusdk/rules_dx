@@ -126,9 +126,13 @@ fn serve() -> io::Result<i32> {
         if line.contains("die") {
             return Ok(3);
         }
+        let held = line
+            .split_once("hold:")
+            .and_then(|rest| rest.1.split_once('"'))
+            .map_or("0", |digits| digits.0);
         let answer = format!("{pid} {line}");
         let mut out = io::stdout().lock();
-        write!(out, "ran 0 {} 0\n{answer}", answer.len())?;
+        write!(out, "ran 0 {} 0 {held}\n{answer}", answer.len())?;
         out.flush()?;
     }
     Ok(0)

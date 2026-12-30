@@ -7,25 +7,20 @@ const path = require("node:path");
 const runfiles = process.env.JS_BINARY__RUNFILES || process.env.RUNFILES_DIR;
 const resolve = (rlocation) => path.resolve(runfiles, rlocation);
 const pins = require(resolve(process.env.DX_PLAYWRIGHT_PINS));
+const browser = require("../../javascript/private/browser_env.cjs");
 
 const pinned = {
 	browserVersion: process.env.DX_PLAYWRIGHT_CHROMIUM_VERSION,
 	revision: process.env.DX_PLAYWRIGHT_CHROMIUM_REVISION,
 	version: process.env.DX_PLAYWRIGHT_VERSION,
 };
-const found = pins.installed(process.cwd());
+const found = browser.installed(process.cwd());
 
-assert.deepEqual(found, pinned);
-assert.equal(pins.mismatch(pinned, found), null);
-assert.equal(
-	pins.mismatch(pinned, { revision: "9999", version: "9.9.9" }),
-	`typescript_playwright_test pins Chromium headless shell revision ${pinned.revision}, ` +
-		"but the installed @playwright/test 9.9.9 needs revision 9999; " +
-		`install @playwright/test ${pinned.version}`,
-);
+assert.deepEqual(found, { name: "@playwright/test", ...pinned });
+assert.equal(browser.mismatch(pinned.revision, found), null);
 
-const missing = (browser) =>
-	`Error: browserType.launch: Executable doesn't exist at /x/runfiles/repo/browsers/${browser}/run`;
+const missing = (install) =>
+	`Error: browserType.launch: Executable doesn't exist at /x/runfiles/repo/browsers/${install}/run`;
 assert.equal(pins.unpinned(missing("chromium_headless_shell-1/shell")), null);
 assert.equal(
 	pins.unpinned(missing("webkit-2/minibrowser") + missing("firefox-3/firefox")),

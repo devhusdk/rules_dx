@@ -47,6 +47,13 @@ fn dx_command(root: &Path, home: &Path, args: &[&str]) -> Command {
         )
         .env("DX_RELEASE_BASE_URL", dx_testing::http::release_base())
         .args(args)
+        .args(
+            if args.starts_with(&["init"]) && args.contains(&"--apply") {
+                dx_testing::cli::host_license_args()
+            } else {
+                Vec::new()
+            },
+        )
         .arg("--workspace")
         .arg(root)
         .current_dir(root)

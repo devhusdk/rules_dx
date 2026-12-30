@@ -81,6 +81,7 @@ starlark_library(
         "license.bzl",
         "license_text.bzl",
         "lock_repo.bzl",
+        "mingw.bzl",
         "module_tags.bzl",
         "msvc_crt.bzl",
         "native_coverage.bzl",

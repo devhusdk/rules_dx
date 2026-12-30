@@ -5,61 +5,11 @@ use dx_module_bazel::{
     Call, ModuleFile, Value, compare_module_versions, include_rel, load_with_includes_labeled,
     rules_dx_repo,
 };
+use dx_module_deps::RULES_DX_DEPS;
 
 use crate::includes::include_text;
 use crate::module_pin::{read_if_exists, read_listed};
 use crate::preset_fragment::{PRESET_FILE, collision_lines, render};
-
-pub const RULES_DX_DEPS: &[(&str, &str)] = &[
-    ("rules_rs", "0.2.7"),
-    ("package_metadata", "0.0.15"),
-    ("rules_cc", "0.2.31"),
-    ("rules_cc_autoconf", "0.39.0"),
-    ("fmt", "12.2.0.bcr.1"),
-    ("llvm", "0.8.28"),
-    ("make", "4.4.1.bcr.3"),
-    ("pkgconf", "3.0.10"),
-    ("windows_support", "0.5.0"),
-    ("google_benchmark", "1.10.0"),
-    ("libpfm", "4.11.0.bcr.2"),
-    ("rules_python", "2.5.2"),
-    ("zlib", "1.4"),
-    ("rules_go", "0.66.0"),
-    ("gazelle", "0.54.0"),
-    ("rules_shell", "0.10.0"),
-    ("apple_support", "2.14.0"),
-    ("rules_apple", "5.5.0"),
-    ("platforms", "1.1.0"),
-    ("bazel_skylib", "1.9.2"),
-    ("protobuf", "37.1"),
-    ("rules_java", "10.0.0"),
-    ("rules_android", "0.8.2"),
-    ("rules_kotlin", "2.5.0"),
-    ("bazel_worker_api", "0.0.11"),
-    ("bazel_lib", "3.9.0"),
-    ("rules_license", "1.0.0"),
-    ("rules_jvm_external", "7.2"),
-    ("bazel_features", "1.58.0"),
-    ("rules_swift", "4.5.0"),
-    ("bazel_linux_packages", "0.5.0"),
-    ("rules_dart", "0.13.0"),
-    ("rules_flutter", "0.4.1"),
-    ("tar.bzl", "0.10.9"),
-    ("toml.bzl", "0.5.0"),
-    ("rules_batch", "0.1.1"),
-    ("lua", "5.5.0"),
-    ("rules_oci", "2.3.5"),
-    ("aspect_bazel_lib", "2.22.5"),
-    ("jq.bzl", "0.4.0"),
-    ("yq.bzl", "0.3.5"),
-    ("rules_pkg", "1.4.0"),
-    ("hermetic_launcher", "1.0.0"),
-    ("rules_py", "2.0.0-rc1"),
-    ("aspect_rules_js", "3.6.1"),
-    ("aspect_rules_ts", "3.10.1"),
-    ("aspect_rules_jest", "0.26.0"),
-    ("rules_nodejs", "6.7.7"),
-];
 
 struct Source<'src> {
     file: String,
@@ -327,7 +277,6 @@ mod tests {
     use dx_test_scratch::TempDir;
 
     use super::*;
-    use crate::version::repo_text;
 
     const PYTHON_TOOLCHAIN: &str = "py = use_extension(\"@rules_python//python/extensions:python.bzl\", \"python\")\npy.toolchain(python_version = \"3.12\")\n";
 
@@ -337,31 +286,6 @@ mod tests {
             let _file = dx_testing::write_at(dir.path(), path, content);
         }
         dir
-    }
-
-    #[test]
-    fn deps_match_the_repo_module_bazel() {
-        let text = repo_text("MODULE.bazel");
-        let module = ModuleFile::parse(&text).expect("MODULE.bazel parses");
-        let mut expected: Vec<(String, String)> = Vec::new();
-        for call in module.calls_named("bazel_dep") {
-            if matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True") {
-                continue;
-            }
-            expected.push((
-                call.str("name").expect("name").to_owned(),
-                call.str("version").expect("version").to_owned(),
-            ));
-        }
-        let actual: Vec<(String, String)> = RULES_DX_DEPS
-            .iter()
-            .map(|&(name, version)| (name.to_owned(), version.to_owned()))
-            .collect();
-        let mut rows = String::new();
-        for pair in &expected {
-            rows = format!("{rows}    (\"{}\", \"{}\"),\n", pair.0, pair.1);
-        }
-        assert_eq!(actual, expected, "update RULES_DX_DEPS to:\n{rows}");
     }
 
     #[test]

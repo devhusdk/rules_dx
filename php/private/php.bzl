@@ -11,6 +11,8 @@ PHP_SOURCE_EXTS = [".php"]
 
 _TOOL = Label("//php/private:tool.php")
 
+_DECLARATIONS = Label("//php/private:declarations.php")
+
 _SHARED_AUTOLOAD = Label("//php/private:shared_autoload.php")
 
 _COMPOSER = Label("@php_composer//:composer.phar")
@@ -74,8 +76,42 @@ def _staged_data(ctx):
         if file.owner.repo_name == ctx.label.repo_name
     ]
 
-def _php_info(ctx, srcs, data = []):
+def _declarations(ctx, files):
+    """Returns the files that PHPStan reads for dependents: each PHP source without its function bodies, so that a body edit reruns no dependent."""
+    if not files:
+        return []
+    php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
+    outputs = []
+    args = ctx.actions.args()
+    for file in files:
+        if file.is_directory:
+            outputs.append(file)
+            continue
+        out = ctx.actions.declare_file(ctx.label.name + ".decls/" + external_path(file.short_path))
+        args.add_all([file, out])
+        outputs.append(out)
+    made = [out for out in outputs if not out.is_directory]
+    if made:
+        args.use_param_file("@%s", use_always = True)
+        args.set_param_file_format("multiline")
+        ctx.actions.run(
+            executable = php.interpreter,
+            arguments = ["-n", ctx.file._declarations.path, args],
+            inputs = [file for file in files if not file.is_directory] + [ctx.file._declarations],
+            outputs = made,
+            mnemonic = "PhpDeclarations",
+            progress_message = "Stripping function bodies of %{label}",
+            toolchain = EXEC_TOOLCHAIN_TYPE,
+        )
+    return outputs
+
+def _php_info(ctx, srcs, data = [], declare = True):
     deps = [dep[PhpInfo] for dep in ctx.attr.deps]
+    cycle = getattr(ctx.files, "cycle_srcs", [])
+    typecheck_deps = depset(
+        _declarations(ctx, [f for f in cycle if f not in srcs]) if declare else [],
+        transitive = [info.declarations for info in deps],
+    )
     return PhpInfo(
         autoload_files = depset(
             getattr(ctx.files, "autoload_files", []),
@@ -84,7 +120,10 @@ def _php_info(ctx, srcs, data = []):
         package_files = depset(transitive = [info.package_files for info in deps]),
         packages = depset(transitive = [info.packages for info in deps]),
         transitive_data = depset(_staged_data(ctx) + data, transitive = [info.transitive_data for info in deps]),
-        transitive_srcs = depset(srcs, transitive = [info.transitive_srcs for info in deps]),
+        transitive_srcs = depset(srcs + cycle, transitive = [info.transitive_srcs for info in deps]),
+        typecheck_srcs = depset(srcs),
+        typecheck_deps = typecheck_deps,
+        declarations = depset(_declarations(ctx, srcs) if declare else [], transitive = [typecheck_deps]),
     )
 
 def _lint(ctx, srcs):
@@ -290,7 +329,7 @@ def _php_library_impl(ctx):
     info = _php_info(ctx, srcs)
     return [
         info,
-        DefaultInfo(files = depset(srcs), runfiles = _runfiles(ctx, srcs, [])),
+        DefaultInfo(files = depset(srcs), runfiles = _runfiles(ctx, srcs + ctx.files.cycle_srcs, [])),
         OutputGroupInfo(_validation = depset(_lint(ctx, srcs))),
         _instrumented(ctx),
     ]
@@ -345,7 +384,7 @@ def _php_test_impl(ctx):
     info = _php_info(ctx, srcs)
 
     # Why: PHPUnit resolves the paths of its configuration, `<source>` among them, from the folder of that file.
-    staged = _php_info(ctx, srcs + [ctx.file._unread_annotations], ctx.files.config)
+    staged = _php_info(ctx, srcs + [ctx.file._unread_annotations], ctx.files.config, declare = False)
     tree = _autoload(ctx, staged, autoloader_suffix(ctx.label), test = True, bootstrap = ctx.file.bootstrap)
     root = tree.root
     locked = any([package.name == _PHPUNIT_PACKAGE for package in info.packages.to_list()])
@@ -374,6 +413,7 @@ _COMMON_ATTRS = {
     "data": attr.label_list(allow_files = True, doc = "Files the code reads at run time. They lie beside the sources, so `__DIR__` finds them, and in runfiles."),
     "deps": attr.label_list(providers = [PhpInfo], doc = "php_library targets whose classes this target loads."),
     "_tool": attr.label(default = _TOOL, allow_single_file = True, cfg = "exec", doc = "The build-time helper script."),
+    "_declarations": attr.label(default = _DECLARATIONS, allow_single_file = True, cfg = "exec", doc = "The script that writes the declaration copies."),
 }
 
 _RUN_ATTRS = _COMMON_ATTRS | NATIVE_LAUNCHER_ATTRS | {
@@ -386,6 +426,7 @@ php_library = rule(
     doc = "A set of PHP sources other PHP targets load through the Composer classmap autoloader.",
     attrs = _COMMON_ATTRS | {
         "autoload_files": attr.label_list(allow_files = PHP_SOURCE_EXTS, doc = "Sources required on every run, like Composer's `files` autoload."),
+        "cycle_srcs": attr.label_list(allow_files = PHP_SOURCE_EXTS, doc = "Sources of libraries that need this one and that it names back, so loadable without a `deps` cycle."),
         "srcs": attr.label_list(allow_files = PHP_SOURCE_EXTS, doc = "PHP sources; every class in them joins the classmap."),
     },
     provides = [PhpInfo],
@@ -556,6 +597,8 @@ def _php_composer_package_impl(ctx):
             packages = depset([package], transitive = [info.packages for info in deps]),
             transitive_data = depset(transitive = [info.transitive_data for info in deps]),
             transitive_srcs = depset(transitive = [info.transitive_srcs for info in deps]),
+            typecheck_deps = depset(transitive = [info.declarations for info in deps]),
+            declarations = depset(transitive = [info.declarations for info in deps]),
         ),
         DefaultInfo(files = depset([manifest])),
     ]

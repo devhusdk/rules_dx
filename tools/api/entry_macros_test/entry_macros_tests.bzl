@@ -37,7 +37,7 @@ load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
 load("//java:grpc.bzl", "java_grpc_library")
 load("//java:proto.bzl", "java_proto_library")
-load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_extension", "javascript_fuzz_test", "javascript_library", "javascript_manifest", "javascript_test", "javascript_vite_build", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
+load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_extension", "javascript_fuzz_test", "javascript_library", "javascript_manifest", "javascript_next_app", "javascript_test", "javascript_vite_build", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kotlin:proto.bzl", "kotlin_proto_library")
@@ -70,7 +70,7 @@ load("//terraform:defs.bzl", "terraform_library")
 load("//thrift:defs.bzl", "thrift_library")
 load("//thrift:rust.bzl", "thrift_rust_library")
 load("//typescript:defs.bzl", "typescript_bench", "typescript_binary", "typescript_config", "typescript_fuzz_test", "typescript_library", "typescript_playwright_test", "typescript_test")
-load("//vue:defs.bzl", "vue_build", "vue_library", "vue_test")
+load("//vue:defs.bzl", "vue_build", "vue_library", "vue_nuxt_app", "vue_test")
 load("//zig:defs.bzl", "zig_bench", "zig_binary", "zig_library", "zig_test")
 
 visibility("private")
@@ -207,6 +207,7 @@ ENTRY_MACROS = {
     "javascript_fuzz_test": _takes(javascript_fuzz_test, on = "_bin", srcs = ["a.cjs"]),
     "javascript_library": _takes(javascript_library, srcs = ["a.js"]),
     "javascript_manifest": _refuses(javascript_manifest),
+    "javascript_next_app": _refuses(javascript_next_app, srcs = ["a.js"], config = "a.config.mjs", node_modules = ["//:node_modules"]),
     "javascript_test": _takes(javascript_test, main = "a.mjs", runner = "node"),
     "javascript_vite_build": _refuses(javascript_vite_build, srcs = ["a.js"], config = "a.config.mjs", node_modules = "//:node_modules"),
     "javascript_wasm_bindgen_library": _refuses(javascript_wasm_bindgen_library, bindgen = ":a"),
@@ -327,6 +328,7 @@ ENTRY_MACROS = {
     "typescript_test": _takes(typescript_test, srcs = ["test.ts"], main = "test.js", runner = "node", tsconfig = "tsconfig.json"),
     "vue_build": _refuses(vue_build, srcs = ["a.vue"], ssr_entry = "a.js", config = "a.config.mjs", node_modules = "//:node_modules"),
     "vue_library": _takes(vue_library, srcs = ["a.vue"]),
+    "vue_nuxt_app": _refuses(vue_nuxt_app, srcs = ["a.vue"], node_modules = ["//:node_modules"]),
     "vue_test": _takes(vue_test, srcs = ["a.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"),
     "zig_bench": _takes(zig_bench, on = "_bin_unoptimized", main = "a.zig"),
     "zig_binary": _takes(zig_binary, main = "a.zig"),

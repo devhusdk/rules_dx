@@ -1,0 +1,15 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    cargo_probe (1.0.0)
+    cmake_probe (1.0.0)
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  cargo_probe (= 1.0.0)
+  cmake_probe (= 1.0.0)
+
+BUNDLED WITH
+   2.6.9

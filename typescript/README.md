@@ -163,6 +163,16 @@ holds its config. For coverage, add `@vitest/coverage-v8` in the same version as
 in a CommonJS module`, set `"type": "module"` in the root `package.json`. Set
 `runner = "node"` and a `main` to run a file with Node.
 
+For Vitest browser mode, add `@vitest/browser-playwright` and `playwright` 1.66.1
+to `package.json` and set `browser = True` on the test. It runs in a headless
+Chromium that Bazel downloads. To keep another Playwright version, name your pnpm
+lock in `MODULE.bazel`:
+
+```starlark
+playwright = use_extension("@rules_dx//typescript:extensions.bzl", "playwright")
+playwright.from_lock(lock = "//:pnpm-lock.yaml")
+```
+
 `dx generate` picks the runner from the imports (`node:test`, `vitest`,
 `@jest/globals`), else from the nearest `package.json`. It also adds snapshots,
 imported assets and `tslib` (with `importHelpers`).
@@ -192,7 +202,19 @@ includes as tests and writes `globals = True` on them.
 ### Browser tests
 
 `typescript_playwright_test` runs Playwright in a pinned headless Chromium that
-Bazel downloads. Add `@playwright/test` 1.66.1 to the root `package.json`. Only Chromium is there,
+Bazel downloads. Add `@playwright/test` 1.66.1 to the root `package.json`. To keep
+another version (1.49 or newer), name your pnpm lock in `MODULE.bazel`, and Bazel
+downloads the Chromium that version uses:
+
+```starlark
+playwright = use_extension("@rules_dx//typescript:extensions.bzl", "playwright")
+playwright.from_lock(lock = "//:pnpm-lock.yaml")
+```
+
+The first build downloads that Chromium for every platform and writes its checksums
+to `MODULE.bazel.lock`. Commit that file.
+
+Only Chromium is there,
 so remove the `firefox` and `webkit` projects that `npm init playwright` writes.
 `dx generate` writes a library for `server.ts`, but not these targets:
 

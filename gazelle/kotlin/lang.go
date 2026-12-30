@@ -16,6 +16,8 @@ const LibraryKind = "kotlin_library"
 
 const TestKind = "kotlin_test"
 
+const benchKind = "kotlin_bench"
+
 var SupportedExts = []string{".kt"}
 
 var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}, FrameworkSuffixes: map[string]string{"Spec": common.Kotest}}
@@ -40,6 +42,7 @@ func NewLanguage() language.Language {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
+		ParsesAhead:    true,
 		IsStdLib:       IsStdLib,
 		Companions:     common.KotlinTestAnnotationOwners,
 		Candidates:     common.JVMCandidates,
@@ -56,7 +59,7 @@ func NewLanguage() language.Language {
 			Name: TestTargetName,
 		},
 		TestClass: true,
-		BenchKind: "kotlin_bench",
+		BenchKind: benchKind,
 		OptIns:    optIns,
 	})
 }
@@ -66,6 +69,7 @@ func TestTargetName(src string) (string, error) {
 }
 
 func init() {
+	common.RegisterWrittenAttr(common.OptInAttr, []string{LibraryKind, BinaryKind, TestKind, benchKind}, declaredByScript)
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(sourceRoots)
 }

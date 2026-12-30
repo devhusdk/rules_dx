@@ -63,12 +63,34 @@ pub(crate) fn run_partial_query_file(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<QueryResult, ResolveError> {
+    let (argv, _file) = partial_query_argv(expression, flags, label, startup_options)?;
+    run_partial(&argv, label, workspace, runner)
+}
+
+pub(crate) fn query_without_fetching(
+    expression: &str,
+    flags: &[&str],
+    label: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<QueryResult, ResolveError> {
+    let (argv, _file) = partial_query_argv(expression, flags, label, startup_options)?;
+    ResolveError::run_partial(runner, &argv, workspace, label)
+}
+
+fn partial_query_argv(
+    expression: &str,
+    flags: &[&str],
+    label: &str,
+    startup_options: &[String],
+) -> Result<(Vec<String>, tempfile::NamedTempFile), ResolveError> {
     let file = write_query_file(expression, label)?;
     let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.extend(["--keep_going", "--repository_disable_download"].map(str::to_owned));
     argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
     argv.push(query_file_option(&file));
-    run_partial(&argv, label, workspace, runner)
+    Ok((argv, file))
 }
 
 fn run_partial(

@@ -179,7 +179,9 @@ fn hosts(registry: &str, named: &BTreeSet<String>) -> BTreeSet<String> {
         .lines()
         .filter_map(
             |line| match line.split(' ').collect::<Vec<_>>().as_slice() {
-                [tool, _key, _name, host] if named.contains(*tool) => Some((*host).to_owned()),
+                [tool, _key, _name, host] if named.is_empty() || named.contains(*tool) => {
+                    Some((*host).to_owned())
+                }
                 _ => None,
             },
         )
@@ -1591,16 +1593,22 @@ fn run(args: &[String]) -> Result<String, String> {
         ),
         "hosts" => {
             let _known = selected(&registry, &named)?;
-            if named.is_empty() {
-                return Err(format!("--tools names no tool\n{USAGE}"));
-            }
             let platforms = Value::from_iter(hosts(REGISTRY, &named));
             write(
                 Path::new(required(&options, "out")?),
                 &format!("platforms={platforms}\n"),
             )?;
-            let tools = named.iter().map(String::as_str).collect::<Vec<_>>();
-            Ok(format!("{} build on {platforms}", tools.join(", ")))
+            let tools = named
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let tools = if tools.is_empty() {
+                "every tool".to_owned()
+            } else {
+                tools
+            };
+            Ok(format!("{tools} build on {platforms}"))
         }
         "plan" => {
             let assets = selected(&registry, &named)?;

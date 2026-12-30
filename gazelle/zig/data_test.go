@@ -1,12 +1,12 @@
 package zig
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 )
 
 func opens(file string) string { return "test {\n    try open(\"" + file + "\");\n}\n" }
@@ -93,9 +93,7 @@ func TestATestGetsNoFileThatGitOrGenerateLeavesOut(t *testing.T) {
 func TestATestThatNamesAFileThatCannotBeReadFails(t *testing.T) {
 	root := t.TempDir()
 	fixture.WriteAll(t, root, map[string]string{"demo/demo_test.zig": opens("demo/loop.txt")})
-	if err := os.Symlink("loop.txt", filepath.Join(root, "demo", "loop.txt")); err != nil {
-		t.Fatal(err)
-	}
+	linktest.Link(t, "loop.txt", filepath.Join(root, "demo", "loop.txt"))
 	tree := generateTree(t, root, []string{"demo"})
 	if len(tree.refusals) != 1 || !strings.Contains(tree.refusals[0], "read demo/loop.txt: ") {
 		t.Errorf("refusals = %q, want one for demo/loop.txt", tree.refusals)

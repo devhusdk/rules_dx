@@ -66,6 +66,11 @@ func (l *leftovers) planSchemas(f family, entries *common.Entries, srcs []string
 		for _, schema := range named.files {
 			needed[schema] = true
 		}
+		for _, absent := range named.missing {
+			if !labelled[absent.schema] && !listed[path.Base(absent.schema)] && !l.generated(absent.schema) {
+				l.rep.Fail(common.InPackage(l.args.Rel), "%s: %s names the schema %s, which does not exist; create it, correct the path, or list the label that builds it in schemas", languageName, absent.from, absent.schema)
+			}
+		}
 		return true
 	}
 	for _, name := range srcs {
@@ -85,6 +90,10 @@ func (l *leftovers) planSchemas(f family, entries *common.Entries, srcs []string
 func (l *leftovers) groupableSchemasOf(file string) namedFiles {
 	named := l.schemasOf(file)
 	return namedFiles{slices.DeleteFunc(slices.Clone(named.files), func(schema string) bool { return !l.groupable(schema) }), named.complete}
+}
+
+func (l *leftovers) generated(file string) bool {
+	return slices.ContainsFunc(l.args.GenFiles, func(out string) bool { return path.Join(l.args.Rel, out) == file })
 }
 
 func onlyFiles(entries *common.Entries, srcs build.Expr) bool {
@@ -111,66 +120,81 @@ func (l *leftovers) packageOf(file string) string {
 	return ""
 }
 
-func (l *leftovers) schemasOf(file string) namedFiles {
-	return common.Cached(l.args.Config, "schemas of", file, func() namedFiles {
-		files, err := l.readSchemas(file)
+type missingSchema struct{ from, schema string }
+
+type namedSchemas struct {
+	namedFiles
+	missing []missingSchema
+}
+
+func (l *leftovers) schemasOf(file string) namedSchemas {
+	return common.Cached(l.args.Config, "schemas of", file, func() namedSchemas {
+		files, missing, err := l.readSchemas(file)
 		if err != nil {
 			common.NoteSkipped(languageName, file, err)
 		}
-		return namedFiles{files, err == nil}
+		return namedSchemas{namedFiles{files, err == nil}, missing}
 	})
 }
 
-func (l *leftovers) readSchemas(file string) ([]string, error) {
+func (l *leftovers) readSchemas(file string) (found []string, missing []missingSchema, err error) {
 	data, err := common.ReadOptional(filepath.Join(l.args.Config.RepoRoot, filepath.FromSlash(file)))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	seen := map[string]bool{}
-	var found []string
-	var follow func(from string, refs []string) error
-	follow = func(from string, refs []string) error {
+	var follow func(from string, refs []string, rebased bool) error
+	follow = func(from string, refs []string, rebased bool) error {
 		for _, ref := range refs {
 			schema, inside := schemaPath(from, ref)
-			if !inside || seen[schema] || !isSchema(schema) || !common.IsFile(l.args.Config, schema) || l.gitIgnored(schema, false) {
+			if !inside || seen[schema] || !isSchema(schema) || l.gitIgnored(schema, false) {
 				continue
 			}
 			seen[schema] = true
+			if !common.IsFile(l.args.Config, schema) {
+				if !rebased {
+					missing = append(missing, missingSchema{from, schema})
+				}
+				continue
+			}
 			found = append(found, schema)
-			next, readErr := schemaRefs(l.args.Config, schema)
+			next, nextRebased, readErr := schemaRefs(l.args.Config, schema)
 			if readErr != nil {
 				return readErr
 			}
-			if followErr := follow(schema, next); followErr != nil {
+			if followErr := follow(schema, next, nextRebased); followErr != nil {
 				return followErr
 			}
 		}
 		return nil
 	}
-	err = follow(file, declaredSchemas(file, data))
-	return found, err
+	err = follow(file, declaredSchemas(file, data), false)
+	return found, missing, err
 }
 
-func schemaRefs(c *config.Config, schema string) ([]string, error) {
+func schemaRefs(c *config.Config, schema string) (refs []string, rebased bool, err error) {
 	data, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(schema)))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var root any
 	if json.Unmarshal(data, &root) != nil {
-		return nil, nil
+		return nil, false, nil
 	}
-	var refs []string
-	collectRefs(root, func(ref string) {
+	collectRefs(root, func(key, ref string) {
+		if key == "$id" {
+			rebased = rebased || strings.Contains(ref, "://")
+			return
+		}
 		file, _, _ := strings.Cut(ref, "#")
 		if decoded, decodeErr := url.PathUnescape(file); decodeErr == nil {
 			refs = append(refs, decoded)
 		}
 	})
-	return refs, nil
+	return refs, rebased, nil
 }
 
-func collectRefs(value any, add func(ref string)) {
+func collectRefs(value any, add func(key, ref string)) {
 	switch value := value.(type) {
 	case []any:
 		for _, item := range value {
@@ -178,8 +202,8 @@ func collectRefs(value any, add func(ref string)) {
 		}
 	case map[string]any:
 		for key, item := range value {
-			if ref, text := item.(string); text && slices.Contains([]string{"$ref", "$dynamicRef", schemaKey}, key) {
-				add(ref)
+			if ref, text := item.(string); text && slices.Contains([]string{"$ref", "$dynamicRef", "$id", schemaKey}, key) {
+				add(key, ref)
 			}
 			collectRefs(item, add)
 		}

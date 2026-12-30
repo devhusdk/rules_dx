@@ -390,6 +390,8 @@ json_library(
 
 YAML and TOML libraries, the Ansible, API spec, CloudFormation, Helm and Kubernetes libraries, and JavaScript targets take `schemas` too. In targets you write, list `$ref` files yourself.
 
+`dx generate` fails when a file names a local schema that does not exist. The error names both files. A schema that a build creates needs its label in `schemas`.
+
 | Rule                           | Fix                                             |
 | ------------------------------ | ----------------------------------------------- |
 | `schema_check/schema-mismatch` | Change the file so it follows the schema.       |

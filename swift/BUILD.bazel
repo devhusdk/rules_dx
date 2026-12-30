@@ -48,3 +48,9 @@ starlark_library(
         "extensions.bzl",
     ],
 )
+
+platform(
+    name = "linux_host",
+    constraint_values = ["@llvm//constraints/libc:gnu.2.35"],
+    parents = ["@platforms//host"],
+)

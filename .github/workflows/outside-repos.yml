@@ -34,6 +34,12 @@ jobs:
           build-dx-targets: //tools/ci/outside_repos:outside_repos_bin //deploy/private/release:source_archive
       - name: Use the BuildBuddy remote cache
         run: bash tools/ci/remote_cache_rc.sh
+      - name: Free disk space for the run
+        shell: bash
+        run: |
+          df -h /c /d
+          rm -rf /c/Android "/c/hostedtoolcache/windows/CodeQL" /c/ghcup /c/Miniconda
+          df -h /c /d
       - name: Run dx in the repository
         shell: bash
         env:
@@ -50,6 +56,21 @@ jobs:
           cp bazel-bin/tools/ci/outside_repos/outside_repos_bin.exe "$temp/runner.exe"
           "$temp/runner.exe" --list tools/ci/outside_repos/repos.json --dx "$(cygpath -m "$(command -v dx)")" \
             --rules-dx "$(cygpath -m "$temp/rules_dx")" --out "$(cygpath -m "$temp/out")" --scratch C:/s --only "$REPO"
+      - name: Keep the Bazel server logs
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          df -h /c /d
+          out="$(cygpath -u "$RUNNER_TEMP")/out/server-logs"
+          mkdir -p "$out"
+          for base in /c/bz/*/; do
+            name="$(basename "$base")"
+            for log in "$base"java.log* "$base"server/jvm.out; do
+              [ -f "$log" ] && cp "$log" "$out/$name-$(basename "$log")"
+            done
+            ls -la "$base"execroot/_main/bazel-out/wx-fastbuild-exec/bin/external/rules_dx+/java/private/quality/tools/jvm_host/ || true
+          done
+          grep -h -B3 -A60 "Failed to fetch blobs\|AccessDeniedException" "$out"/* | head -300 || true
       - name: Show the result
         if: ${{ !cancelled() }}
         shell: bash

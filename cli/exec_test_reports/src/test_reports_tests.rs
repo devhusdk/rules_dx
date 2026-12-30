@@ -779,3 +779,51 @@ fn a_failed_test_that_reads_the_source_tree_is_told_apart() {
         );
     }
 }
+
+#[test]
+fn a_failed_test_that_could_not_open_a_repository_file_gets_the_data_line() {
+    let scratch = dx_test_scratch::tempdir("missing-data");
+    let root = scratch.path();
+    dx_test_scratch::write_file(root, "app/BUILD.bazel", "");
+    dx_test_scratch::write_file(root, "app/key.pem", "");
+    dx_test_scratch::write_file(root, "certs/BUILD.bazel", "");
+    dx_test_scratch::write_file(root, "certs/deep/root.pem", "");
+    let local = "`data = [\"key.pem\"]` to //app:t";
+    let other = "`data = [\"//certs:deep/root.pem\"]` to //app:t";
+    let python = "E   FileNotFoundError: [Errno 2] No such file or directory: ";
+    let node = "Error: ENOENT: no such file or directory, open ";
+    for (log, expected) in [
+        (format!("{python}'app/key.pem'"), Some(local)),
+        (format!("{python}'key.pem'"), Some(local)),
+        (
+            format!("{python}'/x/t.runfiles/_main/certs/deep/root.pem'"),
+            Some(other),
+        ),
+        (
+            format!("{node}'/x/execroot/_main/app/key.pem'"),
+            Some(local),
+        ),
+        (
+            format!("{node}'C:\\\\x\\\\t.runfiles\\\\_main\\\\app\\\\key.pem'"),
+            Some(local),
+        ),
+        (format!("{python}'app/absent.pem'"), None),
+        (format!("{python}'/etc/app/key.pem'"), None),
+        (format!("{python}'app'"), None),
+        ("key.pem: No such file".to_owned(), None),
+    ] {
+        let outcome = TestOutcome {
+            target: "//app:t".to_owned(),
+            log_tail: Some(log.clone()),
+            ..TestOutcome::default()
+        };
+        let next = super::failure_next(root, &[outcome]).expect("read");
+        match expected {
+            Some(entry) => assert!(
+                next.clone().is_some_and(|next| next.contains(entry)),
+                "{log}: {next:?}"
+            ),
+            None => assert_eq!(next, None, "{log}"),
+        }
+    }
+}

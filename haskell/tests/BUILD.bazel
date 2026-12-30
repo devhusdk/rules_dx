@@ -3,7 +3,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//haskell:defs.bzl", "haskell_library")
@@ -46,7 +45,8 @@ cc_toolchain_test(
     name = "gcc_linker_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC builds for glibc Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
     test = "//haskell/tests/conformance:pass_subject_test",
 )
 

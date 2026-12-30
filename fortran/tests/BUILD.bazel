@@ -168,7 +168,6 @@ rebuilt_identical_test(
     name = "intrinsic_modules_identical_test",
     size = "small",
     compiles = ["FlangIntrinsicModules"],
-    target_compatible_with = ["@platforms//os:linux"],
     targets = ["@dx_fortran_flang_rt//:intrinsic_modules"],
 )
 

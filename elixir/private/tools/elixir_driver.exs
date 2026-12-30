@@ -194,7 +194,7 @@ defmodule DxElixirDriver do
           source = Path.join([srcdir, root, app]),
           File.dir?(source) do
         File.mkdir_p!(lib)
-        File.cp_r!(source, Path.join(lib, app))
+        File.cp_r!(source, Path.join(lib, app), dereference_symlinks: true)
       end
 
     if copied == [], do: [], else: [lib]

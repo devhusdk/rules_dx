@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { totalmem } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { rebase } from "./eslint_hooks.mjs";
@@ -55,7 +56,8 @@ export const serve = async (eslintRoot) => {
 		const stderr = err();
 		clearTypeScriptPrograms();
 		process.chdir(home);
-		reply(`ran ${code} ${stdout.length} ${stderr.length}\n`);
+		const held = Math.ceil((process.memoryUsage.rss() * 1000) / totalmem());
+		reply(`ran ${code} ${stdout.length} ${stderr.length} ${held}\n`);
 		reply(stdout);
 		reply(stderr);
 	}

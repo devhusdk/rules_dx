@@ -42,6 +42,7 @@ ocaml_dune_runs_dx_test(
 
 ocaml_dune_compiler_headers_test(
     name = "farewell_compiler_headers_test",
+    # Why: on Windows dune calls MSVC cl through DX_OCAML_MSVC_CL, not CONDA_OCAML_CC, and cl has no clang resource directory to declare.
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":farewell",
 )

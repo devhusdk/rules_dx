@@ -487,7 +487,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Run
         | Command::Deploy
         | Command::Fetch => dx_exec_workflow::execute_workflow(invocation, env),
-        Command::Generate => dx_exec_generate::execute_generate(invocation, env),
+        Command::Generate => generate_then_sync(invocation, &mut { env }),
         Command::Clean if invocation.clean_disk => {
             dx_exec_worktree::execute_clean_disk(invocation, env)
         }
@@ -509,6 +509,22 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         Command::Worktree => dx_exec_worktree::execute_worktree(invocation, env),
         Command::Fuzz => dx_exec_fuzz::execute_fuzz(invocation, env),
     }
+}
+
+fn generate_then_sync(invocation: &Invocation, env: &mut Env<'_>) -> i32 {
+    let code = dx_exec_generate::execute_generate(
+        invocation,
+        Env {
+            out: &mut *env.out,
+            err: &mut *env.err,
+            ..*env
+        },
+    );
+    if invocation.applies() {
+        env.tree.forget();
+        dx_exec_preset::sync_preset(invocation, env.tree, env.err);
+    }
+    code
 }
 
 #[cfg(test)]
@@ -568,6 +584,67 @@ mod tests {
     ];
 
     const RULES_GO_LOAD: &str = "load(\"@rules_go//go:def.bzl\", \"go_library\")\n";
+
+    struct WritesBuildFile<R> {
+        inner: R,
+        build_file: std::path::PathBuf,
+    }
+
+    impl<R: dx_process::Runner> dx_process::Runner for WritesBuildFile<R> {
+        fn run(
+            &self,
+            argv: &[String],
+            cwd: &std::path::Path,
+            env: &[(&str, &str)],
+        ) -> std::io::Result<dx_process::ChildStatus> {
+            fs::write(
+                &self.build_file,
+                "load(\"@rules_dx//javascript:defs.bzl\", \"javascript_library\")\n\
+                 javascript_library(name = \"app\")\n",
+            )?;
+            self.inner.run(argv, cwd, env)
+        }
+    }
+
+    #[test]
+    fn a_generate_apply_leaves_dx_naming_the_families_of_the_build_files_it_wrote() {
+        let harness = Harness::new("generate-then-sync");
+        harness.write_source(
+            "MODULE.bazel",
+            "module(name = \"app\")\nbazel_dep(name = \"rules_dx\")\n",
+        );
+        let inv = invocation(&["generate", "--apply", "--output=text"]);
+        let tree = source_tree(&inv, &harness.workspace);
+        dx_exec_preset::sync_preset(&inv, &tree, &mut Vec::new());
+        let families = || {
+            fs::read_to_string(harness.workspace.join(".dx/bazelrc"))
+                .expect("rc")
+                .lines()
+                .find_map(|line| line.strip_prefix("common --repo_env=DX_FAMILIES="))
+                .expect("the families line")
+                .split(',')
+                .any(|family| family == "javascript")
+        };
+        assert!(!families());
+        let runner = WritesBuildFile {
+            inner: harness.runner(),
+            build_file: harness.workspace.join("BUILD.bazel"),
+        };
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let code = execute(
+            &inv,
+            Env {
+                tree: &tree,
+                ..harness.env(&runner, &mut stdout, &mut stderr)
+            },
+        );
+        assert!(
+            families(),
+            "exit {code}: {}{}",
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        );
+    }
 
     #[test]
     fn a_generate_reads_the_build_files_once_whether_or_not_it_applies() {

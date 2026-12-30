@@ -30,7 +30,7 @@ fn server_of(answer: &str) -> &str {
 }
 
 #[test]
-fn a_server_is_reused_until_its_launch_or_a_file_it_saw_changes() {
+fn a_server_is_reused_until_it_is_stale_or_the_largest_over_the_memory_budget() {
     let root = temp("servers");
     let first = ask(&root, "1", &[("DX_TARGET", "a")], "one").expect("first");
     let per_request = [("DX_TARGET", "b"), ("TMPDIR", "scratch_2")];
@@ -47,4 +47,13 @@ fn a_server_is_reused_until_its_launch_or_a_file_it_saw_changes() {
 
     let died = ask(&root, "2", &[], "die").expect_err("the server died");
     assert_eq!(died.kind(), io::ErrorKind::InvalidData, "{died}");
+
+    let large = [("NODE_OPTIONS", "large")];
+    let small = [("NODE_OPTIONS", "small")];
+    let first_large = ask(&root, "2", &large, "hold:400").expect("large");
+    let first_small = ask(&root, "2", &small, "hold:200").expect("small");
+    let kept = ask(&root, "2", &small, "hold:200").expect("small again");
+    assert_eq!(server_of(&first_small), server_of(&kept));
+    let retired = ask(&root, "2", &large, "hold:400").expect("large again");
+    assert_ne!(server_of(&first_large), server_of(&retired));
 }

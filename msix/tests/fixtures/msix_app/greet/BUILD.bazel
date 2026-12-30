@@ -13,6 +13,7 @@ cc_library(
     hdrs = ["greet.h"],
     includes = ["."],
     local_defines = ["DX_GREET_BUILD"],
+    # Why: the library exports a Windows DLL for an MSIX package.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -20,6 +21,7 @@ cc_shared_library(
     name = "greet_dll",
     testonly = True,
     shared_lib_name = "greet.dll",
+    # Why: greet.dll is a Windows DLL for an MSIX package.
     target_compatible_with = ["@platforms//os:windows"],
     deps = [":greet"],
 )

@@ -6,12 +6,17 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 pwsh_binary(
     name = "psscriptanalyzer",
     srcs = ["Invoke-Analyzer.ps1"],
+    # Why: `md` aliases `mkdir`, which outside Windows is a native executable the casing rule cannot inspect.
+    data = ["commands/mkdir.ps1"],
     deps = ["//powershell/private/gallery:psscriptanalyzer"],
 )
 
 powershell_library(
     name = "analyzer_script",
-    srcs = ["Invoke-Analyzer.ps1"],
+    srcs = [
+        "Invoke-Analyzer.ps1",
+        "commands/mkdir.ps1",
+    ],
 )
 
 alias(
@@ -19,7 +24,10 @@ alias(
     actual = ":psscriptanalyzer",
 )
 
-exports_files(["Invoke-Analyzer.ps1"])
+exports_files([
+    "Invoke-Analyzer.ps1",
+    "commands/mkdir.ps1",
+])
 
 module_srcs(
     name = "module_srcs",
@@ -27,6 +35,7 @@ module_srcs(
         "*.bzl",
     ]) + ["BUILD.bazel"] + [
         "Invoke-Analyzer.ps1",
+        "commands/mkdir.ps1",
     ],
 )
 

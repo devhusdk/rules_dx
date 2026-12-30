@@ -261,7 +261,6 @@ pub(crate) fn name_toolchain(message: &str, stderr: &str, evidence: &FailureEvid
 fn unmatched(stderr: &str, evidence: &FailureEvidence) -> Option<String> {
     missing_toolchain(stderr)
         .or_else(|| evidence.incompatible_target.clone())
-        // Why: under --keep_going the failure code no longer says why a target was not analyzed.
         .or_else(|| incompatible_target(stderr))
         .or_else(|| evidence.unmatched_toolchain.clone())
 }

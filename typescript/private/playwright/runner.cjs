@@ -31,20 +31,19 @@ function fetched(rlocation) {
 }
 
 function main() {
-	const pinned = {
-		revision: process.env.DX_PLAYWRIGHT_CHROMIUM_REVISION,
-		version: process.env.DX_PLAYWRIGHT_VERSION,
-	};
-	const rejection = pins.mismatch(pinned, pins.installed(process.cwd()));
-	if (rejection) {
-		process.stderr.write(`${rejection}\n`);
-		process.exit(1);
-	}
 	const cli = require.resolve("@playwright/test/cli", {
 		paths: [process.cwd()],
 	});
 	const config = resolve(configPath);
 	const marker = fetched(markerPath);
+	const rejection = pins.mismatch(
+		pins.revision(marker),
+		pins.installed(process.cwd()),
+	);
+	if (rejection) {
+		process.stderr.write(`${rejection}\n`);
+		process.exit(1);
+	}
 	const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR;
 	const env = {
 		...process.env,

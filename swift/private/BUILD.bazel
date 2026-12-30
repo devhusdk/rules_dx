@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":runtime.bzl", "swift_static_runtime")
 
 package(default_visibility = ["//swift:__subpackages__"])
 
@@ -11,6 +12,20 @@ exports_files([
 exports_files(
     ["library.bzl"],
     visibility = ["//tools/api:__pkg__"],
+)
+
+swift_static_runtime(
+    name = "static_runtime",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@platforms//os:linux": ["//swift/private/toolchain:libc_single_threaded"],
+        "//conditions:default": [],
+    }),
+)
+
+bool_setting(
+    name = "swift_build_flag",
+    build_setting_default = False,
 )
 
 bool_setting(
@@ -60,6 +75,7 @@ starlark_library(
         "module_name.bzl",
         "providers.bzl",
         "resources.bzl",
+        "runtime.bzl",
         "source_specs.bzl",
         "swift_format.BUILD.bazel",
     ],

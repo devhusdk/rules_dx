@@ -143,6 +143,7 @@ julia_shipped_libs = rule(
 def _julia_source_toolchain_impl(ctx):
     stock = ctx.toolchains[_JULIA_TOOLCHAIN]
     root = stock.julia.dirname.rpartition("/")[0] + "/"
+    directory = "{}/{}/".format(ctx.label.name, stock.julia.dirname.split("/")[-2])
     built = {}
     aliases = {}
     for stem, target in ctx.attr.libraries.items():
@@ -164,10 +165,10 @@ def _julia_source_toolchain_impl(ctx):
         if rel in tree:
             continue
         if rel in _COPIED_TREES:
-            tree[rel] = ctx.actions.declare_directory(ctx.label.name + "/" + rel)
+            tree[rel] = ctx.actions.declare_directory(directory + rel)
             coreutils_copy_tree(ctx, f.path, [f], tree[rel], "JuliaRuntimeCopy")
             continue
-        out = ctx.actions.declare_file(ctx.label.name + "/" + rel)
+        out = ctx.actions.declare_file(directory + rel)
         tree[rel] = out
 
         if rel in built:

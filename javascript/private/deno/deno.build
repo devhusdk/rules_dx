@@ -1,0 +1,7 @@
+load("@rules_dx//javascript/private/deno:toolchain.bzl", "deno_toolchain")
+
+deno_toolchain(
+    name = "toolchain",
+    binary = "{binary}",
+    visibility = ["//visibility:public"],
+)

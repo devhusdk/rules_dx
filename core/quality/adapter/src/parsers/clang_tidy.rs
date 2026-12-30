@@ -433,7 +433,7 @@ mod tests {
     #[test]
     fn clang_tidy_skips_clang_cl_driver_warnings() {
         let file = "cc/tests/fixtures/googletest/greeter_test.cc";
-        let log = "warning: unknown argument ignored in clang-cl: '-std=c++17' [clang-diagnostic-unknown-argument]\n1 warning generated.\nD:\\_bazel\\execroot\\_main\\cc\\tests\\fixtures\\googletest\\greeter_test.cc:12:3: warning: do not use 'else' after 'return' [readability-else-after-return]\n";
+        let log = "warning: unknown argument ignored in clang-cl: '-std=c++17' [clang-diagnostic-unknown-argument]\n1 warning generated.\nC:\\b\\execroot\\_main\\cc\\tests\\fixtures\\googletest\\greeter_test.cc:12:3: warning: do not use 'else' after 'return' [readability-else-after-return]\n";
         let found = parse_clang_tidy(log.as_bytes(), Some(0i32), &[file]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, file);

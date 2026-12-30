@@ -1,6 +1,8 @@
 """A test that replays the spawn actions of targets once and compares their outputs with the ones Bazel wrote."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//cc/private/toolchain:compile_env.bzl", "cl_compile_env")
+load("//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/codegen:schema.bzl", "SchemaCcInfo")
@@ -199,7 +201,7 @@ def _replay_info(target, ctx, edges, info_of):
             repository = target.label.repo_name,
             record = json.encode({
                 "argv": action.argv,
-                "env": action.env,
+                "env": action.env | cl_compile_env(ctx) if action.mnemonic == "CppCompile" else action.env,
                 "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory, f.is_symlink] for f in inputs],
                 "label": str(target.label),
                 "maps_paths": ctx.attr._path_mapping[_PathMappingInfo].enabled and maps_paths(action.execution_info),
@@ -239,6 +241,8 @@ _replay_aspect = aspect(
     doc = "Collects the spawn actions of a target and its deps.",
     attr_aspects = _EDGES,
     attrs = _REPLAY_ASPECT_ATTRS,
+    fragments = ["cpp"],
+    toolchains = OPTIONAL_CC_TOOLCHAINS,
 )
 
 def _walked(ctx):
@@ -252,6 +256,8 @@ def full_replay_aspect_requiring(required):
         doc = "Collects the actions of a target and of everything behind its attributes but the tools.",
         attr_aspects = _walked,
         attrs = _REPLAY_ASPECT_ATTRS,
+        fragments = ["cpp"],
+        toolchains = OPTIONAL_CC_TOOLCHAINS,
         apply_to_generating_rules = True,
         required_aspect_providers = [[SchemaCcInfo], [SchemaJavaInfo]],
         requires = required,
@@ -266,6 +272,8 @@ def replay_aspect_requiring(*required, attr_aspects = _EDGES):
         doc = "Collects the actions of a target and its deps with those of other aspects.",
         attr_aspects = attr_aspects,
         attrs = _REPLAY_ASPECT_ATTRS,
+        fragments = ["cpp"],
+        toolchains = OPTIONAL_CC_TOOLCHAINS,
         requires = list(required),
     )
 

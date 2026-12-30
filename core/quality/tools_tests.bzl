@@ -31,6 +31,7 @@ CONFIG_EXEMPT = {
     "notebook_outputs": _FIXED,
     "nvcc_syntax": _COMPILER,
     "ocaml": _COMPILER,
+    "perlc": _COMPILER,
     "pkl": "evaluates modules with no rule set to configure",
     "rustc": _COMPILER,
     "scalac": _COMPILER,

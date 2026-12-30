@@ -12,8 +12,8 @@ use std::rc::Rc;
 struct NoQueries;
 
 impl QueryRunner for NoQueries {
-    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-        None
+    fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
+        vec![None; urls.len()]
     }
 
     fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
@@ -353,8 +353,8 @@ impl RuleQueries {
 }
 
 impl QueryRunner for RuleQueries {
-    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-        None
+    fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
+        vec![None; urls.len()]
     }
 
     fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {

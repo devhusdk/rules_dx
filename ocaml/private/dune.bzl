@@ -12,7 +12,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "deps_depset", "merge_deps")
 load("//ocaml/private/rules:dune_site.bzl", "compile_dune_site", "dune_site_interfaces", "dune_site_libraries", "is_dune_site")
 load("//ocaml/private/rules:providers.bzl", "OCamlDepsInfo", "OCamlExecutableInfo")
-load("//ocaml/private/toolchain:ocaml.bzl", "DROPPED_LINK_OPTS", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
+load("//ocaml/private/toolchain:ocaml.bzl", "DROPPED_LINK_OPTS", "RESOURCE_DIR", "archive_ext", "cc_drivers", "clang_runtime_path", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":dune_cc_libs.bzl", "DUNE_CC_LIBS_ATTRS", "DuneCcLibsInfo", "dune_cc_env", "dune_cc_libs")
 load(":kwargs.bzl", "OCAML_NATIVE_COMPATIBLE_WITH")
@@ -22,8 +22,6 @@ visibility("public")
 _COVERAGE_FEATURES = ["coverage", "gcc_coverage_map_format", "llvm_coverage_map_format"]
 
 _DRIVER = "driver"
-
-_RESOURCE_DIR = "-resource-dir="
 
 _SHELL_TOOLCHAIN_TYPE = "@rules_shell//shell:toolchain_type"
 
@@ -84,8 +82,8 @@ def absolute_flag(flag):
 
 def one_resource_dir(flags):
     """Returns the flags without the Clang resource directories that a later one overrides."""
-    last = ([None] + [flag for flag in flags if flag.startswith(_RESOURCE_DIR)])[-1]
-    return [flag for flag in flags if flag == last or not flag.startswith(_RESOURCE_DIR)]
+    last = ([None] + [flag for flag in flags if flag.startswith(RESOURCE_DIR)])[-1]
+    return [flag for flag in flags if flag == last or not flag.startswith(RESOURCE_DIR)]
 
 def _compile_flags(features, cc):
     return cc_common.get_memory_inefficient_command_line(
@@ -129,6 +127,7 @@ def _msvc_env(ctx, cc, features, compiler, tool, applets):
         action_name = ACTION_NAMES.cpp_link_executable,
         variables = cc_common.empty_variables(),
     )
+    runtime = clang_runtime_path(_compile_flags(features, cc), _link_flags(features, cc, ACTION_NAMES.cpp_link_executable))
     drivers = cc_drivers(ctx, True)
     assembler = msvc_assembler(ctx.files._msvc_host_tools)
     objcopy = find_basename(ctx.files._msvc_host_tools, "llvm-objcopy.exe")
@@ -138,8 +137,8 @@ def _msvc_env(ctx, cc, features, compiler, tool, applets):
             linker = _abs(find_basename(cc.all_files.to_list(), "lld-link.exe").path),
             objcopy = _abs(objcopy.path),
             path = separator.join([_abs(drivers.dirname), _abs(compiler.dirname), _abs(applets.path)]),
-            lib = separator.join([_abs_list(link_env.get("LIB", ""), separator), _abs(msvc_runtime_path(ctx.attr._msvc_runtime))]),
-            compiler = " ".join([tool(ACTION_NAMES.c_compile)] + _directory_flags(features, cc, [_RESOURCE_DIR, "/imsvc"])),
+            lib = [_abs_list(link_env.get("LIB", ""), separator), _abs(msvc_runtime_path(ctx.attr._msvc_runtime)), runtime],
+            compiler = " ".join([tool(ACTION_NAMES.c_compile)] + _directory_flags(features, cc, [RESOURCE_DIR, "/imsvc"])),
         ),
         inputs = depset(ctx.files._tree + ctx.files._msvc_runtime + drivers.files + assembler + [objcopy, ctx.executable._dx], transitive = [cc.all_files, applets.files]),
         ocaml_bin = compiler.dirname,
@@ -172,7 +171,7 @@ def _env(ctx, tree):
     xcode = macos and xcode_env(link_env)
     applets = coreutils(ctx)
     if macos:
-        compile_flags = _directory_flags(features, cc, [_RESOURCE_DIR])
+        compile_flags = _directory_flags(features, cc, [RESOURCE_DIR])
         link_flags = []
         dll_link_flags = []
     else:

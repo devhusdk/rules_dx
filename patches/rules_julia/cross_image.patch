@@ -1,0 +1,35 @@
+Upstream: held (periareon/rules_julia)
+Why: `julia_standalone_binary` and `julia_sysimage` run the target platform's Julia, so a cross build failed in the `JuliaSysimage` action with a shell syntax error; it now fails in analysis and names both platforms' Julia
+--- a/julia/private/standalone.bzl
++++ b/julia/private/standalone.bzl
+@@ -78,6 +78,17 @@
+     Returns:
+         File: The object archive.
+     """
++    exec_toolchain_info = ctx.attr._julia_toolchain_exec[platform_common.ToolchainInfo]
++
++    # `short_path` drops the configuration, so equal paths mean the same Julia
++    # distribution.
++    if exec_toolchain_info.julia.short_path != toolchain_info.julia.short_path:
++        fail((
++            "{}: a system image is native code that the target platform's Julia writes, and " +
++            "the execution platform cannot run it: it runs {}, not {}. Build the image on an " +
++            "execution platform with the target's operating system and CPU."
++        ).format(ctx.label, exec_toolchain_info.julia.short_path, toolchain_info.julia.short_path))
++
+     name = ctx.label.name
+     archive = ctx.actions.declare_file("{}.sysimage.a".format(name))
+     config = julia_common.create_config_file(
+@@ -280,6 +291,12 @@
+         default = Label("//julia/private:image_parts"),
+         cfg = "exec",
+     ),
++    "_julia_toolchain_exec": attr.label(
++        doc = "The Julia toolchain of the execution platform, which must be the target platform's.",
++        cfg = "exec",
++        default = Label("//julia:current_julia_toolchain"),
++        providers = [platform_common.ToolchainInfo],
++    ),
+     "_link_driver": attr.label(
+         default = Label("//julia/private:link.jl"),
+         allow_single_file = True,

@@ -19,11 +19,14 @@ use rustdoc_types::{
     TraitBoundModifier, Type, VariantKind, WherePredicate,
 };
 
+const C_ABI_CRATE_TYPES: [&str; 2] = ["cdylib", "staticlib"];
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     pub generated: Vec<String>,
     pub json: String,
     pub krate: String,
+    pub crate_type: String,
     pub out: String,
     pub package: String,
     pub srcs_file: String,
@@ -622,7 +625,7 @@ pub fn run_process(args: &[String]) -> i32 {
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
-    "usage: rust_extract --json FILE --package NAME --crate NAME --srcs-file FILE [--generated PATH]... --out FILE"
+    "usage: rust_extract --json FILE --package NAME --crate NAME [--crate-type TYPE] --srcs-file FILE [--generated PATH]... --out FILE"
 }
 
 #[inline]
@@ -633,6 +636,7 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
             "--json",
             "--package",
             "--crate",
+            "--crate-type",
             "--srcs-file",
             "--generated",
             "--out",
@@ -642,6 +646,7 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
         json: flags.one("--json")?,
         package: flags.one("--package")?,
         krate: flags.one("--crate")?,
+        crate_type: flags.optional("--crate-type")?.unwrap_or_default(),
         srcs_file: flags.one("--srcs-file")?,
         generated: flags.many("--generated"),
         out: flags.one("--out")?,
@@ -693,7 +698,18 @@ pub fn run(options: &Options) -> Result<(), RustExtractError> {
     let srcs = path_io::read_to_string(std::path::Path::new(&options.srcs_file))
         .map_err(RustExtractError::Read)?;
     let sources = crate_sources(&srcs, &options.generated).map_err(RustExtractError::Sources)?;
-    let shard = extract(&json, &options.package, &options.krate, &sources)?;
+    let shard = match extract(&json, &options.package, &options.krate, &sources) {
+        Err(RustExtractError::NoPublicApi { .. })
+            if C_ABI_CRATE_TYPES.contains(&options.crate_type.as_str()) =>
+        {
+            DocIr {
+                language: "rust".to_owned(),
+                package: options.package.clone(),
+                symbols: Vec::new(),
+            }
+        }
+        extracted => extracted?,
+    };
     tool::write_shard(&options.out, &shard).map_err(RustExtractError::Write)
 }
 

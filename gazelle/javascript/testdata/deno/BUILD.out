@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "deno_library")
+
+deno_library(
+    name = "deno_config",
+    config = "deno.json",
+    lock = "deno.lock",
+    visibility = ["//visibility:public"],
+    deps = ["@deno_deps//:deps"],
+)
+
+deno_library(
+    name = "deno",
+    srcs = ["shared.ts"],
+    visibility = ["//visibility:public"],
+    deps = [":deno_config"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["deno.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

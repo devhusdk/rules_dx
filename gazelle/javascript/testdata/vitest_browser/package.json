@@ -1,0 +1,9 @@
+{
+	"name": "root",
+	"private": true,
+	"devDependencies": {
+		"@vitest/browser-playwright": "5.1.2",
+		"playwright": "1.66.1",
+		"vitest": "5.1.2"
+	}
+}

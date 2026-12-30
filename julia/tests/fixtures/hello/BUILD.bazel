@@ -3,7 +3,7 @@ load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
 load("@rules_dx//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("@rules_dx//julia/private:docs_tests.bzl", "julia_docs_shards_test")
 load("@rules_dx//julia/tests:defs_tests.bzl", "julia_coverage_test")
-load("@rules_dx//julia/tests:precompile_tests.bzl", "julia_forwarded_info_test", "julia_precompile_cpu_target_test", "julia_precompile_test")
+load("@rules_dx//julia/tests:precompile_tests.bzl", "julia_cross_build_tests", "julia_forwarded_info_test", "julia_precompile_cpu_target_test", "julia_precompile_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 load("@rules_dx//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
@@ -24,6 +24,12 @@ julia_precompile_test(
     name = "greet_precompiles_test",
     package = "Greet",
     target = ":Greet_upstream",
+)
+
+julia_cross_build_tests(
+    name = "cross_build_tests",
+    library = ":Greet_upstream",
+    standalone = "//julia/tests/fixtures/hello/app:hello_standalone",
 )
 
 path_mapped_actions_test(

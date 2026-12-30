@@ -261,9 +261,12 @@ func lostItsCrate(args language.GenerateArgs, r *rule.Rule) bool {
 		entries.CouldHaveWritten(r.Attr(compileDataAttr), crates)
 }
 
-func setManifestUse(r *rule.Rule, tree map[string]*FileFacts) {
+func setManifestUse(r *rule.Rule, tree map[string]*FileFacts, testOnly bool) {
 	var use manifestUse
 	for _, facts := range tree {
+		if facts.TestOnly && !testOnly {
+			continue
+		}
 		use.included = use.included || facts.IncludesManifestDir
 		use.kept = use.kept || facts.KeepsManifestDir
 	}
@@ -281,8 +284,9 @@ type manifestUse struct{ included, kept bool }
 const manifestUseAttr = "dx_manifest_use"
 
 func withoutManifestDirs(args language.GenerateArgs, gen []*rule.Rule) (restore func()) {
-	value := common.CargoManifestDir(args.Rel)
-	had := make(map[*rule.Rule]bool)
+	absolute := common.CargoManifestDir(args.Rel)
+	relative := common.CargoManifestPath(args.Rel)
+	had := make(map[*rule.Rule]string)
 	prior := func(r *rule.Rule) *rule.Rule {
 		if args.File == nil {
 			return nil
@@ -294,18 +298,28 @@ func withoutManifestDirs(args language.GenerateArgs, gen []*rule.Rule) (restore 
 		if old == nil || r.PrivateAttr(manifestUseAttr) == nil || keptAttr(old, rustcEnvAttr) {
 			continue
 		}
-		if text, ok := rustcEnvValue(old, common.CargoManifestDirEnv).(*bzl.StringExpr); ok && text.Value == value {
-			had[r] = true
+		text, ok := rustcEnvValue(old, common.CargoManifestDirEnv).(*bzl.StringExpr)
+		if ok && (text.Value == absolute && testsCrate(r) || text.Value == relative && !testsCrate(r)) {
+			had[r] = text.Value
 			deleteRustcEnv(old, common.CargoManifestDirEnv)
 		}
 	}
 	return func() {
 		for _, r := range gen {
 			use := common.As[manifestUse](r.PrivateAttr(manifestUseAttr))
-			if use.kept && use.included {
+			value := had[r]
+			switch {
+			case testsCrate(r) && use.kept && use.included:
 				noticeRefusedManifestDir(args.Rel, r)
+				continue
+			case testsCrate(r) && use.included:
+				value = absolute
+			case testsCrate(r) && use.kept, use.included:
+				continue
+			case use.kept:
+				value = relative
 			}
-			if use.kept || !use.included && !had[r] {
+			if value == "" {
 				continue
 			}
 			target := r
@@ -319,4 +333,8 @@ func withoutManifestDirs(args language.GenerateArgs, gen []*rule.Rule) (restore 
 			setRustcEnv(target, common.CargoManifestDirEnv, value)
 		}
 	}
+}
+
+func testsCrate(r *rule.Rule) bool {
+	return r.Kind() == testKind || r.Kind() == benchmarkKind
 }

@@ -74,16 +74,45 @@ Loads inside `eval`, POD, strings or after `__END__` are not dependencies.
 ## Quality
 
 `perltidy` 20260826 formats, and Perl::Critic 1.156 (`perlcritic`, severity 1) and
-`typos` lint. There is no type checker. For your own policies, put a
+`typos` lint. [`perl -c` is the type check](#type-check). For your own policies, put a
 `.perlcriticrc` at the root
 ([configs you copy](../docs/cli/commands/config.md#configs-you-copy)); perltidy
 reads no profile. To use another binary, pass a `dx_quality_tool` to
 `--@rules_dx//config:tool_perltidy` or `--@rules_dx//config:tool_perlcritic`.
 
+### Type check
+
+```sh
+dx typecheck //app:report
+```
+
+It compiles each `.pm`, `.pl` and `.t` file in `srcs`, and the `main` script, with
+`perl -c`. It finds syntax errors, undeclared variables under `use strict`,
+missing modules and compile-time warnings.
+
+**`perl -c` runs code.** `BEGIN` blocks and `use` statements execute. The check
+runs on a copy of the sources. Where Bazel has a sandbox, it has no network.
+Windows has no Bazel sandbox, so there the code can reach the network and other
+files, as your tests can.
+
+Turn it off for a target that cannot compile on the build machine, such as one that
+loads a module that exists only on another platform, and write the reason:
+
+```starlark
+perl_library(
+    name = "registry",
+    srcs = ["lib/Registry.pm"],
+    # Why: Win32::Registry loads only on Windows.
+    tags = ["no-typecheck"],
+)
+```
+
+A target built for a platform that the build machine cannot run is skipped.
+
 ### Run or turn off one check
 
-`dx lint //app:report` checks one target. Tag it `no-format` or `no-lint` to turn
-a check off. The target names `<name>.format`, `<name>.lint` and
+`dx lint //app:report` checks one target. Tag it `no-format`, `no-lint` or
+`no-typecheck` to turn a check off. The target names `<name>.format`, `<name>.lint` and
 `<name>.typecheck` are reserved.
 
 ## Tests

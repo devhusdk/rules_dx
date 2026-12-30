@@ -415,3 +415,17 @@ fn every_page_of_workflows_is_read() {
     let error = check(DAILY, &[], &[], replies).expect_err("a workflow is missing");
     assert!(error.ends_with("GitHub lists 1 of 2 workflows"), "{error}");
 }
+
+#[test]
+fn every_unpublished_prebuilt_names_an_issue_to_keep_open() {
+    let listed = json!({"unpublished": {"deadnix": {"linux_arm64": 7, "linux_x86_64": 7}}});
+    let named = super::unpublished(&listed).expect("listed");
+    let users = [
+        "the unpublished prebuilt deadnix linux_arm64".to_owned(),
+        "the unpublished prebuilt deadnix linux_x86_64".to_owned(),
+    ];
+    assert_eq!(named, [(7, users.into())].into());
+    assert_eq!(super::unpublished(&json!({})), Ok(BTreeMap::new()));
+    let bad = json!({"unpublished": {"deadnix": {"linux_x86_64": "7"}}});
+    drop(super::unpublished(&bad).expect_err("an issue is a number"));
+}

@@ -8,6 +8,7 @@ load("//scala/private/toolchain:config_extension.bzl", "scala_release", "scala_v
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":scalac_check_tests.bzl", "scalac_check_scalatest_test", "scalac_check_version_test")
+load(":scalacopts_tests.bzl", "scala_scalacopts_tests")
 load(":scalafix_tests.bzl", "scala_scalafix_tests")
 load(":skip_notes_tests.bzl", "scala_skip_notes_tests")
 load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_unused_not_downgraded_tests", "scala_version_resolves_tests")
@@ -165,6 +166,8 @@ scalac_check_version_test(
     ]
 ]
 
+scala_scalacopts_tests(name = "scalacopts")
+
 scala_unused_not_downgraded_tests(name = "unused_not_downgraded_test")
 
 scala_scalafix_tests(
@@ -215,6 +218,7 @@ starlark_library(
         "BUILD.bazel",
         "scala_aspects.bzl",
         "scalac_check_tests.bzl",
+        "scalacopts_tests.bzl",
         "scalafix_tests.bzl",
         "skip_notes_tests.bzl",
         "toolchain_tests.bzl",

@@ -67,7 +67,7 @@ def _is_warning(flag, cl):
         if flag[:1] in ["-", "/"] and (flag[1:] in _CL_WARNING_LEVELS or (flag[1:2] == "w" and flag[2:].lstrip("deo").isdigit())):
             return True
         flag = flag.removeprefix("/clang:")
-    return flag == "-w" or (flag.startswith("-W") and not flag.startswith(_FORWARDING_PREFIXES))
+    return flag in ["-w", "--no-warnings"] or (flag.startswith("-W") and not flag.startswith(_FORWARDING_PREFIXES))
 
 def _warning_flags(copts, variables, tokenize, cl):
     """Returns the warning flags among copts. It skips what it can't read, because the cc rule itself reports a mistake in its copts."""

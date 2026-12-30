@@ -62,9 +62,10 @@ _HEADERS = {
     "cpp_cxxopts": ("unused.hpp", {"copts": _FAIL_UNUSED, "cxxopts": ["-Wno-unused-variable"]}, 0),
     "cpp_deprecated": ("deprecated.hpp", {"copts": _FAIL_DEPRECATED}, 1),
     "cpp_deprecated_off": ("deprecated.hpp", {"copts": _FAIL_DEPRECATED + select({"@rules_cc//cc/compiler:clang-cl": ["/wd4996"], "//conditions:default": ["-Wno-deprecated-declarations"]})}, 0),
-    "cpp_lookalike": ("unused.hpp", {"copts": _FAIL_UNUSED + select({"@rules_cc//cc/compiler:clang-cl": ["-I", "/w"], "//conditions:default": ["-Wl,-w"]})}, 1),
+    "cpp_lookalike": ("unused.hpp", {"copts": _FAIL_UNUSED + select({"@rules_cc//cc/compiler:clang-cl": ["-I", "/w"], "//conditions:default": ["-I", "-w"]})}, 1),
     "cpp_no_warnings": ("unused.hpp", {"copts": _FAIL_UNUSED + ["-w"]}, 0),
-    "cpp_no_warnings_cl": ("unused.hpp", {"copts": _FAIL_UNUSED + select({"@rules_cc//cc/compiler:clang-cl": ["/w"], "//conditions:default": ["-w"]})}, 0),
+    "cpp_no_warnings_spelled": ("unused.hpp", {"copts": _FAIL_UNUSED + select({"@rules_cc//cc/compiler:clang-cl": ["/w"], "//conditions:default": ["--no-warnings"]})}, 0),
+    "cpp_linker_flag": ("unused.hpp", {"copts": ["-Werror", "-Wno-unused-variable", "-Wl,-w"]}, 0),
 }
 
 _OBJC_HEADERS = {

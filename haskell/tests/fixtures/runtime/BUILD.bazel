@@ -3,9 +3,10 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:platform_key.bzl", "on_os")
+load("//core:platform_key.bzl", "except_on", "on_os")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
+load("//haskell/tests:interfaces.bzl", "haskell_interfaces")
 load("//haskell/tests:toolchain_tests.bzl", "ghc_mach_o_tools_tests", "ghc_profiling_inputs_tests", "haskell_repl_tools_test", "hsc2hs_inputs_test", "hsc_coverage_source_test")
 load("//rust:defs.bzl", "rust_test")
 
@@ -116,10 +117,12 @@ rust_test(
     srcs = ["library_runpath_test.rs"],
     data = [
         ":probe_upstream",
-        "//haskell:ghc_files",
+        "//haskell:ghc_libraries",
         "@haskell_exe_hackage//:hspec-discover",
+        "@haskell_exe_hackage//:hspec-discover-exe-hspec-discover",
     ],
     env = {
+        "CABAL_EXECUTABLE": "$(rootpath @haskell_exe_hackage//:hspec-discover-exe-hspec-discover)",
         "CABAL_LIBRARY": "$(rootpaths @haskell_exe_hackage//:hspec-discover)",
         "LIBRARY": "$(rootpaths :probe_upstream)",
     },
@@ -130,6 +133,95 @@ rust_test(
         "//tools/testing:dx_testing",
         "//tools/testing:dx_testing_artifacts",
     ],
+)
+
+platform_transition_filegroup(
+    name = "musl_cabal_library",
+    testonly = True,
+    srcs = ["@haskell_exe_hackage//:hspec-discover"],
+    tags = ["manual"],
+    target_platform = select({
+        "@platforms//cpu:aarch64": "//tools/platforms:linux_arm64_musl",
+        "//conditions:default": "//tools/platforms:linux_x86_64_musl",
+    }),
+)
+
+platform_transition_filegroup(
+    name = "musl_ghc_libraries",
+    testonly = True,
+    srcs = ["//haskell:ghc_libraries"],
+    tags = ["manual"],
+    target_platform = select({
+        "@platforms//cpu:aarch64": "//tools/platforms:linux_arm64_musl",
+        "//conditions:default": "//tools/platforms:linux_x86_64_musl",
+    }),
+)
+
+platform_transition_filegroup(
+    name = "musl_library",
+    testonly = True,
+    srcs = [":probe_upstream"],
+    tags = ["manual"],
+    target_platform = select({
+        "@platforms//cpu:aarch64": "//tools/platforms:linux_arm64_musl",
+        "//conditions:default": "//tools/platforms:linux_x86_64_musl",
+    }),
+)
+
+rust_test(
+    name = "musl_library_runpath_test",
+    srcs = ["library_runpath_test.rs"],
+    # Why: a musl executable is static, so it loads no library from its runfiles.
+    args = ["--skip=cabal_executable"],
+    crate_root = "library_runpath_test.rs",
+    data = [
+        ":musl_cabal_library",
+        ":musl_ghc_libraries",
+        ":musl_library",
+    ],
+    env = {
+        "CABAL_LIBRARY": "$(rootpaths :musl_cabal_library)",
+        "LIBRARY": "$(rootpaths :musl_library)",
+    },
+    tags = ["no-coverage"],
+    # Why: fetches the musl toolchain, and only Linux has one.
+    target_compatible_with = ["@platforms//os:linux"] + cross_tests_compatible_with(runner = None),
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
+)
+
+haskell_interfaces(
+    name = "interfaces",
+    testonly = True,
+    # Why: the greeting package has a ./configure script, which Cabal runs on Windows only with an MSYS sh (Cabal-8011).
+    target_compatible_with = HASKELL_COMPATIBLE_WITH + except_on(["@platforms//os:windows"]),
+    targets = [
+        ":probe_upstream",
+        "//haskell/tests/fixtures/cabal_setup:greeting",
+    ],
+)
+
+rust_test(
+    name = "interface_paths_test",
+    srcs = ["interface_paths_test.rs"],
+    data = [
+        ":interfaces",
+        "//haskell:ghc_exe",
+        "//haskell:ghc_files",
+    ],
+    env = {
+        "GHC": "$(rootpath //haskell:ghc_exe)",
+        "INTERFACES": "$(rootpaths :interfaces)",
+    },
+    tags = ["no-coverage"],
+    # Why: cc_wrapper keeps an absolute GHC libdir on macOS, and on Windows the greeting package does not build (Cabal-8011).
+    target_compatible_with = HASKELL_COMPATIBLE_WITH + except_on([
+        "@platforms//os:macos",
+        "@platforms//os:windows",
+    ]),
+    deps = ["//tools/testing:dx_testing"],
 )
 
 haskell_test(

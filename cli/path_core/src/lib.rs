@@ -1,17 +1,16 @@
 extern crate alloc;
 
+pub mod encoded;
 pub mod proto_validate;
 pub mod spelling;
-pub mod uri;
 pub mod verbatim;
 
+pub use encoded::{path_from_bytes, percent_decoded};
 pub use spelling::spell;
 pub use spelling::{Spelling, manifest, msys, native, posix, posix_str};
-pub use uri::{UriError, path_from_bytes, percent_decoded, uri, uri_to_path};
 pub use verbatim::{verbatim, without_verbatim, without_verbatim_in, without_verbatim_str};
 
 use dx_host::drive_prefix;
-use idna_adapter as _;
 use std::ffi::OsString;
 
 pub const ARGV0_FLAG: &str = "--argv0";

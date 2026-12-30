@@ -209,6 +209,11 @@ alias(
 )
 
 alias(
+    name = "use_default_shell_env",
+    actual = "@rules_rust//cargo/settings:use_default_shell_env",
+)
+
+alias(
     name = "cc_common_supports_path_mapping",
     actual = "@rules_rust//rust/settings:cc_common_supports_path_mapping",
 )

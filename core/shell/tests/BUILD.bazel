@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "shell_test", "starlark_library", "text_library")
 load("//core:failure_test.bzl", "failure_tests")
-load("//core:platform_key.bzl", "except_on")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
@@ -40,8 +39,6 @@ shell_test(
     size = "small",
     srcs = ["real_path_test.sh"],
     data = ["greeting.txt"],
-    # Why: real_path finds files outside data on Windows (#23343).
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [":expect"],
 )
 

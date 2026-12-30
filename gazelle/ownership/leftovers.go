@@ -244,7 +244,11 @@ func (l *leftovers) files() []string {
 
 func (l *leftovers) closed(rel string) bool {
 	base := path.Base(rel)
-	return strings.HasPrefix(base, ".") && base != ".github" || base == "node_modules" || l.ignored.Has(rel) ||
+	return strings.HasPrefix(base, ".") && base != ".github" || l.foreign(rel)
+}
+
+func (l *leftovers) foreign(rel string) bool {
+	return path.Base(rel) == "node_modules" || l.ignored.Has(rel) ||
 		slices.ContainsFunc(workspaceFiles, func(name string) bool { return common.Exists(l.args.Config, path.Join(rel, name)) })
 }
 

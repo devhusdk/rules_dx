@@ -49,10 +49,6 @@ mod tests {
             "the dx adopt tests copy it, and no build fetches its packages",
         ),
         (
-            "javascript/tests/fixtures/deno/deno.lock",
-            "dx security has no reader for the deno.lock format",
-        ),
-        (
             "python/tests/fixtures/adopt_python/",
             "the dx adopt tests copy it, and no build fetches its packages",
         ),

@@ -166,13 +166,17 @@ fn origin(ecosystem: Ecosystem, sources: &[PackageSource]) -> Origin {
 }
 
 fn is_any_remote(ecosystem: Ecosystem) -> bool {
-    matches!(ecosystem, Ecosystem::Go | Ecosystem::Npm | Ecosystem::Ruby)
+    matches!(
+        ecosystem,
+        Ecosystem::Deno | Ecosystem::Go | Ecosystem::Npm | Ecosystem::Ruby
+    )
 }
 
 const fn records_registries(ecosystem: Ecosystem) -> bool {
     match ecosystem {
         Ecosystem::Cargo
         | Ecosystem::Composer
+        | Ecosystem::Deno
         | Ecosystem::Go
         | Ecosystem::Hex
         | Ecosystem::Julia

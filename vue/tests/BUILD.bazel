@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//javascript:defs.bzl", "javascript_test")
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -14,6 +15,16 @@ dx_wrapper_contract_tests(
     },
 )
 
+javascript_test(
+    name = "declarations_worker_test",
+    size = "medium",
+    srcs = ["declarations_worker.test.mjs"],
+    data = ["//javascript/private/quality/bin:vue_declarations_js"],
+    env = {"DX_VUE_DECLARATIONS": "$(rlocationpaths //javascript/private/quality/bin:vue_declarations_js)"},
+    main = "declarations_worker.test.mjs",
+    runner = "node",
+)
+
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -26,6 +37,7 @@ test_suite(
         "//vue/tests/fixtures/nuxt:app_exit_test",
         "//vue/tests/fixtures/nuxt:nuxt_config_exit_test",
         "//vue/tests/fixtures/nuxt:server_exit_test",
+        "//vue/tests/fixtures/nuxt:server_probe_exit_test",
         "//vue/tests/fixtures/typecheck:ambient_exit_test",
         "//vue/tests/fixtures/typecheck:bad_exit_test",
         "//vue/tests/fixtures/typecheck:bad_stdout_test",

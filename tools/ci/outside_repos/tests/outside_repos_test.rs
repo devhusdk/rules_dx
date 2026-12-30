@@ -7,7 +7,7 @@ mod tests {
     };
     use core::time::Duration;
     use dx_testing::{read_json, write};
-    use outside_repos::{Repo, count_repos, parse_list, select};
+    use outside_repos::{ExpectFindings, Repo, count_repos, parse_list, select};
     use serde_json::{Value, json};
     use std::fs;
     use std::path::Path;
@@ -152,6 +152,30 @@ mod tests {
     }
 
     #[test]
+    fn a_step_sees_the_android_sdk_only_when_the_runner_has_one() {
+        for (name, sdk, script) in [
+            (
+                "outside-android",
+                Some("/opt/android sdk"),
+                "[ \"$ANDROID_HOME\" = \"/opt/android sdk\" ] || exit 5\n",
+            ),
+            (
+                "outside-no-android",
+                None,
+                "[ -z \"${ANDROID_HOME+set}\" ] || exit 5\n",
+            ),
+        ] {
+            let mut fixture = fixture(name, script);
+            fixture.runner.android_home = sdk.map(Into::into);
+            assert_eq!(
+                report_of(&fixture)["repos"][0]["passed"],
+                json!(true),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn a_missing_commit_fails_the_clone_step() {
         let mut fixture = fixture("outside-clone", "");
         COMMIT.clone_into(&mut fixture.repo.commit);
@@ -272,6 +296,23 @@ echo "worker died" > "$HOME/base/bazel-workers/multiplex-worker-1-Javac.log"
                 .join("logs/greeter/bazel-workers/multiplex-worker-1-Javac.log");
             assert_eq!(log.exists(), kept, "{name}");
         }
+    }
+
+    #[test]
+    fn a_step_of_the_first_runs_keeps_its_bazel_profile() {
+        let mut fixture = fixture(
+            "outside-profile",
+            r#"mkdir -p "$HOME/base"
+[ "$1" = info ] || echo "$1" > "$HOME/base/command.profile.gz"
+"#,
+        );
+        fixture.repo.expect_findings = Some(ExpectFindings {
+            tools: ["ruff".to_owned()].into(),
+            reason: "finds an import".to_owned(),
+        });
+        drop(report_of(&fixture));
+        let profile = fixture.runner.out.join("logs/greeter/baseline.profile.gz");
+        assert_eq!(dx_testing::read(&profile), "check\n");
     }
 
     #[test]

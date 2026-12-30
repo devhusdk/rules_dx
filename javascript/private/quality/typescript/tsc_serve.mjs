@@ -4,8 +4,11 @@ import { availableParallelism, totalmem } from "node:os";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { format } from "node:util";
+import { getHeapStatistics, setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 
 const MOST_HELD_PER_MILLE = 500;
+const MOST_OF_HEAP = 2;
 const MOST_WORKERS = 4;
 const PER_MILLE = 1000;
 const DECLARATION = /\.d(\.[^./\\]+)?\.[cm]?ts$/;
@@ -151,12 +154,26 @@ function answer(compile, request) {
 	return { exitCode: 0, output: result.stderr };
 }
 
-const bound = () => {
-	const most =
-		MOST_HELD_PER_MILLE / Math.min(availableParallelism(), MOST_WORKERS);
-	if ((process.memoryUsage.rss() * PER_MILLE) / totalmem() > most) {
-		parsed.clear();
-	}
+const bounded = () => {
+	setFlagsFromString("--expose-gc");
+	const collect = runInNewContext("gc");
+	const most = Math.min(
+		(totalmem() * MOST_HELD_PER_MILLE) /
+			PER_MILLE /
+			Math.min(availableParallelism(), MOST_WORKERS),
+		getHeapStatistics().heap_size_limit / MOST_OF_HEAP,
+	);
+	const isOver = () => process.memoryUsage().heapUsed > most;
+	return () => {
+		if (!isOver()) {
+			return;
+		}
+		collect();
+		if (isOver()) {
+			parsed.clear();
+			collect();
+		}
+	};
 };
 
 export async function serve(compile) {
@@ -171,6 +188,7 @@ export async function serve(compile) {
 		return;
 	}
 	const reply = process.stdout.write.bind(process.stdout);
+	const bound = bounded();
 	for await (const line of createInterface({ input: process.stdin })) {
 		const { arguments: request, requestId = 0 } = JSON.parse(line);
 		let exitCode;

@@ -43,6 +43,7 @@ fn upgrade_flags<'input>(
             | Ecosystem::Cargo
             | Ecosystem::Composer
             | Ecosystem::Cpan
+            | Ecosystem::Deno
             | Ecosystem::Dub
             | Ecosystem::Fpm
             | Ecosystem::Go
@@ -76,6 +77,7 @@ fn upgrade_flags<'input>(
             Ecosystem::Ansible
             | Ecosystem::Apt
             | Ecosystem::Bicep
+            | Ecosystem::Deno
             | Ecosystem::Terraform
             | Ecosystem::LuaRocks
             | Ecosystem::Zig => Err(BackendError::Unsupported {

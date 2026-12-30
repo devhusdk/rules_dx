@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use super::advisory;
 use super::ubuntu;
-use super::vuln::{Advisory, AdvisoryKind};
+use super::vuln::{self, Advisory, AdvisoryKind};
 use alloc::collections;
 use core::str;
 use std::fs;
@@ -308,58 +308,62 @@ pub(crate) fn visit_json(
 
 pub(crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
     let mut entries = Vec::new();
+    let mut listed = false;
+    let mut records = 0usize;
     visit_json(family, archive, |name, bytes| {
-        entries.push((name.to_owned(), bytes));
+        listed = true;
+        let mut advisories = Vec::new();
+        for record in osv_entry(family, name, &bytes)? {
+            records += 1;
+            let projected =
+                vuln::project_osv_entry(record).map_err(|error| FetchError::BadEntry {
+                    detail: error.to_string(),
+                    family: family.to_owned(),
+                    name: name.to_owned(),
+                })?;
+            advisories.extend(projected);
+        }
+        entries.push((name.to_owned(), advisories));
         Ok(())
     })?;
-    merge_entries(family, &entries)
-}
-
-pub(crate) fn merge_entries(
-    family: &str,
-    entries: &[(String, Vec<u8>)],
-) -> Result<Vec<u8>, FetchError> {
-    let mut ordered: Vec<&(String, Vec<u8>)> = entries.iter().collect();
-    ordered.sort_by(|left, right| left.0.cmp(&right.0));
-    if ordered.is_empty() {
+    if !listed {
         return Err(FetchError::NoJsonEntries {
             family: family.to_owned(),
         });
     }
-    let mut advisories: Vec<serde_json::Value> = Vec::new();
-    for entry in ordered {
-        let (name, bytes) = (&entry.0, &entry.1);
-        let value: serde_json::Value =
-            serde_json::from_slice(bytes).map_err(|error| FetchError::BadEntryJson {
-                detail: error.to_string(),
-                family: family.to_owned(),
-                name: name.clone(),
-            })?;
-        match value {
-            serde_json::Value::Array(items) => advisories.extend(items),
-            serde_json::Value::Object(_) => advisories.push(value),
-            other @ (serde_json::Value::Null
-            | serde_json::Value::Bool(_)
-            | serde_json::Value::Number(_)
-            | serde_json::Value::String(_)) => {
-                return Err(FetchError::BadEntry {
-                    detail: format!("{other}"),
-                    family: family.to_owned(),
-                    name: name.clone(),
-                });
-            }
-        }
-    }
-    if advisories.is_empty() {
+    if records == 0 {
         return Err(FetchError::NoAdvisories {
             family: family.to_owned(),
         });
     }
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
+    let advisories: Vec<Advisory> = entries.into_iter().flat_map(|entry| entry.1).collect();
     serde_json::to_vec(&advisories).map_err(|error| FetchError::BadEntry {
         detail: error.to_string(),
         family: family.to_owned(),
         name: "<merged>".to_owned(),
     })
+}
+
+fn osv_entry(family: &str, name: &str, bytes: &[u8]) -> Result<Vec<serde_json::Value>, FetchError> {
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|error| FetchError::BadEntryJson {
+            detail: error.to_string(),
+            family: family.to_owned(),
+            name: name.to_owned(),
+        })?;
+    match value {
+        serde_json::Value::Array(items) => Ok(items),
+        serde_json::Value::Object(_) => Ok(vec![value]),
+        other @ (serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_)) => Err(FetchError::BadEntry {
+            detail: format!("{other}"),
+            family: family.to_owned(),
+            name: name.to_owned(),
+        }),
+    }
 }
 
 #[inline]

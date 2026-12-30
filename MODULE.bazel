@@ -93,6 +93,8 @@ rules_rust.patch(
         "//patches:rules_rust/registered_toolchains_lazy.patch",
         "//patches:rules_rust/staticlib_user_link_flags.patch",
         "//patches:rules_rust/linkopts_path_mapping.patch",
+        "//patches:rules_rust/build_script_no_host_pkg_config.patch",
+        "//patches:rules_rust/build_script_libcxx_stdlib.patch",
         "//patches:rules_rust/clippy_config_remap.patch",
         "//patches:rules_rust/build_script_host_target_cc.patch",
         "//patches:rules_rust/rust_check_action.patch",
@@ -156,6 +158,9 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "fmt", version = "12.2.0.bcr.1")
+
+# floor: equals tested
+bazel_dep(name = "nlohmann_json", version = "3.12.0.bcr.3")
 
 _GCC_PATCHES = [
     "//patches:gcc_toolchain/sanitizer_spec.patch",
@@ -226,6 +231,8 @@ single_version_override(
         "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
+        "//patches/llvm:libfuzzer_terminate_process.patch",
+        "//patches/llvm:windows_tool_hard_links.patch",
     ],
     version = "0.8.28",
 )
@@ -703,6 +710,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches:rules_android/aar_actions_path_mapped.patch",
+        "//patches:rules_android/asset_entry_separators.patch",
         "//patches:rules_android/bundle_keystore_properties.patch",
         "//patches:rules_android/create_system_jar_extract.patch",
         "//patches:rules_android/create_system_path_mapping.patch",
@@ -1173,6 +1181,8 @@ register_toolchains("//core/exec:all")
 
 register_toolchains("//config/toolchains:all")
 
+register_toolchains("//swift/private/platforms:all")
+
 dev_cc = use_extension("//cc:extensions.bzl", "cc", dev_dependency = True)
 use_repo(dev_cc, "dx_gcc_linux_x86_64_16_2_0")
 
@@ -1308,9 +1318,6 @@ dx_licenses_dev.accept(ids = [
     "windows-sdk-buildtools",
 ])
 
-sbom_schemas = use_extension("//cli/sbom/schema:extensions.bzl", "sbom_schemas")
-use_repo(sbom_schemas, "dx_sbom_schemas")
-
 permissive_licenses = use_extension("//cli/audit/permissive:extensions.bzl", "permissive_licenses")
 use_repo(permissive_licenses, "dx_blueoak_licenses")
 
@@ -1327,7 +1334,7 @@ inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", 
 use_repo(inventory_texts, "dx_inventory_texts")
 
 dx_pins = use_extension("//core/private:pins_extension.bzl", "dx_pins")
-use_repo(dx_pins, "dx_pins_data")
+use_repo(dx_pins, "dx_file_schemas", "dx_pins_data", "dx_sbom_schemas")
 
 dx_pins.pin(
     name = "dx_sorbet",
@@ -1444,9 +1451,13 @@ dx_pins.data(
     name = "dx_bep",
     pins = "//cli/bep/proto:pins.json",
 )
-dx_pins.data(
-    name = "dx_sbom",
+dx_pins.files(
+    name = "dx_sbom_schemas",
     pins = "//cli/sbom/schema:pins.json",
+)
+dx_pins.files(
+    name = "dx_file_schemas",
+    pins = "//core/quality/schema_check/schemas:pins.json",
 )
 dx_pins.data(
     name = "dx_jammy",
@@ -1776,7 +1787,10 @@ dx_pins.archive(
     build = "//java/private:pmd_core.BUILD.bazel",
     files = {"LICENSE": "@dx_pmd_license//file:LICENSE"},
     license = "BSD-4-Clause",
-    patches = ["//patches:pmd/lone_surrogates.patch"],
+    patches = [
+        "//patches:pmd/lone_surrogates.patch",
+        "//patches:pmd/ruleset_cache.patch",
+    ],
     pins = "//java:pins.json",
 )
 dx_pins.archive(
@@ -1933,6 +1947,7 @@ dx_pins.archive(
         "//patches:rules_zig/test_root_zigopts.patch",
         "//patches:rules_zig/module_as_test_root.patch",
         "//patches:rules_zig/csrcs_headers.patch",
+        "//patches:rules_zig/pe_reproducible.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",
@@ -2209,6 +2224,7 @@ dx_pins.archive(
         "//patches:rules_haskell/shared_link_no_pie.patch",
         "//patches:rules_haskell/preprocessor_path.patch",
         "//patches:rules_haskell/unversioned_version_macros.patch",
+        "//patches:rules_haskell/relative_libdir.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2263,6 +2279,7 @@ dx_pins.archive(
         "//patches:rules_fortran/toolchain_type_alias.patch",
         "//patches:rules_fortran/deterministic_paths.patch",
         "//patches:rules_fortran/legacy_extensions.patch",
+        "//patches:rules_fortran/bitcode_compiler.patch",
     ],
     pins = "//fortran:pins.json",
     starlark = "BUILD.bazel",
@@ -2309,6 +2326,13 @@ dx_pins.archive(
     starlark = "BUILD.bazel",
 )
 dx_pins.archive(
+    name = "nvbench",
+    build = "//cuda/private/bench:nvbench.BUILD.bazel",
+    license = "Apache-2.0",
+    patches = ["//patches:nvbench/nvcc_libcxx_vector.patch"],
+    pins = "//cuda:pins.json",
+)
+dx_pins.archive(
     name = "rules_cuda",
     dropped = [
         ".bazelrc",
@@ -2329,6 +2353,8 @@ dx_pins.archive(
         "//patches/rules_cuda:component_closure.patch",
         "//patches/rules_cuda:msvc_action_tmp.patch",
         "//patches/rules_cuda:configuration_free_debug_info.patch",
+        "//patches/rules_cuda:windows_component_dlls.patch",
+        "//patches/rules_cuda:profiler_api_component.patch",
     ],
     pins = "//cuda:pins.json",
     starlark = "cuda/BUILD.bazel",
@@ -2921,6 +2947,7 @@ use_repo(
     "nfpm_macos_arm64",
     "nfpm_windows_arm64",
     "nfpm_windows_x86_64",
+    "nvbench",
     "opam_linux_arm64",
     "opam_linux_x86_64",
     "opam_macos_arm64",
@@ -3029,6 +3056,16 @@ ruby_dev.lock(
     lock = "//ruby/tests/fixtures/rust_gem:ruby.lock.json",
 )
 use_repo(ruby_dev, "gems", "platform_gem_fixture", "rust_gem_fixture")
+
+_dev_http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+_dev_http_file(
+    name = "dx_rake_gem",
+    dev_dependency = True,
+    downloaded_file_path = "rake-13.2.1.gem",
+    sha256 = "46cb38dae65d7d74b6020a4ac9d48afed8eb8149c040eccf0523bec91907059d",
+    urls = ["https://rubygems.org/downloads/rake-13.2.1.gem"],
+)
 
 # floor: equals tested
 bazel_dep(name = "rules_swift", version = "4.5.0")
@@ -4147,11 +4184,6 @@ dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
     lock = "//core/quality/tools/python/pytest_deps:uv.lock",
     pyproject = "//core/quality/tools/python/pytest_deps:pyproject.toml",
-)
-dx_quality_uv.project(
-    hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/sqlfluff_deps:uv.lock",
-    pyproject = "//core/quality/tools/python/sqlfluff_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
@@ -5301,6 +5333,14 @@ use_repo(
     "dx_playwright_chromium_linux_x86_64",
     "dx_playwright_chromium_macos_arm64",
     "dx_playwright_chromium_windows_x86_64",
+    "dx_playwright_firefox",
+    "dx_playwright_firefox_linux_arm64",
+    "dx_playwright_firefox_linux_x86_64",
+    "dx_playwright_firefox_windows_x86_64",
+    "dx_playwright_webkit",
+    "dx_playwright_webkit_linux_arm64",
+    "dx_playwright_webkit_linux_x86_64",
+    "dx_playwright_webkit_windows_x86_64",
 )
 
 _hub_fixture_repo = use_repo_rule("//core/quality/artifacts/tests/hub:repos.bzl", "hub_fixture_repo")

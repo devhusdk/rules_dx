@@ -20,6 +20,37 @@ load(":runfiles_tests.bzl", "js_runfiles_probe")
 
 package(default_visibility = ["//visibility:private"])
 
+[
+    genquery(
+        name = engine + "_test_deps",
+        testonly = True,
+        expression = "deps(//javascript/tests/fixtures/vitest_%s:page_test)" % fixture,
+        scope = ["//javascript/tests/fixtures/vitest_%s:page_test" % fixture],
+    )
+    for engine, fixture in [
+        ("chromium", "browser"),
+        ("firefox", "firefox"),
+        ("webkit", "webkit"),
+    ]
+]
+
+javascript_test(
+    name = "browser_repos_test",
+    srcs = ["browser_repos.test.cjs"],
+    data = [
+        ":chromium_test_deps",
+        ":firefox_test_deps",
+        ":webkit_test_deps",
+    ],
+    env = {
+        "DX_CHROMIUM_TEST_DEPS": "$(rlocationpath :chromium_test_deps)",
+        "DX_FIREFOX_TEST_DEPS": "$(rlocationpath :firefox_test_deps)",
+        "DX_WEBKIT_TEST_DEPS": "$(rlocationpath :webkit_test_deps)",
+    },
+    main = "browser_repos.test.cjs",
+    runner = "node",
+)
+
 javascript_wrapper_contract_tests(name = "wrapper_contract_tests")
 
 dev_hub_tests(

@@ -41,6 +41,7 @@ pub(crate) struct Project {
     pub(crate) test_properties: BTreeMap<String, String>,
     pub(crate) unfetched: Vec<String>,
     pub(crate) unused: Vec<String>,
+    pub(crate) unwired_processors: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

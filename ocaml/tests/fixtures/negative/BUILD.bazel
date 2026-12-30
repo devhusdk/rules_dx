@@ -2,8 +2,9 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_library", "ocaml_module", "ocaml_signature")
+load("//ocaml/tests/fixtures/native:defs.bzl", "CC_DEPS_COMPATIBLE_WITH")
 load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test", "ocaml_bytecode_path_mapped_test", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test", "ocaml_native_path_mapped_test", "ocaml_toolchain_options_test", "ocaml_undeclared_dep_test")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
+load("//tools/testing:action_input.bzl", "action_input_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 
 ocaml_module(
@@ -77,16 +78,30 @@ ocaml_binary(
     cc_deps = [":stub"],
     main = "binding.ml",
     tags = ["manual"],
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
 )
 
 ocaml_hermetic_link_test(
     name = "native_link_uses_hermetic_c_tools_test",
     target = ":app_upstream",
+    tools = on_windows(
+        [
+            "DX_OCAML_MSVC_LINK",
+            "DX_OCAML_MSVC_ML64",
+            "DX_OCAML_MSVC_OBJCOPY",
+        ],
+        [
+            "CONDA_OCAML_AR",
+            "CONDA_OCAML_AS",
+            "CONDA_OCAML_CC",
+            "CONDA_OCAML_MKEXE",
+        ],
+    ),
 )
 
 ocaml_link_archive_test(
     name = "native_link_passes_static_stub_test",
-    archive = "libstub_upstream.a",
+    archive = on_windows("stub_upstream.lib", "libstub_upstream.a"),
     target = ":app_upstream",
 )
 
@@ -145,7 +160,6 @@ path_mapped_actions_test(
         "CompileOcamlSignature",
         "OcamlPpxTransform",
     ],
-    target_compatible_with = LINUX_X86_64,
     target_under_test = ":signature_upstream",
 )
 
@@ -160,10 +174,10 @@ ocaml_library(
 
 ocaml_archive_test(
     name = "archive_orders_members_by_dependency_test",
-    outs = [
-        "pair_upstream.a",
-        "pair_upstream.cmxa",
-    ],
+    outs = ["pair_upstream.cmxa"] + on_windows(
+        ["pair_upstream.lib"],
+        ["pair_upstream.a"],
+    ),
     members = [
         "Clean.cmx",
         "Declared_dep.cmx",
@@ -180,10 +194,10 @@ ocaml_library(
 
 ocaml_archive_test(
     name = "archive_leaves_out_dependencies_test",
-    outs = [
-        "single.a",
-        "single.cmxa",
-    ],
+    outs = ["single.cmxa"] + on_windows(
+        ["single.lib"],
+        ["single.a"],
+    ),
     members = ["Declared_dep.cmx"],
     target = ":single_upstream",
 )

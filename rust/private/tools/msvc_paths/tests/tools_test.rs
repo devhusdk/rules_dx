@@ -1,22 +1,20 @@
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
-    use dx_testing::{CommandExt as _, assert_exit_code, env_file, executable_script, read, write};
+    use dx_testing::{CommandExt as _, assert_exit_code, env_file, read, write};
     use std::path::{self, Path, PathBuf};
     use std::process::{Command, Output};
 
-    const FAKE_TOOL: &str = r#"#!/bin/sh
-{
-  pwd
-  printf '%s\n' "$@"
-  for arg; do case $arg in @*) /bin/cat "${arg#@}" ;; esac; done
-} > "$DX_LOG"
-for object in bazel-out/bin/_dx_link/dx/*.o; do
-  if [ -e "$object" ]; then /bin/cat "$object" >> "$DX_LOG"; fi
-done
-exit "$DX_EXIT"
-"#;
-
     const TEMP: &str = "bazel-out/bin/rustcAb12Cd";
+
+    fn fake_lld() -> PathBuf {
+        path::absolute(env_file("FAKE_LLD")).expect("fake rust-lld path")
+    }
+
+    const NO_LINKER: &str = if cfg!(windows) {
+        "msvc_link: rust-lld.exe is not on PATH\n"
+    } else {
+        "msvc_link: rust-lld is not on PATH\n"
+    };
 
     struct Execroot {
         _scratch: dx_test_scratch::TempDir,
@@ -26,12 +24,8 @@ exit "$DX_EXIT"
     impl Execroot {
         fn new() -> Self {
             let scratch = dx_test_scratch::tempdir("msvc_tools");
-            let root = scratch
-                .path()
-                .canonicalize()
-                .expect("scratch")
-                .join("_main");
-            executable_script(&root.join("external/llvm/rust-lld"), FAKE_TOOL);
+            let canonical = scratch.path().canonicalize().expect("scratch");
+            let root = dx_path::without_verbatim(&canonical).join("_main");
             write(&root.join(TEMP).join("symbols.o"), "object\n");
             Self {
                 _scratch: scratch,
@@ -58,7 +52,7 @@ exit "$DX_EXIT"
                 .env_remove("TARGET_AR")
                 .env("DX_EXIT", "0")
                 .env("DX_LOG", self.root.join("log"))
-                .env("PATH", self.root.join("external/llvm"))
+                .env("PATH", fake_lld().parent().expect("fake rust-lld dir"))
                 .envs(envs.iter().copied())
                 .run_output()
                 .expect("run the tool")
@@ -109,7 +103,7 @@ exit "$DX_EXIT"
             &crate_dir.join("lib.rsp"),
             format!("\"{}/bazel-out/bin/a.o\"\n", execroot.shown()),
         );
-        let ar = execroot.root.join("external/llvm/rust-lld");
+        let ar = fake_lld();
         let output = execroot.run(
             "MSVC_LIB",
             &crate_dir,
@@ -117,11 +111,13 @@ exit "$DX_EXIT"
             &[("DX_EXIT", "4"), ("TARGET_AR", &*ar.to_string_lossy())],
         );
         assert_exit_code(&output, 4);
+        let response_file = Path::new("external").join("ring").join("lib.rsp");
         assert_eq!(
             execroot.log(),
             format!(
-                "{}\n/nologo\n@external/ring/lib.rsp\n\"bazel-out/bin/a.o\"\n",
-                execroot.shown()
+                "{}\n/nologo\n@{}\n\"bazel-out/bin/a.o\"\n",
+                execroot.shown(),
+                response_file.display()
             )
         );
     }
@@ -142,7 +138,7 @@ exit "$DX_EXIT"
                 &execroot.root,
                 &["/OUT:dx.exe"],
                 &[("PATH", "/nonexistent")],
-                "msvc_link: rust-lld is not on PATH\n",
+                NO_LINKER,
             ),
             (
                 "MSVC_LINK",

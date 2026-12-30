@@ -13,7 +13,11 @@ javascript_library(
 javascript_test(
     name = "page_test",
     srcs = ["page.test.js"],
-    browser = True,
+    browsers = [
+        "chromium",
+        "firefox",
+        "webkit",
+    ],
     config = ":vitest_config",
     data = [":node_modules/vitest"],
     runner = "vitest",

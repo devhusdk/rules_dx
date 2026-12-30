@@ -3,7 +3,7 @@
 require "minitest/autorun"
 
 class BuilderGemsTest < Minitest::Test
-  BUILDERS = { "cargo_probe" => "CargoProbe", "cmake_probe" => "CmakeProbe" }.freeze
+  BUILDERS = { "cargo_probe" => "CargoProbe", "cmake_probe" => "CmakeProbe", "rake_probe" => "RakeProbe" }.freeze
 
   def extension(gem)
     name = "#{gem}.#{RbConfig::CONFIG["DLEXT"]}"

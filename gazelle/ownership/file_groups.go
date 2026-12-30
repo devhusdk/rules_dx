@@ -296,7 +296,7 @@ func (l *leftovers) walkRepository(names func(base string) bool, visit func(rel 
 			common.NoteSkipped(languageName, rel, err)
 			complete = false
 		case d.IsDir():
-			if rel != "" && (l.closed(rel) || common.Excluded(c, rel) || l.gitIgnored(rel, true)) {
+			if rel != "" && (path.Base(rel) == ".git" || l.foreign(rel) || common.Excluded(c, rel) || l.gitIgnored(rel, true)) {
 				return fs.SkipDir
 			}
 		case d.Type().IsRegular() && names(d.Name()) && !common.LeftAlone(rel) && !common.Excluded(c, rel) && !l.gitIgnored(rel, false):

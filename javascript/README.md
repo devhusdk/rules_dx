@@ -62,15 +62,33 @@ holds its config. For coverage, add `@vitest/coverage-v8` in the same version as
 a file with Node.
 
 For Vitest browser mode, add `@vitest/browser-playwright` and `playwright` 1.66.1
-to `package.json` and set `browser = True` on the test. It runs in a headless
-Chromium that Bazel downloads. `dx generate` sets `browser = True` when the
-Vitest config imports `@vitest/browser-playwright`. To keep another Playwright version, name your pnpm
-lock in `MODULE.bazel`. `dx generate --apply` adds these lines when the lock has
-Playwright:
+to `package.json` and name the engines on the test:
+
+```starlark
+browsers = ["chromium", "firefox", "webkit"]
+```
+
+Each engine is a headless browser that Bazel downloads. A test downloads only the
+engines it names. `dx generate` writes `browsers` from the `browser.instances` in a
+Vitest config that imports `@vitest/browser-playwright`, and uses `chromium` when
+the config names none.
+
+| Engine     | Linux x86_64, arm64 | Windows x86_64 | Windows arm64 | macOS arm64 |
+| ---------- | ------------------- | -------------- | ------------- | ----------- |
+| `chromium` | yes                 | yes            | x64 browser   | yes         |
+| `firefox`  | yes                 | yes            | x64 browser   | no          |
+| `webkit`   | yes                 | yes            | x64 browser   | no          |
+
+To keep another Playwright version, name your pnpm lock in `MODULE.bazel`, and
+list the engines other than Chromium in `browsers`. `dx generate --apply` adds
+these lines when the lock has Playwright:
 
 ```starlark
 playwright = use_extension("@rules_dx//typescript:extensions.bzl", "playwright")
-playwright.from_lock(lock = "//:pnpm-lock.yaml")
+playwright.from_lock(
+    browsers = ["firefox", "webkit"],
+    lock = "//:pnpm-lock.yaml",
+)
 ```
 
 `dx generate` picks the runner from the imports (`node:test`, `vitest`,
@@ -387,22 +405,26 @@ Put a `deno.json` or `deno.jsonc` in a folder that has no nearer `package.json`.
 The sources below it run with Deno, not Node.
 
 1. Write `deno.lock` with your own Deno, for example `deno install`.
-2. Declare the lock in `MODULE.bazel`. It downloads the `jsr:`, `npm:` and
-   `https:` modules by the checksums in the lock:
-
-   ```starlark
-   deno = use_extension("@rules_dx//javascript:extensions.bzl", "deno")
-   deno.lock(name = "deno_deps", lock = "//:deno.lock")
-   use_repo(deno, "deno_deps")
-   ```
-
-3. Generate, test and check:
+2. Generate, test and check:
 
    ```sh
    dx generate --apply
    dx test //:all
    dx check
    ```
+
+`dx init` and `dx generate --apply` declare each folder's `deno.lock` in
+`MODULE.bazel`. The hub downloads the `jsr:`, `npm:` and `https:` modules by the
+checksums in the lock. For a lock at the root, they write:
+
+```starlark
+deno = use_extension("@rules_dx//javascript:extensions.bzl", "deno")
+deno.lock(
+    name = "deno",
+    lock = "//:deno.lock",
+)
+use_repo(deno, "deno")
+```
 
 `dx generate` writes a `deno_library` for the sources of each folder and a
 `deno_test` for each `*_test.*` and `*.test.*` file. `deno_config` holds

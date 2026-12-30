@@ -20,6 +20,7 @@ function Initialize-ModuleSearchPath {
     }
     $roots.Add((Join-Path $PSHOME 'Modules'))
     $env:PSModulePath = $roots -join $separator
+    $env:PATH = (Join-Path $PSScriptRoot 'commands') + $separator + $env:PATH
     $global:PSModuleAutoLoadingPreference = 'None'
     return $analyzer.Version.ToString()
 }

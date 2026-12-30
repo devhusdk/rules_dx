@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//csharp:defs.bzl", "csharp_library")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -60,7 +59,6 @@ no_build_paths_test(
     name = "csharp_api_paths_test",
     size = "small",
     output_groups = ["api_json"],
-    target_compatible_with = LINUX_X86_64,
     targets = [":ledger.docs"],
 )
 

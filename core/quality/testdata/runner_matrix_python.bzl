@@ -132,6 +132,27 @@ PYTHON_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_python_format_pass",
+        capability = "format",
+        tool = "ruff",
+        binary = "@dx_tools//:ruff",
+        source_class = "python",
+        generated = {
+            "matrix/format_clean.py": "\"\"\"Matrix fixture.\"\"\"\n\n\ndef add(first: int, second: int) -> int:\n    return first + second\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_python_format_fail",
+        capability = "format",
+        tool = "ruff",
+        binary = "@dx_tools//:ruff",
+        source_class = "python",
+        generated = {
+            "matrix/format_dirty.py": "\"\"\"Matrix fixture.\"\"\"\ndef add(first:int,second:int)->int:\n    return first+second\n",
+        },
+        rewrites = True,
+    ),
+    matrix_case(
         name = "matrix_python_stub_format_pass",
         capability = "format",
         tool = "ruff",

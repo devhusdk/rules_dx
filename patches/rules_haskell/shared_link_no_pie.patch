@@ -1,4 +1,5 @@
-Link Haskell shared libraries without the C/C++ toolchain's -no-pie, which clang reports as unused.
+Link Haskell shared libraries without the executable link flags of the C/C++ toolchain: clang reports -no-pie as unused,
+and a fully static toolchain, such as the musl one, passes -static, under which the linker finds no shared Haskell library.
 Upstream: held (tweag/rules_haskell)
 --- a/haskell/private/actions/link.bzl
 +++ b/haskell/private/actions/link.bzl
@@ -7,7 +8,7 @@ Upstream: held (tweag/rules_haskell)
  
      args = hs.actions.args()
 -    args.add_all(cc.linker_flags, format_each = "-optl%s")
-+    args.add_all([flag for flag in cc.linker_flags if flag not in ["-no-pie", "-pie"]], format_each = "-optl%s")
++    args.add_all([flag for flag in cc.linker_flags if flag not in ["-no-pie", "-pie", "-static", "-static-pie"]], format_each = "-optl%s")
      args.add_all(["-shared", "-dynamic"])
  
      args.add_all(hs.toolchain.darwin_tools.ghc_flags)

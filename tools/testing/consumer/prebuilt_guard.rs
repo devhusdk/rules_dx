@@ -694,12 +694,18 @@ pub fn problems(
 
 #[inline]
 #[must_use]
+pub fn is_placeholder(path: &Path, placeholder: &Path) -> bool {
+    let size = |file: &Path| fs::metadata(file).map(|found| found.len()).ok();
+    size(path) == size(placeholder)
+        && fs::read(path).is_ok_and(|text| fs::read(placeholder).is_ok_and(|own| own == text))
+}
+
+#[inline]
+#[must_use]
 pub fn real_input(path: &Path, recorded: Recorded, placeholder: &Path) -> bool {
     match recorded {
         Recorded::Dir => path.is_dir(),
-        Recorded::File => {
-            fs::canonicalize(path).is_ok_and(|real| real.is_file() && real != placeholder)
-        }
+        Recorded::File => path.is_file() && !is_placeholder(path, placeholder),
         Recorded::Tree => fs::read_dir(path).is_ok_and(|entries| {
             entries.flatten().all(|entry| {
                 let child = entry.path();

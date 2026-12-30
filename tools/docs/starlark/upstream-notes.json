@@ -5,7 +5,8 @@
 		"py_library": ["py_library_rule"],
 		"py_pytest_test": ["py_test", "py_library_rule"],
 		"py_test": ["py_library_rule"],
-		"py_unittest_test": ["py_test", "py_library_rule"]
+		"py_unittest_test": ["py_test", "py_library_rule"],
+		"ts_project": ["ts_project_rule"]
 	},
 	"internal": {
 		"ios_unit_test": ["platform_type"],
@@ -24,7 +25,20 @@
 		"js_test": ["enable_runfiles"],
 		"py_binary": ["venv"],
 		"py_test": ["venv"],
-		"rust_proc_macro": ["forwarded_by"]
+		"rust_proc_macro": ["forwarded_by"],
+		"ts_project_rule": [
+			"buildinfo_out",
+			"declaration_transpile",
+			"eslintconfig",
+			"is_typescript_5_or_greater",
+			"js_outs",
+			"map_outs",
+			"pretranspiled_dts",
+			"pretranspiled_js",
+			"transpile",
+			"typing_maps_outs",
+			"typings_outs"
+		]
 	},
 	"not_taken": {
 		"//apple:defs.bzl": {

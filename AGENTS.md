@@ -30,7 +30,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Never assume one platform behaves like another. Where behavior can differ (paths, links, file modes, processes, sandboxing, tool binaries), prove it on each platform, or name the ones you did not run.
 - Test behavior, not text. No grep, regex or `contains` over source, BUILD, workflow or `MODULE.bazel` text, and no guards that code lacks something. Read structured data or run the thing.
 - No tests that restate constants, pins, tables or defaults, and no literal-count asserts. Size limits are ceilings, never exact counts.
-- Never assume a tool or our own code behaves the same on another platform. Every platform that is claimed is tested, and no check is restricted to save time. A restriction that stays has its reason next to it: `not_on` on a matrix case, `unsupported` on a tool row, a `# Why:` line elsewhere. `//tools/ci/restrictions:restrictions_test` fails on a BUILD or `.bzl` restriction without one; `baseline.json` there counts the sites not yet cleared per package, and only shrinks.
+- Never assume a tool or our own code behaves the same on another platform. Every platform that is claimed is tested, and no check is restricted to save time. A restriction that stays has its reason next to it: `not_on` on a matrix case, `unsupported` on a tool row, a `# Why:` line elsewhere. `//tools/ci/restrictions:restrictions_test` fails on a BUILD or `.bzl` restriction without one.
 - Tests are fast and deterministic: write under `TEST_TMPDIR`, seed randomness, and use no host tools, wall-clock asserts or sleeps. No test uses the network, except the two kinds in `docs/design/tests.md`.
 - Never hide a failure with a longer timeout, a retry, `flaky`, or a skip. Fix it.
 - Goldens only for user-facing message text. One table-driven test, not near-copies. Shared helpers go in `dx_testing` (`tools/testing`) or `dx_test_scratch` (`cli/test_scratch`).
@@ -53,6 +53,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
   - Run `dx check` on the changed files. Then merge with `tools/ci/merge.sh <pull request number>` on the pull request's branch, and never with `gh api` or the button. It merges `origin/main` in, stops if a changed file is not formatted, names the files no target owns (check those yourself), pushes, and squash-merges that head.
   - On a conflict, merge `origin/main` and test again.
 - Use GitHub runners only for prebuilt publishes and for what needs Windows. Run Linux tests on your own machine.
+- After a Rust change, run `bazel test --config=clippy_all_hosts --build_tests_only --test_tag_filters=dx-clippy-all-hosts <packages>`. It compiles the code for Linux, macOS and Windows, so a `cfg` mistake shows before the merge.
 - After a change under `gazelle/`, run `dx generate --apply` at the root and commit the BUILD files it rewrites.
 - A reported failure may be fixed already: run it on a freshly fetched `origin/main` first.
 - Run a test that may take over 10 minutes in the background. A foreground shell cuts it off.

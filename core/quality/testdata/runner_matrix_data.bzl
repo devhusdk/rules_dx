@@ -11,7 +11,9 @@ _SCHEMA_FORMATS = {
     "yaml": "# yaml-language-server: $schema={schema}\na: {value}\n",
 }
 
-def _schema_case(source_class, kind, schema, value = '"x"', resolves = [], file = None):
+_YAML_SCHEMA_CLASSES = ["ansible", "api_spec", "api_spec_ref", "cloudformation", "github_workflow", "helm", "kubernetes"]
+
+def _schema_case(source_class, kind, schema, value = '"x"', resolves = [], file = None, syntax = None):
     rel = "../core/quality/testdata/schema_check/" + schema if resolves else schema
     return matrix_case(
         name = "matrix_%s_typecheck_%s" % (source_class, kind),
@@ -20,7 +22,7 @@ def _schema_case(source_class, kind, schema, value = '"x"', resolves = [], file 
         binary = "//core/quality/schema_check:quality_schema_check",
         source_class = source_class,
         generated = {
-            "matrix/%s.%s" % (file or "%s_schema_%s" % (source_class, kind), source_class): _SCHEMA_FORMATS[source_class].format(schema = rel, value = value),
+            "matrix/%s.%s" % (file or "%s_schema_%s" % (source_class, kind), syntax or source_class): _SCHEMA_FORMATS[syntax or source_class].format(schema = rel, value = value),
         },
         resolves = [":schema_check/" + name for name in resolves],
     )
@@ -40,7 +42,13 @@ SCHEMA_CASES = [
     ]
 ]
 
-DATA_CASES = SCHEMA_CASES + [
+YAML_CLASS_SCHEMA_CASES = [
+    _schema_case(source_class, kind, "schema.json", value = value, resolves = ["schema.json"], syntax = "yaml")
+    for source_class in _YAML_SCHEMA_CLASSES
+    for kind, value in [("pass", "1"), ("fail", '"x"')]
+]
+
+DATA_CASES = SCHEMA_CASES + YAML_CLASS_SCHEMA_CASES + [
     matrix_case(
         name = "matrix_starlark_lint_pass",
         capability = "lint",

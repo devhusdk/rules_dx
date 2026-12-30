@@ -5,7 +5,7 @@
 	"title": "JavaScript",
 	"test_layout": "`<name>.test.js`, next to the file it tests",
 	"family": "core",
-	"ecosystems": ["npm"],
+	"ecosystems": ["npm", "deno"],
 	"depcheck": "js",
 	"semver": true,
 	"manifests": ["package.json"],
@@ -54,6 +54,17 @@
 				"extension": "@rules_dx//javascript:extensions.bzl",
 				"tag": null,
 				"hub": "pnpm",
+				"resolver": null,
+				"imports": "name"
+			},
+			{
+				"ecosystem": "deno",
+				"manifest": "deno.json",
+				"lock": "deno.lock",
+				"state": null,
+				"extension": "@rules_dx//javascript:extensions.bzl",
+				"tag": "lock",
+				"hub": "deno",
 				"resolver": null,
 				"imports": "name"
 			}

@@ -1,9 +1,9 @@
 use crate::parse::{extension_arg, literal, required};
 use crate::types::{
-    AnsibleCollections, AptLock, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
-    FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages, JuliaManifest, LuaRocksLock,
-    MixLock, ModuleError, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock,
-    SwiftPmLock, TerraformLock, UvProject, Value, ZigLock,
+    AnsibleCollections, AptLock, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DenoLock,
+    DubLock, FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages, JuliaManifest,
+    LuaRocksLock, MixLock, ModuleError, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock,
+    RubyLock, SwiftPmLock, TerraformLock, UvProject, Value, ZigLock,
 };
 use crate::{
     APT_MODULE, DART_MODULE, DX_PUB_TOOLS_EXTENSION, DX_PUB_TOOLS_PACKAGE, DX_UV_EXTENSIONS,
@@ -66,6 +66,20 @@ impl ModuleFile {
         self.dx_tags("terraform", "terraform", "lock")
             .map(|call| {
                 Ok(TerraformLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    #[inline]
+    pub fn deno_locks(&self) -> Result<Vec<DenoLock<'_>>, ModuleError> {
+        const TAG: &str = "javascript:extensions.bzl deno lock";
+        self.dx_tags("javascript", "deno", "lock")
+            .map(|call| {
+                Ok(DenoLock {
                     line: call.line,
                     lock: required(call, TAG, "lock")?,
                     name: required(call, TAG, "name")?,

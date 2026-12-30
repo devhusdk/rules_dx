@@ -344,3 +344,58 @@ test("a worker answers each request with the exit code and errors of that compil
 		worker.stdin.end();
 	}
 });
+
+test("a persistent worker drops held declarations before its heap fills", async () => {
+	const Requests = 40;
+	const members = Array.from(
+		{ length: 8000 },
+		(_, index) => `\tmember${index}: { key: string; at: ${index} };`,
+	).join("\n");
+	const dir = project({
+		files: { "count.ts": "export const count = 1;\n" },
+		compilerOptions: { skipLibCheck: true },
+	});
+	const worker = spawn(
+		process.execPath,
+		["--max-old-space-size=256", tool, "--persistent_worker"],
+		{
+			cwd: dir,
+			env: { ...process.env, JS_BINARY__EXECROOT: dir },
+			stdio: ["pipe", "pipe", "inherit"],
+		},
+	);
+	const replies = createInterface({ input: worker.stdout })[
+		Symbol.asyncIterator
+	]();
+	const ask = async (requestId) => {
+		const name = `held${requestId}.d.ts`;
+		fs.writeFileSync(
+			path.join(dir, name),
+			`export interface Held${requestId} {\n${members}\n}\n`,
+		);
+		const request = {
+			arguments: [name, "--noEmit", "--ignoreConfig"],
+			requestId,
+		};
+		worker.stdin.write(`${JSON.stringify(request)}\n`);
+		const { value } = await replies.next();
+		return value === undefined ? "the worker died" : JSON.parse(value);
+	};
+	const held = async (requestId) => {
+		if (requestId === Requests) {
+			return;
+		}
+		assert.deepEqual(await ask(requestId), {
+			exitCode: 0,
+			output: "",
+			requestId,
+		});
+		await held(requestId + 1);
+	};
+	try {
+		await held(0);
+	} finally {
+		worker.stdin.end();
+		worker.kill();
+	}
+});

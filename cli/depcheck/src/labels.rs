@@ -3,7 +3,7 @@ use crate::ecosystem::python::normalize_py;
 use crate::{DeclaredDep, DepcheckError};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
-use dx_ecosystems::{Ecosystem, pep503_name};
+use dx_ecosystems::{Ecosystem, Language, pep503_name};
 use dx_lockfiles::pnpm::{self, Dependency};
 use dx_lockfiles::{Error, cargo, hub, pubspec_lock, uv};
 use dx_path::label::Label;
@@ -13,6 +13,12 @@ use std::path::Path;
 const MAVEN_FILES_WITHOUT_TARGET: [&str; 2] = ["jar", "sources"];
 const MAVEN_PROCESSOR: &str = "javax.annotation.processing.Processor";
 const NPM_STORE: &str = ".aspect_rules_js/node_modules/";
+
+#[must_use]
+#[inline]
+pub fn manifest_language(ecosystem: Ecosystem) -> Option<Language> {
+    Language::of_ecosystem(ecosystem).filter(|_| ecosystem != Ecosystem::Deno)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubLabels {
@@ -52,7 +58,7 @@ impl HubLabels {
             | Ecosystem::PowerShell
             | Ecosystem::SwiftPm
             | Ecosystem::Zig => one_directory_each(&path)?,
-            Ecosystem::Apt | Ecosystem::Bazel => BTreeMap::new(),
+            Ecosystem::Apt | Ecosystem::Bazel | Ecosystem::Deno => BTreeMap::new(),
             Ecosystem::Cabal => cabal(&lock_json(&path)?)?,
             Ecosystem::Cargo => {
                 let locked = parsed(&path, cargo::packages)?;

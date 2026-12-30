@@ -4,7 +4,7 @@ load("//core:cells.bzl", "cell_setting")
 load("//core:platform.bzl", "PLATFORM_LABELS", "platform_transition")
 load("//core:platform_key.bzl", "except_on", "only_on")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
-load("//php/private:php.bzl", "descriptor_line", "ini_flags", "rf_prefixed")
+load("//php/private:php.bzl", "descriptor_line", "ini_lines", "rf_prefixed")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
 load(":repos.bzl", "COVERAGE_EXTENSIONS", "COVERAGE_LIBRARIES")
 
@@ -25,8 +25,7 @@ def coverage_descriptor(runner, autoload, pcov, php, ini, tokens, extensions = [
     lines = ["program=" + runner, "env=DX_RUNTIME_TOOL\tphp_coverage", "path=" + autoload, "path=" + pcov, "path=" + php, "arg=-n"]
     for extension in extensions:
         lines.extend(["arg=-d", descriptor_line(rf_prefixed("extension=", extension))])
-    for flag in ini_flags(ini):
-        lines.append("arg=" + flag)
+    lines.extend(ini_lines(ini))
     lines.append("arg=--")
     lines.extend([descriptor_line(token) for token in tokens])
     return "\n".join(lines) + "\n"

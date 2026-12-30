@@ -15,6 +15,7 @@ const cudaSuffix = "_cuda"
 var cudaKinds = map[string]rule.KindInfo{
 	CudaKind:       ccKinds[CudaKind],
 	CudaBinaryKind: ccKinds[CudaBinaryKind],
+	CudaBenchKind:  ccKinds[CudaBenchKind],
 }
 
 func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Reporter) language.GenerateResult {
@@ -27,7 +28,10 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 		IsMainFile:   IsCudaSource,
 		DirName:      DirTargetName,
 		NameSuffix:   cudaSuffix,
-		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
+		DefinesMain: func(content []byte) bool {
+			l := parsed.get(content)
+			return l.main || l.nvbenchmarks()
+		},
 		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
 		Mentions:     func(content []byte) []string { return parsed.get(content).systemPaths() },
 		MainRule:     CudaBinaryKind,
@@ -37,9 +41,13 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 			return r
 		},
 		Binaries: &common.BinarySpec{
+			AltKinds:  []string{CudaBenchKind},
 			Clashes:   func(name, libName string) bool { return name+cudaSuffix == libName },
 			Generated: func(attr string, _ build.Expr) bool { return attr == "gpu_archs" },
-			Make: func(r *rule.Rule, _ common.ExistingBinary, _ string, _ []byte, _ common.ParsedSource) error {
+			Make: func(r *rule.Rule, existing common.ExistingBinary, _ string, content []byte, _ common.ParsedSource) error {
+				if existing.Rule == nil && parsed.get(content).nvbenchmarks() {
+					r.SetKind(CudaBenchKind)
+				}
 				r.SetAttr("gpu_archs", archs)
 				return nil
 			},
@@ -54,7 +62,7 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 			continue
 		}
 		at := slices.IndexFunc(args.File.Rules, func(r *rule.Rule) bool {
-			return (r.Kind() == CudaBinaryKind || r.Kind() == "cuda_test") && r.Name()+cudaSuffix == lib.Name()
+			return (r.Kind() == CudaBinaryKind || r.Kind() == CudaBenchKind || r.Kind() == "cuda_test") && r.Name()+cudaSuffix == lib.Name()
 		})
 		if at >= 0 {
 			r := args.File.Rules[at]

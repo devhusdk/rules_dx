@@ -1,6 +1,6 @@
 # Principles
 
-These rules hold for every language, for dx, and for tests, CI and docs. They decide between designs that both work. `AGENTS.md` and the other design pages hold the detailed rules.
+These rules hold for every language, for dx, and for tests, CI and docs. They decide between designs that both work.
 
 ## Green main
 
@@ -14,6 +14,7 @@ These rules hold for every language, for dx, and for tests, CI and docs. They de
 - A local check or test with nothing changed takes seconds.
 - Speed never comes from a check that is dropped, skipped or moved to a nightly run.
 - A claim about speed, memory, disk or downloads comes with a measurement.
+- Skymeld stays off: a 16,136-target no-op on Windows takes 27 s either way.
 
 ## Everything runs once
 

@@ -17,6 +17,7 @@ rust_library(
         "src/cargo.rs",
         "src/composer.rs",
         "src/cpanfile_snapshot.rs",
+        "src/deno.rs",
         "src/dub.rs",
         "src/gemfile_lock.rs",
         "src/hub.rs",

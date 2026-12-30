@@ -344,6 +344,7 @@ pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), Depen
         | Ecosystem::Nuget
         | Ecosystem::Go
         | Ecosystem::Cpan
+        | Ecosystem::Deno
         | Ecosystem::Pub
         | Ecosystem::Julia
         | Ecosystem::Hex

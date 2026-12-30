@@ -19,6 +19,12 @@ const OUTPUTS_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
 
 const SHOWN_RANGES: usize = 8;
 
+const MIN_TEXT: usize = 8;
+
+const TEXT_BEFORE: usize = 160;
+
+const TEXT_AFTER: usize = 80;
+
 fn without_configuration(path: &str) -> &str {
     path.strip_prefix("bazel-out/")
         .and_then(|rest| rest.splitn(3, '/').nth(2))
@@ -69,11 +75,26 @@ impl Problem {
     }
 }
 
+fn text_at(bytes: &[u8], at: usize) -> Option<String> {
+    let printable = |byte: &&u8| matches!(byte, b' '..=b'~');
+    let (before, after) = bytes.split_at_checked(at)?;
+    let head = before
+        .iter()
+        .rev()
+        .take(TEXT_BEFORE)
+        .take_while(printable)
+        .count();
+    let tail = after.iter().take(TEXT_AFTER).take_while(printable).count();
+    let run = bytes.get(at - head..at + tail)?;
+    (run.len() >= MIN_TEXT).then(|| String::from_utf8_lossy(run).into_owned())
+}
+
 #[derive(Debug, Default)]
 struct Difference {
     bytes: usize,
     ranges: usize,
     shown: Vec<Range<usize>>,
+    texts: Option<[String; 2]>,
 }
 
 impl Difference {
@@ -93,6 +114,9 @@ impl Difference {
                 found.ranges += 1;
                 if found.ranges <= SHOWN_RANGES {
                     found.shown.push(at..at);
+                }
+                if found.texts.is_none() {
+                    found.texts = text_at(left, at).zip(text_at(right, at)).map(Into::into);
                 }
             }
             if found.ranges <= SHOWN_RANGES
@@ -174,8 +198,11 @@ fn places(left: &[u8], right: &[u8]) -> String {
     } else {
         format!(" and {hidden} more ranges")
     };
+    let texts = found.texts.map_or_else(String::new, |[first, second]| {
+        format!(", with the text {first:?} and {second:?}")
+    });
     format!(
-        "differs in {} bytes, at {}{more}{unread}",
+        "differs in {} bytes, at {}{more}{unread}{texts}",
         found.bytes,
         shown.join(", ")
     )
@@ -465,6 +492,11 @@ mod tests {
             ("abcdef", "abXYeZ", "differs in 3 bytes, at 2-3, 5"),
             ("abc", "abcde", "differs in 2 bytes, at 3-4"),
             ("Xbc", "a", "differs in 3 bytes, at 0-2"),
+            (
+                "\0ab\0in/first/a.o\0",
+                "\0aX\0in/second/a.o\0",
+                "differs in 12 bytes, at 2, 7-17, with the text \"in/first/a.o\" and \"in/second/a.o\"",
+            ),
         ] {
             assert_eq!(places(left.as_bytes(), right.as_bytes()), wanted);
         }
@@ -473,7 +505,7 @@ mod tests {
     #[test]
     fn a_file_with_many_differences_shows_the_first_ranges() {
         assert_eq!(
-            places("a.".repeat(500).as_bytes(), "b.".repeat(500).as_bytes()),
+            places("a\n".repeat(500).as_bytes(), "b\n".repeat(500).as_bytes()),
             "differs in 500 bytes, at 0, 2, 4, 6, 8, 10, 12, 14 and 492 more ranges"
         );
     }
@@ -483,9 +515,12 @@ mod tests {
         let left = archive(&[("a.o/", "same"), ("b.o/", "one 11")]);
         let mut right = archive(&[("a.o/", "same"), ("b.o/", "one 22")]);
         right[72 + 20] = b'7';
-        assert_eq!(
-            places(&left, &right),
-            "differs in 3 bytes, at 92 (before the data of b.o), 136-137 (from byte 4 of b.o)"
+        let found = places(&left, &right);
+        assert!(
+            found.starts_with(
+                "differs in 3 bytes, at 92 (before the data of b.o), 136-137 (from byte 4 of b.o)"
+            ),
+            "{found}"
         );
     }
 

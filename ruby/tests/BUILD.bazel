@@ -3,7 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//ruby:defs.bzl", "ruby_test")
 load("//ruby/private:gems.bzl", "native_gem_problems")
-load("//ruby/private:gems_repo.bzl", "executable_names", "gemfile_entry", "has_native_extension", "installed_gems", "locked_gem")
+load("//ruby/private:gems_repo.bzl", "executable_names", "extension_files", "gemfile_entry", "has_native_extension", "installed_gems", "locked_gem")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
@@ -400,6 +400,19 @@ starlark_test(
             has_native_extension("name: json\nextensions:\n- ext/json/ext/parser/extconf.rb\nextra_rdoc_files: []\n"),
             True,
         ),
+        expect_equal(
+            "the files of the extensions",
+            extension_files("name: two\nextensions:\n- ext/a/CMakeLists.txt\n- \"ext/b/Cargo.toml\"\nextra_rdoc_files: []\n"),
+            [
+                "CMakeLists.txt",
+                "Cargo.toml",
+            ],
+        ),
+        expect_equal(
+            "no files without an extension",
+            extension_files("name: plain\nextensions: []\nextra_rdoc_files: []\n"),
+            [],
+        ),
     ],
     mode = "load",
 )
@@ -462,6 +475,7 @@ test_suite(
     testonly = True,
     tests = [
         "//ruby/tests/fixtures/bench:sum_bench_default_size",
+        "//ruby/tests/fixtures/builder_gems:builder_gems_test",
         "//ruby/tests/fixtures/bundle_install:toolchain_path_test",
         "//ruby/tests/fixtures/load_path:area_output_test",
         "//ruby/tests/fixtures/load_path:area_spec",

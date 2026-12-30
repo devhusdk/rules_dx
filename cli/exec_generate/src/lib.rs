@@ -257,6 +257,22 @@ fn run_generate_request(
         .and_then(|body| recorded_run(&body))
         .filter(|run| run.host.iter().all(|input| host_inputs::holds(input)));
     let unchanged = recorded.is_some();
+    let committed_lock = if apply || unchanged {
+        None
+    } else {
+        match read_if_exists(&env.workspace.join(dx_process::root_lock::ROOT_LOCK)) {
+            Ok(found) => found,
+            Err(error) => {
+                return operational_output(
+                    request.common.output,
+                    env.out,
+                    env.err,
+                    ErrorCode::LockFailed,
+                    &format!("{} not read: {error}", dx_process::root_lock::ROOT_LOCK),
+                );
+            }
+        }
+    };
     let (mut wiring, unlocked, after, notices) = if let Some(run) = recorded {
         (
             replay_notes(env.err, run.before),
@@ -363,7 +379,13 @@ fn run_generate_request(
         run_targets(request, &mut env, &mut wiring);
     }
     if apply || !unchanged {
-        root_lock(request, &mut env, &mut wiring, at_root);
+        root_lock(
+            request,
+            &mut env,
+            &mut wiring,
+            at_root,
+            committed_lock.as_deref(),
+        );
     }
     let mut code = projected.exit_code(match gazelle {
         GazelleStatus::Failed(failed) => failed,

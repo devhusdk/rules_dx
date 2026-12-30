@@ -23,11 +23,11 @@ def _dependency_problems(facts):
     return problems + ["unknown row " + name for name in DEPENDENCIES if name not in languages]
 
 def _macro_problems(facts, macros, suffix):
-    languages = [row["name"] for row in facts["rows"] if row["section"] == "languages"]
+    listed = [row["name"] for row in facts["rows"] if row["section"] in ["languages", "formats"]]
     return [
         "bad macro " + name + ":" + macro
         for name, macro in macros.items()
-        if name not in languages or macro != name + suffix
+        if name not in listed or macro != name + suffix
     ]
 
 def _families_resolve(facts):
@@ -178,7 +178,7 @@ def support_matrix_facts_tests(name):
                     "cc_msvc": {"compiler": "msvc", "coverage": "", "driver": "msvc", "platform_probes": {"windows_arm64": "//cc/tests:identity_msvc_arm64_native"}, "probe": "//cc/tests:identity_msvc", "version": MSVC_CL_BUILD},
                 },
             ),
-            expect_equal("bench macros name a language row each", _macro_problems(facts, BENCH, "_bench"), []),
+            expect_equal("bench macros name a row each", _macro_problems(facts, BENCH, "_bench"), []),
             expect_equal("fuzz macros name a language row each", _macro_problems(facts, FUZZ, "_fuzz_test"), []),
             expect_true("rows are listed", len(facts["rows"]) > 0),
         ],

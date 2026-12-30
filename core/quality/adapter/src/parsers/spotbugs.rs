@@ -12,6 +12,8 @@ const UNKNOWN_TYPE: &str = "<bottom>";
 
 const GENERATED_COMPONENTS: [&str; 3] = ["bazel-out", "external", "jmh_generated"];
 
+const OTHER_LANGUAGE_EXTENSIONS: [&str; 3] = ["groovy", "kt", "scala"];
+
 fn file_name(path: &str) -> Option<&str> {
     Path::new(path).file_name()?.to_str()
 }
@@ -56,7 +58,7 @@ fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
     }
 }
 
-fn in_generated_source(result: &SarifResult, files: &[&str]) -> bool {
+fn outside_checked_source(result: &SarifResult, files: &[&str]) -> bool {
     let uris: Vec<&str> = result
         .locations
         .iter()
@@ -77,8 +79,12 @@ fn in_generated_source(result: &SarifResult, files: &[&str]) -> bool {
             let generated = spelled
                 .split('/')
                 .any(|part| GENERATED_COMPONENTS.contains(&part));
+            let other_language = Path::new(&spelled)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| OTHER_LANGUAGE_EXTENSIONS.contains(&extension));
             let name = spelled.rsplit('/').next().unwrap_or(&spelled);
-            generated && !files.iter().any(|file| file_name(file) == Some(name))
+            (generated || other_language) && !files.iter().any(|file| file_name(file) == Some(name))
         })
 }
 
@@ -138,7 +144,7 @@ pub fn parse_spotbugs(
         }
         if let Some(results) = run.results.as_mut() {
             let before = results.len();
-            results.retain(|result| !in_generated_source(result, files));
+            results.retain(|result| !outside_checked_source(result, files));
             if before > 0 && results.is_empty() {
                 code = Some(0i32);
             }
@@ -239,6 +245,15 @@ mod tests {
             "bazel-out/k8/bin/G.java",
         ] {
             let findings = parse_spotbugs(sarif_at(uri).as_bytes(), Some(0i32), &["/s/Dirty.java"])
+                .expect("parsed");
+            assert!(findings.is_empty(), "{uri}: {findings:?}");
+        }
+    }
+
+    #[test]
+    fn a_finding_in_a_class_of_another_language_in_the_same_jar_is_dropped() {
+        for uri in ["bench/Encoder.kt", "bench/Spec.scala", "bench/Script.groovy"] {
+            let findings = parse_spotbugs(sarif_at(uri).as_bytes(), Some(1i32), &["/s/Dirty.java"])
                 .expect("parsed");
             assert!(findings.is_empty(), "{uri}: {findings:?}");
         }

@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_binary")
-load("//core:platform_key.bzl", "except_on")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//apple:__subpackages__"])
@@ -9,7 +8,6 @@ cc_binary(
     name = "simulator_enter",
     srcs = ["simulator_enter.c"],
     linkshared = True,
-    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 module_srcs(name = "module_srcs")

@@ -10,6 +10,7 @@ load("//core/exec:defs.bzl", "exec_only")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")
 load("//swift:defs.bzl", "swift_library")
 
+# Why: needs Xcode's compilers and SDKs, which exist only on macOS.
 _MACOS_ARM64 = platform_constraints("macos_arm64")
 
 rust_static_library(

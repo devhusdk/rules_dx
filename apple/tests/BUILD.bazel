@@ -13,7 +13,6 @@ load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//cc:defs.bzl", "cc_objc_library")
 load("//core:failure_test.bzl", "failure_tests")
-load("//core:platform_key.bzl", "except_on")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
@@ -259,7 +258,6 @@ cell_failure_test(
     config = "simulator_no_xcode",
     expected_failure_substring = "no Xcode resolved for this build",
     target = ":swift_entry_app_library",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 apple_ios_app(
@@ -342,7 +340,6 @@ cell_failure_test(
     config = "simulator_no_xcode",
     expected_failure_substring = "no Xcode resolved for this build",
     target = ":simulator_app_library",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cell_failure_test(
@@ -449,7 +446,6 @@ rust_test(
     srcs = ["xcodebuild_watch_test.rs"],
     data = [":app_runner_tests_undeclared_runner"],
     env = {"DX_RUNNER_SCRIPT": "$(rootpath :app_runner_tests_undeclared_runner)"},
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
@@ -526,6 +522,7 @@ failure_tests(
         "export_simulator_test": (":export_simulator", "is not a device apple_ios_app"),
         "high_min_os_test": (":high_min_os", "apple_macos_app: min_os macos 99.0 is newer than the SDK"),
     },
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -843,7 +840,6 @@ cell_failure_test(
     config = "macos_no_xcode",
     expected_failure_substring = "no Xcode resolved for this build",
     target = ":stub_app_library",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cell_failure_test(
@@ -880,6 +876,7 @@ apple_macos_app(
 entry_warnings_test(
     name = "demo_entry_warnings_test",
     size = "small",
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
     target_under_test = ":demo_entry",
 )
@@ -888,6 +885,7 @@ cc_objc_library(
     name = "parts_lib",
     srcs = ["part.m"],
     hdrs = ["part.h"],
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -898,6 +896,7 @@ macos_framework(
     infoplists = ["helper_Info.plist"],
     minimum_os_version = "14.0",
     tags = ["manual"],
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
     deps = [":parts_lib"],
 )
@@ -908,6 +907,7 @@ macos_bundle(
     infoplists = ["extra_Info.plist"],
     minimum_os_version = "14.0",
     tags = ["manual"],
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
     deps = [":parts_lib"],
 )
@@ -924,6 +924,7 @@ apple_macos_app(
 build_test(
     name = "parts_build_test",
     size = "small",
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
     targets = [":parts"],
 )
@@ -950,6 +951,7 @@ apple_macos_sign(
 build_test(
     name = "demo_sign_build_test",
     size = "small",
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
     targets = [":demo_sign"],
 )
@@ -981,7 +983,6 @@ apple_rebuilt_identical_test(
         "cc",
         "rust",
     ],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     targets = ["//apple/private/tools/ops:fake"],
 )
 

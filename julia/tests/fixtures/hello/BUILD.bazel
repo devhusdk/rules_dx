@@ -69,6 +69,11 @@ julia_test(
     deps = [":Greet"],
 )
 
+julia_test(
+    name = "bounds_test",
+    srcs = ["bounds_test.jl"],
+)
+
 julia_coverage_test(
     name = "greet_test_coverage_test",
     source = "julia/tests/fixtures/hello/src/Greet.jl",

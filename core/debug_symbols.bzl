@@ -186,6 +186,7 @@ _debug_symbols = rule(
     fragments = ["cpp"],
 )
 
+# Why: debug symbol targets know only the ELF, Mach-O and PDB forms of these three systems.
 _SYSTEMS = [Label("@platforms//os:" + system) for system in ["linux", "macos", "windows"]]
 
 def dx_debug_symbols(name, kwargs, visibility = None):

@@ -2,6 +2,7 @@
 
 visibility("public")
 
+# Why: lists platforms as data and restricts no target.
 PLATFORM_CONSTRAINTS = {
     "android_aarch64": ["@platforms//os:android", "@platforms//cpu:aarch64"],
     "android_arm32": ["@platforms//os:android", "@platforms//cpu:armv7"],

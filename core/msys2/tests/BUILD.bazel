@@ -23,6 +23,7 @@ rust_test(
     srcs = ["bash_runfiles_test.rs"],
     data = ["//core/msys2:bash"],
     env = {"DX_MSYS2_BASH": "$(rlocationpath //core/msys2:bash)"},
+    # Why: MSYS2 ships Windows binaries only.
     target_compatible_with = ["@platforms//os:windows"],
     deps = ["//tools/testing:dx_testing"],
 )

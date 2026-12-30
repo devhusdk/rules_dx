@@ -5,6 +5,7 @@ load("//core:toolchain_flag.bzl", "toolchain_flag_rule")
 
 visibility(["//apple/...", "//cc/...", "//core/...", "//flutter/..."])
 
+# Why: lists platforms as data and restricts no target.
 EXEC_CONSTRAINTS = {
     "linux_arm64": ["@platforms//cpu:aarch64", "@platforms//os:linux"],
     "linux_x86_64": ["@platforms//cpu:x86_64", "@platforms//os:linux"],

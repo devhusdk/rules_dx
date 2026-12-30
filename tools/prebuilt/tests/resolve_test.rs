@@ -2,7 +2,7 @@
 mod tests {
     use dx_test_scratch::{tempdir, write_file};
     use dx_testing::CommandExt as _;
-    use std::process::{Command, Output};
+    use std::process::Output;
 
     const GH: &str = r#"printf '%s\n' "$@" > asked
 cat commit
@@ -33,13 +33,11 @@ cat commit
             write_file(dir.path(), path, text);
         }
         dx_testing::shell_script(&dir.path().join("bin/gh"), GH);
-        let done = Command::new("bash")
+        let bin = dir.path().join("bin");
+        dx_testing::shim_script(&bin.join("jq"), &dx_testing::env_file("DX_JQ"), "-b");
+        let done = dx_testing::script_command(&bin)
             .arg(dx_testing::env_file("DX_RESOLVE"))
             .current_dir(dir.path())
-            .env(
-                "PATH",
-                dx_testing::path_prepended([dir.path().join("bin").as_path()]),
-            )
             .env("BRANCH", branch)
             .env("GITHUB_OUTPUT", "output")
             .env("GITHUB_REF", reference)

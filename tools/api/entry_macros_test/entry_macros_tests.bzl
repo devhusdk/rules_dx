@@ -37,7 +37,7 @@ load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
 load("//java:grpc.bzl", "java_grpc_library")
 load("//java:proto.bzl", "java_proto_library")
-load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_extension", "javascript_fuzz_test", "javascript_library", "javascript_manifest", "javascript_next_app", "javascript_test", "javascript_vite_build", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
+load("//javascript:defs.bzl", "deno_library", "deno_test", "javascript_bench", "javascript_binary", "javascript_extension", "javascript_fuzz_test", "javascript_library", "javascript_manifest", "javascript_next_app", "javascript_test", "javascript_vite_build", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kotlin:proto.bzl", "kotlin_proto_library")
@@ -83,6 +83,7 @@ _DEPRECATION = "use b"
 
 _PUBLIC_SUFFIXES = ["", "_deploy.jar", "_ssr", "_test_app"]
 
+# Why: os:none keeps these analysis-only stubs from being built.
 _NEVER_BUILT = {
     "deprecation": _DEPRECATION,
     "tags": ["manual"],
@@ -147,6 +148,8 @@ ENTRY_MACROS = {
     "dart_fuzz_test": _takes(dart_fuzz_test, on = "_bin", main = "a.dart"),
     "dart_library": _takes(dart_library, srcs = ["lib/a.dart"]),
     "dart_test": _takes(dart_test, main = "a.dart"),
+    "deno_library": _refuses(deno_library, srcs = ["a.ts"]),
+    "deno_test": _refuses(deno_test, srcs = ["a.test.ts"]),
     "dockerfile_library": _wraps(dockerfile_library, srcs = [":Dockerfile"], deps = [":b"]),
     "elixir_app": _takes(elixir_app, srcs = ["lib/a.ex"]),
     "elixir_bench": _takes(elixir_bench, srcs = ["a.exs"]),

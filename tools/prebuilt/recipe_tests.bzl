@@ -179,6 +179,7 @@ def recipe_config_tests(name, tools, recipes, shared):
     _no_xcode_test(
         name = name + "_no_xcode",
         size = "small",
+        # Why: Xcode actions exist on macOS only.
         target_compatible_with = ["@platforms//os:macos"],
         target_under_test = ":" + name + "_xcode_actions",
     )

@@ -13,6 +13,11 @@ package(
     default_visibility = ["//visibility:private"],
 )
 
+exports_files(
+    ["ext/cargo_probe/Cargo.lock"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
 rb_gem_build(
     name = "cargo_probe-1.0.0",
     data = [

@@ -3,7 +3,7 @@ mod tests {
     use dx_test_scratch::TempDir;
     use dx_testing::CommandExt as _;
     use std::path::Path;
-    use std::process::{Command, Output};
+    use std::process::Output;
 
     struct Harness {
         scratch: TempDir,
@@ -36,14 +36,9 @@ mod tests {
         }
 
         fn run(&self, script: &str, env: &[(&str, &str)]) -> Output {
-            Command::new("bash")
+            dx_testing::script_command(&self.work().join("bin"))
                 .arg(dx_testing::env_file(script))
                 .current_dir(self.work())
-                .env_clear()
-                .env(
-                    "PATH",
-                    format!("{}:/usr/bin:/bin", self.work().join("bin").display()),
-                )
                 .env("RUNNER_TEMP", self.work())
                 .env("GITHUB_OUTPUT", self.work().join("output"))
                 .env("GITHUB_STEP_SUMMARY", self.work().join("summary"))
@@ -164,14 +159,8 @@ mod tests {
             dx_test_scratch::write_file(harness.work(), &format!("tree/{entry}"), "");
         }
         dx_test_scratch::write_file(harness.work(), "root/keep", "");
-        let packed = Command::new("tar")
-            .args([
-                "-czf",
-                "root/dx-mbake-linux-x86_64.tar.gz",
-                "-C",
-                "tree",
-                ".",
-            ])
+        let packed = dx_testing::script_command(&harness.work().join("bin"))
+            .args(["-c", "tar -czf root/dx-mbake-linux-x86_64.tar.gz -C tree ."])
             .current_dir(harness.work())
             .run_output()
             .expect("run tar");

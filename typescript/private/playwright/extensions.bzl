@@ -1,6 +1,7 @@
 """Module extension for typescript/private/playwright."""
 
 load("//core:repo.bzl", "hub_repo")
+load("//javascript/private:browser.bzl", "CLOSURE_DIR")
 load(":archives.bzl", "chromium_repo")
 load(":closure.bzl", "chromium_closure")
 load(":lock.bzl", "download_urls", "headless_shell", "locked_playwright", "supported_rejection")
@@ -49,6 +50,7 @@ def _playwright_impl(module_ctx):
     for platform in platforms:
         cell = chosen["cells"][platform]
         chromium_repo(
+            closure = CLOSURE_DIR,
             name = repository_name(platform),
             packages = json.encode(chromium_closure(platform)),
             revision = chosen["revision"],

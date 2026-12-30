@@ -24,7 +24,7 @@ func namesAnOS(value string) bool {
 	case strings.HasPrefix(value, "@platforms//"):
 		return pkg == "os" || name == "incompatible"
 	case pkg == "core/env":
-		return true
+		return !strings.HasPrefix(name, "__")
 	}
 	return false
 }
@@ -152,6 +152,7 @@ func TestUnexplained(t *testing.T) {
 		{"label", `x(target_compatible_with = ["@platforms//os:linux"])`, []int{1}},
 		{"incompatible", `x(target_compatible_with = select({"//a:b": [], "//conditions:default": ["@platforms//:incompatible"]}))`, []int{1}},
 		{"env", `x(target_compatible_with = only_on(["//core/env:linux_x86_64"]))`, []int{1}},
+		{"visibility", `_VIS = ["//core/env:__subpackages__", "//core/env:__pkg__"]`, nil},
 		{"helper", `x(target_compatible_with = platform_constraints("linux_x86_64"))`, []int{1}},
 		{"toolchain", `toolchain(target_compatible_with = platform_constraints("linux_x86_64"))`, nil},
 		{"native toolchain", `native.toolchain(target_compatible_with = ["@platforms//os:linux"])`, nil},

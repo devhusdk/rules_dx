@@ -86,6 +86,7 @@ host_build_test(
 rust_test(
     name = "spawn_signal_test",
     srcs = ["tests/spawn_signal.rs"],
+    # Why: the test sends POSIX signals, which Windows does not have.
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":dx_os_sys",

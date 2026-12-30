@@ -100,6 +100,7 @@ def _option_holders():
     dx_wrap(name = "x", upstream_rule = record, forward_rule = record, srcs = [], outputs = {"docs": record}, docs_package = "p")
     return sorted([name for name, attrs in declared.items() if attrs.get("docs_package") == "p"])
 
+# Why: lists platforms as data and restricts no target.
 _LIBRARY_CASES = [
     ("copy the tags of their owner", {"tags": ["gpu", "no-remote"]}, _want(tags = ["gpu", "no-remote"])),
     ("say that the user made the owner manual", {"tags": ["manual"]}, _want(tags = ["dx-manual-owner"])),

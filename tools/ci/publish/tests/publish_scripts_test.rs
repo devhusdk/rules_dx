@@ -4,7 +4,7 @@ mod tests {
     use dx_testing::CommandExt as _;
     use std::ffi::OsStr;
     use std::path::Path;
-    use std::process::{Command, Output};
+    use std::process::Output;
 
     const RECORD: &str = "for word in \"${0##*/}\" \"$@\"; do printf '%s ' \"$word\"; done >> \"$DX_CALLS\"\necho >> \"$DX_CALLS\"\n";
     const BUNDLE: &str = "dx-sha256sums.txt.sigstore.json";
@@ -16,9 +16,15 @@ mod tests {
 
     impl Harness {
         fn new(name: &str) -> Self {
-            Self {
+            let harness = Self {
                 scratch: dx_test_scratch::tempdir(name),
-            }
+            };
+            dx_testing::shim_script(
+                &harness.work().join("bin/jq"),
+                &dx_testing::env_file("DX_JQ"),
+                "-b",
+            );
+            harness
         }
 
         fn with(self, tool: &str, answers: &str) -> Self {
@@ -54,15 +60,10 @@ mod tests {
         ) -> Output {
             let work = self.work();
             let script = script.as_ref();
-            Command::new("bash")
+            dx_testing::script_command(&work.join("bin"))
                 .arg(script)
                 .args(args)
                 .current_dir(work)
-                .env_clear()
-                .env(
-                    "PATH",
-                    format!("{}:/usr/bin:/bin", work.join("bin").display()),
-                )
                 .env("CANDIDATE_COMMIT", "abc")
                 .env("DX_CALLS", work.join("calls"))
                 .env("GITHUB_ENV", work.join("env"))
@@ -1003,15 +1004,12 @@ mod tests {
     }
 
     fn platforms(name: &str) -> Harness {
-        let harness = Harness::new(name)
+        Harness::new(name)
             .file(
                 "platforms/platforms.json",
                 r#"{"platforms":{"linux_x86_64":{"host":true},"wasm32":{},"macos_arm64":{"host":true},"macos_x86_64":{"host":true,"unreleased":"off"},"windows_x86_64":{"host":true}}}"#,
             )
-            .file("bin/keep", "");
-        std::os::unix::fs::symlink(dx_testing::env_file("DX_JQ"), harness.work().join("bin/jq"))
-            .expect("link jq");
-        harness
+            .file("bin/keep", "")
     }
 
     #[test]

@@ -58,6 +58,7 @@ def _checks():
             toolchain = "@a//:t",
             toolchain_type = "//t:type",
             exec_compatible_with = ["@platforms//os:macos", "@platforms//cpu:arm64"],
+            # Why: expected toolchain() text, which restricts no target.
             target_compatible_with = ["@@platforms//cpu:arm", "@platforms//os:linux"],
         ), """toolchain(
     name = "a",

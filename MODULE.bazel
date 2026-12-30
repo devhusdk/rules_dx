@@ -1175,6 +1175,8 @@ register_toolchains("//core/exec:all")
 
 register_toolchains("//config/toolchains:all")
 
+register_toolchains("//swift/private/platforms:all")
+
 dev_cc = use_extension("//cc:extensions.bzl", "cc", dev_dependency = True)
 use_repo(dev_cc, "dx_gcc_linux_x86_64_16_2_0")
 

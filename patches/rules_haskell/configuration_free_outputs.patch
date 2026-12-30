@@ -44,10 +44,14 @@ Why: The interface files, the package cache and the linked binary do not name th
  def link_binary(
          hs,
          cc,
-@@ -233,6 +242,17 @@
+@@ -233,6 +242,21 @@
          args.add("-optl@{}".format(extra_ldflags_file.path))
          input_files.append(extra_ldflags_file)
  
++    if hs.toolchain.is_windows:
++        # GHC generates a manifest whose assembly name is the path of the output, which names the output directory of the configuration.
++        args.add("-fno-gen-manifest")
++
 +    if not hs.toolchain.is_darwin and not hs.toolchain.is_windows and _links_with_lld(cc.linker_flags, hs.toolchain.ghcopts + compiler_flags):
 +        # GHC stores the paths of the object files in this section for `ghc --make`, which Bazel does not use.
 +        # The paths name the output directory of the configuration. Only LLD knows OVERWRITE_SECTIONS.

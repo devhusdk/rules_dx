@@ -270,8 +270,8 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 
 - Each source with a `main` gets a `cc_binary` or `qt_cc_binary` named after the file (`<file>_bin` if the library has the name). `.cu` files get `cuda_binary` with your `dx_cuda_gpu_archs`.
 - `*_test` sources get a `cc_test`; `test_*` ones need a `main` or GoogleTest, Catch2 or doctest. `QTEST_MAIN` gets `qt_cc_test`, and `Q_OBJECT` sources with their own `.moc` go in `moc_srcs`. See [C and C++ tests](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#tests).
-- Each folder gets a library; circles collapse into the source root. Quoted includes give dependencies; for angle brackets see [Headers under `include/`](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#headers-under-include).
-- `<capnp/...>` and `<kj/...>` use the schema runtime (`@rules_dx//capnproto:capnp`). Local `.inc` files go to `textual_hdrs`. Android headers and JNI entry points set `target_compatible_with`, `linkopts` or `alwayslink`.
+- Each folder gets a library; circles collapse into the source root. Quoted includes give dependencies. One under `#if` that nothing provides is skipped. Folders that include each other as `folder/header.h` get their parent as include root. For angle brackets see [Headers under `include/`](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#headers-under-include).
+- `<capnp/...>` and `<kj/...>` use the schema runtime (`@rules_dx//capnproto:capnp`). Local `.inc` files go to `textual_hdrs`. Android headers (outside `#if`) and JNI entry points set `target_compatible_with`, `linkopts` or `alwayslink`.
 
 ### C# and F#
 

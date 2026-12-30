@@ -15,7 +15,7 @@ use std::fs;
 use std::panic;
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v15";
+const FORMAT: &str = "dx-source-stamp-v1";
 
 const LOCAL_REPO_RULES: [&str; 2] = ["local_repository", "new_local_repository"];
 

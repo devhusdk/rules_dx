@@ -1,4 +1,4 @@
-"""The rules_dx files an analysis-only nested consumer reads, and empty placeholders for the rest."""
+"""The rules_dx files an analysis-only nested consumer reads, and placeholders for the rest."""
 
 visibility(["//tools/testing/consumer"])
 
@@ -23,7 +23,7 @@ ANALYSIS_EXTENSIONS = [
 
 def _analysis_srcs_impl(ctx):
     placeholder = ctx.actions.declare_file(ctx.label.name + ".placeholder")
-    ctx.actions.write(placeholder, "")
+    ctx.actions.write(placeholder, "analysis_srcs of rules_dx dropped this file\n")
     kept = []
     placeholders = {}
     for file in ctx.files.srcs:
@@ -41,7 +41,7 @@ def _analysis_srcs_impl(ctx):
 
 analysis_srcs = rule(
     implementation = _analysis_srcs_impl,
-    doc = "The analysis inputs of `srcs`, with an empty placeholder at the path of every other file.",
+    doc = "The analysis inputs of `srcs`, with a placeholder at the path of every other file.",
     attrs = {
         "srcs": attr.label_list(
             allow_files = True,

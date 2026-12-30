@@ -131,9 +131,11 @@ ruby_test(
     deps = ["@gems//minitest"],
 )
 
+# Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
 platform_transition_filegroup(
     name = "arm64_gems",
     srcs = [":installed_gems"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     target_platform = "//platforms:linux_arm64",
 )
 

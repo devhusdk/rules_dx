@@ -46,10 +46,11 @@ filegroup(
     }),
 )
 
-# Why: Swift's static libstdc++ reads __libc_single_threaded, which glibc has from 2.32, and Rust and C++ link against an older one.
+# Why: only a Linux link needs it. Swift's static libstdc++ reads __libc_single_threaded, which glibc has from 2.32, and Rust and C++ link against an older one.
 cc_library(
     name = "libc_single_threaded",
     srcs = ["libc_single_threaded.S"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_library(

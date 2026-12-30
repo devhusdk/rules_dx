@@ -9,7 +9,7 @@ require "zlib"
 
 settings = {settings}
 root = __FILE__.delete_suffix(settings.fetch("path"))
-home = File.join(root, "dx_cargo")
+home = File.join(root, "dx_cargo_#{Digest::SHA256.hexdigest(ENV.fetch("BUNDLE_PATH"))[0, 8]}")
 
 unless ENV["DX_CARGO_HOME"] == home
   FileUtils.rm_rf(home)

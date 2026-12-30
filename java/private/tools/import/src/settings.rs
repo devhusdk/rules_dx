@@ -109,6 +109,7 @@ fn below(name: &str, kinds: &[&str], value: AttributeValue) -> Attribute {
         name: name.to_owned(),
         on: Rules::Below(kinds.iter().map(|&kind| kind.to_owned()).collect()),
         value,
+        is_file: false,
     }
 }
 

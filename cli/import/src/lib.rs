@@ -29,6 +29,8 @@ pub struct Attribute {
     pub name: String,
     pub on: Rules,
     pub value: AttributeValue,
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub is_file: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

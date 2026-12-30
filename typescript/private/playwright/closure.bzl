@@ -1,11 +1,10 @@
-"""Ubuntu 22.04 library closure the Chromium headless shell loads on Linux."""
+"""Ubuntu 22.04 library closures the Playwright browsers load on Linux."""
 
 load("//core:jammy_runtime.bzl", "jammy_packages")
 
 visibility(["//..."])
 
-_PACKAGES = [
-    "gcc-12-base",
+_SHARED = [
     "libasound2",
     "libatk-bridge2.0-0",
     "libatk1.0-0",
@@ -14,10 +13,8 @@ _PACKAGES = [
     "libbsd0",
     "libcap2",
     "libdbus-1-3",
-    "libdrm2",
     "libexpat1",
     "libffi8",
-    "libgbm1",
     "libgcc-s1",
     "libgcrypt20",
     "libglib2.0-0",
@@ -26,18 +23,12 @@ _PACKAGES = [
     "liblzma5",
     "libmd0",
     "libmount1",
-    "libnspr4",
-    "libnss3",
     "libpcre2-8-0",
     "libpcre3",
     "libselinux1",
-    "libsqlite3-0",
     "libsystemd0",
-    "libudev1",
-    "libwayland-server0",
     "libx11-6",
     "libxau6",
-    "libxcb-randr0",
     "libxcb1",
     "libxcomposite1",
     "libxdamage1",
@@ -52,6 +43,57 @@ _PACKAGES = [
     "zlib1g",
 ]
 
-def chromium_closure(platform):
-    """Returns the .deb packages of one platform's Chromium closure, none outside Linux."""
-    return jammy_packages(platform, _PACKAGES if platform.startswith("linux_") else [])
+_CHROMIUM_ONLY = [
+    "gcc-12-base",
+    "libdrm2",
+    "libgbm1",
+    "libnspr4",
+    "libnss3",
+    "libsqlite3-0",
+    "libudev1",
+    "libwayland-server0",
+    "libxcb-randr0",
+]
+
+_FIREFOX_ONLY = [
+    "libbrotli1",
+    "libcairo-gobject2",
+    "libcairo2",
+    "libdatrie1",
+    "libdbus-glib-1-2",
+    "libepoxy0",
+    "libfontconfig1",
+    "libfreetype6",
+    "libfribidi0",
+    "libgdk-pixbuf-2.0-0",
+    "libgraphite2-3",
+    "libgtk-3-0",
+    "libharfbuzz0b",
+    "libjpeg-turbo8",
+    "libpango-1.0-0",
+    "libpangocairo-1.0-0",
+    "libpangoft2-1.0-0",
+    "libpixman-1-0",
+    "libpng16-16",
+    "libstdc++6",
+    "libthai0",
+    "libuuid1",
+    "libwayland-client0",
+    "libwayland-cursor0",
+    "libwayland-egl1",
+    "libx11-xcb1",
+    "libxcb-render0",
+    "libxcb-shm0",
+    "libxcursor1",
+    "libxinerama1",
+    "libxtst6",
+]
+
+_PACKAGES = {
+    "chromium": _SHARED + _CHROMIUM_ONLY,
+    "firefox": _SHARED + _FIREFOX_ONLY,
+}
+
+def browser_closure(engine, platform):
+    """Returns the .deb packages of one browser's closure on one platform, none outside Linux."""
+    return jammy_packages(platform, _PACKAGES[engine] if platform.startswith("linux_") else [])

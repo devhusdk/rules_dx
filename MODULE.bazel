@@ -228,6 +228,7 @@ single_version_override(
         "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
+        "//patches/llvm:libfuzzer_terminate_process.patch",
     ],
     version = "0.8.28",
 )
@@ -1942,6 +1943,7 @@ dx_pins.archive(
         "//patches:rules_zig/test_root_zigopts.patch",
         "//patches:rules_zig/module_as_test_root.patch",
         "//patches:rules_zig/csrcs_headers.patch",
+        "//patches:rules_zig/pe_reproducible.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",
@@ -2273,6 +2275,7 @@ dx_pins.archive(
         "//patches:rules_fortran/toolchain_type_alias.patch",
         "//patches:rules_fortran/deterministic_paths.patch",
         "//patches:rules_fortran/legacy_extensions.patch",
+        "//patches:rules_fortran/bitcode_compiler.patch",
     ],
     pins = "//fortran:pins.json",
     starlark = "BUILD.bazel",

@@ -120,6 +120,11 @@ filegroup(
     srcs = [":bin", ":libdir"],
 )
 
+filegroup(
+    name = "ghc_libraries",
+    srcs = [],
+)
+
 cc_library(
     name = "gmp",
 )
@@ -297,6 +302,11 @@ filegroup(
     srcs = [":{tools}", ":libdir"],
 )
 
+filegroup(
+    name = "ghc_libraries{suffix}",
+    srcs = glob({library_globs}, allow_empty = True),
+)
+
 {gmp}
 
 filegroup(
@@ -328,7 +338,7 @@ def profiling_aliases(repo):
     """Returns the aliases that take the toolchain, the compiler and its files from one repository, which is `repo` in `dbg`."""
     return _DBG_SETTING + "".join([
         _PROFILING_ALIAS.format(name = name, repo = repo, suffix = _WITHOUT_PROFILING)
-        for name in ["ghc_exe", "ghc_files", "toolchain-impl"]
+        for name in ["ghc_exe", "ghc_files", "ghc_libraries", "toolchain-impl"]
     ])
 
 _MUSL_LOADS = """load("@rules_dx//haskell/private/toolchain:musl.bzl", "musl_tools")
@@ -766,6 +776,7 @@ def _ghc_repo_impl(rctx):
         ),
         libdir_directories = "\n    libdir_directories = {},".format(repr(libdir_directories)) if _lists_directories(host) else "",
         libdir_globs = repr([directory + "/**" for directory in libdir_directories]),
+        library_globs = repr([directory + "/**/" + pattern for directory in libdir_directories for pattern in ["*.so", "*.so.*", "*.dylib", "*.dll"]]),
         libraries = imports.build,
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
         ghc_flags = ghc_flag_attrs(cell, _ghcversion_file(rctx, library_dir)),

@@ -25,6 +25,7 @@ javascript_framework_types(
     packages = [
         "typescript",
         "vue",
+        "vue-router",
     ],
 )
 
@@ -33,7 +34,10 @@ typescript_config(
     src = "tsconfig.json",
     generated_types = ":framework_types",
     visibility = ["//visibility:public"],
-    deps = [":node_modules/nuxt"],
+    deps = [
+        ":node_modules/nuxt",
+        ":node_modules/vue-router",
+    ],
 )
 
 typescript_config(
@@ -41,7 +45,10 @@ typescript_config(
     src = "framework_types.server.tsconfig.json",
     generated_types = ":framework_types_server",
     visibility = ["//visibility:public"],
-    deps = [":node_modules/nuxt"],
+    deps = [
+        ":node_modules/nuxt",
+        ":node_modules/vue-router",
+    ],
 )
 
 typescript_library(

@@ -1,6 +1,7 @@
 extern crate alloc;
 
 pub mod git;
+pub mod host_inputs;
 mod source_stamp;
 mod workspace_walk;
 

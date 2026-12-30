@@ -294,14 +294,14 @@ def _checks():
         expect_equal(
             "a dbg build takes the toolchain, the compiler and its files from the profiling repository",
             {name: call.kwargs["actual"].args[0][":dbg"] for name, call in build_targets(profiling_aliases("p")).items() if call.kind == "alias"},
-            {name: "@p//:" + name for name in ["ghc_exe", "ghc_files", "toolchain-impl"]},
+            {name: "@p//:" + name for name in ["ghc_exe", "ghc_files", "ghc_libraries", "toolchain-impl"]},
         ),
         expect_equal("a windows stub declares the mingw cc toolchain", windows_stub["cc-compiler-mingw64"].kind, "cc_toolchain"),
         expect_equal("a stub carries no incompatible targets", [value for value in build_strings(stub_build(CELLS["windows_x86_64"], CELLS["windows_x86_64"], False, GHC_VERSION)) if "incompatible" in value], []),
         expect_equal(
             "a platform without a cell gets the incompatible stub",
-            {name: hub[name].kwargs["actual"].args[0]["//conditions:default"] for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]},
-            {name: ":unavailable" for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]},
+            {name: hub[name].kwargs["actual"].args[0]["//conditions:default"] for name in ["cabal", "ghc_exe", "ghc_files", "ghc_libraries", "gmp", "licenses"]},
+            {name: ":unavailable" for name in ["cabal", "ghc_exe", "ghc_files", "ghc_libraries", "gmp", "licenses"]},
         ),
         expect_equal("the unavailable stub is incompatible everywhere", hub["unavailable"].kwargs["target_compatible_with"], unsupported("haskell")),
         expect_equal(
@@ -450,7 +450,7 @@ def _checks():
         ),
         expect_equal("a sublibrary depends on its siblings", happy["happy-lib-lib-frontend"].kwargs["deps"], ["@hub_base//:base", ":happy-lib-lib-grammar"]),
         expect_equal("the main library depends on its sublibraries", happy["happy-lib"].kwargs["deps"], ["@hub_base//:base", ":happy-lib-lib-frontend", ":happy-lib-lib-tabular"]),
-        expect_equal("executables see every library of the package", happy["happy-lib-exe-happy"].kwargs["deps"], ["@hub_base//:base", ":happy-lib", ":happy-lib-lib-frontend", ":happy-lib-lib-grammar", ":happy-lib-lib-tabular"]),
+        expect_equal("executables see every library of the package and the GMP they link", happy["happy-lib-exe-happy"].kwargs["deps"], ["@hub_base//:base", "@dx_haskell_toolchains//lib:gmp", ":happy-lib", ":happy-lib-lib-frontend", ":happy-lib-lib-grammar", ":happy-lib-lib-tabular"]),
         expect_equal("a package keeps the optimization of cabal", build["cabalopts"], ["--ghc-option=-fobject-determinism"]),
         expect_equal("an unoptimized package compiles its library and executables with -O0 in fastbuild only", [unoptimized[name].kwargs["cabalopts"].args for name in ["lib", "lib-exe-tool"]], [[
             ["--ghc-option=-fobject-determinism"],

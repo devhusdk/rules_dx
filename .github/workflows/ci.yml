@@ -161,9 +161,14 @@ jobs:
       - name: llvm repo
         if: always()
         run: |
-          base="$(cygpath -u "$(bazel info output_base)")"
-          for r in "$base"/external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-windows-*; do
-            echo "== $r"; ls -ld "$r" || true; ls "$r" || true; ls -l "$r/bin" | head -8 || true
-            du -shL "$r/bin" || true
-            fsutil hardlink list "$(cygpath -w "$r/bin/clang.exe")" | wc -l || true
-          done
+          arch=amd64
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then arch=arm64; fi
+          repo="llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-windows-$arch"
+          flags=(--output_base=C:/hl --nowindows_enable_symlinks --noexperimental_remote_repo_contents_cache)
+          bazel "${flags[@]}" fetch --repo_contents_cache= "--repo=@@$repo"
+          bin="C:/hl/external/$repo/bin"
+          echo "exe files: $(ls "$bin"/*.exe | wc -l)"
+          echo "names linked to llvm.exe: $(MSYS2_ARG_CONV_EXCL='*' fsutil hardlink list "$(cygpath -w "$bin/llvm.exe")" | wc -l)"
+          "$bin/clang.exe" --version
+          "$bin/llvm-ar.exe" --version
+          "$bin/lld-link.exe" --version

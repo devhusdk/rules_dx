@@ -24,9 +24,6 @@ common --incompatible_disable_starlark_host_transitions
 # Give a config_setting without a visibility attribute the package's default visibility, not public.
 common --incompatible_config_setting_private_default_visibility
 
-# Apply testonly to output files through the rule that generates them, as visibility already does.
-common --incompatible_check_testonly_for_output_files
-
 # Fail when a source directory in an external repository crosses into a sub-package, as in the main repository.
 common --incompatible_check_external_repo_source_dir_package_boundary
 
@@ -47,9 +44,6 @@ coverage --test_env=GENERATE_LLVM_LCOV=1
 
 # List the shared libraries a C++ test or binary loads, so LLVM coverage counts their lines too.
 coverage --generate_llvm_lcov
-
-# Merge the coverage of every test into one lcov report.
-coverage --combined_report=lcov
 
 # Skip tests tagged no-coverage during coverage runs.
 coverage --test_tag_filters=-no-coverage
@@ -111,14 +105,20 @@ common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32
 # On Windows, give tests a runfiles directory instead of only a manifest.
 build:windows --enable_runfiles
 
-# On Windows, build host tools on the MSVC-ABI host.
-common:windows --host_platform=@rules_dx//tools/platforms:windows_msvc_host
+# On Windows, make the host the rules_dx platform of this host, which uses the MSVC ABI, so host and per-platform builds of a target share one configuration.
+common:windows --host_platform=@rules_dx//tools/platforms:host_platform
 
 # On Windows, prefer the MSVC-ABI host for actions, keep the plain host as a fallback and run MinGW tests on the MinGW host.
 common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host,@rules_dx//tools/platforms:windows_mingw_host
 
-# On Windows, name the MSVC-ABI host output directory wx.
-common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx
+# On Windows, name the MSVC-ABI execution output directory wh.
+common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wh
+
+# On Windows, name the windows_x86_64 output directory wx.
+common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_x86_64=wx
+
+# On Windows, name the windows_arm64 output directory wa.
+common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_arm64=wa
 
 # On macOS, give actions only the system directories, so a Homebrew program in /usr/local/bin cannot change a result.
 common:macos --action_env=PATH=/bin:/usr/bin
@@ -217,9 +217,6 @@ common --noexperimental_use_platforms_in_output_dir_legacy_heuristic
 
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression
-
-# Give up on a remote cache call after 60 seconds.
-common --remote_timeout=60s
 
 # Retry a failed remote cache call twice.
 common --remote_retries=2
@@ -390,6 +387,8 @@ build --@rules_dx//config:toolchain_linker_wrapper=@rules_dx//rust:toolchain_lin
 build --@rules_dx//config:msvc_librarian=@rules_dx//rust:msvc_librarian
 build --@rules_dx//config:transitive_srcs_in_inputs=true
 build --@rules_dx//config:cc_common_supports_path_mapping=true
+build:linux --@rules_dx//config:use_default_shell_env=true
+build:macos --@rules_dx//config:use_default_shell_env=true
 
 # The zig setup flags.
 common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache

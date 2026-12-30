@@ -45,6 +45,8 @@ pub struct Repo {
     #[serde(default)]
     pub expect_findings: Option<ExpectFindings>,
     #[serde(default)]
+    pub unmasked_findings: Vec<UnmaskedFinding>,
+    #[serde(default)]
     pub user_steps: Vec<UserStep>,
     #[serde(default)]
     pub user_moves: Vec<UserMove>,
@@ -65,6 +67,24 @@ impl ExpectFindings {
     fn text(&self) -> String {
         let tools: Vec<&str> = self.tools.iter().map(String::as_str).collect();
         format!("{}: {}", tools.join(", "), self.reason)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnmaskedFinding {
+    pub path: String,
+    pub tool: String,
+    pub reason: String,
+}
+
+impl UnmaskedFinding {
+    fn text(&self) -> String {
+        format!("{} {}: {}", self.path, self.tool, self.reason)
+    }
+
+    fn matches(&self, event: &Event) -> bool {
+        event.path.as_ref() == Some(&self.path) && event.tool.as_ref() == Some(&self.tool)
     }
 }
 
@@ -188,6 +208,8 @@ pub struct RepoResult {
     pub expect_failed_builds: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expect_findings: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unmasked_findings: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_failing_step: Option<Step>,
     pub steps: Vec<StepResult>,
@@ -346,6 +368,7 @@ struct Judge<'run> {
     own: BTreeSet<String>,
     known: BTreeSet<Finding>,
     expected: Option<&'run ExpectFindings>,
+    unmasked: &'run [UnmaskedFinding],
     builds: &'run [FailedBuild],
 }
 
@@ -436,6 +459,7 @@ pub fn parse_list(text: &str) -> Result<Vec<Repo>, String> {
             .map(|expected| &expected.reason)
             .chain(repo.expect_failed_tests.iter().map(|test| &test.reason))
             .chain(repo.expect_failed_builds.iter().map(|build| &build.reason))
+            .chain(repo.unmasked_findings.iter().map(|entry| &entry.reason))
             .chain(repo.user_steps.iter().map(|step| &step.reason))
             .chain(repo.user_moves.iter().map(|step| &step.reason))
             .chain(&repo.allow_warnings)
@@ -561,7 +585,15 @@ fn outcome(repo: &RepoResult) -> String {
             .expect_failed_builds
             .iter()
             .map(|build| format!("an expected build failure: {}", cell(build)));
-        let expected: Vec<String> = findings.chain(builds).chain(tests).collect();
+        let unmasked = repo
+            .unmasked_findings
+            .iter()
+            .map(|finding| format!("an unmasked finding: {}", cell(finding)));
+        let expected: Vec<String> = findings
+            .chain(unmasked)
+            .chain(builds)
+            .chain(tests)
+            .collect();
         if expected.is_empty() {
             return "passes".to_owned();
         }
@@ -716,6 +748,7 @@ impl Runner {
             own,
             known,
             expected,
+            unmasked: &repo.unmasked_findings,
             builds: &repo.expect_failed_builds,
         });
         let build = if repo.expect_failed_builds.is_empty() {
@@ -1096,6 +1129,7 @@ impl Runner {
             own,
             known,
             expected,
+            unmasked,
             ..
         }) = rule
         else {
@@ -1120,7 +1154,9 @@ impl Runner {
                     || !status.success(),
                     |path| {
                         !own.contains(path)
-                            || !(unchanged.contains(path) || known.contains(&event.finding()))
+                            || !(unchanged.contains(path)
+                                || known.contains(&event.finding())
+                                || unmasked.iter().any(|entry| entry.matches(event)))
                     },
                 )
             });
@@ -1129,6 +1165,18 @@ impl Runner {
             return Ok(Some(format!(
                 "a finding is not from the repository's own text ({path}): {}",
                 finding.text()
+            )));
+        }
+        let stale = unmasked.iter().find(|entry| {
+            unchanged.contains(&entry.path)
+                || !events
+                    .iter()
+                    .any(|event| event.name == "diagnostic" && entry.matches(event))
+        });
+        if let Some(entry) = stale {
+            return Ok(Some(format!(
+                "no rewrite unmasked this finding; remove it from unmasked_findings ({} {})",
+                entry.path, entry.tool
             )));
         }
         let unnamed = expected.and_then(|expected| {
@@ -1245,6 +1293,11 @@ fn repo_result(
             .map(FailedBuild::text)
             .collect(),
         expect_findings: repo.expect_findings.as_ref().map(ExpectFindings::text),
+        unmasked_findings: repo
+            .unmasked_findings
+            .iter()
+            .map(UnmaskedFinding::text)
+            .collect(),
         first_failing_step: steps.iter().find(|step| !step.passed).map(|step| step.step),
         steps,
         fetched,

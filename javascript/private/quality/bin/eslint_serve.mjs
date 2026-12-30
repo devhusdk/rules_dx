@@ -1,4 +1,4 @@
-import { createRequire } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import { totalmem } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -32,13 +32,35 @@ const capture = (stream) => {
 	};
 };
 
+// Why: node evaluates a module once, and a config file reads its tsconfig and folder when it is evaluated.
+const reloadOwnModules = (request) => {
+	registerHooks({
+		resolve: (specifier, context, nextResolve) => {
+			const found = nextResolve(specifier, context);
+			const url = new URL(found.url);
+			if (
+				!context.conditions.includes("import") ||
+				url.protocol !== "file:" ||
+				url.pathname.includes("/node_modules/")
+			) {
+				return found;
+			}
+			url.searchParams.set("dx-request", request());
+			return { ...found, url: url.href };
+		},
+	});
+};
+
 export const serve = async (eslintRoot) => {
 	const cli = require(join(eslintRoot, "lib", "cli.js"));
 	const reply = process.stdout.write.bind(process.stdout);
 	const launched = { ...process.env };
 	const home = process.cwd();
+	let requests = 0;
+	reloadOwnModules(() => requests);
 	for await (const line of createInterface({ input: process.stdin })) {
 		const { argv, cwd, env } = JSON.parse(line);
+		requests += 1;
 		process.env = { ...launched, ...env };
 		process.chdir(cwd);
 		rebase();

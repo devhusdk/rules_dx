@@ -27,7 +27,11 @@ const scratch = (loaded, strict) => {
 	for (const [file, text] of Object.entries(files)) {
 		fs.writeFileSync(path.join(root, file), text);
 	}
-	fs.copyFileSync(config, path.join(root, "config.mjs"));
+	fs.symlinkSync(config, path.join(root, "base.mjs"));
+	fs.writeFileSync(
+		path.join(root, "config.mjs"),
+		'import base from "./base.mjs";\n\nexport default [...base];\n',
+	);
 	return root;
 };
 

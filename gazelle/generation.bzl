@@ -1,5 +1,6 @@
 """The generation test every Gazelle language package declares, and the file targets of its testdata."""
 
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_langs//:langs.bzl", "LANGS", "LOCK_FILES")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load(
@@ -30,9 +31,24 @@ load("//core:wrapper.bzl", "dx_symlink_default_info")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
 load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//elixir:defs.bzl", "elixir_library")
+load("//go:defs.bzl", "go_test")
 load("//powershell:defs.bzl", "powershell_source_library")
+load(":languages.bzl", "GAZELLE_LANGUAGES")
 
 visibility(["//gazelle/..."])
+
+_INVARIANTS_TEST = """package invariants_test
+
+import (
+	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/invariants"
+)
+
+func TestInvariants(t *testing.T) {
+	invariants.Check(t, "%s", []string{%s})
+}
+"""
 
 def _gazelle_without_coverage_impl(ctx):
     return [dx_symlink_default_info(ctx, "gazelle_without_coverage")]
@@ -119,11 +135,11 @@ def testdata_files(name, dir, broken = [], by_content = {}, schemas = []):
         native.filegroup(name = name + "_broken", srcs = broken, tags = _UNCHECKED_TAGS)
 
 def language_generation_test(name, size = "small", testdata_visibility = None, broken = [], by_content = {}, schemas = []):
-    """Declares the generation_testdata filegroup with the file libraries of testdata, and the test that runs the repository's Gazelle binary on it."""
+    """Declares the generation_testdata filegroup with the file libraries of testdata, the test that runs the repository's Gazelle binary on it, and, for a language, invariants_test, which edits, damages, deletes and renames the files of each case."""
     native.filegroup(
         name = "generation_testdata",
         srcs = native.glob(["testdata/**"]),
-        visibility = ["//gazelle/invariants:__pkg__"] + (testdata_visibility or []),
+        visibility = testdata_visibility,
     )
     testdata_files(
         name = "testdata_files",
@@ -139,6 +155,26 @@ def language_generation_test(name, size = "small", testdata_visibility = None, b
         tags = ["no-coverage"],
         test_data = [":generation_testdata"],
     )
+    language = native.package_name().rpartition("/")[2]
+    if language in GAZELLE_LANGUAGES:
+        write_file(
+            name = "invariants_test_go",
+            out = "generated_invariants_test.go",
+            content = [_INVARIANTS_TEST % (language, ", ".join(['"%s"' % known for known in GAZELLE_LANGUAGES]))],
+        )
+        go_test(
+            name = "invariants_test",
+            size = "large",
+            srcs = [":invariants_test_go"],
+            data = [
+                ":generation_testdata",
+                "//gazelle:gazelle_without_coverage",
+                "//gazelle/invariants:expected_failures.json",
+            ],
+            env = {"GAZELLE": "$(rlocationpath //gazelle:gazelle_without_coverage)"},
+            tags = ["no-coverage"],
+            deps = ["//gazelle/invariants"],
+        )
 
 def _second_run_testdata_impl(ctx):
     golden = {src.dirname: True for src in ctx.files.srcs if src.basename == "BUILD.out"}

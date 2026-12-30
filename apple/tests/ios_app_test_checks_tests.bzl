@@ -24,6 +24,7 @@ def ios_app_test_checks_tests(name, srcs, app):
             device_type = "iPhone 16",
             os_version = "18.5",
             tags = tags,
+            # Why: a subject the check targets analyze; it is never run.
             target_compatible_with = ["@platforms//:incompatible"],
         )
     checks = {test: [test + "_sources." + kind for kind in _KINDS] for test in [by_default, by_hand]}

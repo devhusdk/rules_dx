@@ -470,6 +470,7 @@ fn upgrade_with(
     let releases = Releases::of(&env);
     let AdoptEnv {
         err,
+        host: _host,
         out,
         query_runner,
         refresh_ide,

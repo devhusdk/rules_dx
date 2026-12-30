@@ -41,6 +41,7 @@ def apple_cell_config_test(name, target_under_test, shared, **kwargs):
             name = name + "_" + compiler,
             shared = [str(native.package_relative_label(label)) for label in shared],
             target_under_test = target_under_test,
+            # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
             target_compatible_with = ["@platforms//os:macos"],
             **kwargs,
         )

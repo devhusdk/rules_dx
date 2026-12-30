@@ -100,8 +100,29 @@ fn init(root: &Path, licenses: &[String]) -> Result<dx_testing::Run, String> {
     let args: Vec<&str> = ["init", "--apply", "--workspace", &workspace]
         .into_iter()
         .chain(accepts)
+        .chain(dx_testing::cli::host_license_args())
         .collect();
     run_dx(root, &args)
+}
+
+fn drop_host_licenses(root: &Path, stored: &[String]) {
+    let added: Vec<&str> = dx_testing::cli::HOST_LICENSES
+        .iter()
+        .copied()
+        .filter(|id| !stored.iter().any(|have| have == id))
+        .collect();
+    if added.is_empty() {
+        return;
+    }
+    let path = root.join("MODULE.bazel");
+    let module = dx_testing::read(&path);
+    let (kept, block) = module
+        .split_once("\ndx_licenses = ")
+        .unwrap_or_else(|| panic!("dx init writes no license block\n{module}"));
+    for id in added {
+        assert!(block.contains(id), "{id} is not accepted\n{module}");
+    }
+    dx_testing::write(&path, kept);
 }
 
 struct ModuleTemplate {
@@ -268,12 +289,14 @@ mod tests {
         );
         let scratch = workspace(&files);
         let root = scratch.path().join(WORKSPACE);
-        let run = init(&root, &accepted_ids(&files)).expect("consumer init");
+        let stored = accepted_ids(&files);
+        let run = init(&root, &stored).expect("consumer init");
         assert!(
             run.status.success(),
             "dx init --apply failed in a copy of {lang}/tests/consumer\n{}",
             run.combined()
         );
+        drop_host_licenses(&root, &stored);
         let template = ModuleTemplate::read();
         let differences = differences(&lang, &template, &files, &root);
         let refresh = if differences.is_empty() {

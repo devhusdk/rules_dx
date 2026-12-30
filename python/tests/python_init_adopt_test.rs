@@ -18,6 +18,9 @@ mod tests {
         let invoke = |args: &[&str]| {
             let mut command = Command::new(dx_testing::dx_binary());
             let _configured = command.current_dir(dir).args(args);
+            if args.contains(&"--apply") {
+                let _accepted = command.args(dx_testing::cli::host_license_args());
+            }
             dx_testing::hermetic_env(&mut command, home.path())
                 .env("PATH", dx_test_git::path_with_git([]))
                 .run_output()

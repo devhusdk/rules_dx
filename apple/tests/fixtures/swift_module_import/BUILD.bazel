@@ -9,6 +9,7 @@ swift_library(
     features = ["swift.propagate_generated_module_map"],
     generates_header = True,
     module_name = "Greeting",
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -16,6 +17,7 @@ cc_objc_library(
     name = "greeting_length",
     srcs = ["greeting_length.m"],
     enable_modules = True,
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
     deps = [":greeting"],
 )
@@ -23,6 +25,7 @@ cc_objc_library(
 build_test(
     name = "objc_imports_swift_module_test",
     size = "small",
+    # Why: needs Xcode's compilers and SDKs, which exist only on macOS.
     target_compatible_with = ["@platforms//os:macos"],
     targets = [":greeting_length"],
 )

@@ -1,7 +1,7 @@
 use super::{
     Link, Outputs, Sandboxes, Surroundings, config_stripped, different, flag,
     is_mapped_at_execution, is_path_mapped, keep_pair, link_input, replay, run_each, same_output,
-    short_base, staged_outputs, text, zip_entries,
+    short_base, staged_outputs, text, with_files_of_trees,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::{Value, json};
@@ -164,6 +164,7 @@ fn a_used_sandbox_keeps_untouched_inputs_and_matches_a_new_one() {
                 "argv": [SHELL[0], SHELL[1], "echo done> out"],
                 "inputs": inputs,
                 "maps_paths": false,
+                "mnemonic": "Make",
                 "outputs": [["out", false]],
             });
             replay(&action, &manifest, sandboxes, &Surroundings::AsBuilt).unwrap()
@@ -419,32 +420,43 @@ fn every_worker_runs_a_job_and_no_other_thread_does() {
 }
 
 #[test]
-fn a_zipped_tree_is_listed_file_by_file_under_its_path_in_the_tree() {
-    let scratch = dx_test_scratch::tempdir("replay-zip");
+fn a_tree_is_listed_file_by_file_in_the_form_the_command_takes() {
+    let scratch = dx_test_scratch::tempdir("replay-trees");
     let tree = "bazel-out/cfg/bin/pkg/gen";
-    for file in ["b/B.java", "b-c.java", "A.java"] {
+    for file in ["b/B.x", "b-c.x", "A.x"] {
         dx_testing::write(&scratch.path().join(tree).join(file), file);
     }
-    let argv = |program: &str| {
-        [program, "c", "out.srcjar", tree]
-            .map(str::to_owned)
-            .to_vec()
-    };
-    assert_eq!(
-        zip_entries(scratch.path(), argv("external/bazel_tools/zipper")).unwrap(),
-        [
-            "external/bazel_tools/zipper".to_owned(),
-            "c".to_owned(),
-            "out.srcjar".to_owned(),
-            format!("A.java={tree}/A.java"),
-            format!("b-c.java={tree}/b-c.java"),
-            format!("b/B.java={tree}/b/B.java"),
-        ]
-    );
-    assert_eq!(
-        zip_entries(scratch.path(), argv("external/other/tool")).unwrap(),
-        argv("external/other/tool")
-    );
+    let zipper = "external/bazel_tools/zipper";
+    let other = "external/other/tool";
+    for (program, mnemonic, listed) in [
+        (
+            zipper,
+            "Srcjar",
+            vec![
+                format!("A.x={tree}/A.x"),
+                format!("b-c.x={tree}/b-c.x"),
+                format!("b/B.x={tree}/b/B.x"),
+            ],
+        ),
+        (
+            other,
+            "CppArchive",
+            vec![
+                format!("{tree}/A.x"),
+                format!("{tree}/b-c.x"),
+                format!("{tree}/b/B.x"),
+            ],
+        ),
+        (other, "CppCompile", vec![tree.to_owned()]),
+    ] {
+        let head = [program, "c", "out"].map(str::to_owned).to_vec();
+        let argv = [head.clone(), vec![tree.to_owned()]].concat();
+        assert_eq!(
+            with_files_of_trees(scratch.path(), mnemonic, argv).unwrap(),
+            [head, listed].concat(),
+            "{program} {mnemonic}"
+        );
+    }
 }
 
 #[cfg(unix)]

@@ -5,11 +5,14 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//apple:__subpackages__"])
 
+# Why: a POSIX library that simctl spawn loads; it needs unistd.h.
+_NOT_WINDOWS = except_on(["@platforms//os:windows"])
+
 cc_binary(
     name = "simulator_enter",
     srcs = ["simulator_enter.c"],
     linkshared = True,
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_compatible_with = _NOT_WINDOWS,
 )
 
 module_srcs(name = "module_srcs")

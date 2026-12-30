@@ -40,7 +40,7 @@ Without symlinks, Bazel copies every file a program or test needs. On Windows 11
 
 The preset links Rust with rust-lld and builds Rust and C++ for the MSVC ABI. Go targets and their deps use MinGW so cgo works.
 
-The MSVC runtime and Windows SDK need the Visual Studio Build Tools license accepted in your root `MODULE.bazel` (tags in dependencies don't count):
+Every workspace on Windows, in any language, needs the Visual Studio Build Tools license accepted in your root `MODULE.bazel` (tags in dependencies don't count), because the tools `dx check` runs are built with MSVC:
 
 ```python
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")

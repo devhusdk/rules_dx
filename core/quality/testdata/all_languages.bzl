@@ -43,7 +43,7 @@ load("//kubernetes/private/quality:kubernetes.bzl", _KUBERNETES_MEMBER = "MEMBER
 load("//lua/private/quality:lua.bzl", _LUA_MEMBER = "MEMBER", _real_lua_format_aspect = "real_lua_format_aspect", _real_lua_lint_aspect = "real_lua_lint_aspect", _real_lua_typecheck_aspect = "real_lua_typecheck_aspect")
 load("//make/private/quality:make.bzl", _MAKE_MEMBER = "MEMBER", _real_make_format_aspect = "real_make_format_aspect", _real_make_lint_aspect = "real_make_lint_aspect")
 load("//ocaml/private/quality:ocaml.bzl", _OCAML_MEMBER = "MEMBER", _real_ocaml_format_aspect = "real_ocaml_format_aspect", _real_ocaml_lint_aspect = "real_ocaml_lint_aspect", _real_ocaml_typecheck_aspect = "real_ocaml_typecheck_aspect")
-load("//perl/private/quality:perl.bzl", _PERL_MEMBER = "MEMBER", _PERL_RECOGNIZER = "RECOGNIZER", _real_perl_format_aspect = "real_perl_format_aspect", _real_perl_lint_aspect = "real_perl_lint_aspect")
+load("//perl/private/quality:perl.bzl", _PERL_MEMBER = "MEMBER", _PERL_RECOGNIZER = "RECOGNIZER", _real_perl_format_aspect = "real_perl_format_aspect", _real_perl_lint_aspect = "real_perl_lint_aspect", _real_perl_typecheck_aspect = "real_perl_typecheck_aspect")
 load("//php/private/quality:php.bzl", _PHP_MEMBER = "MEMBER", _real_php_lint_aspect = "real_php_lint_aspect", _real_php_typecheck_aspect = "real_php_typecheck_aspect")
 load("//powershell/private/quality:powershell.bzl", _POWERSHELL_MEMBER = "MEMBER", _real_powershell_format_aspect = "real_powershell_format_aspect", _real_powershell_lint_aspect = "real_powershell_lint_aspect")
 load("//python/private/quality:python.bzl", _PYTHON_MEMBER = "MEMBER", _PYTHON_RECOGNIZER = "RECOGNIZER", _real_python_format_aspect = "real_python_format_aspect", _real_python_lint_aspect = "real_python_lint_aspect", _real_python_typecheck_aspect = "real_python_typecheck_aspect")
@@ -365,6 +365,7 @@ real_ocaml_typecheck_aspect = _real_ocaml_typecheck_aspect
 real_perl_format_aspect = _real_perl_format_aspect
 
 real_perl_lint_aspect = _real_perl_lint_aspect
+real_perl_typecheck_aspect = _real_perl_typecheck_aspect
 
 real_php_lint_aspect = _real_php_lint_aspect
 
@@ -655,6 +656,7 @@ SHARD_ASPECTS = {
     "real_oci_image_typecheck": _real_oci_image_typecheck_aspect,
     "real_perl_format": _real_perl_format_aspect,
     "real_perl_lint": _real_perl_lint_aspect,
+    "real_perl_typecheck": _real_perl_typecheck_aspect,
     "real_php_lint": _real_php_lint_aspect,
     "real_php_typecheck": _real_php_typecheck_aspect,
     "real_pkl_format": _real_pkl_format_aspect,

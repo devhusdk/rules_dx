@@ -57,6 +57,7 @@ pub mod nvcc_syntax;
 pub mod ocaml_compile;
 pub mod opa;
 pub mod ormolu;
+pub mod perlc;
 pub mod pkl;
 pub mod pkl_lsp;
 pub mod pmd;

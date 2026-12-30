@@ -15,6 +15,7 @@ perl_library(
         "lib/DxNativeUser.pm",
     ],
     includes = ["lib"],
+    tags = ["no-typecheck"],  # Why: it uses DxNative, whose C code only the cpan_package build compiles.
     deps = ["//perl/tests/fixtures/cpan_xs/cpan/DxNative:module_sources"],
 )
 

@@ -190,6 +190,14 @@ class App extends c.d.Base<e.Arg> {
 	}
 }
 
+func TestParseFindsPackageAnnotationsNamedInFull(t *testing.T) {
+	src := "@a.b.Marker\n@c.d.Valued(e.f.Arg.class)\npackage demo.info;\n"
+	want := map[string]bool{"a.b.Marker": true, "c.d.Valued": true, "e.f.Arg": true}
+	if got := Parse([]byte(src)).Conditional; !reflect.DeepEqual(got, want) {
+		t.Errorf("conditional = %v, want %v", got, want)
+	}
+}
+
 func TestParseListsTopLevelTypes(t *testing.T) {
 	src := Parse([]byte("package a;\npublic class One { class Inner {} }\nclass Two {}\ninterface Three {}\nenum Four {}\nrecord Five() {}\n@interface Six {}\n"))
 	if want := []string{"One", "Two", "Three", "Four", "Five", "Six"}; !slices.Equal(src.Definitions, want) {

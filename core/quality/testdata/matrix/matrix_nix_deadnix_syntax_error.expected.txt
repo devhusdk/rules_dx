@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR deadnix syntax matrix/deadnix_broken.nix - - fixable=false "unexpected end of file"
-terminal 1
-terminal ERROR deadnix syntax matrix/deadnix_broken.nix - - fixable=false "unexpected end of file"
 replacements 0

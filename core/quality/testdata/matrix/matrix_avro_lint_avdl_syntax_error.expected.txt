@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR avro_tools error matrix/avro/syntax.avdl 60 60 fixable=false "line 3:24 mismatched input '}' expecting {';', ','}"
-terminal 1
-terminal ERROR avro_tools error matrix/avro/syntax.avdl 60 60 fixable=false "line 3:24 mismatched input '}' expecting {';', ','}"
 replacements 0

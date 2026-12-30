@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR capnp error matrix/capnp_syntax.capnp 51 51 fixable=false "Parse error."
-terminal 1
-terminal ERROR capnp error matrix/capnp_syntax.capnp 51 51 fixable=false "Parse error."
 replacements 0

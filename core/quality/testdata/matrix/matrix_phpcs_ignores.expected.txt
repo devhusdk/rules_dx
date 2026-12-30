@@ -8,8 +8,4 @@ initial 3
 initial WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_0/a.php 53 53 fixable=false "The method parameter $b is never used"
 initial WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_1/a.php 54 54 fixable=false "The method parameter $b is never used"
 initial WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_2/a.php 54 54 fixable=false "The method parameter $b is never used"
-terminal 3
-terminal WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_0/a.php 53 53 fixable=false "The method parameter $b is never used"
-terminal WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_1/a.php 54 54 fixable=false "The method parameter $b is never used"
-terminal WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_2/a.php 54 54 fixable=false "The method parameter $b is never used"
 replacements 0

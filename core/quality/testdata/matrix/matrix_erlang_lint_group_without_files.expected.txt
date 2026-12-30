@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING elvis no_throw matrix/elvis_groups/src/stop.erl 45 45 fixable=false "an avoidable call to 'throw/1' was found; prefer 'exit/1' or 'error/1'."
-terminal 1
-terminal WARNING elvis no_throw matrix/elvis_groups/src/stop.erl 45 45 fixable=false "an avoidable call to 'throw/1' was found; prefer 'exit/1' or 'error/1'."
 replacements 0

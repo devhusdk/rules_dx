@@ -1,10 +1,10 @@
 # Lock file design
 
-This page fixes what a lock holds, how it is written and how imports resolve through it. `locks.md` defines the terms.
+This page fixes what a lock holds, how it is written and how imports resolve. `locks.md` defines the terms.
 
 ## Lock
 
-- A dependency set has one lock, beside its root manifest.
+- A dependency set has one lock, beside its manifest.
 - A resolver writes its own state file; no hub or Gazelle code reads it.
 - Only the lock step writes a lock or state file. The tree holds no `*.digests.json`.
 - A state file the resolver deletes is deleted from the set when the lock records its bytes; any other copy stops the lock step before it writes.
@@ -34,7 +34,7 @@ This page fixes what a lock holds, how it is written and how imports resolve thr
 - The `pub`, `maven` and `julia` locks carry the manifest's sha256: a `# dx inputs sha256: <hex>` line after the header comments of `pubspec.lock` and `Manifest.toml`, a top-level `"__DX_INPUTS_SHA256"` key in `maven_install.json`. A matching marker is fresh without starting `dart`, `java` or `julia`; any other is stale.
 - `dx update` and `dx generate` skip a `maven_install.json` with `__INPUT_ARTIFACTS_HASH`.
 - The step runs the resolver rules_dx pins by sha256, starts no host program and keeps the resolver's home, cache and config in a scratch directory.
-- The `maven` resolver runs the rules_jvm_external Maven resolver with the pinned JDK. A library that others ask for in different versions gets the highest one, as in Gradle and sbt. A set with a `pom.xml` and no Gradle or sbt build file gets the nearest one, as in Maven, and the highest only when no version is in all the ranges that name the library. A version from the catalog or its BOMs wins over both.
+- The `maven` resolver runs the rules_jvm_external Maven resolver with the pinned JDK. A library that others ask for in different versions gets the highest one, as in Gradle and sbt. A set with a `pom.xml` and no Gradle or sbt build file gets the nearest one, as in Maven, and the highest only when no version is in all the ranges that name the library. A catalog or BOM version wins over both.
 - The `pub` resolver runs `pub get` of the pinned Dart SDK on a copy of `pubspec.yaml` and `pubspec.lock`, with only the pinned coreutils `chmod` on `PATH`.
 - The `julia` resolver runs `Pkg` of the pinned Julia on a copy of the set with an empty `PATH`, then writes `Manifest.bazel.json` from `Manifest.toml`.
 - A step with matching `inputs` uses no network, and a package with unchanged name, version and URLs keeps its entry.

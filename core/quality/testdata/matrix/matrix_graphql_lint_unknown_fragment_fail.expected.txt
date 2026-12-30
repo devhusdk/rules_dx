@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR graphql_eslint @graphql-eslint/known-fragment-names matrix/graphql_unknown_fragment.graphql 51 61 fixable=false "Unknown fragment \"UserFields\"."
-terminal 1
-terminal ERROR graphql_eslint @graphql-eslint/known-fragment-names matrix/graphql_unknown_fragment.graphql 51 61 fixable=false "Unknown fragment \"UserFields\"."
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING cmakelint readability/mixedcase matrix/cmake_lint_multi/cmake/dirty.cmake 37 37 fixable=false "Do not mix upper and lower case commands"
-terminal 1
-terminal WARNING cmakelint readability/mixedcase matrix/cmake_lint_multi/cmake/dirty.cmake 37 37 fixable=false "Do not mix upper and lower case commands"
 replacements 0

@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR biome lint/correctness/noUnusedVariables matrix/jsx_dirty.jsx 31 37 fixable=false "This variable unused is unused."
-terminal 1
-terminal ERROR biome lint/correctness/noUnusedVariables matrix/jsx_dirty.jsx 31 37 fixable=false "This variable unused is unused."
 replacements 0

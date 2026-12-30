@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING gplint no-unnamed-features matrix/gplint_dirty.feature 0 0 fixable=false "Missing Feature name"
-terminal 1
-terminal WARNING gplint no-unnamed-features matrix/gplint_dirty.feature 0 0 fixable=false "Missing Feature name"
 replacements 0

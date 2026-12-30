@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR ty possibly-unresolved-reference matrix/possibly_unbound.py 84 84 fixable=false "Name `value` used when possibly not defined"
-terminal 1
-terminal ERROR ty possibly-unresolved-reference matrix/possibly_unbound.py 84 84 fixable=false "Name `value` used when possibly not defined"
 replacements 0

@@ -7,7 +7,4 @@ convergence STABLE
 initial 2
 initial WARNING selene unused_variable matrix/ignores/selene/plain_0/a.lua 7 13 fixable=false "unused is assigned a value, but never used"
 initial WARNING selene unused_variable matrix/ignores/selene/plain_1/a.lua 7 13 fixable=false "unused is assigned a value, but never used"
-terminal 2
-terminal WARNING selene unused_variable matrix/ignores/selene/plain_0/a.lua 7 13 fixable=false "unused is assigned a value, but never used"
-terminal WARNING selene unused_variable matrix/ignores/selene/plain_1/a.lua 7 13 fixable=false "unused is assigned a value, but never used"
 replacements 0

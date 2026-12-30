@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR sqlfluff PRS matrix/sql_broken/a.sql 0 12 fixable=false
-terminal 1
-terminal ERROR sqlfluff PRS matrix/sql_broken/a.sql 0 12 fixable=false
 replacements 0

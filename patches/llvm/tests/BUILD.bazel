@@ -6,7 +6,7 @@ load("@rules_cc//cc:defs.bzl", "cc_shared_library", upstream_cc_binary = "cc_bin
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -56,6 +56,7 @@ load(":runtime_roots_test.bzl", "import_library_batches", "runtime_roots", "runt
 
 fuzzer_build(
     name = "msvc_fuzzer_runtimes",
+    # Why: clang-cl builds these for the MSVC host itself; Linux cross-builds them through the transition targets below.
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
         "@llvm//runtimes:resource_directory_default",
@@ -68,6 +69,7 @@ fuzzer_build(
 filegroup(
     name = "msvc_profile_runtime",
     srcs = ["@llvm//runtimes/compiler-rt:clang_rt.profile.static"],
+    # Why: clang-cl builds these for the MSVC host itself; Linux cross-builds them through the transition targets below.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -75,14 +77,12 @@ platform_transition_filegroup(
     name = "aarch64_builtins",
     srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
     target_platform = "//tools/platforms:linux_arm64",
 )
 
 platform_transition_filegroup(
     name = "aarch64_selected_builtins",
     srcs = ["@llvm//runtimes/compiler-rt:clang_rt.builtins.static"],
-    target_compatible_with = ["@platforms//os:linux"],
     target_platform = "//tools/platforms:linux_arm64",
 )
 
@@ -116,7 +116,6 @@ constraint_value(
         name = "aarch64_builtins_" + name,
         srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
         tags = ["manual"],
-        target_compatible_with = ["@platforms//os:linux"],
         target_platform = platform,
     )
     for name, platform in {
@@ -140,7 +139,6 @@ platform(
         name = "mingw_builtins_" + name,
         srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
         tags = ["manual"],
-        target_compatible_with = ["@platforms//os:linux"],
         target_platform = platform,
     )
     for name, platform in {
@@ -154,7 +152,6 @@ platform(
         name = glibc + "_glibc_" + name,
         srcs = [runtime],
         tags = ["manual"],
-        target_compatible_with = ["@platforms//os:linux"],
         target_platform = platform,
     )
     for glibc, platform in {
@@ -180,13 +177,11 @@ runtime_repos(
         ":newer_glibc_scrt1",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 newer_glibc_test(
     name = "newer_glibc_prebuilt_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":newer_glibc_runtimes",
 )
 
@@ -197,20 +192,17 @@ runtime_roots(
         ":aarch64_builtins_same_name",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 runtime_roots_test(
     name = "runtime_roots_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":same_name_runtimes",
 )
 
 runtime_roots_macos_test(
     name = "runtime_roots_macos_minimum_os_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":same_name_runtimes",
 )
 
@@ -221,13 +213,11 @@ runtime_roots(
         ":aarch64_builtins_gnu_2_39",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 runtime_roots_test(
     name = "runtime_platform_other_libc_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":other_libc_runtimes",
 )
 
@@ -238,13 +228,11 @@ runtime_roots(
         ":aarch64_builtins_no_pie",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 shared_roots_test(
     name = "runtime_platform_pie_shared_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":pie_runtimes",
 )
 
@@ -255,13 +243,11 @@ runtime_roots(
         ":mingw_builtins_llvm_platform",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 shared_roots_test(
     name = "runtime_platform_mingw_abi_shared_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":mingw_abi_runtimes",
 )
 
@@ -272,13 +258,11 @@ runtime_roots(
         ":aarch64_builtins_unread_by_runtimes",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 shared_roots_test(
     name = "runtime_platform_shared_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":unread_constraint_runtimes",
 )
 
@@ -287,7 +271,6 @@ shared_roots_test(
         name = "asan_symbolizer_" + name,
         srcs = ["@llvm-project//compiler-rt:sanitizer_common_symbolizer_internal_object"],
         tags = ["manual"],
-        target_compatible_with = ["@platforms//os:linux"],
         target_platform = platform,
     )
     for name, platform in {
@@ -304,13 +287,11 @@ symbolizer_roots(
         ":asan_symbolizer_gnu_2_39",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 shared_roots_test(
     name = "newer_glibc_symbolizer_shared_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":newer_glibc_symbolizers",
 )
 
@@ -321,13 +302,11 @@ symbolizer_roots(
         ":asan_symbolizer_musl",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 runtime_roots_test(
     name = "other_libc_symbolizer_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":other_libc_symbolizers",
 )
 
@@ -336,7 +315,6 @@ runtime_roots_test(
         name = "mingw_import_libraries_" + name,
         srcs = ["@llvm//runtimes/mingw:mingw_import_libraries_windows_x86_64"],
         tags = ["manual"],
-        target_compatible_with = ["@platforms//os:linux"],
         target_platform = platform,
     )
     for name, platform in {
@@ -352,13 +330,11 @@ runtime_roots(
         ":mingw_import_libraries_no_msvc_platform",
     ],
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 shared_roots_test(
     name = "mingw_import_libraries_shared_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":mingw_import_libraries",
 )
 
@@ -371,19 +347,22 @@ import_library_batches(
 unix_batches_test(
     name = "mingw_import_libraries_batched_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
+    # Why: a Windows host writes a .bat script, which mingw_import_libraries_batched_windows_test checks.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     target_under_test = ":mingw_import_library_batches",
 )
 
 windows_batches_test(
     name = "mingw_import_libraries_batched_windows_test",
     size = "small",
-    target_compatible_with = cross_tests_compatible_with(),
+    # Why: fetches the Windows toolchain, so it is left out of a build without --config=ci.
+    target_compatible_with = cross_tests_compatible_with(runner = None),
     target_under_test = ":mingw_import_library_batches",
 )
 
 build_test(
     name = "mingw_import_libraries_build_test",
+    # Why: builds the MinGW runtime with the Windows host toolchain; the cross build from Linux is its transition target.
     target_compatible_with = ["@platforms//os:windows"],
     targets = ["@llvm//runtimes/mingw:mingw_import_libraries_windows_x86_64"],
 )
@@ -391,14 +370,12 @@ build_test(
 glibc_include_order_test(
     name = "glibc_include_order_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = "@glibc//:glibc_c_nonshared.static",
 )
 
 glibc_include_order_test(
     name = "glibc_init_include_order_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = "@glibc//:glibc_Scrt1.object",
 )
 
@@ -407,13 +384,11 @@ crt1_copy(
     crt1 = "@llvm//runtimes/glibc:glibc_crt1.object",
     runtime = "@llvm//runtimes/glibc:glibc_Scrt1.object",
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 crt1_runtime_configuration_test(
     name = "crt1_runtime_configuration_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":crt1_copy",
 )
 
@@ -422,7 +397,6 @@ rust_test(
     srcs = ["lse_atomic_sources_test.rs"],
     data = [":aarch64_selected_builtins"],
     env = {"DX_AARCH64_BUILTINS": "$(rootpath :aarch64_selected_builtins)"},
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -450,7 +424,6 @@ rust_binary(
     testonly = True,
     srcs = ["unused_link_args.rs"],
     rustc_flags = ["-Clink-arg=-Werror=unused-command-line-argument"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 build_test(
@@ -463,6 +436,7 @@ cc_library(
     testonly = True,
     srcs = ["mingw_coff.c"],
     hdrs = ["mingw_coff.h"],
+    # Why: builds the MinGW runtime with the Windows host toolchain; the cross build from Linux is its transition target.
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
 )
@@ -478,7 +452,6 @@ platform_transition_filegroup(
     name = "mingw_coff_windows_x86_64",
     testonly = True,
     srcs = [":mingw_coff_objects"],
-    target_compatible_with = ["@platforms//os:linux"],
     target_platform = "@llvm//platforms:windows_x86_64",
 )
 
@@ -487,7 +460,6 @@ rust_test(
     srcs = ["mingw_coff_no_timestamp_test.rs"],
     data = [":mingw_coff_windows_x86_64"],
     env = {"DX_MINGW_COFF_OBJECTS": "$(rootpaths :mingw_coff_windows_x86_64)"},
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -495,6 +467,7 @@ cc_shared_library(
     name = "mingw_coff_dll",
     testonly = True,
     shared_lib_name = "mingw_coff.dll",
+    # Why: builds the MinGW runtime with the Windows host toolchain; the cross build from Linux is its transition target.
     target_compatible_with = ["@platforms//os:windows"],
     deps = [":mingw_coff"],
 )
@@ -503,7 +476,6 @@ platform_transition_filegroup(
     name = "mingw_coff_dll_windows_x86_64",
     testonly = True,
     srcs = [":mingw_coff_dll"],
-    target_compatible_with = ["@platforms//os:linux"],
     target_platform = "@llvm//platforms:windows_x86_64",
 )
 
@@ -515,7 +487,6 @@ build_test(
 platform_transition_filegroup(
     name = "mingw_fuzzer_windows_x86_64",
     srcs = ["@llvm//runtimes/compiler-rt:clang_rt.fuzzer.static"],
-    target_compatible_with = ["@platforms//os:linux"],
     target_platform = "@llvm//platforms:windows_x86_64",
 )
 
@@ -541,7 +512,6 @@ _PARITY_BUILTINS = {
         force_pic = not platform.startswith("windows_") and not platform.endswith("_musl"),
         platform = platform,
         tags = ["manual"],
-        target_compatible_with = ["@platforms//os:linux"],
     )
     for platform in _PARITY_BUILTINS
 ]
@@ -565,7 +535,6 @@ rust_library(
             "DX_RUNTIMES_BUILTINS": builtins,
             "DX_RUNTIMES_SOURCE": "$(rootpath :{}_source)".format(platform.replace(".", "_")),
         },
-        target_compatible_with = ["@platforms//os:linux"],
         deps = ["//tools/testing:dx_testing"],
     )
     for platform, builtins in _PARITY_BUILTINS.items()
@@ -588,6 +557,7 @@ nested_bazel_test(
         "DX_RUNTIMES_KEY": PREBUILT_RUNTIMES_KEY,
         "DX_RUNTIMES_PLATFORM": _LINUX_RUNTIMES,
     },
+    # Why: consumes the Linux x86_64 runtimes archive, which only a Linux x86_64 host can link and run.
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",

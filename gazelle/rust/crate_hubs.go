@@ -396,6 +396,7 @@ func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) 
 		}
 		names := mappedImports(c)[old]
 		useLinesTo(c, old)
+		common.UseExactLinesTo(c, languageName, func(dep label.Label) bool { return crateTarget(label.NoLabel, dep.String()) == old })
 		if len(names) == 0 {
 			names = []string{crateOf(old)}
 		}

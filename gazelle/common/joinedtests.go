@@ -88,6 +88,9 @@ func (s ClassLangSpec) generateJoinedTest(args language.GenerateArgs, kinds map[
 			result.Imports[i] = s.Projects.circles.withoutOwn(set, absPath(args.Config, args.Rel), srcs, s.Exts)
 		}
 		s.setCommonSources(args, r)
+		if s.OptIns != nil {
+			addOptIns(args, r, s.OptIns(args.Config, args.Rel, true))
+		}
 		setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, srcs, parse), s.SbtFrameworks))
 		if s.Resources {
 			sets := make(map[string]bool)

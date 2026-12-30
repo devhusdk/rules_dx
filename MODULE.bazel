@@ -1330,6 +1330,11 @@ dx_pins.pin(
     pins = "//ruby:pins.json",
 )
 dx_pins.archive(
+    name = "dx_clang_headers",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
     name = "dx_libclang_linux_arm64",
     build = "//ruby/private:libclang.BUILD.bazel",
     pins = "//ruby:pins.json",
@@ -1352,6 +1357,36 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_libclang_windows_x86_64",
     build = "//ruby/private:libclang.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_cargo_windows_arm64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_rust_std_windows_arm64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_rustc_windows_arm64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_cargo_windows_x86_64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_rust_std_windows_x86_64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_mingw_rustc_windows_x86_64",
+    build = "//ruby/private:mingw_rust.BUILD.bazel",
     pins = "//ruby:pins.json",
 )
 dx_pins.pin(
@@ -2464,6 +2499,7 @@ dx_pins.archive(
         "//patches:rules_ruby/runtime_toolchain.patch",
         "//patches:rules_ruby/gem_install_platform.patch",
         "//patches:rules_ruby/cross_compile_native_gems.patch",
+        "//patches:rules_ruby/windows_arm64_pkg_config.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -2726,6 +2762,7 @@ use_repo(
     "dx_archive_starlark",
     "dx_aspnetcore_ref",
     "dx_atheris",
+    "dx_clang_headers",
     "dx_cmake__linux_arm64",
     "dx_cmake__linux_x86_64",
     "dx_cmake__macos_arm64",
@@ -2793,6 +2830,12 @@ use_repo(
     "dx_luafilesystem",
     "dx_luals",
     "dx_luzer",
+    "dx_mingw_cargo_windows_arm64",
+    "dx_mingw_cargo_windows_x86_64",
+    "dx_mingw_rust_std_windows_arm64",
+    "dx_mingw_rust_std_windows_x86_64",
+    "dx_mingw_rustc_windows_arm64",
+    "dx_mingw_rustc_windows_x86_64",
     "dx_msys2__windows_x86_64",
     "dx_netcore_ref",
     "dx_ninja__linux_arm64",
@@ -3193,6 +3236,15 @@ flutter_dev_pub.from_lock(
     lock = "//flutter/tests/runtime/padded_archive:pubspec.lock",
 )
 use_repo(flutter_dev_pub, "dx_flutter_app_deps", "dx_flutter_deps", "dx_flutter_padded_archive")
+
+# floor: equals tested; patched
+bazel_dep(name = "gawk", version = "5.3.2.bcr.7")
+single_version_override(
+    module_name = "gawk",
+    patch_strip = 1,
+    patches = ["//patches:gawk/windows_mingw.patch"],
+    version = "5.3.2.bcr.7",
+)
 
 # floor: equals tested
 bazel_dep(name = "tar.bzl", version = "0.10.9")
@@ -3851,6 +3903,7 @@ single_version_override(
         "//patches/rules_py:pytest_main_named_files.patch",
         "//patches/rules_py:builtin_wheel_patch.patch",
         "//patches/rules_py:package_metadata.patch",
+        "//patches/rules_py:mtree_no_readlink_on_windows.patch",
     ],
     version = "2.0.0-rc1",
 )

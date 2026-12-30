@@ -604,8 +604,10 @@ fn keep_going_build(
 ) -> io::Result<(Option<String>, HashSet<String>)> {
     let events = tempfile::NamedTempFile::new()?;
     let mut argv = backend::resolver_build_argv(head, resolvers);
+    let targets = argv.split_off(argv.len() - resolvers.len());
     argv.push("--keep_going".to_owned());
     argv.push(format!("{BEP_FILE}{}", events.path().display()));
+    argv.extend(targets);
     let status = runner.run(&argv, workspace, run_env)?;
     if status.code == Some(0i32) {
         return Ok((None, HashSet::new()));

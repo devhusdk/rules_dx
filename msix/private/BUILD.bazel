@@ -21,6 +21,7 @@ config_setting(
 
 msix_signtool(
     name = "signtool",
+    # Why: signtool.exe from the Windows SDK is a Windows program.
     target_compatible_with = ["@platforms//os:windows"] + NEEDS_TOOLS_ON_WINDOWS,
     visibility = ["//visibility:public"],
 )

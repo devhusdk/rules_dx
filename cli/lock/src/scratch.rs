@@ -114,7 +114,13 @@ impl Scratch {
     #[inline]
     pub fn set_url(&self) -> String {
         let path = dx_path::posix(&dx_path::without_verbatim(&self.set));
-        format!("file:/{}/", encode_path(path.trim_start_matches('/')))
+        let path = path.trim_start_matches('/');
+        match path.split_once(":/") {
+            Some((drive, rest)) if drive.len() == 1 => {
+                format!("file:/{drive}:/{}/", encode_path(rest))
+            }
+            _ => format!("file:/{}/", encode_path(path)),
+        }
     }
 
     #[must_use]

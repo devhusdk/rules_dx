@@ -1,0 +1,32 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: llvm-mingw, the arm64 Windows toolchain of a gem build, has no `pkg-config`, which `extconf.rb` of gems such as `sqlite3` runs
+--- a/ruby/private/download.bzl	2026-12-29 23:18:41.048702031 +0000
++++ b/ruby/private/download.bzl	2026-12-29 23:18:41.103433537 +0000
+@@ -18,6 +18,8 @@
+ _MSYS2_MAKE_URL = "https://repo.msys2.org/msys/x86_64/" + _MSYS2_MAKE_NAME
+ _LLVM_MINGW_NAME = "llvm-mingw-20261104-ucrt-aarch64.zip"
+ _LLVM_MINGW_URL = "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/" + _LLVM_MINGW_NAME
++_PKGCONF_ARM64_NAME = "mingw-w64-clang-aarch64-pkgconf-1~3.0.9-1-any.pkg.tar.zst"
++_PKGCONF_ARM64_URL = "https://repo.msys2.org/mingw/clangarm64/" + _PKGCONF_ARM64_NAME
+ _SHARE_BUILD = """\
+ filegroup(
+     name = "ri_docs",
+@@ -410,7 +412,8 @@
+         toolchain_url = _LLVM_MINGW_URL
+         toolchain_dir = "dist/msys64/clangarm64"
+         toolchain_strip = _LLVM_MINGW_NAME[:-len(".zip")]
+-    for name in (artifact_name, _MSYS2_MAKE_NAME, toolchain_name):
++    extra_names = [_PKGCONF_ARM64_NAME] if arch == "arm" else []
++    for name in [artifact_name, _MSYS2_MAKE_NAME, toolchain_name] + extra_names:
+         if name not in checksums:
+             fail("missing sha256 for {} in portable_ruby_checksums".format(name))
+ 
+@@ -423,6 +426,8 @@
+         struct(name = toolchain_name, urls = [toolchain_url], sha256 = checksums[toolchain_name], canonical_id = "", output = toolchain_dir, strip = toolchain_strip),
+         struct(name = artifact_name, urls = [_RUBY_INSTALLER_ARCHIVE_URL.format(version = version, artifact = artifact_name)], sha256 = checksums[artifact_name], canonical_id = "", output = "dist", strip = stem),
+     ]
++    if arch == "arm":
++        archives.insert(-1, struct(name = _PKGCONF_ARM64_NAME, urls = [_PKGCONF_ARM64_URL], sha256 = checksums[_PKGCONF_ARM64_NAME], canonical_id = "", output = "dist/msys64", strip = ""))
+ 
+     repository_ctx.report_progress("Downloading RubyInstaller " + version)
+     pending = [

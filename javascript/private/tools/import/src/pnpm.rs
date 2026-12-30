@@ -1,6 +1,7 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::path_io;
 use dx_lock::{Error, RESOLVER_TIMEOUT, Scratch};
+use serde_json::{Value, json};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -38,6 +39,7 @@ pub(crate) struct Set<'run> {
     pub(crate) credentials: &'run [String],
     pub(crate) manifest: &'run str,
     pub(crate) patches: &'run [String],
+    pub(crate) peers: &'run BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) settings: &'run str,
     pub(crate) yarn_lock: &'run str,
 }
@@ -162,6 +164,21 @@ impl Copies<'_> {
         Ok(found)
     }
 }
+fn seeded(manifest: &str, peers: &BTreeMap<String, String>) -> Result<String, Error> {
+    let failed = |error: serde_json::Error| Error::new(error.to_string());
+    let mut value: Value =
+        serde_json::from_str(manifest.trim_start_matches('\u{feff}')).map_err(failed)?;
+    let dev = value
+        .as_object_mut()
+        .map(|fields| fields.entry("devDependencies").or_insert(json!({})));
+    if let Some(dev) = dev.and_then(Value::as_object_mut) {
+        for (name, version) in peers {
+            let _new = dev.insert(name.clone(), json!(version));
+        }
+    }
+    serde_json::to_string(&value).map_err(failed)
+}
+
 pub(crate) fn import(
     tools: &Tools,
     root: &Path,
@@ -212,21 +229,44 @@ pub(crate) fn import(
         None => String::new(),
     };
     npmrc.push_str(&user_text);
-    let passed = tools.env.iter().filter(|(name, _)| is_passed(name, &npmrc));
-    let mut command = scratch.command(&tools.node);
-    let _command = command
-        .arg("--use-system-ca")
-        .arg(tools.pnpm.join("dist").join("pnpm.cjs"))
-        .arg("import")
-        .envs(passed.map(|(name, value)| (name, value)))
-        .envs(user.map(|path| ("npm_config_userconfig", path)))
-        .envs(fetch_limits(&tools.env, &npmrc))
-        .envs([
-            ("CI", "true"),
-            ("npm_config_manage_package_manager_versions", "false"),
-            ("npm_config_update_notifier", "false"),
-        ]);
-    let _log = Scratch::run(&mut command, RESOLVER_TIMEOUT)?;
+    let run = |args: &[&str]| {
+        let passed = tools.env.iter().filter(|(name, _)| is_passed(name, &npmrc));
+        let mut command = scratch.command(&tools.node);
+        let _command = command
+            .arg("--use-system-ca")
+            .arg(tools.pnpm.join("dist").join("pnpm.cjs"))
+            .args(args)
+            .envs(passed.map(|(name, value)| (name, value)))
+            .envs(user.as_ref().map(|path| ("npm_config_userconfig", path)))
+            .envs(fetch_limits(&tools.env, &npmrc))
+            .envs([
+                ("CI", "true"),
+                ("npm_config_manage_package_manager_versions", "false"),
+                ("npm_config_update_notifier", "false"),
+            ]);
+        Scratch::run(&mut command, RESOLVER_TIMEOUT)
+    };
+    let manifest = |dir: &str| match workspace.members.get(dir) {
+        Some(member) if !dir.is_empty() => member.text.as_str(),
+        _ => set.manifest,
+    };
+    for (dir, peers) in set.peers {
+        let path = scratch.set().join(join(dir, PACKAGE_JSON));
+        write(&path, seeded(manifest(dir), peers)?.as_bytes())?;
+    }
+    let _imported = run(&["import"])?;
+    if !set.peers.is_empty() {
+        for dir in set.peers.keys() {
+            let path = scratch.set().join(join(dir, PACKAGE_JSON));
+            write(&path, manifest(dir).as_bytes())?;
+        }
+        let _settled = run(&[
+            "install",
+            "--lockfile-only",
+            "--ignore-scripts",
+            "--no-frozen-lockfile",
+        ])?;
+    }
     path_io::read_to_string(&scratch.set().join(PNPM_LOCK))
         .map_err(|error| Error::new(error.to_string()))
 }

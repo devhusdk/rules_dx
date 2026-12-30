@@ -356,6 +356,15 @@ mod tests {
                 "{os}: {}",
                 roots.rc
             );
+            assert_eq!(
+                roots
+                    .rc
+                    .lines()
+                    .any(|line| line == "test --sandbox_base=/dev/shm"),
+                os == "Linux",
+                "{os}: {}",
+                roots.rc
+            );
             let watched = if os == "Linux" {
                 format!(
                     "DX_DISK_WATCH_PATHS=/home/runner/.cache/bazel {}\n",

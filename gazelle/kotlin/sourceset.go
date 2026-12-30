@@ -75,14 +75,14 @@ func joinedRoots(c *config.Config, base string) []string {
 	return roots
 }
 
-func leftOut(_ *config.Config, rel string) bool {
+func leftOut(c *config.Config, rel string) bool {
 	dirs := strings.Split(rel, "/")
 	for i, dir := range dirs[1:] {
 		if dirs[i] == "src" && unbuilt(dir) {
 			return true
 		}
 	}
-	return false
+	return inJVMlessModule(c, rel)
 }
 
 func unbuilt(set string) bool {

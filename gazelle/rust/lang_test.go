@@ -1250,6 +1250,8 @@ rust_test(name = "b", crate = ":demo")`, nil},
 rust_test(name = "b", srcs = ["src/lib.rs"], crate_name = "demo", crate_root = "src/lib.rs")`, nil},
 		{"two unit tests beside the generated one", library, lib + unit + `rust_test(name = "a", crate = ":demo")
 rust_test(name = "b", crate = ":demo")`, []string{"a", "b"}},
+		{"bare copy beside a changed self-contained unit test", library, lib + `rust_test(name = "demo_unit_test", srcs = ["src/lib.rs"], args = ["--nocapture"], crate_root = "src/lib.rs")
+rust_test(name = "login_test", srcs = ["src/lib.rs"])`, []string{"login_test"}},
 		{"two integration tests with other names", integration, lib + `rust_test(name = "a", srcs = ["tests/it.rs"], crate_root = "tests/it.rs")
 rust_test(name = "b", srcs = ["tests/it.rs"], crate_root = "tests/it.rs")`, nil},
 		{"two libraries with other names", untested, `rust_library(name = "a", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")

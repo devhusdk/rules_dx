@@ -3,6 +3,7 @@ use dx_atomic_fs::write_scratch;
 use dx_lock::{Error, Scratch};
 use serde::Deserialize;
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -30,6 +31,8 @@ const SWITCHED_OFF: [&str; 6] = [
     "unsafe.isolated-projects",
     "vfs.watch",
 ];
+
+const JAVA_OPTIONS: &str = "JDK_JAVA_OPTIONS";
 
 #[derive(Debug)]
 pub struct Gradle {
@@ -76,6 +79,7 @@ impl BuildTool for Gradle {
         let _command = command
             .current_dir(folder)
             .env("GRADLE_USER_HOME", scratch.home())
+            .env(JAVA_OPTIONS, java_options(env::var_os(JAVA_OPTIONS)))
             .arg("-cp")
             .arg(&jar)
             .arg("org.gradle.wrapper.GradleWrapperMain")
@@ -127,13 +131,28 @@ impl BuildTool for Gradle {
     }
 
     fn reason(&self, log: &str) -> String {
-        let text = log
+        let own = log
+            .lines()
+            .filter(|line| !line.starts_with("NOTE: Picked up JDK_JAVA_OPTIONS:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let text = own
             .split_once("* What went wrong:")
-            .map_or(log, |(_, rest)| {
+            .map_or(own.as_str(), |(_, rest)| {
                 rest.split_once("* Try").map_or(rest, |(text, _)| text)
             });
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
+}
+
+// Why: the Gradle JVMs live for one import, so C2 compilation costs more than it saves.
+fn java_options(set: Option<OsString>) -> OsString {
+    let mut options = OsString::from("-XX:TieredStopAtLevel=1");
+    if let Some(set) = set {
+        options.push(" ");
+        options.push(set);
+    }
+    options
 }
 
 pub(crate) fn user_home() -> Option<PathBuf> {

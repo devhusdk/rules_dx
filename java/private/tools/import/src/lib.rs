@@ -10,12 +10,14 @@ mod projects;
 mod sbt;
 mod scala;
 mod settings;
+mod source_tree;
 
 use dx_import::{Imported, Request};
 use dx_lock::{Error, RESOLVER_TIMEOUT, Scratch};
 pub use gradle::Gradle;
 use projects::Output;
 pub use sbt::Sbt;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -63,10 +65,12 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     projects.extend(builds::projects(&tools.sbt, &request.root, &sbt)?);
     let attributes = settings::apply(&mut projects, &settings::private_values());
     let android = android::targets(&request.root, &projects)?;
+    let source_tree = source_tree::notes(&request.root, &projects)?;
     let mut imported = merge::imported(Output { projects }, existing.as_deref())?;
     imported.attributes = attributes;
     imported.files = android.files;
     imported.unmoved.extend(android.unmoved);
+    imported.unmoved.extend(source_tree);
     Ok(imported)
 }
 
@@ -109,6 +113,13 @@ pub fn run_process(args: &[String]) -> i32 {
         ],
         args,
         |[wrapper_jar, wrapper_properties, java, jar, launcher], rest| {
+            let java = match dx_lock::real_path(&java) {
+                Ok(java) => java,
+                Err(error) => {
+                    writeln!(io::stderr().lock(), "java_import: {error}").unwrap_or_default();
+                    return 1;
+                }
+            };
             dx_import::run_process("java_import", rest, |request| {
                 let project_java = builds::project_java(java.clone());
                 let tools = Tools {

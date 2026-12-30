@@ -1,5 +1,5 @@
 use crate::test_support::Harness;
-use dx_cli_testing::{bazel_argv, dx_notes, intended_witness};
+use dx_cli_testing::{bazel_argv, dx_notes, intended_witness, without_bep_file};
 use dx_plan::plan::{GENERATE_ENV_DEPENDENCY_SETS, PROBE_EXPR};
 
 fn untimed_notes(err: &str) -> Vec<&str> {
@@ -52,7 +52,7 @@ fn lock_resolvers_carry_the_bazel_options_after_the_double_dash() {
             .borrow()
             .iter()
             .filter(|argv| argv.last().map(String::as_str) == Some(resolver))
-            .cloned()
+            .map(|argv| without_bep_file(argv))
             .collect();
         let runs = harness.resolver_runs(resolver);
         let queries = harness.query.calls.borrow();
@@ -68,7 +68,11 @@ fn lock_resolvers_carry_the_bazel_options_after_the_double_dash() {
                 vec![bazel_argv(
                     "build",
                     &options,
-                    &["--remote_download_outputs=toplevel", resolver]
+                    &[
+                        "--remote_download_outputs=toplevel",
+                        "--keep_going",
+                        resolver
+                    ]
                 )],
                 vec![bazel_argv(
                     "run",
@@ -100,6 +104,7 @@ fn a_crashed_lock_tools_probe_fails_the_apply() {
         assert_eq!(
             untimed_notes(&err),
             [
+                "preparing the lock tools with Bazel".to_owned(),
                 format!(
                     "lock of web not written: {resolver} has no probe answer: bazel cquery exited {code}"
                 ),

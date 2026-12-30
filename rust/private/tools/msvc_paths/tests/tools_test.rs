@@ -105,11 +105,13 @@ mod tests {
             &[("DX_EXIT", "4"), ("TARGET_AR", &*ar.to_string_lossy())],
         );
         assert_exit_code(&output, 4);
+        let response_file = Path::new("external").join("ring").join("lib.rsp");
         assert_eq!(
             execroot.log(),
             format!(
-                "{}\n/nologo\n@external/ring/lib.rsp\n\"bazel-out/bin/a.o\"\n",
-                execroot.shown()
+                "{}\n/nologo\n@{}\n\"bazel-out/bin/a.o\"\n",
+                execroot.shown(),
+                response_file.display()
             )
         );
     }

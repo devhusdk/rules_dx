@@ -124,10 +124,12 @@ rust_test(
     ],
 )
 
+# Why: Windows searches the calling binary's folder before PATH, so the fake linker gets its own.
 rust_binary(
-    name = "rust-lld",
+    name = "fake/rust-lld",
     testonly = True,
     srcs = ["tests/fake_lld.rs"],
+    crate_name = "rust_lld",
     crate_root = "tests/fake_lld.rs",
     edition = "2024",
     rustc_flags = _RUSTC_FLAGS,
@@ -140,13 +142,13 @@ rust_test(
     srcs = ["tests/tools_test.rs"],
     crate_root = "tests/tools_test.rs",
     data = [
+        ":fake/rust-lld",
         ":msvc_lib",
         ":msvc_link",
-        ":rust-lld",
     ],
     edition = "2024",
     env = {
-        "FAKE_LLD": "$(rootpath :rust-lld)",
+        "FAKE_LLD": "$(rootpath :fake/rust-lld)",
         "MSVC_LIB": "$(rootpath :msvc_lib)",
         "MSVC_LINK": "$(rootpath :msvc_link)",
     },

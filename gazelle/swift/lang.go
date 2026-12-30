@@ -31,7 +31,7 @@ const (
 var swiftKinds = map[string]rule.KindInfo{
 	LibraryKind:  common.LibraryKindInfo(modeAttr),
 	BinaryKind:   common.LibraryKindInfo(modeAttr),
-	TestKind:     common.LibraryKindInfo(modeAttr),
+	TestKind:     testKindInfo(),
 	importKind:   {},
 	IOSAppKind:   appKindInfo,
 	MacOSAppKind: appKindInfo,
@@ -39,7 +39,16 @@ var swiftKinds = map[string]rule.KindInfo{
 
 var manifestName = regexp.MustCompile(`^Package(@swift-\d+(\.\d+){0,2})?\.swift$`)
 
-const modeAttr = "language_mode"
+const (
+	modeAttr     = "language_mode"
+	programsAttr = "programs"
+)
+
+func testKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo(modeAttr, programsAttr)
+	info.ResolveAttrs[programsAttr] = true
+	return info
+}
 
 var flutterModules = []string{"Flutter", "FlutterMacOS"}
 
@@ -104,6 +113,32 @@ func (l *swiftLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Re
 		raw = set
 	}
 	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
+	if r.Kind() == TestKind {
+		setPrograms(c, ix, r, from)
+	}
+}
+
+func setPrograms(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label) {
+	if target, ok := targetAt(c, from.Pkg); !ok || target.kind != TestKind {
+		return
+	}
+	_, targets, _ := targetsAbove(c, from.Pkg)
+	var programs []string
+	for _, target := range targets.roots {
+		if target.kind != BinaryKind {
+			continue
+		}
+		spec := resolve.ImportSpec{Lang: languageName, Imp: programImport(ModuleName(target.name))}
+		for _, found := range ix.FindRulesByImportWithConfig(c, spec, languageName) {
+			programs = append(programs, found.Label.Rel(from.Repo, from.Pkg).String())
+		}
+	}
+	if len(programs) == 0 {
+		r.DelAttr(programsAttr)
+		return
+	}
+	slices.Sort(programs)
+	r.SetAttr(programsAttr, slices.Compact(programs))
 }
 
 const linuxMainFile = "LinuxMain.swift"

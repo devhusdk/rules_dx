@@ -119,6 +119,10 @@ need directives for Composer packages.
 
 - A package gets its own `.php` files and everything under `src/` without a
   `BUILD` file. Folders that use each other in a circle are merged.
+- When two libraries in different packages use each other, such as a Laravel
+  model and its factory, one gets the other in `deps` and the other gets
+  `cycle_srcs`, which names the first one's `<name>.srcs` sources. PHPStan and
+  the autoloader see both, and Bazel sees no dependency cycle.
 - Tests go in a `tests/` or `test/` folder. Each `*Test.php` there that declares
   a test class, or calls Pest's `test()`, `it()`, `describe()`, `arch()` or
   `todo()`, gets a `php_test`. Other files under `tests/` and `test/` go to
@@ -295,6 +299,13 @@ dx lint -- --@rules_dx//config:tool_phpcs=//tools:phpcs
 
 With a root `phpcs.xml`, your rules also decide the layout, so `dx format`
 leaves PHP files alone. Add a `.prettierrc` to format them with prettier anyway.
+
+`phpstan` checks a target against the signatures and PHPDoc of its `deps`, not
+their function bodies. An edit inside a function body rechecks only the targets
+that list the file in `srcs`. Traits, classes that extend `*Migration`, and
+functions that call `func_get_args` or `define` keep their bodies. A
+`bootstrapFiles` entry or extension that reads another target's source file
+needs that file in `srcs`.
 
 The override takes a `dx_quality_tool`. A root `phpcs.xml` replaces the shipped
 rules; see [configs you copy](../docs/cli/commands/config.md#configs-you-copy)

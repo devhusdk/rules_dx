@@ -55,7 +55,7 @@ def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch 
         ))
         arms.append("        \":{}_platform\": \"@{}//:{{name}}\",".format(cell, alias_repository(cell, host_os, host_arch)))
     content.append(_HUB_UNAVAILABLE.format(incompatible = unsupported("haskell")))
-    for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]:
+    for name in ["cabal", "ghc_exe", "ghc_files", "ghc_libraries", "gmp", "licenses"]:
         content.append(_HUB_ALIAS.format(name = name, arms = "\n".join(arms).replace("{name}", name)))
     libraries = {}
     for cell in all_cells:

@@ -44,6 +44,7 @@ module_srcs(
         "cabal",
         "ghc_exe",
         "ghc_files",
+        "ghc_libraries",
         "licenses",
     ]
 ]

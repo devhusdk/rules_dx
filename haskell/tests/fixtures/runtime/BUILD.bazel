@@ -117,10 +117,12 @@ rust_test(
     srcs = ["library_runpath_test.rs"],
     data = [
         ":probe_upstream",
-        "//haskell:ghc_files",
+        "//haskell:ghc_libraries",
         "@haskell_exe_hackage//:hspec-discover",
+        "@haskell_exe_hackage//:hspec-discover-exe-hspec-discover",
     ],
     env = {
+        "CABAL_EXECUTABLE": "$(rootpath @haskell_exe_hackage//:hspec-discover-exe-hspec-discover)",
         "CABAL_LIBRARY": "$(rootpaths @haskell_exe_hackage//:hspec-discover)",
         "LIBRARY": "$(rootpaths :probe_upstream)",
     },

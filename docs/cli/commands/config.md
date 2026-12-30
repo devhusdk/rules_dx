@@ -113,12 +113,13 @@ Some tools read one file that can't extend another, such as `.hadolint.yaml`. St
 - `luals`: `workspace.library` must be a workspace folder or `${3rd}/`, with a dep on it; `runtime.plugin` fails; dx sets `checkThirdParty` and `libraryFiles`.
 - `perlcritic`: select at least one policy.
 - `phpcs`: rule refs must be in the repo, so Composer standards don't work; `<autoload>`, `bootstrap`, `filter` and `installed_paths` fail; `<file>` and `basepath` have no effect.
+- `psscriptanalyzer`: a settings file without formatting rules means no formatting.
 - `qmllint`: also read by `dx typecheck`.
 - `scalafix`: only built-in rules; `include`, remote or `file:` rules and empty `rules` fail.
 - `selene`: library files start at the workspace root; for `roblox`, commit `roblox.yml`; `exclude` has no effect.
 - `swift_format` and `swift_lint` share one file; copy it with `dx config override swift_format`.
 - `swiftlint`: `included` and `excluded` have no effect; rules that need SourceKit fail or don't run.
-- `tflint`: only built-in Terraform rules; no `plugin` rulesets or `varfile`.
+- `tflint`: only built-in Terraform rules; no `plugin` rulesets; a `varfile` must be in the target's `srcs`.
 - `ty`: settings go in `ty.toml`, not `pyproject.toml`; imports resolve through `deps`; remove `python` and `typeshed`; keep the shipped `[[overrides]]` to allow any import in notebooks.
 - `hadolint` and `perlcritic`: dx still demands digests, ignore reasons and fatal warnings.
 
@@ -133,6 +134,8 @@ A root `.csharpierrc`, `localSettings.yaml` or `.prettierrc` replaces the shippe
 ### Config in a subfolder
 
 For the tools with `yes` under "Works in a subfolder" in the [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files), a config in `sub/` replaces the root file for the files in `sub/` and below. The nearest config above a file wins, also when one target has files from several folders. A `dx_tool_config` in the target's `aspect_hints` still comes first.
+
+For `docstrfmt`, `fortitude` and `taplo`, path patterns start at the config's folder; for `typos`, `yamlfmt` and `yamllint`, at the workspace root.
 
 After you add or remove one, run `dx sync` and commit `.dx/bazelrc` with it. Until then `dx check` fails.
 

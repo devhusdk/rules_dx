@@ -1,4 +1,4 @@
-use super::{BIN, argv_strings, assert_argv};
+use super::{BIN, argv_strings, assert_argv, assert_order};
 use crate::commands::{
     CHKTEX_FORMAT, PERLCRITIC_FORMAT, PKL_CHECK_EXPRESSION, asciidoctor_check, bicep_format_check,
     bicep_format_fix, bicep_lint_check, buf_breaking_check, buf_build_check, buf_format_check,
@@ -812,6 +812,24 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
         &[],
         &[("-f", "parsable"), ("-c", "/scratch/conf.yaml")],
     );
+}
+
+#[test]
+fn yaml_tools_take_a_file_name_that_starts_with_a_dash() {
+    let file = Path::new("-a.yaml");
+    let conf = Path::new("conf.yaml");
+    for config in [None, Some(conf)] {
+        assert_order(
+            &yamllint_check(Path::new(BIN), &[file], config),
+            &["--", "-a.yaml"],
+        );
+        for document_start in [false, true] {
+            for build in [yamlfmt_check, yamlfmt_fix] {
+                let made = build(Path::new(BIN), &[file], config, document_start);
+                assert_order(&made, &["--", "-a.yaml"]);
+            }
+        }
+    }
 }
 
 #[test]

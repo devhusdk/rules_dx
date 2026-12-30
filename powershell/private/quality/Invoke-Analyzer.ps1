@@ -25,38 +25,6 @@ function Initialize-ModuleSearchPath {
     return $analyzer.Version.ToString()
 }
 
-$FormatterRules = @(
-    'PSPlaceCloseBrace',
-    'PSPlaceOpenBrace',
-    'PSUseConsistentWhitespace',
-    'PSUseConsistentIndentation',
-    'PSAlignAssignmentStatement',
-    'PSUseCorrectCasing',
-    'PSAvoidUsingCmdletAliases',
-    'PSAvoidUsingDoubleQuotesForConstantString',
-    'PSAvoidSemicolonsAsLineTerminators',
-    'PSAvoidExclaimOperator',
-    'PSAvoidTrailingWhitespace'
-)
-
-function Assert-FormatterSetting {
-    param(
-        [string]$Settings
-    )
-    if (-not $Settings) {
-        return
-    }
-    $table = Import-PowerShellDataFile -LiteralPath $Settings
-    $rules = $table['Rules']
-    $named = @()
-    if ($rules -is [System.Collections.IDictionary]) {
-        $named = @($rules.Keys | Where-Object { $FormatterRules -contains [string]$_ })
-    }
-    if ($named.Count -eq 0) {
-        throw "$Settings configures no formatter rule; add one of $($FormatterRules -join ', ') under Rules with Enable = `$true, or remove the file, or the dx_tool_config that names it, to format with the config dx uses without it"
-    }
-}
-
 $UnloadedTypeErrors = @('CustomAttributeTypeNotFound', 'ModuleNotFoundDuringParse', 'TypeNotFound')
 
 function Format-One {
@@ -133,7 +101,6 @@ function Format-FileList {
         [bool]$Write,
         [string]$Version
     )
-    Assert-FormatterSetting $Settings
     $failed = $false
     $files = foreach ($path in $Paths) {
         $entry = Format-One -Path $path -Settings $Settings -Write $Write
@@ -402,7 +369,7 @@ function Main {
                 })
             [ordered]@{
                 path        = $path
-                diagnostics = @($found | ForEach-Object {
+                diagnostics = @($found | Sort-Object -Property Line, Column, RuleName, Message | ForEach-Object {
                         [ordered]@{
                             rule     = [string]$_.RuleName
                             severity = $_.Severity.ToString()

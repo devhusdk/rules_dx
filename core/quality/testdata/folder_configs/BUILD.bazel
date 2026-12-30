@@ -139,11 +139,9 @@ quality_family(
 
 quality_family(
     name = "powershell_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "powershell",
+    format = ["psscriptanalyzer"],
     lint = ["psscriptanalyzer"],
 )
 

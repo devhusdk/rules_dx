@@ -6,7 +6,7 @@ use super::tools::{FORTITUDE, TAPLO};
 use quality_exec::schema::{Capture, Plan, Run, SCRATCH, SCRATCH_JSON};
 use quality_result::proto::{Convergence, Diagnostic, FileEdits, QualityResult};
 use serde_json::json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -34,6 +34,26 @@ const VALE: Tool = Tool {
     class: "markdown",
     file: "doc.md",
     id: "vale",
+};
+const GERSEMI: Tool = Tool {
+    class: "cmake",
+    file: "CMakeLists.txt",
+    id: "gersemi",
+};
+const PSSCRIPTANALYZER: Tool = Tool {
+    class: "powershell",
+    file: "a.ps1",
+    id: "psscriptanalyzer",
+};
+const TFLINT: Tool = Tool {
+    class: "terraform",
+    file: "main.tf",
+    id: "tflint",
+};
+const YAMLLINT: Tool = Tool {
+    class: "yaml",
+    file: "a.yaml",
+    id: "yamllint",
 };
 const GOFUMPT: Tool = Tool {
     class: "go",
@@ -765,6 +785,36 @@ fn path_patterns_start_at_a_nested_config_and_else_at_the_workspace_root() {
                 assert_eq!(command.cwd, wanted, "{} {capability} {owner}", tool.id);
             }
         }
+    }
+}
+
+#[test]
+fn a_config_can_name_every_source_of_the_target() {
+    for (tool, capability) in [
+        (GERSEMI, "format"),
+        (PSSCRIPTANALYZER, "format"),
+        (PSSCRIPTANALYZER, "lint"),
+        (TFLINT, "lint"),
+        (YAMLLINT, "lint"),
+    ] {
+        let sources = [(tool.file, ""), ("other/file", "")];
+        let (_dir, root, request) = batched_request(&tool, capability, &sources);
+        stage_tool_files(&root, &request, tool.id, &[("sub/config", "")]);
+        edited(&request, |doc| {
+            doc["stages"][0]["config"] = json!("sub/config");
+            doc["stages"][0]["sources"] = json!([tool.file]);
+        });
+        let (_path, planned) = planned_from(&root, &request);
+        let stage = &planned.stages[0];
+        let staged: BTreeSet<&str> = stage
+            .tool_files
+            .iter()
+            .map(|pair| pair.0.as_str())
+            .collect();
+        for (rel, _) in sources {
+            assert!(staged.contains(rel), "{} {capability} {rel}", tool.id);
+        }
+        assert_eq!(stage.files, [tool.file], "{} {capability}", tool.id);
     }
 }
 

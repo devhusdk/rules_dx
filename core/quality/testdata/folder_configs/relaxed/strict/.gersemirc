@@ -1,2 +1,4 @@
 ---
 indent: 4
+definitions:
+  - ../CMakeLists.txt

@@ -7,7 +7,7 @@ use super::tools::{MISSPELLING, RUFF, TYPOS};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{
     Capture, CleanReport, Convergence, FILE_DIRS, FILES, ParsePlan, ParseStage, Plan, Run,
-    Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_URL,
+    Runfiles, SCRATCH, SCRATCH_URL,
 };
 use serde_json::json;
 use std::fs;
@@ -536,7 +536,7 @@ fn parse_reads_the_batches_exec_ran() {
     );
     let typo = json!({
         "type": "typo",
-        "path": scratch_path(SCRATCH_JSON, "b.txt"),
+        "path": "b.txt",
         "line_num": 1i32,
         "byte_offset": 0i32,
         "typo": MISSPELLING,

@@ -241,12 +241,15 @@ mod tests {
             .is_some()
         );
         let error = parse(
-            r#"{"error":"S.psd1 configures no formatter rule"}"#,
+            r#"{"error":"IncludeRules names the unknown rule PSNoSuchRule"}"#,
             Some(0i32),
             &["Bad.ps1"],
         )
         .expect_err("failed");
-        assert!(error.to_string().contains("no formatter rule"), "{error}");
+        assert!(
+            error.to_string().contains("unknown rule PSNoSuchRule"),
+            "{error}"
+        );
         let missing = r#"{"files":[{"path":"Bad.ps1"}]}"#;
         assert!(parse(missing, Some(0i32), &["Bad.ps1"]).err().is_some());
         let empty = r#"{"files":[{"path":"Bad.ps1","parse_errors":[]}]}"#;

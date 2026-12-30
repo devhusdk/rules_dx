@@ -43,7 +43,9 @@ use quality_request::request::PathTool;
 
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
-pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};
+pub(crate) use explicit_steps::{
+    Surroundings, config_names_sources, reads_staged_names, reads_tool_files,
+};
 pub(crate) use helm::is_library;
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
 #[cfg(test)]

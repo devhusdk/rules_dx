@@ -106,6 +106,11 @@ def has_native_extension(metadata):
     """Whether the YAML metadata of a gem names an extension to compile."""
     return "\nextensions: []\n" not in metadata
 
+def _ignores_target_rbconfig(extension):
+    """Whether RubyGems builds this extension file with Rake or CMake."""
+    name = extension.lower()
+    return "rakefile" in name or "mkrf_conf" in name or name == "cmakelists.txt"
+
 def extension_files(metadata):
     """The base names of the files the YAML metadata of a gem lists as its extensions."""
     listed = metadata.split("\nextensions:\n", 1)
@@ -203,7 +208,8 @@ def _ruby_gems_impl(rctx):
     settings = {gem: "native_gem-" + gem for gem in native_gems}
     fragments += ["native_gem(\n    name = %r,\n    gem = %r,\n    libs = %r,\n    options = %r,\n)\n" % (settings[gem], gem, native["libs"], native["options"]) for gem, native in native_gems.items()]
     preload = [":" + target for target in settings.values()]
-    if crates or any(["Cargo.toml" in gem.extensions for gem in contents]):
+    rust = crates or any(["Cargo.toml" in gem.extensions for gem in contents])
+    if rust:
         fragments.append("rust_gems(\n    name = \"rust_gems\",\n    crates = %r,\n)\n" % sorted(crates))
         preload.append(":rust_gems")
     loads = []
@@ -211,6 +217,8 @@ def _ruby_gems_impl(rctx):
         loads.append("load(\"@rules_dx//ruby/private:cmake_gems.bzl\", \"cmake_gems\")")
         fragments.append("cmake_gems(\n    name = \"cmake_gems\",\n)\n")
         preload.append(":cmake_gems")
+    if rust or any([_ignores_target_rbconfig(extension) for gem in contents for extension in gem.extensions]):
+        preload.append("@rules_dx//ruby/private:builder_gems.rb")
     native_extensions = any([gem.native for gem in contents])
     if native_extensions:
         preload.append("@rules_dx//ruby/private:mini_portile_host.rb")

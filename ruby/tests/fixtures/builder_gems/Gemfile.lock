@@ -3,6 +3,9 @@ GEM
   specs:
     cargo_probe (1.0.0)
     cmake_probe (1.0.0)
+    rake (13.2.1)
+    rake_probe (1.0.0)
+      rake (= 13.2.1)
 
 PLATFORMS
   ruby
@@ -10,6 +13,7 @@ PLATFORMS
 DEPENDENCIES
   cargo_probe (= 1.0.0)
   cmake_probe (= 1.0.0)
+  rake_probe (= 1.0.0)
 
 BUNDLED WITH
    2.6.9

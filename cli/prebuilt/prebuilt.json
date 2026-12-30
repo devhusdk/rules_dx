@@ -2,11 +2,11 @@
 	"tools": {
 		"aapt2": {
 			"fingerprint": {
-				"linux_arm64": "b902d102baded68f3718ffa9c541567f655a8b2f2751de9245bb59a1806c8749"
+				"linux_arm64": "f7620822e08ffcabfb2a9e8079187e237c177136feb3a081c548a16b9b199091"
 			},
-			"release": "prebuilt-aapt2-7328a707dd3d",
+			"release": "prebuilt-aapt2-690d9aeda779",
 			"sha256": {
-				"linux_arm64": "dbfbd91c9f89e868543ef6d99ef6026a1aa178ddc8611e0995dced1d5deadef4"
+				"linux_arm64": "d6da0e88b0bf04c4ab3b43f4706a570294982b77d3662ee21749fabb3a3eefda"
 			}
 		},
 		"capnp": {
@@ -131,9 +131,9 @@
 		},
 		"ldc2": {
 			"fingerprint": {
-				"linux_arm64": "6c508ef1fa2aedd9e9d9f7ebb443f9ddef7046e2b6bd7960c600fbf27cfd240f",
-				"linux_x86_64": "edf57f0894c2a021eff490bae76da5a14c260987e3e43cc10476b8245605b423",
-				"windows_x86_64": "4d526dcdc83efb60ef8d09f37841ec667e8bb32c5646d5194e08fc3e88cfdc96"
+				"linux_arm64": "54899520fd64842ee74e0b43f2ae2bb48825009c88cbd19254b9743e0a706385",
+				"linux_x86_64": "feac8bb90bc18db5e653468eaa183e7ce82a35a52279f0e1d9de4aa5c31a6549",
+				"windows_x86_64": "5308564ee4efc69cb6b496d162de8b08718d736ff8c9f2d269873c6f8366374b"
 			},
 			"release": "prebuilt-ldc2-3f308ccbab96",
 			"sha256": {
@@ -255,8 +255,8 @@
 		},
 		"portable_ruby": {
 			"fingerprint": {
-				"linux_arm64": "7fe3c9e10a2fb199fc599abc6369d73b8d025ff46576c8845d8e36b8474a863d",
-				"linux_x86_64": "f01b9e085b8c1831aebd27585094993e9d9ae4c546b2a48d22c18d473e6a7c30"
+				"linux_arm64": "b629d9fa766c33337fc56a83610310807efe596d1f7596865d170ffc0c118ebc",
+				"linux_x86_64": "4a184aba4bfff88fcbbca3e4ff39f3a2ab85107a05a04250415c9760f38578e1"
 			},
 			"inputs_sha256": "e36011c92255185e2e76f409cc1011bb652425bec6bb6e2800aadfb2e1494566-885185fabbc01bf695550d7375e610ae85084f5340474c837e5d00ec6c6cc234",
 			"release": "prebuilt-portable_ruby-82175096a34d",

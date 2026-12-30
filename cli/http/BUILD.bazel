@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/credential_helper.rs",
         "src/github.rs",
+        "src/grpc.rs",
         "src/lib.rs",
         "src/netrc.rs",
         "src/proxy.rs",
@@ -33,6 +34,8 @@ rust_test(
         "src/credential_helper.rs",
         "src/github.rs",
         "src/github_tests.rs",
+        "src/grpc.rs",
+        "src/grpc_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
         "src/netrc.rs",

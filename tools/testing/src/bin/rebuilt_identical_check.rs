@@ -263,12 +263,7 @@ fn check(
             problems.extend(found);
             Ok(problems)
         }
-        Err(err) if decides => {
-            for problem in &mut problems {
-                problem.text = format!("{}, and the replay failed: {err}", problem.text);
-            }
-            Ok(problems)
-        }
+        Err(_) if decides && problems.is_empty() => Ok(problems),
         Err(err) => Err(failed(err)),
     }
 }
@@ -623,8 +618,8 @@ mod tests {
     }
 
     #[test]
-    fn a_replay_that_cannot_run_leaves_two_builds_to_decide() {
-        for (second, wanted) in [("a", 0), ("b", 1)] {
+    fn a_replay_that_cannot_run_matters_only_when_the_builds_differ() {
+        for (second, passes) in [("a", true), ("b", false)] {
             let scratch = tempdir("rebuilt-decides");
             write_file(scratch.path(), FIRST, "a");
             write_file(scratch.path(), SECOND, second);
@@ -636,12 +631,13 @@ mod tests {
                 "replay_decides": true,
                 "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "outputs": [[FIRST, false]]},
             });
-            let mut manifest = json!({"builds": [build], "staged": scratch.path(), "cpus": 1});
-            let found = check_all(&manifest.take(), &scratch.path().join("runs"), None).unwrap();
-            assert_eq!(found.len(), wanted, "{second}");
+            let manifest = json!({"builds": [build], "staged": scratch.path(), "cpus": 1});
+            let found = check_all(&manifest, &scratch.path().join("runs"), None).unwrap();
+            let maybe = BTreeMap::from([("Make:out".to_owned(), "a difference".to_owned())]);
             assert_eq!(
-                verdict("#1", &["Make:out".to_owned()], &BTreeMap::new(), found).is_ok(),
-                wanted == 1
+                verdict("#1", &[], &maybe, found).is_ok(),
+                passes,
+                "{second}"
             );
         }
     }

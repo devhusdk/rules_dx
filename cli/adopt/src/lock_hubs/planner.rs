@@ -38,6 +38,8 @@ use std::path::Path;
 const FLUTTER_EXTENSION: &str = "@rules_dx//flutter:extensions.bzl";
 const ISOLATED_USES: &str = "--experimental_isolated_extension_usages";
 const NPMRC: &str = ".npmrc";
+const DENO_CONFIGS: [&str; 2] = ["deno.json", "deno.jsonc"];
+const DENO_LOCK: &str = "deno.lock";
 
 pub(super) fn lock_tag_ecosystems() -> impl Iterator<Item = &'static str> {
     dx_families::hubs()
@@ -828,6 +830,50 @@ impl Planner<'_> {
         self.add(eco, &tags, &[eco.hub.as_str()])
     }
 
+    fn deno(&mut self) -> Result<(), AdoptError> {
+        let mut deno = Hub::default();
+        "deno".clone_into(&mut deno.ecosystem);
+        deno.extension.clone_from(&hub_of("npm")?.extension);
+        "deno_deps".clone_into(&mut deno.hub);
+        deno.lock = Some(DENO_LOCK.to_owned());
+        let npm_manifest = manifest_of("npm")?;
+        let mut wired: Vec<String> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
+        for file in self.files {
+            for (binding, _) in file.hub_bindings(&deno.extension, deno.extension_name()) {
+                for call in file.calls_named(&format!("{binding}.lock")) {
+                    names.extend(call.str("name").map(str::to_owned));
+                    wired.extend(
+                        call.str("lock")
+                            .and_then(|lock| dx_module_bazel::label_path(lock).ok()),
+                    );
+                }
+            }
+        }
+        let mut groups = Vec::new();
+        for dir in self.lock_dirs(DENO_LOCK, DENO_LOCK)? {
+            let lock = in_dir(&dir, DENO_LOCK);
+            if wired.contains(&lock)
+                || self.exists(&in_dir(&dir, npm_manifest))
+                || !DENO_CONFIGS
+                    .iter()
+                    .any(|config| self.exists(&in_dir(&dir, config)))
+            {
+                continue;
+            }
+            let hub = self.free_hub_name(&deno.hub, &dir, &names);
+            let label = if dir.is_empty() {
+                root_label(DENO_LOCK)
+            } else {
+                dir_label(&dir, DENO_LOCK)
+            };
+            let attributes = vec![("name", string(&hub)), ("lock", string(&label))];
+            names.push(hub.clone());
+            groups.push((hub, vec![tag("lock", attributes)]));
+        }
+        self.add_free(&deno, groups)
+    }
+
     fn maven(&mut self) -> Result<(), AdoptError> {
         let maven = hub_of("maven")?;
         let (Some(lock_name), Some(tag_name)) = (maven.lock.as_deref(), maven.tag.as_deref())
@@ -1547,6 +1593,7 @@ fn add_hubs(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
     plan.uv_members()?;
     plan.npm()?;
     plan.pnpm()?;
+    plan.deno()?;
     plan.pub_()?;
     plan.go()?;
     plan.maven()?;

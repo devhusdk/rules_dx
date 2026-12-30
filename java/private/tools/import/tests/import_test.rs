@@ -827,7 +827,7 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
     #[test]
     fn gradle_runs_on_the_first_tier_compiler_and_keeps_the_java_options() {
         let build = "def used = java.lang.management.ManagementFactory.runtimeMXBean.inputArguments
-def missing = ['-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC'] - used
+def missing = ['-XX:TieredStopAtLevel=1', '-XX:ReservedCodeCacheSize=240m', '-XX:+UseSerialGC'] - used
 if (missing) {
     throw new GradleException(\"missing $missing\")
 }

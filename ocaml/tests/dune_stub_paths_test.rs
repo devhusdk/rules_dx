@@ -15,12 +15,23 @@ mod tests {
             .find(|path| path.ends_with(archive))
             .expect("the stub archive");
         let bytes = fs::read(&stubs).expect("the stub archive is readable");
-        let headers: Vec<_> = bytes
+        let texts: Vec<_> = bytes
             .split(|byte| *byte == 0)
-            .map(String::from_utf8_lossy)
+            .map(|text| String::from_utf8_lossy(text).replace('\\', "/"))
+            .collect();
+        let leaked: Vec<_> = texts
+            .iter()
+            .filter(|text| text.contains("/execroot/"))
+            .collect();
+        assert!(leaked.is_empty(), "host paths in {stubs:?}: {leaked:?}");
+        let headers: Vec<_> = texts
+            .iter()
             .filter(|text| text.contains("/lib/ocaml/caml"))
             .collect();
-        assert!(!headers.is_empty(), "no OCaml header in {stubs:?}");
+        assert!(
+            cfg!(windows) || !headers.is_empty(),
+            "no OCaml header in {stubs:?}"
+        );
         for header in headers {
             assert!(
                 header

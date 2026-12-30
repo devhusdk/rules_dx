@@ -853,6 +853,71 @@ func TestIncludeOfAnUndeclaredModuleIsNamed(t *testing.T) {
 	}
 }
 
+func TestGenerateFuzzTestPerHarnessWithoutItsDriver(t *testing.T) {
+	const harness = "extern \"C\" int LLVMFuzzerTestOneInput(const unsigned char *data, unsigned long size) { return 0; }\n"
+	res := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/one-arg.cc":  harness,
+		"pkg/demo/two_args.cc": harness,
+		"pkg/demo/main.cc":     "extern \"C\" int LLVMFuzzerTestOneInput(const unsigned char *data, unsigned long size);\nint main() { return LLVMFuzzerTestOneInput(0, 0); }\n",
+	}, []string{"main.cc", "one-arg.cc", "two_args.cc"})
+	var got []string
+	for _, r := range res.Gen {
+		got = append(got, r.Kind()+" "+strings.Join(r.AttrStrings("srcs"), ","))
+	}
+	if want := []string{FuzzKind + " one-arg.cc", FuzzKind + " two_args.cc"}; !slices.Equal(got, want) {
+		t.Errorf("generated %q, want %q", got, want)
+	}
+}
+
+func TestResolveLinksTheLibraryCompilingAnInlineHeader(t *testing.T) {
+	for _, suffix := range []string{"-inl", "_inl"} {
+		root := t.TempDir()
+		treetest.Write(t, filepath.Join(root, "src"), map[string]string{"format.cc": "#include \"fmt/format" + suffix + ".h\"\n"})
+		l := common.MustAs[*ccLang](NewLanguage())
+		l.Before(context.Background())
+		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+		header := rule.NewRule(LibraryKind, "fmt")
+		header.SetAttr("hdrs", []string{"format.h", "format" + suffix + ".h"})
+		header.SetAttr("strip_include_prefix", "/include")
+		index.AddRule(config.New(), header, rule.EmptyFile(filepath.Join(root, "include/fmt/BUILD.bazel"), "include/fmt"))
+		source := rule.NewRule(LibraryKind, "src")
+		source.SetAttr("srcs", []string{"format.cc"})
+		index.AddRule(config.New(), source, rule.EmptyFile(filepath.Join(root, "src/BUILD.bazel"), "src"))
+		index.Finish()
+		r := rule.NewRule(BinaryKind, "perf")
+		l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, common.WrapImportSet([]string{"fmt/format.h"}), label.New("", "test", "perf"))
+		if got := strings.Join(r.AttrStrings("deps"), ","); got != "//include/fmt,//src" {
+			t.Errorf("deps with %s = %q, want the header library and its implementation", suffix, got)
+		}
+	}
+}
+
+func TestResolveFollowsTheHeadersOfLinkedLibraries(t *testing.T) {
+	root := t.TempDir()
+	treetest.Write(t, filepath.Join(root, "src"), map[string]string{"format.cc": "#include \"fmt/format-inl.h\"\n"})
+	treetest.Write(t, filepath.Join(root, "include", "fmt"), map[string]string{"format.h": "#pragma once\n", "compile.h": "#include \"format.h\"\n"})
+	treetest.Write(t, filepath.Join(root, "test"), map[string]string{"library.cc": "#include <fmt/compile.h>\n"})
+	l := common.MustAs[*ccLang](NewLanguage())
+	l.Before(context.Background())
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+	header := rule.NewRule(LibraryKind, "fmt")
+	header.SetAttr("hdrs", []string{"compile.h", "format.h"})
+	header.SetAttr("strip_include_prefix", "/include")
+	index.AddRule(config.New(), header, rule.EmptyFile(filepath.Join(root, "include/fmt/BUILD.bazel"), "include/fmt"))
+	for pkg, src := range map[string]string{"src": "format.cc", "test": "library.cc"} {
+		source := rule.NewRule(LibraryKind, pkg)
+		source.SetAttr("srcs", []string{src})
+		index.AddRule(config.New(), source, rule.EmptyFile(filepath.Join(root, pkg, "BUILD.bazel"), pkg))
+	}
+	index.Finish()
+	r := rule.NewRule(BinaryKind, "main")
+	r.SetAttr("deps", []string{":test"})
+	l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, common.WrapImportSet(nil), label.New("", "test", "main"))
+	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//src,:test" {
+		t.Errorf("deps = %q, want the library beside it and what its headers need", got)
+	}
+}
+
 func TestResolveFollowsTheSourcesOfImplementingLibraries(t *testing.T) {
 	root := t.TempDir()
 	treetest.Write(t, filepath.Join(root, "src", "report"), map[string]string{"report.cpp": "#include \"report/report.h\"\n#include \"geometry/shape.h\"\n"})

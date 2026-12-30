@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//cc:defs.bzl", "cc_bench", "cc_test")
+load("//cc:defs.bzl", "cc_bench", "cc_fuzz_test", "cc_test")
 load("//core:defs.bzl", "shell_test")
 load("//csharp:defs.bzl", "csharp_test")
 load("//cuda:defs.bzl", "cuda_bench")
@@ -42,6 +42,7 @@ default_attrs(
             "crate_features",
             "emit_warnings",
         ],
+        "cc_fuzz_test": [],
         "test": ["size"],
         "typescript_binary": [],
         "typescript_library": [],
@@ -51,6 +52,11 @@ default_attrs(
             "cc_bench",
             cc_bench,
             {"srcs": ["demo_bench.cc"]},
+        ),
+        (
+            "cc_fuzz_test",
+            cc_fuzz_test,
+            {"srcs": ["demo_fuzz.cc"]},
         ),
         (
             "cc_test",

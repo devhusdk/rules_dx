@@ -24,6 +24,7 @@ type lexed struct {
 	conditional map[string]bool
 	systems     []SystemInclude
 	main        bool
+	fuzzes      bool
 }
 
 type lexCache map[string]lexed
@@ -70,6 +71,7 @@ func lex(content []byte) lexed {
 	var systems []SystemInclude
 	var includes []*treesitter.Node
 	var mains []int
+	var fuzzers []int
 	var visit func(n *treesitter.Node, top bool)
 	visit = func(n *treesitter.Node, top bool) {
 		typ := tree.Type(n)
@@ -83,8 +85,14 @@ func lex(content []byte) lexed {
 				return
 			}
 		case "function_definition":
-			if top && definesMain(tree, n) {
+			if !top {
+				break
+			}
+			switch definedName(tree, n) {
+			case "main":
 				mains = append(mains, int(n.StartByte()))
+			case fuzzEntry:
+				fuzzers = append(fuzzers, int(n.StartByte()))
 			}
 		}
 		childTop := top && topLevelContainers[typ]
@@ -98,8 +106,8 @@ func lex(content []byte) lexed {
 		collectInclude(tree, n, always[n.StartByte()] == ' ', set, &systems)
 		mask(n)
 	}
-	hasMain := slices.ContainsFunc(mains, func(at int) bool { return always[at] != ' ' })
-	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), conditional: set, systems: systems, main: hasMain}
+	compiled := func(at int) bool { return always[at] != ' ' }
+	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), conditional: set, systems: systems, main: slices.ContainsFunc(mains, compiled), fuzzes: slices.ContainsFunc(fuzzers, compiled)}
 }
 
 var moduleDeclRe = regexp.MustCompile(`(?m)^(?:export[ \t]+)?(?:module|import)(?:[ \t]+[A-Za-z_][\w.]*(?:[ \t]*:[ \t]*[A-Za-z_][\w.]*)?|[ \t]*:[ \t]*[A-Za-z_][\w.]*|[ \t]*<[^>\n]+>)[ \t]*;`)
@@ -224,18 +232,24 @@ func (l lexed) neverCompiles() bool {
 	return false
 }
 
-func definesMain(tree *treesitter.Tree, fn *treesitter.Node) bool {
+const fuzzEntry = "LLVMFuzzerTestOneInput"
+
+func (l lexed) drivesFuzzer() bool {
+	return l.main && !l.fuzzes && bytes.Contains(unconditional(l.code), []byte(fuzzEntry))
+}
+
+func definedName(tree *treesitter.Tree, fn *treesitter.Node) string {
 	for _, c := range fn.Children() {
 		if tree.Type(c) != "function_declarator" {
 			continue
 		}
 		for _, d := range c.Children() {
 			if tree.Type(d) == "identifier" {
-				return tree.Text(d) == "main"
+				return tree.Text(d)
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 func noteQuoted(set map[string]bool, name string, conditional bool) {

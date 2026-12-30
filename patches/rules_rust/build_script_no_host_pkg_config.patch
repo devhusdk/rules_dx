@@ -1,0 +1,14 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: A `-sys` crate such as `pcre2-sys` asked the pkg-config of the host for its library, so the build depended on what the machine had installed, or failed on the host path the script printed. pkg-config now fails inside build scripts, unless a target allows non-hermetic paths or sets `PKG_CONFIG`, so such a crate builds its vendored sources
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -808,6 +808,9 @@
+         if str(t.label) in data_labels:
+             fail("Tool {} also appears in data. tools and data must not overlap.".format(t.label))
+ 
++    if not ctx.attr.allow_build_script_to_detect_nonhermetic_paths:
++        env.setdefault("PKG_CONFIG", "false")
++
+     if ctx.attr.build_script_env:
+         _fail_on_rlocationpath_env(ctx.attr.build_script_env)
+         _merge_env_dict(env, expand_dict_value_locations(

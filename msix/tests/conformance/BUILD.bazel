@@ -8,6 +8,7 @@ package(default_testonly = True)
 cc_binary(
     name = "hello",
     srcs = ["main.c"],
+    # Why: the program goes into an MSIX package, which holds Windows PE binaries.
     target_compatible_with = ["@platforms//os:windows"],
 )
 

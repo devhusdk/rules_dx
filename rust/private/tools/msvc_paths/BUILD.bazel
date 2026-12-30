@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_rust//rust/private:rust.bzl", "rust_library_without_process_wrapper")
-load("//core:platform_key.bzl", "except_on", "on_windows")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//rust/private:defs.bzl", "MSVC_LINK_FLAGS")
@@ -125,6 +124,16 @@ rust_test(
     ],
 )
 
+rust_binary(
+    name = "rust-lld",
+    testonly = True,
+    srcs = ["tests/fake_lld.rs"],
+    crate_root = "tests/fake_lld.rs",
+    edition = "2024",
+    rustc_flags = _RUSTC_FLAGS,
+    visibility = ["//visibility:private"],
+)
+
 rust_test(
     name = "tools_test",
     size = "small",
@@ -133,22 +142,20 @@ rust_test(
     data = [
         ":msvc_lib",
         ":msvc_link",
+        ":rust-lld",
     ],
     edition = "2024",
     env = {
+        "FAKE_LLD": "$(rootpath :rust-lld)",
         "MSVC_LIB": "$(rootpath :msvc_lib)",
         "MSVC_LINK": "$(rootpath :msvc_link)",
     },
     rustc_flags = _RUSTC_FLAGS,
-    # Why: the cases fake rust-lld with a /bin/sh script, so the wrappers are untested on Windows (#23333).
-    target_compatible_with = except_on(["@platforms//os:windows"]),
-    deps = on_windows(
-        [],
-        [
-            "//cli/test_scratch:dx_test_scratch",
-            "//tools/testing:dx_testing",
-        ],
-    ),
+    deps = [
+        "//cli/path:dx_path",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 module_srcs(name = "module_srcs")

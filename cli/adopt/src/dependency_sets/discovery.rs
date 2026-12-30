@@ -212,7 +212,7 @@ fn module_sets(
     cpan_pub_hex_composer_sets(module, read, sets)?;
     fpm_dub_zig_luarocks_powershell_sets(module, read, files, sets)?;
     opam_cabal_ansible_bicep_terraform_sets(module, files, sets)?;
-    julia_swiftpm_nuget_sets(module, sets)
+    julia_swiftpm_nuget_deno_sets(module, read, sets)
 }
 
 struct Module {
@@ -698,8 +698,9 @@ fn infra_sets(
     Ok(())
 }
 
-fn julia_swiftpm_nuget_sets(
+fn julia_swiftpm_nuget_deno_sets(
     module: &Module,
+    read: &dyn Fn(&str) -> io::Result<String>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| module.label_path(label);
@@ -725,6 +726,23 @@ fn julia_swiftpm_nuget_sets(
             Ecosystem::SwiftPm,
             vec![beside(&lock, manifest_of("swiftpm")?)],
             vec![beside(&lock, package_resolved()?), lock],
+        )?);
+    }
+    for deno in module.file.deno_locks().map_err(hub)? {
+        let lock = path(deno.lock)?;
+        let config = beside(&lock, manifest_of("deno")?);
+        let manifest = Ecosystem::Deno
+            .alt_manifests()
+            .iter()
+            .map(|alt| beside(&lock, alt))
+            .find(|alt| !present(read, &config) && present(read, alt))
+            .unwrap_or(config);
+        sets.push(module.hub_set(
+            deno.line,
+            deno.name,
+            Ecosystem::Deno,
+            vec![manifest],
+            vec![lock],
         )?);
     }
     for nuget in module.file.nuget_locks().map_err(hub)? {

@@ -32,6 +32,9 @@ composer.lock.json
 cpan.lock.json
 cpanfile
 cpanfile.snapshot
+deno.json
+deno.jsonc
+deno.lock
 dub.json
 dub.lock.json
 dub.sdl

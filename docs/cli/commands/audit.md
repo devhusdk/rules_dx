@@ -130,6 +130,7 @@ A relative destination is relative to the workspace root, and its parent directo
 `dx security` matches each lock file against the current advisories of its ecosystem.
 
 - `cargo`, `go`, `maven`, `npm`, `nuget`, `pypi` (`uv` sets), `rubygems` (`ruby` sets) and the families named in [Dependency Sets](dependency-sets.md) have advisory data.
+- A `deno.lock` is checked for its `npm` packages. Its `jsr` packages have no advisory data, so the run names them as not checked.
 - `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `powershell` have none. The run passes, names them as not checked and doesn't say `clean`.
 - Each advisory is a `vulnerability`, `unsound`, `unmaintained`, `notice` or `yanked`. Every kind fails the run unless `fail_on` in `security.toml` says otherwise.
 - Databases often publish one vulnerability under several IDs, such as a `GHSA` and a `PYSEC`. These are one finding with the rated severity, listed as `GHSA-... (also CVE-..., PYSEC-...; severity ...)`. You can accept it by any of those IDs.
@@ -196,7 +197,7 @@ registry_mirrors = ["https://nexus.example.com/repository/pypi-proxy"]
 
 An entry covers its URL and everything below it. Don't include a user, query or fragment. List only the mirror path if the host also serves your own packages. Remove a URL that no longer matches anything, or a whole-workspace run fails.
 
-`pnpm-lock.yaml` and `go.mod` name no registry, so dx reads it from your project: `.npmrc` and `pnpm-workspace.yaml` for [`npm`](dependency-sets.md#npm), `go_deps.config` and `.bazelrc` for [`go`](dependency-sets.md#go). Without a setting it assumes the public registry. It doesn't read your own `.npmrc`, environment or `go env -w`, so put private registries (and `GOPRIVATE`) in the project, or they can look clean.
+`pnpm-lock.yaml` and `go.mod` name no registry, so dx reads it from your project: `.npmrc` and `pnpm-workspace.yaml` for [`npm`](dependency-sets.md#npm), `.npmrc` for [`deno`](dependency-sets.md#deno) when the lock names no tarball, `go_deps.config` and `.bazelrc` for [`go`](dependency-sets.md#go). Without a setting it assumes the public registry. It doesn't read your own `.npmrc`, environment or `go env -w`, so put private registries (and `GOPRIVATE`) in the project, or they can look clean.
 
 ### Yanked versions
 
@@ -291,7 +292,7 @@ text_present = true
 - A license id may be in only one list. To move an id, also set the list it was in.
 - `[distribution] internal` takes label patterns (`//...`, `//pkg/...`, `//pkg:all` or one label). An internal run fails only on `blocked`, and only when the patterns cover every scope.
 - When distributed, `MIT`, `Apache-2.0` and the BSD licenses need their text, or you get `license/missing-notice-text`. `--accept` doesn't cover it: add the text to an `[[inventory]]` entry, or write the `[[exception]]` yourself.
-- `dx license` reads licenses for cargo crates, npm packages, Bazel modules, Composer packages, Ruby gems and CPAN distributions. An npm license comes from the fetched tarball, or from the registry when the tarball isn't on disk (not with `--offline`). Gem and CPAN licenses, and the license texts of gems and Composer and CPAN packages, come from the fetched archives. A gem whose archive isn't on disk takes its license from the gem server in `Gemfile.lock` (not with `--offline`). Everything else needs `[[inventory]]` (`package`, `family`, `license`, `versions`), or it is `UNKNOWN`. `versions = "*"` matches every version. In `ansible`, `bazel`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` it is one exact version or `*`.
+- `dx license` reads licenses for cargo crates, npm packages, Bazel modules, Composer packages, Ruby gems and CPAN distributions. The `npm` packages of a `deno.lock` count as npm packages, and its `jsr` packages are named as not checked. An npm license comes from the fetched tarball, or from the registry when the tarball isn't on disk (not with `--offline`). Gem and CPAN licenses, and the license texts of gems and Composer and CPAN packages, come from the fetched archives. A gem whose archive isn't on disk takes its license from the gem server in `Gemfile.lock` (not with `--offline`). Everything else needs `[[inventory]]` (`package`, `family`, `license`, `versions`), or it is `UNKNOWN`. `versions = "*"` matches every version. In `ansible`, `bazel`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` it is one exact version or `*`.
 - A `LICENSE`, `LICENCE`, `COPYING` or `UNLICENSE` file in a fetched cargo crate or npm tarball counts as the text. A tarball Bazel didn't fetch, such as a binary for another platform, can't be checked.
 - `text_present = true` says the text ships with the package. Or pin it with `texts = [{ url = "https://...", sha256 = "<hex>" }]`, adding `member` and `text_sha256` for a file inside an archive. `redistributable = false` and `copyright = [...]` are also accepted.
 - `[[exception]]` needs `package`, `family`, `license`, `versions`, `reason` and `expires`. Expired and unmatched entries fail, as in `security.toml`.

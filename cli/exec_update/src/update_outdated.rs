@@ -780,7 +780,9 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             Source::TerraformRegistry,
             Registry::TerraformRegistry,
         ),
-        Ecosystem::Apt | Ecosystem::Bazel => acc.unsupported.push(name.to_owned()),
+        Ecosystem::Apt | Ecosystem::Bazel | Ecosystem::Deno => {
+            acc.unsupported.push(name.to_owned());
+        }
     }
 }
 
@@ -2583,6 +2585,7 @@ pub(crate) mod tests {
             | Ecosystem::Ansible
             | Ecosystem::Bicep
             | Ecosystem::Apt
+            | Ecosystem::Deno
             | Ecosystem::Terraform => return None,
         };
         Some(Listed {
@@ -3575,7 +3578,7 @@ pub(crate) mod tests {
                 ],
                 broken: &[("zig.lock.json", "{\n"), ("build.zig.zon", ".{\n")],
             }),
-            Ecosystem::Bazel => None,
+            Ecosystem::Bazel | Ecosystem::Deno => None,
         }
     }
 
@@ -3598,7 +3601,10 @@ pub(crate) mod tests {
     #[test]
     fn a_broken_file_of_every_ecosystem_is_named_and_exits_1() {
         let mut wrong = Vec::new();
-        for ecosystem in Ecosystem::ALL {
+        let read_by_outdated = Ecosystem::ALL
+            .into_iter()
+            .filter(|&ecosystem| ecosystem != Ecosystem::Deno);
+        for ecosystem in read_by_outdated {
             let test = TestEnv::new("outdated-broken");
             let Some(case) = broken_case(ecosystem) else {
                 assert_eq!(ecosystem, Ecosystem::Bazel);

@@ -44,6 +44,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `cargo.from_cargo` of `@rules_dx//rust:extensions.bzl`, with `cargo_lock`                                      | `name`                                                                         | `cargo_toml` and its workspace members        | `cargo_lock`                                                  |
 | `maven.install` of `@rules_dx//java:extensions.bzl` with `lock_file`, and `maven.from_toml` with the same name | `name`, default `maven`                                                        | `libs_versions_toml`                          | `lock_file`                                                   |
 | `npm.npm_translate_lock` of `@rules_dx//javascript:extensions.bzl` with `pnpm_lock`                            | `name`                                                                         | `package.json` beside the lock and in members | `pnpm_lock`                                                   |
+| `deno.lock` of `@rules_dx//javascript:extensions.bzl`                                                          | `name`                                                                         | `deno.json` or `deno.jsonc` beside the lock   | `lock`                                                        |
 | `uv.project` of `@rules_dx//python:extensions.bzl`                                                             | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject`                                   | `lock`                                                        |
 | `go_deps.from_file` of `@rules_dx//go:extensions.bzl`, with `go_mod`                                           | `go`, or the name you give `use_extension` when it has `isolate = True`        | `go_mod`                                      | `go.sum` beside it                                            |
 | `ruby.lock` of `@rules_dx//ruby:extensions.bzl`                                                                | `name`                                                                         | `Gemfile` beside the lock                     | `lock` and `Gemfile.lock` beside it                           |
@@ -98,6 +99,20 @@ use_repo(pnpm, "pnpm")
 - A `.npmrc` beside the lock needs `npmrc = "//apps/web:.npmrc"` (`dx generate --apply` sets it). Commit it, without tokens. User and global `.npmrc` files are ignored.
 - `dx security` can't see a registry set only in your own `.npmrc` or environment, so put it in the project's `.npmrc` or `pnpm-workspace.yaml`, or a private package can look clean.
 - `pnpm_lock` must be a `pnpm-lock.yaml`. [`dx init --apply`](init.md#npm-yarn-and-bun-locks) converts npm, yarn and bun locks, or run `pnpm import`.
+
+## deno
+
+```starlark
+deno = use_extension("@rules_dx//javascript:extensions.bzl", "deno")
+deno.lock(
+    name = "deno_deps",
+    lock = "//:deno.lock",
+)
+use_repo(deno, "deno_deps")
+```
+
+- dx doesn't write a `deno.lock`, so `dx update` leaves it alone. To move a version, change it in `deno.json` and run `deno install`.
+- `dx security` and `dx license` read `deno.lock` versions 4 and 5. They check its `npm` packages and name its `jsr` packages as not checked.
 
 ## cargo
 

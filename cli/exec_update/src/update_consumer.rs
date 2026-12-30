@@ -609,6 +609,7 @@ fn closure_for(set: &ResolvedSet, tools: &mut UvTools<'_>, rejected: bool) -> Uv
         Ecosystem::Uv
         | Ecosystem::Npm
         | Ecosystem::Apt
+        | Ecosystem::Deno
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -643,6 +644,7 @@ fn check_wrote_hint(set: &ResolvedSet) -> String {
         Ecosystem::Uv
         | Ecosystem::Npm
         | Ecosystem::Apt
+        | Ecosystem::Deno
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell

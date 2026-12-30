@@ -1,10 +1,10 @@
 #[cfg(test)]
 mod tests {
-    use dx_test_git::{commit_all, git_ok, init_bare, init_main, path_with_git};
+    use dx_test_git::{commit_all, git_ok, init_bare, init_main};
     use dx_test_scratch::{tempdir, write_file};
     use dx_testing::CommandExt as _;
     use std::path::Path;
-    use std::process::{Command, Output};
+    use std::process::Output;
 
     const BAZEL: &str = "mkdir -p bazel-bin/tools/prebuilt
 cat patches/* | tr -d '\\n' > bazel-bin/tools/prebuilt/archive_inputs.json
@@ -45,11 +45,13 @@ cat patches/* | tr -d '\\n' > bazel-bin/tools/prebuilt/archive_inputs.json
         dx_testing::shell_script(&dir.path().join("bin/bazel"), BAZEL);
         write_file(dir.path(), "output", "");
         let output = dir.path().join("output");
-        let done = Command::new("bash")
+        let bin = dir.path().join("bin");
+        dx_testing::shim_script(&bin.join("git"), dx_test_git::git_program(), "");
+        let done = dx_testing::script_command(&bin)
             .arg(dx_testing::env_file("DX_LANDING"))
             .arg(dir.path().join("merged"))
             .current_dir(&work)
-            .env("PATH", path_with_git([dir.path().join("bin")]))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("BRANCH", "feature/x")
             .env("COMMIT", git_ok(&work, &work, &["rev-parse", &built]))
             .env("GITHUB_OUTPUT", &output)

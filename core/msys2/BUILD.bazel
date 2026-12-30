@@ -10,6 +10,7 @@ exports_files([
 alias(
     name = "bash",
     actual = "@dx_msys2__windows_x86_64//:bash",
+    # Why: MSYS2 ships Windows binaries only.
     target_compatible_with = ["@platforms//os:windows"],
 )
 

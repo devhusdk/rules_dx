@@ -8,6 +8,7 @@ package(default_visibility = VIS_TOOLS)
 cc_objc_library(
     name = "greeter",
     hdrs = ["greeter.h"],
+    # Why: Objective-C needs the Apple SDK.
     target_compatible_with = ["@platforms//os:macos"],
 )
 

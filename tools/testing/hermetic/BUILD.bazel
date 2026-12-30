@@ -29,6 +29,7 @@ exports_files(
     ]
 ]
 
+# Why: a constant for the Windows-only fixtures below.
 WINDOWS = ["@platforms//os:windows"]
 
 rust_test(
@@ -110,6 +111,7 @@ compiler_fixture(
     compiler = "gcc",
     rejected = "cxx_in_c.c:1:10: fatal error: string: No such file or directory",
     sources = "c_starter",
+    # Why: the hermetic GCC toolchain targets Linux only.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -118,6 +120,7 @@ compiler_fixture(
     compiler = "gcc",
     rejected = "c_in_cxx.cc:2:3: error: expected primary-expression before 'int'",
     sources = "cpp_starter",
+    # Why: the hermetic GCC toolchain targets Linux only.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -126,7 +129,6 @@ compiler_fixture(
     compiler = "llvm",
     rejected = "cxx_in_c.c:1:10: fatal error: 'string' file not found",
     sources = "c_starter",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 compiler_fixture(
@@ -134,7 +136,6 @@ compiler_fixture(
     compiler = "llvm",
     rejected = "c_in_cxx.cc:2:7: error: declaration of anonymous class must be a definition",
     sources = "cpp_starter",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 compiler_fixture(

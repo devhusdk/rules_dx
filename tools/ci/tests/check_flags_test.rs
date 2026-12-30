@@ -3,9 +3,7 @@ mod tests {
     use dx_testing::CommandExt as _;
     use serde_json::Value;
     use std::collections::BTreeSet;
-    use std::env;
     use std::fs;
-    use std::process::Command;
 
     const RECORDER: &str = "#!/bin/sh\n{\n  printf 'stop_at %s\\n' \"${DX_STOP_AT-unset}\"\n  printf '%s\\n' \"$@\"\n} > \"$DX_RECORD\"\n";
 
@@ -20,11 +18,9 @@ mod tests {
         let recorder = dir.path().join("dx");
         let record = dir.path().join("record");
         dx_testing::executable_script(&recorder, RECORDER);
-        let mut command = Command::new("bash");
+        let mut command = dx_testing::script_command(dir.path());
         let _unused = command
             .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
-            .env_clear()
-            .env("PATH", env::var_os("PATH").unwrap_or_default())
             .env("DX_RECORD", &record);
         for &(key, value) in env {
             let _with_env = command.env(key, value);
@@ -156,12 +152,10 @@ mod tests {
                 out = out.display()
             ),
         );
-        let mut command = Command::new("bash");
+        let mut command = dx_testing::script_command(work);
         let _unused = command
             .arg(dx_testing::env_file("DX_BUILD_DX_SH"))
             .current_dir(work)
-            .env_clear()
-            .env("PATH", env::var_os("PATH").unwrap_or_default())
             .env("BAZEL_BIN", work.join("bazel"))
             .env("RUNNER_TEMP", work)
             .env("GITHUB_PATH", work.join("github_path"));
@@ -244,14 +238,12 @@ mod tests {
         for watched in ["", dir.path().to_str().expect("utf-8 path")] {
             let record = dir.path().join("record");
             fs::write(&record, "").expect("clear the record");
-            let done = Command::new("bash")
+            let done = dx_testing::script_command(dir.path())
                 .args([
                     "-c",
                     "export DX_STEP_PID=$$; exec bash --noprofile --norc -e -o pipefail \"$0\"",
                 ])
                 .arg(&script)
-                .env_clear()
-                .env("PATH", env::var_os("PATH").unwrap_or_default())
                 .env("DX_CHECK_BIN", &dx)
                 .env("DX_DISK_WATCH_PATHS", watched)
                 .env("DX_RECORD", &record)

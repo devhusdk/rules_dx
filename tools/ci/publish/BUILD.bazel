@@ -1,6 +1,8 @@
 load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "starlark_library")
+load("//core:platform_key.bzl", "except_on")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:script_shell.bzl", "SCRIPT_SHELL_DATA", "SCRIPT_SHELL_ENV")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -39,7 +41,7 @@ rust_test(
         "//cli/prebuilt:release_assets",
         "//cli/prebuilt:version_registry",
         "@jq_toolchains//:resolved_toolchain",
-    ],
+    ] + SCRIPT_SHELL_DATA,
     env = {
         "DX_ATTESTATION_SUBJECTS_SH": "$(rootpath attestation_subjects.sh)",
         "DX_CHECK_INPUTS_SH": "$(rootpath check_inputs.sh)",
@@ -64,8 +66,9 @@ rust_test(
         "DX_VERIFY_BUNDLE_SH": "$(rootpath verify_bundle.sh)",
         "DX_VERIFY_PUBLISHED_SH": "$(rootpath verify_published.sh)",
         "DX_VERSION_REGISTRY": "$(rootpath //cli/prebuilt:version_registry)",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
+    } | SCRIPT_SHELL_ENV,
+    # Why: GitHub runs these workflow scripts on Linux runners only.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",

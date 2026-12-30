@@ -19,6 +19,7 @@ use crate::module_pin::{ModuleEdit, read_if_exists};
 use crate::source_tree::SourceTree;
 
 const MODULE_FILE: &str = "MODULE.bazel";
+const DEFAULT_BROWSER: &str = "chromium";
 const TS_MODULE: &str = "aspect_rules_ts";
 const TS_COMPILER: &str = "npm_typescript";
 const TS_EXTENSION: &str = "typescript";
@@ -133,6 +134,7 @@ fn name_playwright_lock(
     text: &str,
     modules: &[ModuleFile],
     dx_repo: &str,
+    browsers: &BTreeSet<String>,
 ) -> Result<Option<String>, AdoptError> {
     let bzl = format!("@{dx_repo}//typescript:extensions.bzl");
     if modules
@@ -141,8 +143,17 @@ fn name_playwright_lock(
     {
         return Ok(None);
     }
+    let mut args = vec![("lock".to_owned(), Arg::Str(format!("//:{PNPM_LOCK}")))];
+    let opted_in: Vec<String> = browsers
+        .iter()
+        .filter(|browser| *browser != DEFAULT_BROWSER)
+        .cloned()
+        .collect();
+    if !opted_in.is_empty() {
+        args.push(("browsers".to_owned(), Arg::List(opted_in)));
+    }
     let from_lock = NewTag {
-        args: vec![("lock".to_owned(), Arg::Str(format!("//:{PNPM_LOCK}")))],
+        args,
         name: "from_lock".to_owned(),
     };
     ModuleFile::parse(text)
@@ -226,11 +237,11 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     if runs_node
         && !is_rules_dx_root(root)?
         && locks_playwright(root)?
-        && let Some(edited) = name_playwright_lock(&new, &modules, dx_repo)?
+        && let Some(edited) = name_playwright_lock(&new, &modules, dx_repo, &labels.browsers)?
     {
         new = edited;
         notes.push(format!(
-            "{PNPM_LOCK} locks {PLAYWRIGHT_PACKAGE}; {MODULE_FILE} needs {PLAYWRIGHT}.from_lock to download its Chromium"
+            "{PNPM_LOCK} locks {PLAYWRIGHT_PACKAGE}; {MODULE_FILE} needs {PLAYWRIGHT}.from_lock to download its browsers"
         ));
     }
     if needs_ts_compiler {
@@ -449,6 +460,16 @@ mod tests {
         let named = format!(
             "{MODULE}playwright = use_extension(\"@rules_dx//typescript:extensions.bzl\", \"playwright\")\n"
         );
+        let firefox = format!(
+            "{loads}typescript_test(name = \"t\", browsers = [\"chromium\", \"firefox\"])\n"
+        );
+        let opted_in = plan(&[
+            ("MODULE.bazel", MODULE),
+            ("pnpm-lock.yaml", LOCK),
+            ("BUILD.bazel", &firefox),
+        ]);
+        let written = opted_in.edit.map(|edit| edit.new).unwrap_or_default();
+        assert!(written.contains("browsers = [\"firefox\"]"), "{written}");
         for (module, lock, build, adds) in [
             (MODULE, LOCK, loads, true),
             (MODULE, BARE, loads, false),

@@ -10,6 +10,7 @@ use crate::source_tree::SourceTree;
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct ForeignLabels {
+    pub browsers: BTreeSet<String>,
     pub loads: BTreeSet<String>,
     pub named: BTreeSet<String>,
 }
@@ -32,6 +33,7 @@ pub fn build_file_labels(tree: &SourceTree) -> Result<ForeignLabels, DxError> {
             DxError::failure(format!("{}: {error}", build.rel))
                 .with_location(Some(place().with_line(error.line())))
         })?;
+        out.browsers.extend(labels.browsers);
         out.loads.extend(labels.loads.into_iter().filter(foreign));
         out.named.extend(labels.named.into_iter().filter(foreign));
     }

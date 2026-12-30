@@ -28,7 +28,9 @@ mod tests {
 
     impl Download for Files {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-            let path = url.strip_prefix("file:").expect("a file URL");
+            let Some(path) = url.strip_prefix("file:") else {
+                return Err(Error::missing("not a file"));
+            };
             let path = path
                 .strip_prefix('/')
                 .filter(|rest| Path::new(rest).is_absolute())
@@ -235,6 +237,29 @@ mod tests {
             json!(["com.example.droid"]),
             "{written}"
         );
+    }
+
+    #[test]
+    fn a_dependency_without_a_jar_is_found_over_http() {
+        let hub = dx_families::hub("maven").expect("maven is registered");
+        let dir = dx_lock_testing::dir_with(&[(
+            &hub.manifest,
+            "[libraries]\nplugin = \"com.example:plugin:1.0\"\n",
+        )]);
+        let pom = "<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>plugin</artifactId><version>1.0</version><packaging>pom</packaging></project>";
+        let url = serve(BTreeMap::from([(
+            "/com/example/plugin/1.0/plugin-1.0.pom".to_owned(),
+            pom.into(),
+        )]));
+        let request = Request {
+            repositories: Repositories::Own(vec![url]),
+            ..set_request(dir.path(), false)
+        };
+        let tools = Tools {
+            jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+            java: dx_testing::env_file("DX_MAVEN_JAVA"),
+        };
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Written));
     }
 
     #[test]

@@ -64,6 +64,7 @@ def sh_launcher_tests(name):
     for kind in ["shell", "path"]:
         native.toolchain(
             name = "{}_{}_toolchain".format(_TOOLCHAINS, kind),
+            # Why: the toolchain under test is a Windows toolchain.
             target_compatible_with = ["@platforms//os:windows"],
             toolchain = ":{}_{}".format(_TOOLCHAINS, kind),
             toolchain_type = "@rules_shell//shell:toolchain_type",

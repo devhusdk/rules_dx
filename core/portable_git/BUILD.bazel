@@ -13,6 +13,7 @@ alias(
         "@dx_git__windows_arm64//:git",
         "@dx_git__windows_x86_64//:git",
     ),
+    # Why: Portable Git ships Windows binaries only.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -22,6 +23,7 @@ alias(
         "@dx_git__windows_arm64//:files",
         "@dx_git__windows_x86_64//:files",
     ),
+    # Why: Portable Git ships Windows binaries only.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -30,6 +32,7 @@ rust_test(
     srcs = ["tests/imports_test.rs"],
     data = [":files"],
     env = {"DX_GIT_FILES": "$(rlocationpaths :files)"},
+    # Why: Portable Git ships Windows binaries only.
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
         "//cli/binfmt:dx_binfmt",

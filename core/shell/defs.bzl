@@ -11,6 +11,7 @@ load("//core/quality:source_libraries.bzl", "shell_name_error", _shell_sources =
 
 visibility(["//core/..."])
 
+# Why: shell rules need a bash, which dx provides on Linux, macOS and Windows only.
 _COMPATIBLE_WITH = on_os([Label("@platforms//:incompatible")], windows = [], macos = [], linux = [])
 
 def _copied_scripts(ctx, script):

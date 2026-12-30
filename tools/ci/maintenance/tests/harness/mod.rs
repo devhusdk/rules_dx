@@ -1,7 +1,7 @@
 use dx_test_scratch::TempDir;
 use dx_testing::CommandExt as _;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 const RECORD: &str = "for word in \"${0##*/}\" \"$@\"; do printf '%s ' \"$word\"; done >> \"$DX_CALLS\"\necho >> \"$DX_CALLS\"\n";
 
@@ -18,6 +18,9 @@ impl Harness {
             &harness.work().join("bin/gh"),
             &format!("{RECORD}case \"$*\" in\n{gh}\nesac\n"),
         );
+        let bin = harness.work().join("bin");
+        dx_testing::shim_script(&bin.join("git"), dx_test_git::git_program(), "");
+        dx_testing::shim_script(&bin.join("jq"), &dx_testing::env_file("DX_JQ"), "-b");
         harness
     }
 
@@ -36,14 +39,9 @@ impl Harness {
     }
 
     pub(crate) fn output_in(&self, dir: &Path, script: &str, env: &[(&str, &str)]) -> Output {
-        Command::new("bash")
+        dx_testing::script_command(&self.work().join("bin"))
             .arg(dx_testing::env_file(script))
             .current_dir(dir)
-            .env_clear()
-            .env(
-                "PATH",
-                dx_test_git::path_with_git([self.work().join("bin")]),
-            )
             .env("DX_CALLS", self.work().join("calls"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GH_REPO", "owner/repo")

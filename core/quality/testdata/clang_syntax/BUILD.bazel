@@ -231,6 +231,7 @@ cc_library(
     name = "tidy_crt",
     srcs = ["tidy_crt.c"],
     aspect_hints = [":tidy_config"],
+    # Why: the sources need the MSVC C runtime headers.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -273,6 +274,7 @@ cc_library(
 cc_objc_library(
     name = "clean_objc",
     srcs = ["clean.m"],
+    # Why: Objective-C needs the Apple SDK.
     target_compatible_with = ["@platforms//os:macos"],
     visibility = [
         "//core/quality/testdata:__pkg__",
@@ -285,6 +287,7 @@ cc_objc_library(
     name = "header_objc",
     srcs = ["clean.m"],
     hdrs = ["dep.h"],
+    # Why: Objective-C needs the Apple SDK.
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//core/quality/tests:__pkg__"],
 )
@@ -293,6 +296,7 @@ cc_objc_library(
     name = "dirty_objc",
     srcs = ["dirty.m"],
     tags = ["manual"],
+    # Why: Objective-C needs the Apple SDK.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -300,6 +304,7 @@ cc_objc_library(
     name = "tidy_dirty_objc",
     srcs = ["tidy_dirty.m"],
     tags = ["manual"],
+    # Why: Objective-C needs the Apple SDK.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -307,6 +312,7 @@ cc_objc_library(
     name = "dirty_objcpp",
     srcs = ["dirty.mm"],
     tags = ["manual"],
+    # Why: Objective-C needs the Apple SDK.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -314,6 +320,7 @@ cc_objc_library(
     name = "tidy_dirty_objcpp",
     srcs = ["tidy_dirty.mm"],
     tags = ["manual"],
+    # Why: Objective-C needs the Apple SDK.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -333,6 +340,7 @@ windows_resources(
         "dep.h",
         ":generated_h",
     ],
+    # Why: the sources need the MSVC C runtime headers.
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//core/quality/tests:__pkg__"],
 )
@@ -362,6 +370,7 @@ dx_cc_library(
     name = "crt_files",
     srcs = ["tidy_crt.c"],
     aspect_hints = [":tidy_config"],
+    # Why: the sources need the MSVC C runtime headers.
     target_compatible_with = ["@platforms//os:windows"],
 )
 

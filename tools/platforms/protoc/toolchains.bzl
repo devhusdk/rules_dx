@@ -5,6 +5,7 @@ load("//core/private:toolchain_target.bzl", "toolchain_target")
 
 visibility(["//core/private"])
 
+# Why: lists platforms as data and restricts no target.
 _UPSTREAM_ONLY = [
     ("linux_ppc64le", ["@platforms//os:linux", "@platforms//cpu:ppc64le"], "linux_ppcle_64"),
     ("linux_s390x", ["@platforms//os:linux", "@platforms//cpu:s390x"], "linux_s390_64"),

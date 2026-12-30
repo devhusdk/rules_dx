@@ -3,8 +3,7 @@ mod tests {
     use dx_nested_core as nested;
     use dx_testing::CommandExt as _;
     use serde_json::Value;
-    use std::path::{Path, PathBuf};
-    use std::process::Command;
+    use std::path::PathBuf;
 
     const WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 
@@ -76,7 +75,11 @@ local_path_override(
         let case = consumer();
         let temp = case.join("runner_temp");
         let summary = case.join("summary.md");
-        let mut command = case.command(Path::new("/bin/bash"), &[("PATH", "/usr/bin:/bin")]);
+        let path = dx_testing::path_with_system_tools(&case.join("no_fakes"));
+        let mut command = case.command(
+            &dx_testing::script_shell(),
+            &[("PATH", path.to_str().expect("a Unicode PATH"))],
+        );
         let home = command
             .get_envs()
             .find_map(|(key, value)| (key == "HOME").then_some(value).flatten())
@@ -118,14 +121,9 @@ local_path_override(
         );
         dx_testing::shell_script(&dir.path().join("bin/jq"), "echo jq-1.7\n");
         dx_testing::write(&dir.path().join("coverage_comment.md"), "covered");
-        let done = Command::new("/bin/bash")
+        let done = dx_testing::script_command(&dir.path().join("bin"))
             .arg("-c")
             .arg(script)
-            .env_clear()
-            .env(
-                "PATH",
-                format!("{}:/usr/bin:/bin", dir.path().join("bin").display()),
-            )
             .env("DX_CALLS", &calls)
             .env("DX_INVOCATION_ID", "")
             .env("GITHUB_REPOSITORY", "o/r")

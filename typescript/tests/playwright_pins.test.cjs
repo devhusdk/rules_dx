@@ -11,13 +11,18 @@ const browser = require("../../javascript/private/browser_env.cjs");
 
 const pinned = {
 	browserVersion: process.env.DX_PLAYWRIGHT_CHROMIUM_VERSION,
-	revision: process.env.DX_PLAYWRIGHT_CHROMIUM_REVISION,
+	revisions: {
+		chromium: process.env.DX_PLAYWRIGHT_CHROMIUM_REVISION,
+		firefox: process.env.DX_PLAYWRIGHT_FIREFOX_REVISION,
+	},
 	version: process.env.DX_PLAYWRIGHT_VERSION,
 };
 const found = browser.installed(process.cwd());
 
 assert.deepEqual(found, { name: "@playwright/test", ...pinned });
-assert.equal(browser.mismatch(pinned.revision, found), null);
+for (const [engine, revision] of Object.entries(pinned.revisions)) {
+	assert.equal(browser.mismatch({ engine, revision }, found), null);
+}
 
 const missing = (install) =>
 	`Error: browserType.launch: Executable doesn't exist at /x/runfiles/repo/browsers/${install}/run`;

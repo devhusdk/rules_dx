@@ -11,6 +11,7 @@ module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
+        "*.pl",
     ]) + ["BUILD.bazel"],
 )
 

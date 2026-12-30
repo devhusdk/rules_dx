@@ -56,12 +56,12 @@ ruby_test(
     data = [
         "//ruby:rails_test_runner",
         "//ruby/private:rules_dx_coverage_paths.rb",
-        "//ruby/private:rules_dx_no_tests.rb",
+        "//ruby/private:rules_dx_empty_suite.rb",
         "//ruby/private:rules_dx_runfiles_paths.rb",
     ],
     env = {
         "COVERAGE_PATHS": "$(rootpath //ruby/private:rules_dx_coverage_paths.rb)",
-        "NO_TESTS": "$(rootpath //ruby/private:rules_dx_no_tests.rb)",
+        "NO_TESTS": "$(rootpath //ruby/private:rules_dx_empty_suite.rb)",
         "RUNFILES_PATHS": "$(rootpath //ruby/private:rules_dx_runfiles_paths.rb)",
         "RUNNER": "$(rootpath //ruby:rails_test_runner)",
     },

@@ -3,7 +3,7 @@ load("@dx_crates//quality_tools_jvm:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library", "toml_library")
 load("//config:tool_flag.bzl", "TOOL_HOSTED_JARS")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "SHORT_RUN_JVM_FLAGS")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_FLAGS", "JVM_HOST_FLAGS", "SHORT_RUN_JVM_FLAGS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_binary", "java_library", "java_plugin", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
@@ -19,8 +19,6 @@ load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":check_log.bzl", "check_logs")
 load(":compiler_cases.bzl", "JAVAC_CASES", "KOTLINC_CASES", "SCALA2_CASES", "SCALA3_CASES", "SCALA_JAR_SOURCES", "wart_failure_cases")
-
-_SHORT_RUN_JVM_FLAGS = JVM_CHECK_HEAP_FLAGS + ["-XX:TieredStopAtLevel=1"]
 
 ide_acquisition_test(
     name = "ide_acquisition_test",
@@ -156,7 +154,7 @@ java_test(
         "ERROR_PRONE_DATAFLOW_JAR": "$(rlocationpath @dx_error_prone_dataflow//jar)",
         "ERROR_PRONE_JAR": "$(rlocationpath @dx_error_prone//jar)",
     },
-    jvm_flags = _SHORT_RUN_JVM_FLAGS + ERROR_PRONE_JVM_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS + ERROR_PRONE_JVM_FLAGS,
     main_class = "dx.quality.javac.JavacInputsTest",
     use_testrunner = False,
     deps = [
@@ -178,7 +176,7 @@ java_test(
         "ERROR_PRONE_DATAFLOW_JAR": "$(rlocationpath @dx_error_prone_dataflow//jar)",
         "ERROR_PRONE_JAR": "$(rlocationpath @dx_error_prone//jar)",
     },
-    jvm_flags = _SHORT_RUN_JVM_FLAGS + ERROR_PRONE_JVM_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS + ERROR_PRONE_JVM_FLAGS,
     main_class = "dx.quality.javac.JavacReuseTest",
     use_testrunner = False,
     deps = [
@@ -364,7 +362,7 @@ java_test(
         "@com_github_jetbrains_kotlin//:allopen-compiler-plugin",
     ],
     env = {"ALLOPEN_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:allopen-compiler-plugin)"},
-    jvm_flags = _SHORT_RUN_JVM_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS,
     main_class = "dx.quality.kotlinc.KotlincInputsTest",
     use_testrunner = False,
     deps = [
@@ -382,7 +380,7 @@ java_test(
         "@com_github_jetbrains_kotlin//:allopen-compiler-plugin",
     ],
     env = {"ALLOPEN_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:allopen-compiler-plugin)"},
-    jvm_flags = _SHORT_RUN_JVM_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS,
     main_class = "dx.quality.kotlinc.KotlincUnusedJarsTest",
     use_testrunner = False,
     deps = [
@@ -417,7 +415,7 @@ java_binary(
     name = "scala_jar",
     testonly = True,
     srcs = ["src/dx/quality/scalac/ScalaJar.java"],
-    jvm_flags = _SHORT_RUN_JVM_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS,
     main_class = "dx.quality.scalac.ScalaJar",
     deps = ["//java/private/quality/tools/worker"],
 )
@@ -455,7 +453,7 @@ java_binary(
     name = "scalac_failure",
     testonly = True,
     srcs = ["src/dx/quality/scalac/ScalacFailure.java"],
-    jvm_flags = _SHORT_RUN_JVM_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS,
     main_class = "dx.quality.scalac.ScalacFailure",
     deps = [
         "//java/private/quality/tools/scalac_check:scalac_check_lib",
@@ -547,7 +545,7 @@ java_test(
         "WARTS_CONFIG": "$(rlocationpath //core/quality/configs/wartremover:config.txt)",
         "WARTS_EXTRA": "$(rlocationpath //core/quality/configs/wartremover:scala2.txt)",
     },
-    jvm_flags = _SHORT_RUN_JVM_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS,
     main_class = "dx.quality.scalac.ScalacInputsTest",
     use_testrunner = False,
     deps = [
@@ -614,7 +612,7 @@ java_test(
         "WARTS_CONFIG": "$(rlocationpath //core/quality/configs/wartremover:config.txt)",
         "WARTS_EXTRA": "$(rlocationpath //core/quality/configs/wartremover:scala3.txt)",
     },
-    jvm_flags = _SHORT_RUN_JVM_FLAGS,
+    jvm_flags = JVM_CHECK_FLAGS,
     main_class = "dx.quality.scalac.Scala3InputsTest",
     use_testrunner = False,
     deps = [

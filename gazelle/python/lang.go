@@ -42,10 +42,10 @@ const (
 var clientImports = []string{"attrs", "httpx"}
 
 var pythonKinds = map[string]rule.KindInfo{
-	libraryKind: common.LibraryKindInfo("imports", "aspect_hints", "data"),
+	libraryKind: readingKindInfo(),
 	clientKind:  {},
-	testKind:    common.LibraryKindInfo("imports", "aspect_hints", "data"),
-	benchKind:   common.LibraryKindInfo("imports", "aspect_hints", "data"),
+	testKind:    readingKindInfo(),
+	benchKind:   readingKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	ruffKind:    ruffKindInfo(),
 	extensionKind: {
@@ -209,6 +209,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		addParentPackages(c, ix, r, from)
 	}
 	resolveMaturin(c, ix, r, from)
+	resolveReads(c, ix, r, from)
 	addStubDistributions(c, r, from)
 	setDepGroup(c, r, from)
 }
@@ -882,6 +883,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		if p.test && !p.plain {
 			read = pytest.data(args.Rel, read)
+		}
+		local, outside := ownReads(args, p.srcs, rep)
+		if len(local) > 0 {
+			read = slices.Compact(slices.Sorted(slices.Values(slices.Concat(read, local))))
+		}
+		if len(outside) > 0 {
+			r.SetPrivateAttr(outsideReadsKey, outside)
 		}
 		setData(entries, r, read)
 		result.Gen = append(result.Gen, r)

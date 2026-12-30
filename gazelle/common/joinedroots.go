@@ -47,13 +47,21 @@ func (p *ProjectFolders) joinedRoots(c *config.Config, base string) []string {
 	}
 	return Cached(c, "joinedroots"+p.Exts[0], base, func() []string {
 		roots := p.joinable(c, base, p.sets.Roots(c, base))
-		if len(roots) < 2 || p.mixtureOf(c, base) != nil || !p.crossesRoots(c, base, roots) {
+		if len(roots) < 2 || p.mixtureOf(c, base) != nil || p.joinedFurtherUp(c, base, roots) || !p.crossesRoots(c, base, roots) {
 			return nil
 		}
 		if _, joined := p.testProject(c, path.Join(base, roots[0])); joined {
 			return nil
 		}
 		return roots
+	})
+}
+
+func (p *ProjectFolders) joinedFurtherUp(c *config.Config, base string, roots []string) bool {
+	return slices.ContainsFunc(roots, func(root string) bool {
+		rel := path.Join(base, root)
+		outer := p.sets.Base(c, rel)
+		return outer != base && slices.ContainsFunc(p.joinedRoots(c, outer), func(joined string) bool { return path.Join(outer, joined) == rel })
 	})
 }
 

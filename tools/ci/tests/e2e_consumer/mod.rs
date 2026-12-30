@@ -218,7 +218,7 @@ lua_library(
 )
 
 lua_library(
-    name = "dependent",
+    name = "dependent_ü",
     srcs = ["dependent.lua"],
     deps = [":invalid"],
 )
@@ -677,16 +677,17 @@ rust_binary(
         base.get_or_init(|| url).clone()
     }
 
-    fn first_run_files() -> BTreeMap<String, String> {
+    fn first_run_files(name: &str) -> BTreeMap<String, String> {
+        let fixture = format!("tools/ci/{name}/");
         dx_testing::env_text("DX_E2E_FIRST_RUN")
             .split_whitespace()
             .map(|key| {
                 let rel = key
-                    .split_once("tools/ci/first_run/")
-                    .and_then(|(_, rel)| rel.strip_suffix(".txt"))
+                    .split_once(&fixture)
+                    .and_then(|(_, rel)| rel.rsplit_once('.'))
                     .expect("DX_E2E_FIRST_RUN");
                 let path = dx_testing::rlocation(key).expect("DX_E2E_FIRST_RUN");
-                (rel.to_owned(), dx_testing::read(&path))
+                (rel.0.to_owned(), dx_testing::read(&path))
             })
             .collect()
     }
@@ -914,7 +915,7 @@ rust_binary(
             &[
                 "lint",
                 "//failed_validation:invalid",
-                "//failed_validation:dependent",
+                "//failed_validation:dependent_ü",
                 "--output=json",
             ],
             &[],
@@ -932,16 +933,27 @@ rust_binary(
         let output = linted.combined();
         assert!(!linted.status.success(), "the lint passes:\n{output}");
         let events = json_events(&linted.stdout);
-        let found: BTreeSet<&str> = events_of_kind(&events, "diagnostic")
+        let found: BTreeSet<(&str, &str)> = events_of_kind(&events, "diagnostic")
             .into_iter()
             .filter(|event| event["tool"] == "typos")
-            .filter_map(|event| event["path"].as_str())
+            .filter_map(|event| {
+                Some((
+                    event["path"].as_str()?,
+                    event["origins"][0]["target"].as_str()?,
+                ))
+            })
             .collect();
         assert_eq!(
             found,
             BTreeSet::from([
-                "failed_validation/dependent.lua",
-                "failed_validation/invalid.lua",
+                (
+                    "failed_validation/dependent.lua",
+                    "//failed_validation:dependent_ü",
+                ),
+                (
+                    "failed_validation/invalid.lua",
+                    "//failed_validation:invalid",
+                ),
             ]),
             "{output}"
         );
@@ -1096,7 +1108,7 @@ rust_binary(
                 .join("release")
                 .join(name);
             let release = publish_release(&release, &checkout, &version);
-            for (rel, text) in first_run_files() {
+            for (rel, text) in first_run_files(name) {
                 case.write(rel, &text);
             }
             allow_path_mapping(&case);
@@ -1136,6 +1148,16 @@ rust_binary(
                 done.combined()
             );
         }
+    }
+
+    #[test]
+    fn a_fresh_project_in_the_other_languages_passes_from_init_to_check() {
+        let project = FirstRun::new("first_run_languages");
+        project.passes(INIT, false);
+        project.passes(&["generate", "--apply"], true);
+        project.passes(&["build", "//..."], true);
+        project.passes(&["test", "//..."], true);
+        project.passes(&["check"], true);
     }
 
     #[test]

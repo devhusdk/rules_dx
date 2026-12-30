@@ -15,6 +15,7 @@ rust_library(
         "src/coverage_candidate.rs",
         "src/lib.rs",
         "src/live.rs",
+        "src/missing_data.rs",
         "src/report.rs",
     ],
     deps = all_crate_deps(normal = True) + [
@@ -44,6 +45,7 @@ rust_test(
         "src/coverage_candidate.rs",
         "src/lib.rs",
         "src/live.rs",
+        "src/missing_data.rs",
         "src/report.rs",
         "src/test_reports_tests.rs",
     ],

@@ -78,6 +78,7 @@ func namesModuleFile(c *config.Config, target string) bool {
 type packageJSON struct {
 	Name            string                     `json:"name"`
 	Exports         json.RawMessage            `json:"exports"`
+	Browser         json.RawMessage            `json:"browser"`
 	Imports         json.RawMessage            `json:"imports"`
 	Type            string                     `json:"type"`
 	Dependencies    map[string]json.RawMessage `json:"dependencies"`

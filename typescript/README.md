@@ -165,8 +165,10 @@ in a CommonJS module`, set `"type": "module"` in the root `package.json`. Set
 
 For Vitest browser mode, add `@vitest/browser-playwright` and `playwright` 1.66.1
 to `package.json` and set `browser = True` on the test. It runs in a headless
-Chromium that Bazel downloads. To keep another Playwright version, name your pnpm
-lock in `MODULE.bazel`:
+Chromium that Bazel downloads. `dx generate` sets `browser = True` when the
+Vitest config imports `@vitest/browser-playwright`. To keep another Playwright version, name your pnpm
+lock in `MODULE.bazel`. `dx generate --apply` adds these lines when the lock has
+Playwright:
 
 ```starlark
 playwright = use_extension("@rules_dx//typescript:extensions.bzl", "playwright")

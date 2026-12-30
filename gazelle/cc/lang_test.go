@@ -84,6 +84,34 @@ func TestSourceOfAnotherLanguageGetsNoLibrary(t *testing.T) {
 	)
 }
 
+func TestModuleSourcesGetNoTarget(t *testing.T) {
+	cases := []struct{ name, source, want string }{
+		{"interface unit", "module;\n#include <string>\nexport module demo;\n", "plain.cc"},
+		{"implementation unit", "module demo;\n", "plain.cc"},
+		{"partition", "export module demo:part;\n", "plain.cc"},
+		{"importer", "#include <string>\nimport demo;\nint main() { return 0; }\n", "plain.cc"},
+		{"header unit", "import <vector>;\n", "plain.cc"},
+		{"conditional import", "#ifdef USE_MODULES\nimport std;\n#endif\n", "plain.cc,unit.cc"},
+		{"in a comment", "/*\nimport demo;\n*/\n", "plain.cc,unit.cc"},
+		{"variable named module", "void f() {\n  module instance;\n}\n", "plain.cc,unit.cc"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := fixture.Generate(t, NewLanguage(), map[string]string{
+				"pkg/demo/plain.cc": "int plain() { return 1; }\n",
+				"pkg/demo/unit.cc":  tc.source,
+			}, []string{"plain.cc", "unit.cc"})
+			var got []string
+			for _, r := range result.Gen {
+				got = append(got, r.AttrStrings("srcs")...)
+			}
+			if strings.Join(got, ",") != tc.want {
+				t.Errorf("srcs = %q, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGenerateHeaderOnly(t *testing.T) {
 	regular := []string{"helper.h"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{

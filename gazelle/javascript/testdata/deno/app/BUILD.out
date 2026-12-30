@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "deno_library", "deno_test")
+
+deno_library(
+    name = "deno",
+    srcs = [
+        "main.ts",
+        "util.ts",
+    ],
+    data = ["//app/data:rates_json"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:deno",
+        "//:deno_config",
+    ],
+)
+
+deno_test(
+    name = "util_test",
+    srcs = ["util_test.ts"],
+    deps = [
+        ":deno",
+        "//:deno_config",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

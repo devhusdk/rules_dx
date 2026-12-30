@@ -38,6 +38,6 @@ swift identical_test windows_x86_64 #19942 SwiftCompile:main.swift.o
 thrift identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
 thrift identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
 thrift identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
-thrift identical_test windows_arm64 #19942 CppArchive:api_schema_cc.lib CppArchive:base_schema_cc.lib unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
-thrift identical_test windows_x86_64 #19942 CppArchive:api_schema_cc.lib CppArchive:base_schema_cc.lib unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
+thrift identical_test windows_arm64 #19942 unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
+thrift identical_test windows_x86_64 #19942 unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
 """

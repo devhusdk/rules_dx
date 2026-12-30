@@ -1,7 +1,5 @@
-Upstream: held (bazel-contrib/rules_jvm_external)
-Why: the resolver asks for the POM of an artifact without a jar through a file system path, so on Windows its URL holds backslashes and no HTTP repository has it (//java/private/tools/lock:resolve_test).
-
-diff --git a/private/tools/java/com/github/bazelbuild/rules_jvm_external/resolver/remote/Downloader.java b/private/tools/java/com/github/bazelbuild/rules_jvm_external/resolver/remote/Downloader.java
+Upstream: bazel-contrib/rules_jvm_external#1680
+Why: For an artifact without a jar, the resolver built the path of the POM with `java.nio.file.Path`, so on Windows its URL had backslashes and no HTTP repository had it.
 --- a/private/tools/java/com/github/bazelbuild/rules_jvm_external/resolver/remote/Downloader.java
 +++ b/private/tools/java/com/github/bazelbuild/rules_jvm_external/resolver/remote/Downloader.java
 @@ -33,7 +33,6 @@
@@ -12,12 +10,14 @@ diff --git a/private/tools/java/com/github/bazelbuild/rules_jvm_external/resolve
  import java.util.Collection;
  import java.util.LinkedHashSet;
  import java.util.Map;
-@@ -102,7 +101,7 @@
+@@ -100,9 +99,7 @@
+     }
+ 
      // Are we dealing with a packaging dep? Download the `pom.xml` and check
-     String originalTarget = coords.toRepoPath();
-     String pomName = String.format("%s-%s.pom", coords.getArtifactId(), coords.getVersion());
+-    String originalTarget = coords.toRepoPath();
+-    String pomName = String.format("%s-%s.pom", coords.getArtifactId(), coords.getVersion());
 -    String pom = Paths.get(originalTarget).getParent().resolve(pomName).toString();
-+    String pom = originalTarget.substring(0, originalTarget.lastIndexOf('/') + 1) + pomName;
++    String pom = coords.setExtension("pom").setClassifier("").toRepoPath();
  
      DownloadResult pomResult = performDownload(coords, pom);
      if (pomResult == null) {

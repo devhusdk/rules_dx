@@ -1,5 +1,5 @@
-Upstream: held (bazelbuild/rules_swift)
-Why: `exit(0)` in a test ended the process with status 0, so the target passed and earlier failures were lost. The `main` that the test discoverer writes keeps the file that Bazel names in `TEST_PREMATURE_EXIT_FILE` until XCTest and Swift Testing have ended, and Bazel fails a test that leaves it behind. `//swift/tests/conformance:premature_xctest_exit_test` and `:premature_testing_exit_test` check it
+Upstream: bazelbuild/rules_swift#2087
+Why: `exit(0)` in a test ended the process with status 0, so the target passed and earlier failures were lost. The generated `main` now keeps the file that Bazel names in `TEST_PREMATURE_EXIT_FILE` until all tests have ended, and Bazel fails a test that leaves it behind.
 --- a/tools/test_discoverer/TestDiscoverer.swift
 +++ b/tools/test_discoverer/TestDiscoverer.swift
 @@ -116,6 +116,13 @@
@@ -16,8 +16,8 @@ Why: `exit(0)` in a test ended the process with status 0, so the target passed a
            do {
              try XCTestRunner.run(__allDiscoveredXCTests())
            } catch {
-@@ -140,6 +147,12 @@
-               print("Fatal error writing test results to XML: \\(error)")
+@@ -129,6 +136,12 @@
+               print("Fatal error running swift-testing tests: \\(error)")
                exit(1)
              }
 +            do {
@@ -26,9 +26,9 @@ Why: `exit(0)` in a test ended the process with status 0, so the target passed a
 +              print("Fatal error deleting the premature exit file: \\(error)")
 +              exit(1)
 +            }
-             exit(recorder.hasFailure ? 1 : 0)
-           }
-           _asyncMainDrainQueue()
+             let recorder = XUnitTestRecorder.shared
+             guard recorder.didTestsRun else {
+               print("ERROR: No tests were discovered.")
 --- a/tools/test_observer/BUILD
 +++ b/tools/test_observer/BUILD
 @@ -16,6 +16,7 @@
@@ -42,7 +42,7 @@ Why: `exit(0)` in a test ended the process with status 0, so the target passed a
 --- /dev/null
 +++ b/tools/test_observer/PrematureExitFile.swift
 @@ -0,0 +1,59 @@
-+// Copyright 2024 The Bazel Authors. All rights reserved.
++// Copyright 2026 The Bazel Authors. All rights reserved.
 +//
 +// Licensed under the Apache License, Version 2.0 (the "License");
 +// you may not use this file except in compliance with the License.

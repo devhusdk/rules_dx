@@ -169,6 +169,7 @@ Notes by language:
 - **Python.** When the import name differs from the package, `--apply` finds the package whose wheel has the module and writes a `resolve` line, reading wheel file lists over the network.
 - **Rust.** A `rust_proto_library` provides the crate named after its `protobuf_library`. Undeclared `runfiles`, `prost`, `prost_types`, `tonic`, `tokio`, `tokio_stream`, `wasm_bindgen` and `wasm_bindgen_test` resolve to `@rules_dx//rust:<crate>`. A package without `Cargo.toml` gets the crates of the workspace above. With several versions of a crate, add the one you want to `deps` yourself.
 - **JavaScript and TypeScript.** `compilerOptions.paths` and `baseUrl` of the nearest `tsconfig.json` or `jsconfig.json` are honored, and an alias to a non-module file such as `@/logo.svg` goes to `data`. A `.ts` file can import a `.js` file and the reverse. A `require` or `import()` inside `try`/`catch` is optional.
+- **Files your code finds next to itself.** In JavaScript, TypeScript and Python, a path built from `__dirname`, `import.meta.url` or `__file__` with constant parts adds that file to `data`. Add a file you name any other way to `data` yourself.
 - **Frameworks.** `.vue`, `.svelte`, `.astro` and `.mdx` files can import each other with their extension. Add the framework package to `package.json`: `astro` for `astro:content`, `@sveltejs/kit` for `$app/state`, and `@types/vscode` for `vscode`. For Astro, dx adds `astro/client` to the `typescript_config` types.
 
 ### Ansible imports

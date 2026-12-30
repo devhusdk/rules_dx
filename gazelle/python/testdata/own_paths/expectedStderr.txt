@@ -1,0 +1,1 @@
+certs/root.pem is not in the data of //app/tests:test_server, which reads it: it is in another package; add a target that lists it to data

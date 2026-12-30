@@ -36,6 +36,27 @@ func ImportedFiles(c *config.Config, paths *TSPaths, script string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
+	files, err := namedImports(c, paths, script, content)
+	if err != nil {
+		return nil, err
+	}
+	for _, found := range JSOwnPaths(content) {
+		file := path.Join(path.Dir(script), found)
+		if strings.HasPrefix(file, "../") || file == script || slices.Contains(files, file) || HasExt(file, JSModuleExts) {
+			continue
+		}
+		exists, folder, kindErr := pathKind(c, file)
+		if kindErr != nil {
+			return nil, kindErr
+		}
+		if exists && !folder {
+			files = append(files, file)
+		}
+	}
+	return files, nil
+}
+
+func namedImports(c *config.Config, paths *TSPaths, script string, content []byte) ([]string, error) {
 	dir := path.Dir(script)
 	files, err := importedFiles(c, paths, dir, quotedFiles(content))
 	// Why: a component template imports the files it names, so there is no parse that could narrow them down.

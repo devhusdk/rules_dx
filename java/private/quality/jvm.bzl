@@ -36,6 +36,7 @@ TOOLS = {
     },
 }
 
+# Why: an attribute that detects Android targets, not a limit.
 SHARD_SPECS = {
     "real_bytecode_lint": {
         "extra_attrs": {

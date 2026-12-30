@@ -2,7 +2,7 @@ load("@rules_cc//cc:cc_library.bzl", upstream_cc_library = "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_library", "cc_shared_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
-load("//core:platform_key.bzl", "on_windows", "only_on", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//python:defs.bzl", "python_extension", "python_library", "python_test")
 load(":rejected_tests.bzl", "rejected_compiler_tests")
 
@@ -42,13 +42,11 @@ cc_library(
     name = "dxprebuilt_impl",
     srcs = ["dxprebuilt.c"],
     hdrs = ["dxprebuilt.h"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["@rules_python//python/cc:current_py_cc_headers"],
 )
 
 cc_shared_library(
     name = "dxprebuilt_native",
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [":dxprebuilt_impl"],
 )
 
@@ -57,7 +55,6 @@ python_extension(
     imports = ["."],
     library = ":dxprebuilt_native",
     pyi_srcs = ["dxprebuilt.pyi"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 python_test(
@@ -66,7 +63,6 @@ python_test(
     srcs = ["test_prebuilt_ext.py"],
     imports = ["."],
     runner = "plain",
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [":dxprebuilt"],
 )
 
@@ -105,6 +101,7 @@ python_test(
     ),
     imports = ["."],
     runner = "plain",
+    # Why: the test checks Linux and Windows extension layouts; macOS is unverified.
     target_compatible_with = only_on([
         "@platforms//os:linux",
         "@platforms//os:windows",
@@ -119,6 +116,7 @@ cc_toolchain_test(
     name = "native_ext_gcc_test",
     size = "small",
     compiler = "gcc",
+    # Why: the pinned GCC toolchain exists for Linux only.
     target_compatible_with = ["@platforms//os:linux"],
     test = ":test_native_ext",
 )
@@ -127,7 +125,8 @@ cc_toolchain_test(
     name = "native_ext_msvc_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    # Why: MSVC exists for Windows only.
+    target_compatible_with = ["@platforms//os:windows"],
     test = ":test_native_ext",
 )
 

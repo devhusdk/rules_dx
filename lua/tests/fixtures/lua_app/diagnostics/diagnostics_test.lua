@@ -5,12 +5,19 @@ local function input(var)
 	return assert(runfiles.rlocation(rel), var .. " is not in the runfiles")
 end
 
+local windows = string.sub(package.config, 1, 1) == "\\"
+local quote = windows and '"' or "'"
+
 local function run(var, ...)
-	local command = "'" .. input(var) .. "'"
+	local command = quote .. input(var) .. quote
 	for _, arg in ipairs({ ... }) do
-		command = command .. " '" .. arg .. "'"
+		command = command .. " " .. quote .. arg .. quote
 	end
-	local pipe = assert(io.popen(command .. " 2>&1"))
+	command = command .. " 2>&1"
+	if windows then
+		command = '"' .. command .. '"'
+	end
+	local pipe = assert(io.popen(command))
 	local output = pipe:read("a")
 	local _, _, code = pipe:close()
 	return output, code

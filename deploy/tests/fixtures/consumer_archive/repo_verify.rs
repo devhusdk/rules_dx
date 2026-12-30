@@ -9,12 +9,6 @@ mod tests {
     const NOTICE: &str =
         "external-release NOTICE\nThird-party licenses for the external consumer application.\n";
     const GREET_MESSAGE: &str = "Hello from the external native library, external";
-    const MEMBERS: [&str; 4] = [
-        "IDENTITY.txt",
-        "NOTICE",
-        "external_app",
-        "resources/banner.txt",
-    ];
 
     fn verify(env: &str, name: &str) {
         let tarball = dx_testing::env_file(env);
@@ -23,9 +17,15 @@ mod tests {
         let extracted =
             dx_deploy_tools::archive_extract(&tarball, &dir).expect("extract the archive");
         let members: Vec<&str> = extracted.iter().map(|entry| entry.0.as_str()).collect();
+        let app = dx_path::host::host_filename("external_app");
         assert_eq!(
             members,
-            MEMBERS,
+            [
+                "IDENTITY.txt",
+                "NOTICE",
+                app.as_str(),
+                "resources/banner.txt"
+            ],
             "unexpected members in {}",
             tarball.display()
         );
@@ -42,7 +42,7 @@ mod tests {
         );
         let rundir = scratch.path().join("run");
         fs::create_dir_all(&rundir).expect("run dir");
-        let output = Command::new(dir.join("external_app"))
+        let output = Command::new(dir.join(&app))
             .current_dir(&rundir)
             .run_output()
             .expect("extracted app must execute");

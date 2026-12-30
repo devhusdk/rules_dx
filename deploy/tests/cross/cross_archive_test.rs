@@ -12,11 +12,14 @@ mod tests {
 
     #[test]
     fn the_aarch64_deployment_archives_the_aarch64_app_and_runs_on_the_host() {
-        let program = release_file("/cross_release/deploy_tool");
+        let program = release_file(&format!(
+            "/cross_release/deploy_tool{}",
+            std::env::consts::EXE_SUFFIX
+        ));
         let header = fs::read(&program).expect("read deployment program");
         assert_eq!(
             machine(&header).as_deref(),
-            Some("x86_64"),
+            Some(std::env::consts::ARCH),
             "the deployment program must be built for the execution platform"
         );
 

@@ -71,6 +71,7 @@ alias(
 filegroup(
     name = "conan_none",
     srcs = [],
+    # Why: placeholder for platforms that have no pinned binary.
     target_compatible_with = ["@platforms//:incompatible"],
 )
 
@@ -104,6 +105,7 @@ alias(
 filegroup(
     name = "gh_none",
     srcs = [],
+    # Why: stands for a platform with no pinned gh binary.
     target_compatible_with = ["@platforms//:incompatible"],
 )
 

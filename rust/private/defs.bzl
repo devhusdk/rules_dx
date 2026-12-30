@@ -41,11 +41,17 @@ _DX_FORWARD_PROVIDES = [
 
 _LIBSTDCXX = Label("//core/platforms:libstdcxx")
 _LIBSTDCXX_READY = Label("//core/platforms:libstdcxx_dynamic_runtime")
+
+# Why: a label used in select() keys and values, not a restriction of its own.
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 _UNWIND = Label("//rust/private:unwind")
 _LIBCXX_MSVC = Label("//rust/private:libcxx_msvc")
 _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverage_map_format"]
+
+# Why: a label used in select() keys and values, not a restriction of its own.
 _LINUX = Label("@platforms//os:linux")
+
+# Why: a label used in select() keys and values, not a restriction of its own.
 _WINDOWS = Label("@platforms//os:windows")
 _MSVC = Label("//core/platforms:msvc")
 MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib"]
@@ -555,11 +561,13 @@ _FUZZ_WINDOWS_RUSTC_FLAGS = [
     "-Clink-arg=/SUBSYSTEM:CONSOLE",
 ]
 
+# Why: libfuzzer-sys does not build for windows_arm64.
 _FUZZ_CRATE_COMPATIBLE_WITH = select({
     Label("//core/env:windows_arm64"): unsupported("rust_fuzz"),
     "//conditions:default": [],
 })
 
+# Why: the fuzz binary links the ASan runtime, which these targets do not have.
 _FUZZ_LINK_COMPATIBLE_WITH = select({
     Label("//core/env:windows_arm64"): [],
     Label("//core/platforms:fuzz_sanitizer_runtime"): [],

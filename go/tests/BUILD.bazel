@@ -3,6 +3,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "GO_SDK_VERSION")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":cgo_tests.bzl", "cgo_toolchain_tests")
+load(":go_command_tests.bzl", "go_command_not_built_test")
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -21,6 +22,43 @@ ide_acquisition_test(
     binary = "//go/private/ide:go_tool",
     expected = "go" + GO_SDK_VERSION,
     version_args = ["version"],
+)
+
+go_command_not_built_test(
+    name = "go_command_not_built_test",
+    size = "small",
+    target_under_test = "//go/private/tools:go",
+)
+
+ide_acquisition_test(
+    name = "go_command_version_test",
+    size = "small",
+    binary = "//go/private/tools:go",
+    expected = "go" + GO_SDK_VERSION,
+    version_args = ["version"],
+)
+
+ide_acquisition_test(
+    name = "go_command_proxy_test",
+    size = "small",
+    binary = "//go/private/tools:go",
+    expected = "https://proxy.golang.org,direct",
+    version_args = [
+        "env",
+        "GOPROXY",
+    ],
+)
+
+ide_acquisition_test(
+    name = "go_command_std_test",
+    size = "small",
+    binary = "//go/private/tools:go",
+    expected = "true:fmt",
+    version_args = [
+        "list",
+        "-f={{.Standard}}:{{.ImportPath}}",
+        "fmt",
+    ],
 )
 
 test_suite(
@@ -60,6 +98,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "cgo_tests.bzl",
+        "go_command_tests.bzl",
     ],
     visibility = ["//visibility:public"],
 )

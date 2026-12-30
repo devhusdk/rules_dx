@@ -1430,7 +1430,10 @@ fn a_go_mod_without_go_sum_is_downloaded_only_with_apply() {
     let go = Ecosystem::Go;
     let project = |name: &str, mode: &str| {
         let mut harness = Harness::new(name);
-        harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+        harness.write_source(
+            "MODULE.bazel",
+            "module(name = \"app\")\ngo_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.config(go_env = {\"GOPRIVATE\": \"corp.example.com\", \"GOWORK\": \"on\"})\n",
+        );
         harness.write_source("BUILD.bazel", "");
         harness.write_source(
             go.manifest_name(),
@@ -1463,10 +1466,15 @@ fn a_go_mod_without_go_sum_is_downloaded_only_with_apply() {
         "{:?}",
         builds[run]
     );
-    assert!(
-        harness.seen_env.borrow()[run].contains(&("GOWORK".to_owned(), "off".to_owned())),
-        "{out}{err}"
-    );
+    let seen = harness.seen_env.borrow();
+    let last = |name: &str| {
+        seen[run]
+            .iter()
+            .rfind(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    };
+    assert_eq!(last("GOPRIVATE"), Some("corp.example.com"), "{out}{err}");
+    assert_eq!(last("GOWORK"), Some("off"), "{out}{err}");
 }
 
 #[test]

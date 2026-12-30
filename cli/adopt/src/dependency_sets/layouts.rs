@@ -1,5 +1,5 @@
 use super::file_checks::{in_dir, read_or};
-use super::go_settings::{bazelrc_settings, module_settings};
+use super::go_settings::{bazelrc_settings, go_module_settings};
 use super::lock_files::{self, cabal_freeze, composer_lock, json_locks, julia_manifest};
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::lock_of;
@@ -262,7 +262,7 @@ pub(super) fn check_go_layout(
             )));
         }
     }
-    if !module_settings(workspace)?.is_empty() {
+    if !go_module_settings(workspace)?.is_empty() {
         return Err(unsupported(
             "go sets use the default public proxy and checksum database and do not read go_deps.config(go_env=...); private modules are not supported"
                 .to_owned(),

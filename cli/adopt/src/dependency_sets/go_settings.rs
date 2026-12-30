@@ -10,12 +10,13 @@ const ENV_FLAGS: [&str; 2] = ["--action_env", "--repo_env"];
 
 #[inline]
 pub fn go_settings(workspace: &Path) -> Result<Vec<GoSetting>, DependencySetsError> {
-    let mut found = module_settings(workspace)?;
+    let mut found = go_module_settings(workspace)?;
     found.extend(bazelrc_settings(workspace)?);
     Ok(found)
 }
 
-pub(super) fn module_settings(workspace: &Path) -> Result<Vec<GoSetting>, DependencySetsError> {
+#[inline]
+pub fn go_module_settings(workspace: &Path) -> Result<Vec<GoSetting>, DependencySetsError> {
     let refused = |detail: DxError| DependencySetsError::Module { detail };
     let mut found = Vec::new();
     for module in load_modules(workspace, &refused)? {

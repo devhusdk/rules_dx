@@ -13,6 +13,7 @@ use dx_process_core::owned_dir::OwnedDir;
 use dx_update::backend;
 use dx_update::backend::UvClosure;
 use std::collections::BTreeSet;
+use std::env::var_os;
 use std::fs;
 use std::io;
 use std::io::Write;
@@ -1094,11 +1095,20 @@ fn download_go_sum(
         &label,
         &["-C", folder, "mod", "download", "all"],
     );
-    let status = env.runner.run(
-        &argv,
-        env.workspace,
-        &[("GOTOOLCHAIN", "local"), ("GOWORK", "off")],
-    );
+    let settings = match dependency_sets::go_module_settings(env.workspace) {
+        Ok(settings) => settings,
+        Err(error) => {
+            wiring.failed(env.err, format!("{lock} not written: {error}"));
+            return;
+        }
+    };
+    let vars: Vec<(&str, &str)> = settings
+        .iter()
+        .filter(|setting| var_os(&setting.name).is_none())
+        .filter_map(|setting| Some((setting.name.as_str(), setting.value.as_deref()?)))
+        .chain([("GOTOOLCHAIN", "local"), ("GOWORK", "off")])
+        .collect();
+    let status = env.runner.run(&argv, env.workspace, &vars);
     report_seed(
         env.workspace,
         env.err,

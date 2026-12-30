@@ -1,19 +1,25 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":go_command.bzl", "go_command")
 
-alias(
+go_command(
     name = "go",
-    actual = "@rules_go//go",
     visibility = ["//:__subpackages__"],
 )
 
 module_srcs(
     name = "module_srcs",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "go_command.bzl",
+    ],
 )
 
 starlark_library(
     name = "starlark_files",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "go_command.bzl",
+    ],
     visibility = ["//visibility:public"],
 )

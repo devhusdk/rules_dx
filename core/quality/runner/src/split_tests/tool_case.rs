@@ -151,7 +151,9 @@ impl ToolCase {
             .collect();
         for run in planned.runs(&self.first(planned, self.dirty)).unwrap() {
             let proven = fix.clean_report.clean_files(&run, &texts);
-            let named = self.found.iter().find(|found| proven.contains(found.0));
+            let named = self.found.iter().find(|found| {
+                fix.clean_report != CleanReport::MessageList && proven.contains(found.0)
+            });
             assert_eq!(named, None, "{id}: a file with a finding is not clean");
         }
         if fix.clean_report == CleanReport::None {

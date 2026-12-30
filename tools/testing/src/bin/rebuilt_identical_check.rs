@@ -263,13 +263,11 @@ fn check(
             problems.extend(found);
             Ok(problems)
         }
-        Err(err) if decides => {
-            for problem in &mut problems {
-                problem.text = format!("{}, and the replay failed: {err}", problem.text);
-            }
+        Err(_) if decides && problems.is_empty() => Ok(problems),
+        Err(err) => {
+            problems.push(Problem::error(failed(err)));
             Ok(problems)
         }
-        Err(err) => Err(failed(err)),
     }
 }
 
@@ -611,7 +609,7 @@ mod tests {
             "mnemonic": "Make",
             "first": {"outputs": [[FIRST, false]]},
             "second": {"outputs": [[SECOND, false]]},
-            "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "outputs": [[FIRST, false]]},
+            "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "mnemonic": "Make", "outputs": [[FIRST, false]]},
         });
         let mut manifest = json!({"builds": [build]});
         manifest["staged"] = json!(scratch.path());
@@ -623,8 +621,9 @@ mod tests {
     }
 
     #[test]
-    fn a_replay_that_cannot_run_leaves_two_builds_to_decide() {
-        for (second, wanted) in [("a", 0), ("b", 1)] {
+    fn a_replay_that_cannot_run_matters_only_when_the_builds_differ() {
+        for (second, expected, errors) in [("a", vec![], 0), ("b", vec!["Make:out".to_owned()], 1)]
+        {
             let scratch = tempdir("rebuilt-decides");
             write_file(scratch.path(), FIRST, "a");
             write_file(scratch.path(), SECOND, second);
@@ -634,15 +633,14 @@ mod tests {
                 "first": {"outputs": [[FIRST, false]]},
                 "second": {"outputs": [[SECOND, false]]},
                 "replay_decides": true,
-                "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "outputs": [[FIRST, false]]},
+                "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "mnemonic": "Make", "outputs": [[FIRST, false]]},
             });
-            let mut manifest = json!({"builds": [build], "staged": scratch.path(), "cpus": 1});
-            let found = check_all(&manifest.take(), &scratch.path().join("runs"), None).unwrap();
-            assert_eq!(found.len(), wanted, "{second}");
-            assert_eq!(
-                verdict("#1", &["Make:out".to_owned()], &BTreeMap::new(), found).is_ok(),
-                wanted == 1
-            );
+            let manifest = json!({"builds": [build], "staged": scratch.path(), "cpus": 1});
+            let found = check_all(&manifest, &scratch.path().join("runs"), None).unwrap();
+            let failures = verdict("#1", &expected, &BTreeMap::new(), found)
+                .err()
+                .unwrap_or_default();
+            assert_eq!(failures.len(), errors, "{second}: {failures:?}");
         }
     }
 

@@ -182,7 +182,10 @@ def package_build(name, version, components, deps, tools, libraries, flags = {},
         lines.append(_target("haskell_cabal_library", name, common + _cabal_args(libraries.get("", {})), siblings, deps, tools, flags, setup_deps, unoptimized))
     for exe in executables({"extra": {"cabal_components": components}}):
         siblings = ([name] if has_lib else []) + [sublibrary_target(name, sub) for sub in sublibs]
-        lines.append(_target("haskell_cabal_binary", "{}-exe-{}".format(name, exe), ['exe_name = "{}"'.format(exe)], siblings, deps, tools, flags, setup_deps, unoptimized))
+
+        # Why: without the GMP that ghc-bignum links, the executable loads the GMP of the host.
+        linked = {cell: labels + [TOOLCHAIN_LIBRARIES + ":gmp"] for cell, labels in deps.items()}
+        lines.append(_target("haskell_cabal_binary", "{}-exe-{}".format(name, exe), ['exe_name = "{}"'.format(exe)], siblings, linked, tools, flags, setup_deps, unoptimized))
     return "\n".join(lines)
 
 def hub_build(hub, lock):

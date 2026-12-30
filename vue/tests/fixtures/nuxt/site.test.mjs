@@ -57,7 +57,7 @@ test("serves the rendered page, the server route and the public files", async ()
 		expect(page.ok).toBe(true);
 		expect(await page.text()).toContain("<p>1.0</p>");
 		const api = await fetch(`${url}/api/hello`);
-		expect(await api.json()).toEqual({ ok: true });
+		expect(await api.json()).toEqual({ ok: true, text: "hello" });
 		const file = await fetch(`${url}/hello.txt`);
 		expect(await file.text()).toBe("public file\n");
 	} finally {

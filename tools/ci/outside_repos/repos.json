@@ -397,6 +397,7 @@
 				"biome",
 				"eslint",
 				"markdown_check",
+				"perlc",
 				"perlcritic",
 				"perltidy",
 				"stylelint",
@@ -406,7 +407,7 @@
 				"yamllint",
 				"zizmor"
 			],
-			"reason": "two templates in t/mojolicious are not valid JSON and YAML, three test helpers are broken on purpose, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
+			"reason": "two templates in t/mojolicious are not valid JSON and YAML, three test helpers are broken on purpose, perl cannot load the optional EV module that Makefile.PL does not declare, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
 		}
 	},
 	{

@@ -9,7 +9,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_generate",
     srcs = [
-        "src/host_inputs.rs",
         "src/lib.rs",
         "src/lock_stamp.rs",
         "src/locks.rs",
@@ -47,7 +46,6 @@ rust_library(
 rust_test(
     name = "dx_exec_generate_test",
     srcs = [
-        "src/host_inputs.rs",
         "src/lib.rs",
         "src/lock_stamp.rs",
         "src/locks.rs",

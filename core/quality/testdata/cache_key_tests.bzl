@@ -34,15 +34,20 @@ def _volatile(text):
     return found + (["/"] if text.startswith("/") else [])
 
 def _cache_key_impl(env, target):
-    """Checks every DxRealQuality, plan and parse action has an empty env and relative argv, the request in it included."""
+    """Checks every DxRealQuality, plan and parse action is a cacheable worker with an empty env and relative argv, the request in it included."""
     actions = target.actions
     quality = [a for a in actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
     asserts.true(env, len(quality) > 0, "no DxRealQuality action on the target")
     for action in quality:
+        info = action.execution_info
+        asserts.equals(env, [], [tag for tag in _CACHE_SKIPS if tag in info], "%s skips the remote cache" % action.mnemonic)
+        asserts.equals(env, "1", info.get("supports-workers"), "%s does not run as a worker" % action.mnemonic)
         asserts.equals(env, {}, dict(action.env or {}), "%s sets env" % action.mnemonic)
         for arg in action.argv:
             asserts.equals(env, [], _volatile(arg), "%s argv holds an absolute or volatile path: %s" % (action.mnemonic, arg))
     asserts.true(env, len(quality_requests(actions)) > 0, "no action on the target carries a request")
+
+_CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 _FORMAT_BUNDLE = real_make_bundle_aspect("format", [_RUST_MEMBER])
 _LINT_BUNDLE = real_make_bundle_aspect("lint", [_RUST_MEMBER, _TEXT_MEMBER])
@@ -57,8 +62,6 @@ quality_cache_key_shared_test = target_test(
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect],
     config_settings = _SHARED,
 )
-
-_CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 def quality_requirements_test(name):
     """Declares the test that plan, exec, hosted exec and parse actions use the remote cache and run as workers, a hosted exec is singleplex, and plan and parse reserve no resources."""

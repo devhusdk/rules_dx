@@ -20,7 +20,7 @@ func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) (en
 			if !ndk {
 				continue
 			}
-			if !inc.Guarded {
+			if !inc.Conditional {
 				unguarded = true
 			}
 			if lib != "" {

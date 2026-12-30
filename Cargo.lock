@@ -1803,6 +1803,14 @@ name = "dx_cpanfile"
 version = "0.0.0"
 
 [[package]]
+name = "dx_cuda_bench"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dx_depcheck"
 version = "0.0.0"
 dependencies = [

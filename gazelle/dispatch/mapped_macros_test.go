@@ -62,6 +62,9 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		failure string
 	}
 	const (
+		alias   = "load(\"//p/c:defs.bzl\", laxer = \"mine\")\n"
+		named   = "load(\"//p:defs.bzl\", \"lax\", \"wrap\")\n\nwrap(\n    name = \"own\",\n    macros = [lax],\n)\n"
+		program = "int main() { return 0; }\n"
 		app     = "p/c/BUILD.bazel"
 		deep    = "p/c/deep/BUILD.bazel"
 		wrapper = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ndef %s(**kwargs):\n    cc_library(**kwargs)\n"
@@ -72,6 +75,12 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 	}
 	target := func(file, name string) string {
 		return "load(\"" + file + "\", \"" + name + "\")\n\n" + name + "(\n    name = \"own\",\n    srcs = [\"a.cc\"],\n    copts = [\"-Wall\"],\n    tags = [\"mine\"],\n    visibility = [\"//visibility:public\"],\n    deps = [\"//q\"],\n)\n"
+	}
+	pair := func(library, binary, file string) string {
+		return "# gazelle:map_kind cc_binary " + binary + " " + file + "\n" + mapKind("cc_library", library, file)
+	}
+	both := func(file, library, binary string) string {
+		return strings.Replace(target(file, library), "\")\n", "\", \""+binary+"\")\n", 1) + "\n" + binary + "(\n    name = \"main\",\n    srcs = [\"main.cc\"],\n)\n"
 	}
 	base := files{
 		"MODULE.bazel":  "",
@@ -313,6 +322,179 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 			}, {
 				write: files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + strings.Replace(target("//p:defs.bzl", "lax"), "load(\"//p:defs.bzl\", \"lax\")", "load(\n    \"//p:defs.bzl\",\n    # inside\n    \"lax\",\n)", 1)},
 				want:  files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + strings.Replace(target("//p/c:defs.bzl", "laxer"), "load(\"//p/c:defs.bzl\", \"laxer\")", "load(\n    \"//p/c:defs.bzl\",\n    # inside\n    \"laxer\",\n)", 1)},
+			}},
+		},
+		{
+			name: "a new BUILD file",
+			steps: []step{
+				{
+					write:   files{"BUILD.bazel": "# gazelle:lang dx_dispatch,cc\n" + pair("lax", "laxer", "//old:defs.bzl"), "n/a.cc": "int a() { return 0; }\n", "n/main.cc": program},
+					remove:  []string{"p/c/a.cc", "q/q.h"},
+					failure: "# gazelle:map_kind cc_binary laxer //old:defs.bzl applies to //n, but old/defs.bzl does not exist; create it, or correct the label",
+				},
+				{
+					write: files{
+						"BUILD.bazel":   "# gazelle:lang dx_dispatch,cc\n# gazelle:map_kind cc_binary lax //p:defs.bzl\n" + mapKind("cc_library", "lax", "//old:defs.bzl"),
+						"p/BUILD.bazel": "",
+					},
+					want: files{},
+				},
+				{
+					write: files{
+						"BUILD.bazel": "# gazelle:lang dx_dispatch,cc\n" + pair("lax", "laxer", "//old:defs.bzl"), "p/BUILD.bazel": mapKind("cc_binary", "lax", "//p:defs.bzl"),
+						"p/n/a.cc": "int a() { return 0; }\n",
+					},
+					remove:  []string{"n/a.cc", "n/main.cc", "n/BUILD.bazel"},
+					failure: "# gazelle:map_kind cc_library lax //old:defs.bzl applies to //p/n, but old/defs.bzl does not exist; create it, or correct the label",
+				},
+				{
+					write:   files{"p/BUILD.bazel": mapKind("cc_binary", "laxer", "//old:defs.bzl")},
+					failure: "# gazelle:map_kind cc_library lax //old:defs.bzl applies to //p/n, but old/defs.bzl does not exist; create it, or correct the label",
+				},
+			},
+		},
+		{
+			name: "two macros in one load that a folder swaps",
+			steps: []step{
+				{
+					write: files{
+						"p/BUILD.bazel": pair("lax", "laxer", "//p:defs.bzl"), "p/defs.bzl": macro("lax") + macro("laxer"),
+						"n/BUILD.bazel": "", "n/x.bzl": macro("lax") + macro("laxer"), "p/c/main.cc": program,
+						app: pair("laxer", "lax", "//n:x.bzl") + both("//p:defs.bzl", "lax", "laxer"),
+					},
+					want:    files{app: pair("laxer", "lax", "//n:x.bzl") + both("//p:defs.bzl", "lax", "laxer")},
+					notices: []string{"//p/c:own, //p/c:main: lax, laxer from //p:defs.bzl stays, but # gazelle:map_kind gives this folder laxer from //n:x.bzl or lax from //n:x.bzl; to use that, change the target and its load"},
+				},
+				{
+					write: files{app: pair("laxer", "lax", "//p:defs.bzl") + both("//p:defs.bzl", "lax", "laxer")},
+					want:  files{app: pair("laxer", "lax", "//p:defs.bzl") + both("//p:defs.bzl", "lax", "laxer")},
+				},
+			},
+		},
+		{
+			name: "a macro that takes the name another one gives up",
+			steps: []step{{
+				write: files{
+					"p/BUILD.bazel": pair("lax", "laxer", "//p:defs.bzl"), "p/defs.bzl": macro("lax") + macro("laxer"),
+					"n/BUILD.bazel": "", "n/x.bzl": macro("laxer") + macro("laxest"),
+					"p/c/main.cc": program,
+					app:           pair("laxer", "laxest", "//n:x.bzl") + both("//p:defs.bzl", "lax", "laxer"),
+				},
+				want: files{app: pair("laxer", "laxest", "//n:x.bzl") + both("//n:x.bzl", "laxer", "laxest")},
+			}},
+		},
+		{
+			name: "a handwritten target beside it uses the new name",
+			steps: []step{{
+				write: files{
+					"p/defs.bzl": macro("lax") + macro("laxer"), "n/BUILD.bazel": "", "n/x.bzl": macro("laxer"),
+					"p/c/main.cc": program,
+					app:           mapKind("cc_library", "laxer", "//n:x.bzl") + both("//p:defs.bzl", "lax", "laxer"),
+				},
+				want:    files{app: mapKind("cc_library", "laxer", "//n:x.bzl") + both("//p:defs.bzl", "lax", "laxer")},
+				notices: []string{"//p/c:own, //p/c:main: lax, laxer from //p:defs.bzl stays, but # gazelle:map_kind gives this folder laxer from //n:x.bzl; to use that, change the target and its load"},
+			}},
+		},
+		{
+			name: "macros that no mapping gave",
+			steps: []step{
+				{
+					write: files{
+						"p/c/defs.bzl": macro("laxer"), "p/defs.bzl": macro("lax") + macro("base") + macro("wrap"),
+						app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + strings.Replace(target("//p:defs.bzl", "lax"), "\"lax\"", "lax = \"base\"", 1),
+					},
+					want: files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + strings.Replace(target("//p:defs.bzl", "lax"), "\"lax\"", "lax = \"base\"", 1)},
+				},
+				{
+					write:   files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + strings.Replace(target("//p:defs.bzl", "lax"), "\n", "\n"+alias, 1)},
+					want:    files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + strings.Replace(target("//p:defs.bzl", "lax"), "\n", "\n"+alias, 1)},
+					notices: []string{"//p/c:own: lax from //p:defs.bzl stays, but # gazelle:map_kind gives this folder laxer from //p/c:defs.bzl; to use that, change the target and its load"},
+				},
+				{
+					write:  files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + named},
+					remove: []string{"p/c/a.cc"},
+					want:   files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + named},
+				},
+				{
+					write: files{app: "load(\"@other//:defs.bzl\", \"lax\")\n\nlax(name = \"own\")\n"},
+					want:  files{app: "load(\"@other//:defs.bzl\", \"lax\")\n\nlax(name = \"own\")\n"},
+				},
+			},
+		},
+		{
+			name: "a macro that an expression names too",
+			steps: []step{{
+				write: files{
+					"p/c/defs.bzl": macro("laxer"), "p/defs.bzl": macro("lax") + macro("wrap"),
+					app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + target("//p:defs.bzl", "lax") + "\nMACROS = {\"lax\": lax}\n",
+				},
+				want: files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + "load(\"//p:defs.bzl\", \"lax\")\n" + target("//p/c:defs.bzl", "laxer") + "\nMACROS = {\"lax\": lax}\n"},
+			}},
+		},
+		{
+			name: "two loads that both stay",
+			steps: []step{{
+				write: files{
+					"p/BUILD.bazel": "# gazelle:map_kind cc_binary lax //p:defs.bzl\n" + mapKind("cc_library", "lax", "//p:defs.bzl"),
+					"p/c/defs.bzl":  macro("laxer") + macro("program"), "p/c/more.bzl": macro("program"), "p/c/main.cc": program,
+					app: pair("laxer", "program", "//p/c:defs.bzl") + "load(\"//p/c:more.bzl\", \"program\")\n" + target("//p:defs.bzl", "lax") + "\nprogram(\n    name = \"main\",\n    srcs = [\"main.cc\"],\n)\n",
+				},
+				notices: []string{
+					"//p/c:main: program from //p/c:more.bzl stays, but # gazelle:map_kind gives this folder program from //p/c:defs.bzl; to use that, change the target and its load",
+					"//p/c:own: lax from //p:defs.bzl stays, but # gazelle:map_kind gives this folder program from //p/c:defs.bzl or laxer from //p/c:defs.bzl; to use that, change the target and its load",
+				},
+			}},
+		},
+		{
+			name: "a chain over three folders",
+			steps: []step{{
+				write: files{
+					"p/BUILD.bazel": mapKind("cc_library", "mid", "//p:defs.bzl"),
+					app:             mapKind("mid", "lax", "//p:defs.bzl"),
+					"p/c/defs.bzl":  macro("laxer"), "p/c/deep/a.cc": "#include \"q/q.h\"\n",
+					deep: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + target("//p:defs.bzl", "lax"),
+				},
+				want: files{deep: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + target("//p/c:defs.bzl", "laxer")},
+			}},
+		},
+		{
+			name: "other ways to write a label",
+			steps: []step{
+				{
+					write: files{"MODULE.bazel": "module(name = \"me\")\n", app: mapKind("cc_library", "laxer", "@me//p/c:defs.bzl") + target("//p/c:defs.bzl", "laxer"), "p/c/defs.bzl": macro("laxer")},
+					want:  files{app: mapKind("cc_library", "laxer", "@me//p/c:defs.bzl") + target("//p/c:defs.bzl", "laxer")},
+				},
+				{
+					write: files{"p/c/REPO.bazel": "", app: mapKind("cc_library", "laxer", ":defs.bzl") + target("//p/c:defs.bzl", "laxer")},
+					want:  files{app: mapKind("cc_library", "laxer", ":defs.bzl") + target("//p/c:defs.bzl", "laxer")},
+				},
+			},
+		},
+		{
+			name: "a label that dx cannot parse",
+			steps: []step{{
+				write:   files{app: target("//p/c:a:b.bzl", "lax")},
+				want:    files{app: target("//p/c:a:b.bzl", "lax")},
+				notices: []string{"//p/c:own: lax from //p/c:a:b.bzl stays, but # gazelle:map_kind gives this folder lax from //p:defs.bzl; to use that, change the target and its load"},
+			}},
+		},
+		{
+			name: "a dead load where no mapping applies",
+			steps: []step{{
+				write:  files{"p/BUILD.bazel": "", app: "load(\"//p/c:gone.bzl\", \"mine\")\n\nmine(name = \"own\")\n"},
+				remove: []string{"p/c/a.cc"},
+				want:   files{app: "load(\"//p/c:gone.bzl\", \"mine\")\n\nmine(name = \"own\")\n"},
+			}},
+		},
+		{
+			name: "a chain of mappings in one file",
+			steps: []step{{
+				write: files{
+					"p/BUILD.bazel": "# gazelle:map_kind cc_library mid //p:defs.bzl\n" + mapKind("mid", "lax", "//p:defs.bzl"),
+					"p/c/defs.bzl":  macro("laxer"),
+					app:             mapKind("cc_library", "laxer", "//p/c:defs.bzl") + target("//p:defs.bzl", "lax"),
+				},
+				want: files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + target("//p/c:defs.bzl", "laxer")},
 			}},
 		},
 		{

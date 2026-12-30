@@ -315,6 +315,7 @@ go_test(
         "jvmtest_test.go",
         "leftalone_test.go",
         "manifest_test.go",
+        "mappedmacros_symlink_test.go",
         "mavenpom_test.go",
         "mixassets_test.go",
         "moduledeps_test.go",

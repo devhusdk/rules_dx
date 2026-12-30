@@ -391,7 +391,7 @@ Good to know:
 
 When you remove a line and its `.bzl` file still exists, its targets keep the macro. Change them back yourself.
 
-In these directories, dx prints a notice and goes on when your file already has such a load.
+In these directories, dx prints a notice and goes on when your file already has a load of a `.bzl` file that Bazel cannot load.
 
 ### Rules you write yourself
 

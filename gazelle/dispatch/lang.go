@@ -85,7 +85,7 @@ type dispatchLang struct {
 	configs  []*config.Config
 	snapshot common.BuildSnapshot
 	deleted  []func()
-	macros   []func()
+	packages common.ManifestRecorder
 	updated  []string
 	filter   Filter
 }
@@ -113,7 +113,6 @@ func (l *dispatchLang) Before(context.Context) {
 	common.TakeSkippedFiles()
 	common.TakeUncheckedFiles()
 	l.deleted = nil
-	l.macros = nil
 	l.updated = nil
 	l.snapshot.Reset()
 	l.configs = nil
@@ -127,6 +126,7 @@ func (l *dispatchLang) Before(context.Context) {
 		l.manifest.IncludeOtherGen = true
 		l.manifest.ApparentLoads = unionApparentLoads
 	}
+	l.packages = common.ManifestRecorder{IncludeOtherGen: true, ApparentLoads: unionApparentLoads}
 }
 
 func (*dispatchLang) DoneGeneratingRules() {}
@@ -330,9 +330,7 @@ func (l *dispatchLang) collectUsedIgnores() []common.IgnoredImport {
 }
 
 func (l *dispatchLang) AfterResolvingDeps(context.Context) {
-	for _, check := range l.macros {
-		check()
-	}
+	l.packages.CheckMacroLoads(languageName, l.fail)
 	common.Errors.Add(l.errors...)
 	if l.filter != nil {
 		common.Errors.Add(l.filter(l.updated, common.Errors.Drain())...)
@@ -403,7 +401,6 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 	}
 	checkAndroid(args, l.fail)
 	result := l.finishPackage(args)
-	l.macros = append(l.macros, common.MacroLoadCheck(args, slices.Concat(args.OtherGen, result.Gen), languageName, l.fail))
 	checkRemoved(args, result.Empty, l.fail)
 	common.MarkRemoved(args, composedKinds(), slices.Concat(args.OtherEmpty, result.Empty), slices.Concat(args.OtherGen, result.Gen))
 	if args.Config != nil {
@@ -412,6 +409,7 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 			l.fail(common.InPackage(args.Rel), "%v", err)
 		}
 	}
+	l.packages.Record(args, result)
 	if l.manifest != nil {
 		l.manifest.Record(args, result)
 	}

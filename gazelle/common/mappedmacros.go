@@ -11,7 +11,6 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
-	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
 )
 
@@ -41,10 +40,9 @@ func inheritMappedMacros(c *config.Config, f *rule.File) []mappedMacro {
 	}
 	seen = slices.Clone(seen)
 	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
-		if to, ok := finalMapping(c.KindMap, kind); ok {
-			if macro := (mappedMacro{kind, to.KindName, to.KindLoad}); !slices.Contains(seen, macro) {
-				seen = append(seen, macro)
-			}
+		last, _ := finalMapping(c.KindMap, kind)
+		for _, to := range []config.MappedKind{c.KindMap[kind], last} {
+			seen = append(seen, mappedMacro{kind, to.KindName, to.KindLoad})
 		}
 	}
 	c.Exts[mappedMacrosKey] = seen
@@ -80,8 +78,11 @@ func macroFile(c *config.Config, pkg, load string) label.Label {
 }
 
 func missingMacro(c *config.Config, file label.Label) bool {
+	if file.Repo != "" || file.Relative {
+		return false
+	}
 	found, err := FindFile(c, path.Join(file.Pkg, file.Name))
-	return file.Repo == "" && !file.Relative && !found && err == nil
+	return !found && err == nil
 }
 
 func macroProblem(c *config.Config, pkg, load string) string {
@@ -167,23 +168,27 @@ func FollowMappedMacros(c *config.Config, f *rule.File) {
 	if len(seen) == 0 {
 		return
 	}
-	for _, macro := range loadedMacros(c, f) {
+	move := func(macro loadedMacro) bool {
 		if !slices.ContainsFunc(f.Rules, macro.usedBy) {
-			continue
+			return false
 		}
 		now := macro.mappings(c, f, seen)
 		if len(now) == 0 && missingMacro(c, macro.from) {
 			now = macro.sameName(c, seen)
 		}
-		if len(now) == 1 && !macro.is(c, f, now[0]) && !macro.taken(c, f, now[0]) {
-			macro.replace(c, f, now[0])
+		if len(now) != 1 || macro.is(c, f, now[0]) || macro.taken(c, f, now[0]) {
+			return false
 		}
+		macro.replace(c, f, now[0])
+		return true
+	}
+	for slices.ContainsFunc(loadedMacros(c, f), move) {
 	}
 }
 
 func (m loadedMacro) taken(c *config.Config, f *rule.File, to config.MappedKind) bool {
 	return slices.ContainsFunc(f.Loads, func(load *rule.Load) bool {
-		return load != m.load && load.Has(to.KindName) && (load.Unalias(to.KindName) != to.KindName || macroFile(c, f.Pkg, load.Name()) != macroFile(c, f.Pkg, to.KindLoad))
+		return (load != m.load || m.name != to.KindName) && load.Has(to.KindName) && (load.Unalias(to.KindName) != to.KindName || macroFile(c, f.Pkg, load.Name()) != macroFile(c, f.Pkg, to.KindLoad))
 	})
 }
 
@@ -268,49 +273,51 @@ func namesSymbol(f *rule.File, name string) bool {
 	return named
 }
 
-func MacroLoadCheck(args language.GenerateArgs, gen []*rule.Rule, languageName string, fail FailFunc) func() {
-	c, f := args.Config, args.File
-	if c == nil || len(As[[]mappedMacro](c.Exts[mappedMacrosKey])) == 0 {
-		return func() {}
+func (r *ManifestRecorder) CheckMacroLoads(languageName string, fail FailFunc) {
+	for _, rec := range r.Visited {
+		if len(As[[]mappedMacro](rec.Cfg.Exts[mappedMacrosKey])) == 0 {
+			continue
+		}
+		if err := r.checkMacroLoads(rec, languageName, fail); err != nil {
+			fail(InPackage(rec.Rel), "%s: %v", languageName, err)
+		}
 	}
-	written := make(map[string]config.MappedKind)
-	var content []byte
-	if f != nil {
-		content = f.Content
-	} else {
-		for _, r := range gen {
-			if to, ok := finalMapping(c.KindMap, r.Kind()); ok {
-				written[to.KindLoad] = to
+}
+
+func (r *ManifestRecorder) checkMacroLoads(rec PackageRecord, languageName string, fail FailFunc) error {
+	c, f := rec.Cfg, rec.File
+	before, err := rule.LoadData("", rec.Rel, rec.Content)
+	if err != nil {
+		return err
+	}
+	if f == nil {
+		created, _, createErr := r.Witness(rec)
+		if createErr != nil {
+			return createErr
+		}
+		if f, err = rule.LoadData(created.Path, rec.Rel, created.CreateContent); err != nil {
+			return err
+		}
+	}
+	for _, load := range f.Loads {
+		if slices.ContainsFunc(before.Loads, func(old *rule.Load) bool {
+			return macroFile(c, f.Pkg, old.Name()) == macroFile(c, f.Pkg, load.Name())
+		}) {
+			noticeLoad(c, f, load)
+			continue
+		}
+		problem := macroProblem(c, rec.Rel, load.Name())
+		if problem == "" {
+			continue
+		}
+		for _, kind := range slices.Sorted(maps.Keys(c.KindMap)) {
+			if to, _ := finalMapping(c.KindMap, kind); to.KindLoad == load.Name() && load.Has(to.KindName) {
+				fail(InPackage(rec.Rel), "%s: # gazelle:map_kind %s %s %s applies to //%s, but %s", languageName, to.FromKind, to.KindName, to.KindLoad, rec.Rel, problem)
+				break
 			}
 		}
 	}
-	return func() {
-		if f != nil {
-			before, err := rule.LoadData(f.Path, f.Pkg, content)
-			if err != nil {
-				fail(InPackage(args.Rel), "%s: %v", languageName, err)
-				return
-			}
-			for _, load := range f.Loads {
-				if slices.ContainsFunc(before.Loads, func(old *rule.Load) bool {
-					return macroFile(c, f.Pkg, old.Name()) == macroFile(c, f.Pkg, load.Name())
-				}) {
-					noticeLoad(c, f, load)
-					continue
-				}
-				for _, kind := range slices.Sorted(maps.Keys(c.KindMap)) {
-					if to, _ := finalMapping(c.KindMap, kind); to.KindLoad == load.Name() && load.Has(to.KindName) {
-						written[to.KindLoad] = to
-					}
-				}
-			}
-		}
-		for load, to := range written {
-			if problem := macroProblem(c, args.Rel, load); problem != "" {
-				fail(InPackage(args.Rel), "%s: # gazelle:map_kind %s %s %s applies to //%s, but %s", languageName, to.FromKind, to.KindName, load, args.Rel, problem)
-			}
-		}
-	}
+	return nil
 }
 
 func noticeLoad(c *config.Config, f *rule.File, load *rule.Load) {

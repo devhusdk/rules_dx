@@ -371,11 +371,11 @@ mod tests {
 
     #[test]
     fn the_friend_assemblies_of_a_library_see_its_internals() {
-        let items = r#"<InternalsVisibleTo Include="B.Tests" /><InternalsVisibleTo Include="A.Tests, PublicKey=00" />"#;
+        let items = r#"<InternalsVisibleTo Include="B.Tests" /><InternalsVisibleTo Include="A.Tests, PublicKey=00" /><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute"><_Parameter1>C.Tests, PublicKey=00</_Parameter1></AssemblyAttribute><AssemblyAttribute Include="System.CLSCompliantAttribute"><_Parameter1>true</_Parameter1></AssemblyAttribute>"#;
         let imported = import(&[("a/A.fsproj", &app("", items))], &["a/A.fsproj"]).unwrap();
         assert_eq!(
             settings(&imported, "a"),
-            ["out = A", "internals_visible_to = A.Tests B.Tests"]
+            ["out = A", "internals_visible_to = A.Tests B.Tests C.Tests"]
         );
     }
 

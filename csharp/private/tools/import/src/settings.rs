@@ -16,6 +16,7 @@ const KINDS: [&str; 4] = ["test", "binary", "library", "bench"];
 const NAMED_KINDS: usize = 3;
 const NUNIT: &str = "nunit";
 const SHOWN: usize = 3;
+const FRIEND_ATTRIBUTE: &str = "System.Runtime.CompilerServices.InternalsVisibleToAttribute";
 const USING_FILES: [&str; 2] = ["GlobalUsings.cs", "ImplicitUsings.cs"];
 const XUNIT: [(&str, &str); 2] = [("xunit.v3", "xunit"), ("xunit", "xunit_v2")];
 const NEWEST: [&str; 4] = ["", "default", "latest", "latestmajor"];
@@ -137,11 +138,19 @@ fn attributes(
         };
         found.push(every("nullable", AttributeValue::Text(value)));
     }
+    let declared = chosen
+        .items
+        .attributes
+        .iter()
+        .filter(|item| item.identity == FRIEND_ATTRIBUTE)
+        .map(|item| &item.parameter);
     let friends: BTreeSet<&str> = chosen
         .items
         .friends
         .iter()
-        .filter_map(|friend| friend.identity.split(',').next())
+        .map(|friend| &friend.identity)
+        .chain(declared)
+        .filter_map(|friend| friend.split(',').next())
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .collect();

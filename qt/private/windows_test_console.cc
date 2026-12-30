@@ -1,5 +1,6 @@
 #ifdef _WIN32
 #include <windows.h>
+
 #include <consoleapi.h>
 #include <consoleapi3.h>
 #include <processenv.h>
@@ -27,5 +28,5 @@ struct HiddenConsole {
 
 const HiddenConsole console_that_stops_qt_plugin_message_box;
 
-}  // namespace
+} // namespace
 #endif

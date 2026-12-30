@@ -507,22 +507,29 @@ fn kept(written: &str, imported: String) -> Result<String, Error> {
         return Ok(imported);
     };
     let failed = |error: dx_manifest::Error| Error::new(format!("{PROPS}: {error}"));
-    let declared: BTreeSet<String> = declared
+    let declared: BTreeMap<String, String> = declared
         .dependencies
-        .iter()
-        .map(|package| key(&package.name))
+        .into_iter()
+        .map(|package| (key(&package.name), package.requirement))
         .collect();
     let mut text = written.to_owned();
     for package in PackagesProps.read(&imported).map_err(failed)?.dependencies {
-        if !declared.contains(&key(&package.name)) {
-            let new = New {
-                group: &package.group,
-                id: "",
-                name: &package.name,
-                requirement: &package.requirement,
-            };
-            text = PackagesProps.add(&text, &new).map_err(failed)?;
-        }
+        let edited = match declared.get(&key(&package.name)) {
+            None => {
+                let new = New {
+                    group: &package.group,
+                    id: "",
+                    name: &package.name,
+                    requirement: &package.requirement,
+                };
+                PackagesProps.add(&text, &new)
+            }
+            Some(lower) if is_lower(lower, &package.requirement) => {
+                PackagesProps.set_requirement(&text, &package.name, &package.requirement)
+            }
+            Some(_) => continue,
+        };
+        text = edited.map_err(failed)?;
     }
     Ok(text)
 }
@@ -637,6 +644,12 @@ impl Found {
 
 fn order(requirement: &str) -> Option<NugetVersion> {
     NugetVersion::parse(requirement.trim_matches(['[', ']']))
+}
+
+fn is_lower(written: &str, asked: &str) -> bool {
+    order(written)
+        .zip(order(asked))
+        .is_some_and(|(written, asked)| written < asked)
 }
 
 fn folder(file: &str) -> &str {

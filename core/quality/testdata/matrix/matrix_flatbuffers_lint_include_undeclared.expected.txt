@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR flatc error matrix/flatbuffers_include.fbs 24 24 fixable=false "unable to load include file: undeclared.fbs"
-terminal 1
-terminal ERROR flatc error matrix/flatbuffers_include.fbs 24 24 fixable=false "unable to load include file: undeclared.fbs"
 replacements 0

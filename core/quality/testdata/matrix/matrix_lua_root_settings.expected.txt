@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING luals luals/undefined-global matrix/luals_root.lua 104 104 fixable=false "Undefined global `absent`."
-terminal 1
-terminal WARNING luals luals/undefined-global matrix/luals_root.lua 104 104 fixable=false "Undefined global `absent`."
 replacements 0

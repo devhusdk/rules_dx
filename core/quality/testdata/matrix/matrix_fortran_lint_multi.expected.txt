@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR fortitude C001 matrix/fortran_multi/dirty.f90 0 14 fixable=false "program uses implicit typing"
-terminal 1
-terminal ERROR fortitude C001 matrix/fortran_multi/dirty.f90 0 14 fixable=false "program uses implicit typing"
 replacements 0

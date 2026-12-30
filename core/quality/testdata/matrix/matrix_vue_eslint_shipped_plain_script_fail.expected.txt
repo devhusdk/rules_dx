@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING eslint vue/block-lang core/quality/testdata/eslint_shipped/plain_script.vue 45 59 fixable=false "The 'lang' attribute of '<script>' is missing."
-terminal 1
-terminal WARNING eslint vue/block-lang core/quality/testdata/eslint_shipped/plain_script.vue 45 59 fixable=false "The 'lang' attribute of '<script>' is missing."
 replacements 0

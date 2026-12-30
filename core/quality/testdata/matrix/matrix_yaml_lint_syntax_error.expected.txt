@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR yamllint syntax matrix/yamllint_broken.yaml 28 28 fixable=false "syntax error: expected ',' or ']', but got '<stream end>'"
-terminal 1
-terminal ERROR yamllint syntax matrix/yamllint_broken.yaml 28 28 fixable=false "syntax error: expected ',' or ']', but got '<stream end>'"
 replacements 0

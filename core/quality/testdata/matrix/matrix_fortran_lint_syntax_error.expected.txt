@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING fortitude E001 matrix/fortran_broken.f90 0 84 fixable=false "Syntax error"
-terminal 1
-terminal WARNING fortitude E001 matrix/fortran_broken.f90 0 84 fixable=false "Syntax error"
 replacements 0

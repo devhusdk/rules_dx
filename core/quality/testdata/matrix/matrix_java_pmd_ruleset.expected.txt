@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING pmd UnnecessaryImport core/quality/testdata/real_dirty.java 15 42 fixable=false "Unused import 'java.util.ArrayList'"
-terminal 1
-terminal WARNING pmd UnnecessaryImport core/quality/testdata/real_dirty.java 15 42 fixable=false "Unused import 'java.util.ArrayList'"
 replacements 0

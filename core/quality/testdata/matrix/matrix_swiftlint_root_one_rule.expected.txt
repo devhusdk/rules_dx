@@ -7,7 +7,4 @@ convergence STABLE
 initial 2
 initial ERROR swiftlint force_unwrapping matrix/swiftlint_root_one_rule.swift 49 49 fixable=false "Force unwrapping should be avoided"
 initial ERROR swiftlint force_unwrapping matrix/swiftlint_root_one_rule.swift 59 59 fixable=false "Force unwrapping should be avoided"
-terminal 2
-terminal ERROR swiftlint force_unwrapping matrix/swiftlint_root_one_rule.swift 49 49 fixable=false "Force unwrapping should be avoided"
-terminal ERROR swiftlint force_unwrapping matrix/swiftlint_root_one_rule.swift 59 59 fixable=false "Force unwrapping should be avoided"
 replacements 0

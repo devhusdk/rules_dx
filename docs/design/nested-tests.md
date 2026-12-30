@@ -4,16 +4,16 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## When
 
-- A nested test proves what the main module cannot: module resolution of a consumer, a release archive, or `dx init` plus `dx generate` on a tree with no BUILD files.
+- A nested test proves what the main module cannot: a consumer's module resolution, a release archive, or `dx init` plus `dx generate` without BUILD files.
 - What a rule builds is an analysis or in-graph fixture test. What `dx` passes to Bazel is a unit test with a fake Bazel.
 - What Bazel does with a flag is not tested.
 
 ## Harness
 
 - `nested_bazel_test` in `//tools/testing/hermetic:defs.bzl` is the only way to declare a nested test. It sets the tags, the size, the timeout and the environment.
-- One test target starts one server. Its cases share it and run on one thread.
+- A test target starts one server. Its cases share it on one thread.
 - Cases that need the same consumer use `shared_case`, which writes and generates it once.
-- When several cases check what a command fetches, each calls `empty_output_base` before its first command.
+- Cases that each check what a command fetches call `empty_output_base` first.
 - Bazel is `//tools/testing:nested_bazel_bin`, the binary pinned by sha256 for the `.bazelversion` release. The harness starts it through `//tools/testing:nested_bazel_shim`, never through bazelisk or `PATH`.
 - No output base outlives its test binary. The test shuts its server down at exit, a reaper stops it if the test dies, and a starting test deletes the output user roots that no running test holds.
 
@@ -34,11 +34,11 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - The root holds 32 GB or a quarter of its disk, whichever is less, or `DX_NESTED_SHARED_LIMIT` bytes: a half for the repo contents cache, a quarter for the disk cache, and an eighth each for repository downloads and install bases.
 - Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads, and Bazel's idle collectors collect the disk cache and what a dead server left behind.
 - One test at a time collects, at most once in 5 minutes, under a lock on `.collected`.
-- A collection empties leftover trash, then deletes at most 1 GB and 256 entries from each cache, or one larger entry.
+- A collection empties leftover trash, then deletes per cache at most 1 GB and 256 entries, or one larger entry.
 - It keeps entries used within 3 hours, or 15 minutes when the disk has less free than the root's limit, and repositories that a command leases or the output base of a running test links to. If it cannot read those, it stops.
 - It moves a few repositories at a time to Bazel's trash under Bazel's lock, for which it waits at most 10 seconds in total.
-- It deletes only the file of a download, without a lock.
-- CI starts with an empty root, so only the low disk rule collects in a job under 3 hours.
+- Of a download it deletes only the file, without a lock.
+- CI's root starts empty, so a job under 3 hours collects only on low disk.
 
 ## Remote cache
 
@@ -51,8 +51,8 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## Logs
 
-- Each nested `bazel` and `dx` command prints its duration and Bazel's process summary, also when the test passes.
-- When a server ends abruptly, the output gets the end of its `jvm.out` and `java.log`.
+- Each nested `bazel` and `dx` command prints its duration and Bazel's process summary, even on a pass.
+- When a server dies, the output gets the end of its `jvm.out` and `java.log`.
 - On a failed command or a nearly full heap, the log gets a class histogram of the server, or on Windows the heap use.
 
 ## Inputs
@@ -66,7 +66,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - The tag and network rules of `docs/design/tests.md` apply.
 - `dx test` skips the `network-consumer` tag unless `--test_tag_filters=` is empty. CI sets that on every run.
 - A nested test is `size = "large"` with `timeout = "moderate"`, or `"long"` for the prebuilt guard.
-- A nested test that runs past 60 seconds cold is split or converted. A fetch guard may run longer, because a split adds a server.
+- A nested test past 60 seconds cold is split or converted, except a fetch guard, because a split adds a server.
 
 ## End-to-end tests
 

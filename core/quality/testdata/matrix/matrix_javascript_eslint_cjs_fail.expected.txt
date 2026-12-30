@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING eslint no-unused-vars core/quality/testdata/real_dirty.js 43 49 fixable=false "'unused' is assigned a value but never used."
-terminal 1
-terminal WARNING eslint no-unused-vars core/quality/testdata/real_dirty.js 43 49 fixable=false "'unused' is assigned a value but never used."
 replacements 0

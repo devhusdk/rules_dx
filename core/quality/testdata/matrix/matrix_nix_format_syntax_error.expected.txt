@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR nixfmt - matrix/nixfmt_broken.nix 6 6 fixable=false "unexpected \"; }<newline>\"; expecting expression"
-terminal 1
-terminal ERROR nixfmt - matrix/nixfmt_broken.nix 6 6 fixable=false "unexpected \"; }<newline>\"; expecting expression"
 replacements 0

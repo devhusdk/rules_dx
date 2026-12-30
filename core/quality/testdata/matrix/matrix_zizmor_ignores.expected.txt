@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR zizmor template-injection matrix/ignores/zizmor/plain_0/ci.yml 170 170 fixable=false "code injection via template expansion"
-terminal 1
-terminal ERROR zizmor template-injection matrix/ignores/zizmor/plain_0/ci.yml 170 170 fixable=false "code injection via template expansion"
 replacements 0

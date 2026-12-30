@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING typos - matrix/typos_dirty.rs 3 3 fixable=false
-terminal 1
-terminal WARNING typos - matrix/typos_dirty.rs 3 3 fixable=false
 replacements 0

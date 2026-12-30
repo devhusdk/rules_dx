@@ -1,10 +1,10 @@
 # Consumer setup design
 
-This page fixes what a consumer writes to use rules_dx, and what rules_dx writes and carries for them.
+This page fixes what a consumer writes to use rules_dx, and what rules_dx writes for them.
 
 ## One command
 
-- `dx init --apply` is the only setup command. It runs in an empty directory, a source tree with no Bazel files, and an existing Bazel repo.
+- `dx init --apply` is the only setup command. It runs in an empty directory, a tree without Bazel files, or a Bazel repo.
 - After it exits 0, `dx test //...` passes with no file edited by hand.
 - It writes `MODULE.bazel`, `.bazelversion`, `.bazelrc`, the root `BUILD.bazel` and the `dx` launcher when they are missing.
 - It detects languages from the `file_extensions` and `manifests` in each `<lang>/lang.json`.
@@ -51,17 +51,17 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 
 - Every toolchain and SDK has a default version in `<lang>/pins.json`, with its urls and `sha256`.
 - The extension that declares a toolchain or SDK declares the default repos when no module sets a tag. Bazel fetches a repo only when a build needs it.
-- A consumer writes a tag only to pick another pinned version. A consumer never writes a `sha256`.
+- A consumer tags only to pick another pinned version, and never writes a `sha256`.
 - rules_dx registers every toolchain of every platform in the manifest `platforms`, cross targets included.
 
 ## Licenses
 
-- A license is the only setup a user must decide.
+- A license is the user's only setup decision.
 - One extension accepts licenses: `dx_licenses` in `core/extensions.bzl`, with the tag `accept(ids = [...], terms_sha256 = {...})`. `terms_sha256` is optional; an id it pins at a hash that differs from the terms in `core/licenses/pins.json` fails with the tag to re-accept. Only root-module tags count.
 - No other extension, rule attribute or environment variable accepts a license.
 - The manifest `setup.licenses` lists the ids a language needs and the platforms that need them.
 - `dx init --accept-license <id>` writes the tag.
-- When the detected languages need an id that is neither given nor in `MODULE.bazel`, `dx init` exits non-zero, names the id and the flag, and writes nothing. A module that does not depend on rules_dx needs no license; `dx init --apply` names the missing `bazel_dep` instead.
+- When the detected languages need an id that is neither given nor in `MODULE.bazel`, `dx init` exits non-zero, names the id and the flag, and writes nothing. A module without rules_dx needs none; `dx init --apply` names the missing `bazel_dep`.
 - A fetch that needs an id that is not accepted fails and names the id.
 
 ## Flags
@@ -108,4 +108,4 @@ What a consumer writes beyond its sources:
 - The directory holds the sources and the files `dx init --apply` writes for them: `BUILD.bazel`, and `MODULE.bazel`, stored as `consumer.MODULE.bazel` only when it differs from `tools/testing/consumer/consumer_module.tmpl`.
 - Its `BUILD.bazel` is a package of the main module and loads `@rules_dx//<lang>:defs.bzl`. Its targets are in-graph fixtures in the default set.
 - One unit test per language copies the sources under `TEST_TMPDIR`, runs `dx init --apply` with a fake Bazel and the Gazelle binary from runfiles, and compares the files, skipping targets of only init files.
-- These tests start no Bazel server.
+- None starts a Bazel server.

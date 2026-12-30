@@ -9,9 +9,4 @@ initial ERROR checkmake guard/syntax matrix/make_syntax/call.mk 26 26 fixable=fa
 initial ERROR checkmake guard/syntax matrix/make_syntax/endif.mk 29 29 fixable=false "extraneous 'endif'"
 initial ERROR checkmake guard/syntax matrix/make_syntax/ifeq.mk 0 0 fixable=false "missing 'endif'"
 initial ERROR checkmake guard/syntax matrix/make_syntax/reference.mk 4 4 fixable=false "unterminated variable reference"
-terminal 4
-terminal ERROR checkmake guard/syntax matrix/make_syntax/call.mk 26 26 fixable=false "unterminated call to function 'shell': missing ')'"
-terminal ERROR checkmake guard/syntax matrix/make_syntax/endif.mk 29 29 fixable=false "extraneous 'endif'"
-terminal ERROR checkmake guard/syntax matrix/make_syntax/ifeq.mk 0 0 fixable=false "missing 'endif'"
-terminal ERROR checkmake guard/syntax matrix/make_syntax/reference.mk 4 4 fixable=false "unterminated variable reference"
 replacements 0

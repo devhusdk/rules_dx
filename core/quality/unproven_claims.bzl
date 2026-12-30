@@ -2,8 +2,6 @@
 
 visibility(["//core/quality"])
 
-_EVERY_PLATFORM = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
-
 _NOT_LINUX_X86_64 = ["linux_arm64", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
 _WINDOWS = ["windows_arm64", "windows_x86_64"]
@@ -27,9 +25,6 @@ UNPROVEN_CLAIMS = {
     ],
     "scalac:typecheck": [
         (["scala"], _WINDOWS),
-    ],
-    "schema_check:typecheck": [
-        (["ansible", "api_spec", "api_spec_ref", "cloudformation", "github_workflow", "helm", "kubernetes"], _EVERY_PLATFORM),
     ],
     "sorbet:typecheck": [
         (["ruby"], ["linux_arm64", "macos_arm64"]),

@@ -86,7 +86,6 @@ pub fn script_command(fakes: &Path) -> Command {
         .env("PATH", path_with_system_tools(fakes));
     #[cfg(windows)]
     {
-        let _noglob = command.env("MSYS", "noglob");
         for name in ["TMP", "TEMP"] {
             let _temp = command.env(name, crate::env_inputs::env_text("TEST_TMPDIR"));
         }

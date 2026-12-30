@@ -96,6 +96,39 @@ func TestGenerateCycleFails(t *testing.T) {
 	fixture.WantRefusal(t, got, "fsharp: pkg/demo: cyclic F# compile order among A.fs, B.fs, first edge A.fs -> B.fs (B);")
 }
 
+func TestGenerateTakesTheProjectCompileOrderOverAnInferredCycle(t *testing.T) {
+	got := generatedSrcs(t, map[string]string{
+		"pkg/demo/Demo.fsproj": `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="B.fs" /><Compile Include="A.fs" /></ItemGroup></Project>`,
+		"pkg/demo/A.fs":        "namespace Demo\n\ntype A = { b: B option }\n",
+		"pkg/demo/B.fs":        "namespace Demo\n\ntype B = { a: A option }\n",
+	})
+	if got != "B.fs,A.fs" {
+		t.Errorf("srcs = %q, want the order of Demo.fsproj", got)
+	}
+}
+
+func TestGenerateLeavesOutASourceTheProjectDoesNotList(t *testing.T) {
+	got := generatedSrcs(t, map[string]string{
+		"pkg/demo/Demo.fsproj": `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="A.fs" /></ItemGroup></Project>`,
+		"pkg/demo/A.fs":        "namespace Demo\n\ntype A = class end\n",
+		"pkg/demo/Old.fs":      "namespace Demo\n\ntype Old = class end\n",
+	})
+	if got != "A.fs" {
+		t.Errorf("srcs = %q, want only what Demo.fsproj lists", got)
+	}
+}
+
+func TestGenerateKeepsEverySourceOfAProjectThatListsAWildcard(t *testing.T) {
+	got := generatedSrcs(t, map[string]string{
+		"pkg/demo/Demo.fsproj": `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="*.fs" /></ItemGroup></Project>`,
+		"pkg/demo/A.fs":        "namespace Demo\n\ntype A = class end\n",
+		"pkg/demo/B.fs":        "namespace Demo\n\ntype B = class end\n",
+	})
+	if got != "A.fs,B.fs" {
+		t.Errorf("srcs = %q, want every source", got)
+	}
+}
+
 func TestGenerateNestedModule(t *testing.T) {
 	got := generatedSrcs(t, map[string]string{
 		"pkg/demo/Core.fs": "namespace Demo\n\nmodule Utils =\n    let twice x = x * 2\n\ntype Core = { size: int }\n",

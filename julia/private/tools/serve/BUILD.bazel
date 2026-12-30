@@ -7,7 +7,10 @@ julia_library(
     name = "DxServe",
     srcs = ["DxServe.jl"],
     target_compatible_with = JULIA_COMPATIBLE_WITH,
-    visibility = ["//julia/private/tools:__subpackages__"],
+    visibility = [
+        "//julia/private/tools:__subpackages__",
+        "//julia/tests:__pkg__",
+    ],
     deps = ["@dx_julia_tools//:PrecompileTools"],
 )
 

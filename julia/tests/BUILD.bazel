@@ -260,6 +260,7 @@ julia_test(
     env = {"DX_JULIA_FORMAT": "$(rlocationpath //julia/private/tools:format.jl)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     deps = [
+        "//julia/private/tools/serve:DxServe",
         "@dx_julia_tools//:JuliaFormatter",
         "@dx_julia_tools//:JuliaSyntax",
         "@rules_julia//julia/runfiles",

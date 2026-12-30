@@ -2130,6 +2130,7 @@ dx_pins.archive(
         "//patches:rules_d/compile_path_mapping.patch",
         "//patches:rules_d/library_member_names.patch",
         "//patches:rules_d/data_runfiles.patch",
+        "//patches:rules_d/compile_memory.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",
@@ -2534,6 +2535,8 @@ dx_pins.archive(
     name = "rules_powershell",
     patches = [
         "//patches:rules_powershell/toolchain_type_alias.patch",
+        "//patches:rules_powershell/exit_code_256.patch",
+        "//patches:rules_powershell/unbound_parameters.patch",
         "//patches:rules_powershell/describe_outside_invoke_pester.patch",
     ],
     pins = "//powershell:pins.json",

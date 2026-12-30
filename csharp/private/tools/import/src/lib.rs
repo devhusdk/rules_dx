@@ -197,7 +197,10 @@ impl Found {
                 Left {
                     line: None,
                     next: format!("choose one with `dx add --apply nuget:{name} <version>`"),
-                    what: if version.is_empty() {
+                    what: if version
+                        .trim_matches(['[', ']', '(', ')', ',', ' '])
+                        .is_empty()
+                    {
                         format!("the package {name}, which has no version")
                     } else {
                         format!("the package {name}, which has no single version but {version}")

@@ -33,5 +33,5 @@
 		"@rules_android//rules/android_binary:rule.bzl",
 		"@rules_android//rules/android_library:rule.bzl"
 	],
-	"pins": ["pins.json"]
+	"pins": ["pins.json", "private/aosp/pins.json"]
 }

@@ -3,8 +3,9 @@
 load("//android/private/platforms:defs.bzl", "api_floor", "api_lowest")
 load("//android/private/platforms:validate.bzl", "TUPLES", "android_cxx_runtime_errors")
 load("//android/private/sdk:ndk_repo.bzl", "ANDROID_NDK_CLANG_VERSION")
-load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "PLATFORM_CONSTRAINTS", "ndk_repositories")
+load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "ndk_repositories")
 load("//core:cells.bzl", "unsupported")
+load("//core:platform_key.bzl", "platform_constraints")
 
 visibility(["//android/tests"])
 
@@ -102,7 +103,7 @@ def toolchain_build(ndks, api_level, cxx_runtime):
         ndk = ndks[host]
         prebuilt = ndk.exec_root + "/" + NDK_PREBUILT[host]
         sysroot = prebuilt + "/sysroot"
-        chunks.append(_HOST_BUILD.format(ndk = ndk.label, host = host, exec_compatible_with = _list(PLATFORM_CONSTRAINTS[host])))
+        chunks.append(_HOST_BUILD.format(ndk = ndk.label, host = host, exec_compatible_with = _list(platform_constraints(host))))
         for name, info in TUPLES.items():
             chunks.append(_TUPLE_BUILD.format(
                 ndk = ndk.label,

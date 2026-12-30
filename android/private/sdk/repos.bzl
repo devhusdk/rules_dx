@@ -3,10 +3,11 @@
 load("@dx_pins_data//:dx_android.bzl", "DATA")
 load("//core:cells.bzl", "unsupported")
 load("//core:host.bzl", "host_cell")
+load("//core:hub.bzl", "render_config_settings")
 load("//core:module_tags.bzl", "merged_list", "only_tag")
 load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
 
-visibility(["//android/private/aosp", "//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
+visibility(["//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
 
 ANDROID_NDK_RELEASE = "r27"
 
@@ -47,8 +48,6 @@ SDK_HOSTS = {
 BORROWED_HOSTS = ["linux_arm64"]
 
 BORROWED_TOOLS = ["aapt2", "zipalign"]
-
-PLATFORM_CONSTRAINTS = {host: platform_constraints(host) for host in SDK_HOSTS}
 
 NDK_ARTIFACTS = {
     "linux_arm64": struct(
@@ -298,7 +297,7 @@ def artifact_errors(artifacts = NDK_ARTIFACTS, prefix = NDK_ARCHIVE_PREFIX, host
     errors = []
     for key in sorted(artifacts.keys()):
         platform = str(key)
-        if hosted and key not in PLATFORM_CONSTRAINTS:
+        if hosted and key not in SDK_HOSTS:
             errors.append("artifact '" + platform + "' names no platform constraints")
         artifact = artifacts[key]
         missing = [name for name in _ARTIFACT_KEYS if getattr(artifact, name, "") == ""]
@@ -541,15 +540,7 @@ def hub_build(ndk_repos, build_tools_repos, bundletool_repo, *, platform_repo = 
     """Returns the hub BUILD file for one acquisition state."""
     if bundletool_repo == "":
         fail("rules_dx: hub_build needs the bundletool repository name")
-    lines = []
-    for platform in sorted(PLATFORM_CONSTRAINTS.keys()):
-        lines.append("config_setting(")
-        lines.append('    name = "%s",' % platform)
-        lines.append("    constraint_values = [")
-        for constraint in PLATFORM_CONSTRAINTS[platform]:
-            lines.append('        "%s",' % constraint)
-        lines.append("    ],")
-        lines.append(")")
+    lines = [render_config_settings({host: platform_constraints(host) for host in sorted(SDK_HOSTS)})]
     lines.append("")
     lines.append("filegroup(")
     lines.append('    name = "no_sdk_host",')

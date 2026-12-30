@@ -55,6 +55,7 @@ mod tests {
 <PackageReference Include="Ranged" Version="[1.2.0, 2.0.0)" />
 <PackageReference Include="Floating" Version="3.*" />
 <PackageReference Include="Unknown" Version="4.*" />
+<PackageReference Include="Empty" Version="[$(Unset)]" />
 <PackageReference Include="Off" Version="1.0.0" Condition="'$(Never)' == 'yes'" />
 <Reference Include="Old"><HintPath>..\lib\Old.dll</HintPath></Reference>"#,
         );
@@ -105,6 +106,7 @@ mod tests {
                 "app/App.csproj: the local library ../lib/Old.dll",
                 "app/App.csproj: the package Off, which MSBuild leaves out on this machine",
                 "app/App.csproj: the package Unknown, which has no single version but 4.*",
+                "app/App.csproj: the package Empty, which has no version",
                 "nuget.config: the package source own at https://nuget.example.com/v3/index.json",
                 "tests/Tests.csproj: the package Ranged, which has no single version but 1.*",
                 "app/App.csproj: Serilog 4.9.0",
@@ -389,6 +391,31 @@ mod tests {
             "{:?}",
             left(&imported)
         );
+    }
+
+    #[test]
+    fn a_project_keeps_the_warnings_it_turns_off() {
+        for (name, properties, want) in [
+            ("a/A.csproj", "", &["out = A"][..]),
+            (
+                "a/A.csproj",
+                "<NoWarn>$(NoWarn);0168;CA1822;NU1603</NoWarn>",
+                &["out = A", "nowarn = CA1822 CS0168 CS1701 CS1702"][..],
+            ),
+            (
+                "a/A.fsproj",
+                "<NoWarn>$(NoWarn);FS3513;57</NoWarn><WarningsNotAsErrors>$(WarningsNotAsErrors);44</WarningsNotAsErrors>",
+                &[
+                    "out = A",
+                    "nowarn = FS3513 FS57",
+                    "warnings_not_as_errors = FS44",
+                ][..],
+            ),
+        ] {
+            let body = format!("{NET10}<Nullable>enable</Nullable>{properties}");
+            let imported = import(&[(name, &sdk(&body, ""))], &[name]).unwrap();
+            assert_eq!(settings(&imported, "a"), want, "{name} {properties}");
+        }
     }
 
     #[test]

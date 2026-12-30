@@ -278,11 +278,11 @@
 		},
 		"source_files": {
 			"fingerprint": {
-				"any": "87c171ac4f94689178f61a7fe1c464fb99b0cbaec0e895bacc4d3885f779fb09"
+				"any": "777bc9b02414f70cf86c6e7dc6ddf9826dedd766b24e53802b75fc4103c1409b"
 			},
-			"release": "prebuilt-source_files-388eaf713791",
+			"release": "prebuilt-source_files-e17a17758f12",
 			"sha256": {
-				"any": "b1fb2401a200d43a103c8c82002431a49f14cf60208064bb7f0659e482d2fff9"
+				"any": "9491b903287bb8f6e39e037decf56a76e02b656a82164709a676a0a3a54500c5"
 			}
 		},
 		"taplo": {
@@ -380,9 +380,6 @@
 			}
 		}
 	},
-	"urls": [
-		"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
-	],
 	"unpublished": {
 		"gopackagesdriver": {
 			"linux_arm64": 23384,
@@ -390,5 +387,8 @@
 			"windows_arm64": 23384,
 			"windows_x86_64": 23384
 		}
-	}
+	},
+	"urls": [
+		"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
+	]
 }

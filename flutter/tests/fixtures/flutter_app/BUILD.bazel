@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:select_file.bzl", "select_file")
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
 load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
@@ -18,6 +19,17 @@ flutter_ios_app(
     name = "ios_draw",
     app = "//flutter/tests/fixtures/draw_app:draw",
     bundle_id = "dk.devhus.draw",
+)
+
+build_test(
+    name = "ios_runner_skipped_test",
+    # Why: a Mac builds the runner for iOS, behind the app; this checks that a
+    # host without an Apple toolchain skips the target that owns its sources.
+    target_compatible_with = select({
+        "@platforms//os:macos": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    targets = [":__ios_app_bundle_runner"],
 )
 
 select_file(

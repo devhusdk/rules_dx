@@ -27,6 +27,8 @@ final class DeclarationsTest extends TestCase
         $nested = "function n() { function inner() { return 1; } }";
         $migration =
             'class M extends Migration { function up() { $this->a(); } }';
+        $casts = "class C { protected function casts(): array { return []; } }";
+        $batched = 'function h() { return $this->batch()->cancelled(); }';
         return [
             "function" => [
                 'function f(int $a): int { return $a; }',
@@ -61,6 +63,8 @@ final class DeclarationsTest extends TestCase
             "define in a body" => [$defines, $defines],
             "declaration in a body" => [$nested, $nested],
             "migration" => [$migration, $migration],
+            "casts method" => [$casts, $casts],
+            "cancellation check" => [$batched, $batched],
             "unclosed body" => ["function f() { if (", "function f() { if ("],
         ];
     }

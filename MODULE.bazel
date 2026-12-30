@@ -222,6 +222,7 @@ single_version_override(
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:prebuilt_runtimes_fingerprint.patch",
         "//patches/llvm:prebuilt_runtimes_native_key.patch",
+        "//patches/llvm:prebuilt_runtimes_unpublished.patch",
         "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",

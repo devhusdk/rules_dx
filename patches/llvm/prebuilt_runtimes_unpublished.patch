@@ -1,0 +1,16 @@
+Upstream: none (rules_dx only: the pins file is rules_dx's cli/prebuilt/prebuilt.json)
+Why: the pins file may list, under `unpublished`, the files no release holds yet. The runtimes index reads only its `llvm_runtimes` tool, so it takes that key too. No input of the runtimes key, as it can't change the runtimes
+
+--- a/extensions/llvm.bzl	2026-12-30 03:36:55.807099423 +0000
++++ b/extensions/llvm.bzl	2026-12-30 03:36:55.809192041 +0000
+@@ -321,8 +321,8 @@
+ 
+ def _get_prebuilt_runtimes_index(mctx, tag, key):
+     pins = json.decode(mctx.read(mctx.path(tag.index)))
+-    if type(pins) != "dict" or sorted(pins.keys()) != ["tools", "urls"] or type(pins["tools"]) != "dict" or type(pins["urls"]) != "list" or not pins["urls"]:
+-        fail("Invalid prebuilt pins '{}': expected keys 'tools', an entry by tool, and 'urls', a non-empty list".format(tag.index))
++    if type(pins) != "dict" or sorted([name for name in pins.keys() if name != "unpublished"]) != ["tools", "urls"] or type(pins["tools"]) != "dict" or type(pins["urls"]) != "list" or not pins["urls"]:
++        fail("Invalid prebuilt pins '{}': expected keys 'tools', an entry by tool, 'urls', a non-empty list, and an optional 'unpublished'".format(tag.index))
+     entry = pins["tools"].get(_PINNED_RUNTIMES)
+     if entry == None:
+         return {}

@@ -36,7 +36,7 @@ pub fn main() -> ExitCode {
         .map(|outputs| ("CRITERION_HOME", PathBuf::from(outputs).join("criterion")));
     dx_bench_run::main(&Format {
         args: Vec::new(),
-        csv: None,
+        report: None,
         empty: "the benchmark printed no bencher lines",
         env: criterion.into_iter().collect(),
         once_args: vec!["--test"],

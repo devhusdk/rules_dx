@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//cuda:defs.bzl", "cuda_bench")
+
+package(default_visibility = ["//cuda/tests:__subpackages__"])
+
+cuda_bench(
+    name = "saxpy_bench",
+    srcs = ["saxpy_bench.cu"],
+    gpu_archs = ["compute_75"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

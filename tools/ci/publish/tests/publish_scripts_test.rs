@@ -1006,7 +1006,7 @@ mod tests {
         let harness = Harness::new(name)
             .file(
                 "platforms/platforms.json",
-                r#"{"platforms":{"linux_x86_64":{"host":true},"wasm32":{},"macos_arm64":{"host":true},"windows_x86_64":{"host":true}}}"#,
+                r#"{"platforms":{"linux_x86_64":{"host":true},"wasm32":{},"macos_arm64":{"host":true},"macos_x86_64":{"host":true,"unreleased":"off"},"windows_x86_64":{"host":true}}}"#,
             )
             .file("bin/keep", "");
         std::os::unix::fs::symlink(dx_testing::env_file("DX_JQ"), harness.work().join("bin/jq"))
@@ -1024,6 +1024,10 @@ mod tests {
             (
                 " macos_arm64 ",
                 "platforms=[\"linux_x86_64\",\"windows_x86_64\"]\nglob={linux_x86_64,windows_x86_64}\n",
+            ),
+            (
+                "macos_x86_64",
+                "platforms=[\"linux_x86_64\",\"macos_arm64\",\"windows_x86_64\"]\nglob={linux_x86_64,macos_arm64,windows_x86_64}\n",
             ),
             (
                 "macos_arm64,windows_x86_64",

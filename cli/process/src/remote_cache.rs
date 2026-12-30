@@ -91,6 +91,7 @@ pub struct RemoteState {
     pub key_accepted: bool,
     pub key_envs: Vec<&'static str>,
     pub key_files: Vec<PathBuf>,
+    pub nested_helper: Option<PathBuf>,
     pub port: u16,
     pub status: RemoteStatus,
 }
@@ -140,6 +141,7 @@ impl RemoteState {
             key_accepted: false,
             key_envs,
             key_files,
+            nested_helper: None,
             port,
             status,
         })
@@ -236,11 +238,18 @@ impl RemoteState {
     #[must_use]
     #[inline]
     pub fn helper_flag(&self) -> Option<String> {
-        let helper = self.helper.as_ref()?;
+        self.flag_of(self.helper.as_deref())
+    }
+
+    pub(crate) fn nested_helper_flag(&self) -> Option<String> {
+        self.flag_of(self.nested_helper.as_deref())
+    }
+
+    fn flag_of(&self, helper: Option<&Path>) -> Option<String> {
         Some(format!(
             "--credential_helper={}={}",
             self.host,
-            helper.display()
+            helper?.display()
         ))
     }
 

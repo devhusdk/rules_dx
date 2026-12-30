@@ -49,6 +49,7 @@ fn a_bazel_test_is_configured_without_the_user_rc() {
 fn local_policy() -> BazelRcPolicy {
     BazelRcPolicy {
         bazel_disk_cache: Some(PathBuf::from("/c/dx/disk-cache")),
+        ci: false,
         gc: CacheGc { disk: true },
         disk_cache: Some("/c/dx/disk-cache".to_owned()),
         download_cache: Ok(None),

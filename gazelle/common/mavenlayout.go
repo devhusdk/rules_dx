@@ -68,6 +68,24 @@ func inTestSourceSet(pkg string) bool {
 	return ok && isTestSet(set)
 }
 
+func inReleaseFolder(pkg string) bool {
+	module, set, ok := mavenModule(pkg)
+	if !ok || set != mainSourceSet {
+		return false
+	}
+	folder, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(pkg, module), "/")[len("src/"+set+"/"):]+"/", "/")
+	return isJavaReleaseFolder(folder)
+}
+
+func variantOfOwnModule(from, dep label.Label) bool {
+	if dep.Repo != "" || !inReleaseFolder(from.Pkg) || inReleaseFolder(dep.Pkg) {
+		return false
+	}
+	module, _, _ := mavenModule(from.Pkg)
+	in, set, ok := mavenModule(dep.Pkg)
+	return ok && set == mainSourceSet && in == module
+}
+
 func testsOwnModule(from, dep label.Label) bool {
 	joined := path.Base(from.Pkg) == "src" && strings.HasSuffix(from.Name, joinedTestSuffix)
 	if dep.Repo != "" || !joined && !inTestSourceSet(from.Pkg) {

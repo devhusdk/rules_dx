@@ -189,6 +189,10 @@ dx installs npm packages from one `pnpm-lock.yaml`. When the root has none, `--a
 
 Init leaves old build scripts (Makefiles, `CMakeLists.txt`, `build.gradle`, justfiles, `package.json` scripts and so on) alone. In a tree without `MODULE.bazel` it names them and links the [migration guide](../../adopting-without-bazel.md); with `--output json` this is an `init_next_step` notice.
 
+## A module without rules_dx
+
+If your `MODULE.bazel` has no `bazel_dep` for `rules_dx`, `dx init --apply` prints the line to add and accepts no license. Add the line, then run the same command again.
+
 ## Licenses
 
 Some toolchains need you to accept the vendor's license: `android-sdk-license`, `apple-xcode-license`, `cuda-eula`, `visual-studio-build-tools` and `windows-sdk-buildtools`. `--accept-license <id>` adds a `dx_licenses.accept(ids = [...], terms_sha256 = {...})` tag to `MODULE.bazel`. Only your root module's tags count. An unknown id is a usage error.

@@ -1220,7 +1220,9 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 				rep.Fail(InPackage(args.Rel), "%s: %s: parse package %s: %v", spec.LanguageName, args.Rel, file, parsed.PackageErr)
 				continue
 			}
-			packages[parsed.Package] = true
+			if parsed.Package != "" || brokenContent(content) {
+				packages[parsed.Package] = true
+			}
 			if spec.Parsed != nil {
 				spec.Parsed[filepath.Join(args.Dir, file)] = parsed
 			}

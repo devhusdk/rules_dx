@@ -130,6 +130,18 @@ func Scan(src []byte, add func(ref ImportRef)) {
 		treesitter.Walk(root, func(n *treesitter.Node) bool { return step(n, caught) })
 	}
 	visit(tree.Root, false)
+	for _, found := range jsOwnPaths(src, false) {
+		if path.Ext(found) != "" {
+			add(ImportRef{Spec: dotted(found), Optional: true})
+		}
+	}
+}
+
+func dotted(spec string) string {
+	if strings.HasPrefix(spec, "../") {
+		return spec
+	}
+	return "./" + spec
 }
 
 func ExportsNames(src []byte) bool {
@@ -209,10 +221,10 @@ func moduleURLSpec(n *treesitter.Node, src []byte, lang *ts.Language) string {
 	if !ok || strings.HasPrefix(spec, "/") || strings.Contains(spec, ":") || strings.HasSuffix(spec, "/") || ext == "" || ext == "." || ext == base {
 		return ""
 	}
-	if !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") {
-		spec = "./" + spec
+	if strings.HasPrefix(spec, "./") {
+		return spec
 	}
-	return spec
+	return dotted(spec)
 }
 
 func startsWorker(n *treesitter.Node, src []byte, lang *ts.Language) bool {

@@ -1,27 +1,36 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-_TOOLS = {
-    "DX_CARGO": "@rules_rust//cargo:current_cargo_toolchain",
-    "DX_RUSTC": "@rules_rust//rust/toolchain:current_rustc_files",
-}
+rust_library(
+    name = "cargo_run_lib",
+    srcs = ["src/lib.rs"],
+    crate_name = "cargo_run",
+    visibility = ["//cli/cli:__pkg__"],
+    deps = ["//cli/process_core:dx_process_core"],
+)
 
 rust_binary(
-    name = "cargo",
+    name = "cargo_run",
     srcs = ["src/main.rs"],
-    data = _TOOLS.values(),
-    rustc_env = {
-        key: "$(rlocationpath {})".format(target)
-        for key, target in _TOOLS.items()
-    },
-    visibility = ["//rust:__pkg__"],
+    visibility = ["//visibility:public"],
     deps = [
-        "//cli/path_resolve:dx_path_resolve",
-        "//cli/process_core:dx_process_core",
+        ":cargo_run_lib",
+        "//cli/subcommand:dx_subcommand",
     ],
+)
+
+dx_subcommand(
+    name = "cargo",
+    path_args = {
+        "--cargo": "@rules_rust//cargo:current_cargo_toolchain",
+        "--rustc": "@rules_rust//rust/toolchain:current_rustc_files",
+    },
+    subcommand = "cargo_run",
+    visibility = ["//rust:__pkg__"],
 )
 
 rust_test(

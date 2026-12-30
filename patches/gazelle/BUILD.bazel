@@ -20,8 +20,18 @@ test_suite(
 )
 
 test_suite(
+    name = "map_kind_keep_test",
+    tests = ["@gazelle//v2/cmd/gazelle/update:update_test"],
+)
+
+test_suite(
     name = "merge_folders_into_parent_test",
     tests = ["@gazelle//v2/walk:walk_test"],
+)
+
+test_suite(
+    name = "non_ascii_target_names_test",
+    tests = ["@gazelle//v2/label:label_test"],
 )
 
 test_suite(

@@ -184,15 +184,27 @@ func (r *ManifestRecorder) Record(args language.GenerateArgs, res language.Gener
 		rec.Gen = UniqueRules(res.Gen)
 	}
 	for _, g := range rec.Gen {
-		rec.GenKinds = append(rec.GenKinds, g.Kind())
+		if !matchesKept(args, g) {
+			rec.GenKinds = append(rec.GenKinds, g.Kind())
+		}
 	}
 	if args.File != nil {
 		rec.Content = args.File.Content
 		for _, old := range args.File.Rules {
-			rec.OldKinds = append(rec.OldKinds, old.Kind())
+			if !old.ShouldKeep() {
+				rec.OldKinds = append(rec.OldKinds, old.Kind())
+			}
 		}
 	}
 	r.Visited = append(r.Visited, rec)
+}
+
+func matchesKept(args language.GenerateArgs, gen *rule.Rule) bool {
+	if args.File == nil {
+		return false
+	}
+	old, err := merger.Match(args.File.Rules, gen, registeredKinds()[gen.Kind()], args.Config.AliasMap)
+	return err == nil && old != nil && old.ShouldKeep()
 }
 
 func (r *ManifestRecorder) ScopeIndex(rel string) int {

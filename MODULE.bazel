@@ -422,6 +422,8 @@ single_version_override(
         "//patches/gazelle:host_sdk_from_rules_dx.patch",
         "//patches/gazelle:shipped_protos.patch",
         "//patches/gazelle:merge_folders_into_parent.patch",
+        "//patches/gazelle:map_kind_keep.patch",
+        "//patches/gazelle:non_ascii_target_names.patch",
     ],
     version = "0.54.0",
 )

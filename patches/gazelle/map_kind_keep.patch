@@ -1,0 +1,109 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no target could stay on the plain rule in a folder that maps it. A kept rule now keeps its kind, and Gazelle adds no second target next to it
+--- a/v2/cmd/gazelle/update/update.go
++++ b/v2/cmd/gazelle/update/update.go
+@@ -463,11 +463,23 @@
+ 			mappedKinds    []config.MappedKind
+ 			mappedKindInfo = make(map[string]rule.KindInfo)
+ 		)
+-		// We apply map_kind to all rules, including pre-existing ones.
+-		var allRules []*rule.Rule
+-		allRules = append(allRules, gen...)
++		// We apply map_kind to all rules, including pre-existing ones, except
++		// for rules marked with # keep. A generated rule that matches such a rule
++		// is not mapped either, since it would no longer match and would be added
++		// next to it.
++		allRules := gen
+ 		if f != nil {
+-			allRules = append(allRules, f.Rules...)
++			allRules = nil
++			for _, r := range gen {
++				if old, _ := merger.Match(f.Rules, r, kinds[r.Kind()], c.AliasMap); old == nil || !old.ShouldKeep() {
++					allRules = append(allRules, r)
++				}
++			}
++			for _, r := range f.Rules {
++				if !r.ShouldKeep() {
++					allRules = append(allRules, r)
++				}
++			}
+ 		}
+ 
+ 		maybeRecordReplacement := func(ruleKind string) (*string, error) {
+--- a/v2/cmd/gazelle/update/update_test.go
++++ b/v2/cmd/gazelle/update/update_test.go
+@@ -41,6 +41,74 @@
+ 	}
+ }
+ 
++// TestMapKindLeavesKeptRules verifies that map_kind changes neither the kind of
++// a rule marked with # keep nor adds a generated rule that matches it.
++func TestMapKindLeavesKeptRules(t *testing.T) {
++	const directive = "# gazelle:map_kind base_library mapped_library //tools:defs.bzl\n\n"
++	for _, tc := range []struct {
++		name, before, after string
++	}{
++		{
++			name:   "same name",
++			before: "# keep\nbase_library(name = \"generated\")\n",
++			after:  "# keep\nbase_library(name = \"generated\")\n",
++		},
++		{
++			name:   "same sources",
++			before: "# keep\nbase_library(\n    name = \"strict\",\n    srcs = [\"a\"],\n)\n",
++			after:  "# keep\nbase_library(\n    name = \"strict\",\n    srcs = [\"a\"],\n)\n",
++		},
++		{
++			name:   "first argument",
++			before: "# keep\nmaybe(\n    base_library,\n    name = \"generated\",\n)\n",
++			after:  "# keep\nmaybe(\n    base_library,\n    name = \"generated\",\n)\n",
++		},
++		{
++			name:   "other rules",
++			before: "# keep\nbase_library(name = \"strict\")\n\nbase_library(name = \"other\")\n",
++			after:  "load(\"//tools:defs.bzl\", \"mapped_library\")\n\n# keep\nbase_library(name = \"strict\")\n\nmapped_library(name = \"other\")\n\nmapped_library(\n    name = \"generated\",\n    srcs = [\"a\"],\n)\n",
++		},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			dir := t.TempDir()
++			if err := os.WriteFile(filepath.Join(dir, "WORKSPACE"), nil, 0o666); err != nil {
++				t.Fatal(err)
++			}
++			build := filepath.Join(dir, "BUILD.bazel")
++			if err := os.WriteFile(build, []byte(directive+tc.before), 0o666); err != nil {
++				t.Fatal(err)
++			}
++			langs := []language.Language{compat.LanguageV2(keptKindTestLanguage{mapKindTestLanguage{indexed: new(bool)}})}
++			if err := Run(context.Background(), langs, dir, nil); err != nil {
++				t.Fatal(err)
++			}
++			got, err := os.ReadFile(build)
++			if err != nil {
++				t.Fatal(err)
++			}
++			if want := directive + tc.after; string(got) != want {
++				t.Errorf("got:\n%s\nwant:\n%s", got, want)
++			}
++		})
++	}
++}
++
++// keptKindTestLanguage generates a base_library that can match an existing one
++// by its sources.
++type keptKindTestLanguage struct{ mapKindTestLanguage }
++
++func (keptKindTestLanguage) Kinds() map[string]rule.KindInfo {
++	return map[string]rule.KindInfo{
++		"base_library": {MatchAttrs: []string{"srcs"}, MergeableAttrs: map[string]bool{"srcs": true}},
++	}
++}
++
++func (keptKindTestLanguage) GenerateRules(languagev1.GenerateArgs) languagev1.GenerateResult {
++	r := rule.NewRule("base_library", "generated")
++	r.SetAttr("srcs", []string{"a"})
++	return languagev1.GenerateResult{Gen: []*rule.Rule{r}, Imports: []any{nil}}
++}
++
+ // mapKindTestLanguage generates only mapped_library. The base_library mapping
+ // must therefore be taken from configuration rather than from a generated
+ // base_library rule.

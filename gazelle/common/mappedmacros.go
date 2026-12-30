@@ -134,11 +134,7 @@ func (m loadedMacro) is(c *config.Config, f *rule.File, to config.MappedKind) bo
 }
 
 func (m loadedMacro) usedBy(r *rule.Rule) bool {
-	return !r.ShouldKeep() && m.namedBy(r)
-}
-
-func (m loadedMacro) namedBy(r *rule.Rule) bool {
-	return r.Kind() == m.name || m.firstArg(r) != nil
+	return !r.ShouldKeep() && (r.Kind() == m.name || m.firstArg(r) != nil)
 }
 
 func (m loadedMacro) firstArg(r *rule.Rule) *build.Ident {
@@ -203,9 +199,8 @@ func FollowMappedMacros(c *config.Config, f *rule.File) {
 }
 
 func (m loadedMacro) taken(c *config.Config, f *rule.File, to config.MappedKind) bool {
-	kept := slices.ContainsFunc(f.Rules, func(r *rule.Rule) bool { return r.ShouldKeep() && m.namedBy(r) })
 	return slices.ContainsFunc(f.Loads, func(load *rule.Load) bool {
-		return (load != m.load || m.name != to.KindName || kept) && load.Has(to.KindName) && (load.Unalias(to.KindName) != to.KindName || macroFile(c, f.Pkg, load.Name()) != macroFile(c, f.Pkg, to.KindLoad))
+		return (load != m.load || m.name != to.KindName || m.needed(f)) && load.Has(to.KindName) && (load.Unalias(to.KindName) != to.KindName || macroFile(c, f.Pkg, load.Name()) != macroFile(c, f.Pkg, to.KindLoad))
 	})
 }
 
@@ -224,7 +219,7 @@ func (m loadedMacro) replace(c *config.Config, f *rule.File, to config.MappedKin
 		}
 		f.Sync()
 	}
-	if m.name == to.KindName || !namesSymbol(f, m.name) {
+	if !m.needed(f) {
 		m.load.Remove(m.name)
 	}
 	file := macroFile(c, f.Pkg, to.KindLoad)
@@ -279,15 +274,15 @@ func addComments(to *build.Comments, from build.Comments) {
 	to.After = append(to.After, from.After...)
 }
 
-func namesSymbol(f *rule.File, name string) bool {
+func (m loadedMacro) needed(f *rule.File) bool {
 	named := false
-	for _, stmt := range f.File.Stmt {
-		if _, load := stmt.(*build.LoadStmt); load {
+	for i, stmt := range f.File.Stmt {
+		if _, load := stmt.(*build.LoadStmt); load || slices.ContainsFunc(f.Rules, func(r *rule.Rule) bool { return r.Index() == i && m.usedBy(r) }) {
 			continue
 		}
 		build.Walk(stmt, func(x build.Expr, _ []build.Expr) {
 			ident, ok := x.(*build.Ident)
-			named = named || ok && ident.Name == name
+			named = named || ok && ident.Name == m.name
 		})
 	}
 	return named

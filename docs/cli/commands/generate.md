@@ -391,6 +391,18 @@ Good to know:
 
 When you remove a line, or change the macro name in it, its old targets keep the old macro while its `.bzl` file exists. Change them yourself.
 
+In a directory that maps to a relaxed macro, `# keep` above a target holds it on the strict rule:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+# keep
+cc_library(
+    name = "strict",
+    srcs = ["strict.cc"],
+)
+```
+
 In these directories, dx prints a notice and goes on when your file already has a load of a `.bzl` file that Bazel cannot load.
 
 ### Rules you write yourself

@@ -284,12 +284,21 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					dir.IsSource, dir.Tests = isSource, nil
 				}
 			}
+			var replaced *replacedTest
+			if s.Dotnet && !project && shared != nil && s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) {
+				if name, err := dirLibraryName(args, dir); err == nil {
+					if replaced = lostProjectTest(args, kinds, shared.Kind, name); replaced != nil {
+						args = WithoutRules(args, func(r *rule.Rule) bool { return r.Kind() == shared.Kind && r.Name() == name })
+					}
+				}
+			}
 			linked := s.linkedProjects(args, references)
 			if s.Dotnet && dir.OrderSrcs != nil {
 				dir.OrderSrcs = projectOrdered(dir.OrderSrcs, compileOrder(args))
 			}
 			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
+			replaced.into(&result, s.LibraryKind)
 			razor, unread, readErr := s.razorProject(args)
 			if readErr != nil {
 				FailRead(rep.Fail, s.LanguageName, args.Rel, unread, readErr)

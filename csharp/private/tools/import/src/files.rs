@@ -3,7 +3,7 @@ use std::path::Path;
 
 use dx_lock::Error;
 
-use crate::evaluate::{Evaluation, Item, Items};
+use crate::evaluate::{Evaluation, Item, Items, Properties};
 use crate::{is_project, joined, key, names};
 
 const OUTPUT: [&str; 2] = ["bin", "obj"];
@@ -125,6 +125,53 @@ pub(crate) fn embedded(project: &Path, evaluation: &Evaluation) -> Embedded {
     }
     found.resources.sort();
     found
+}
+
+pub(crate) enum Signing {
+    Off,
+    Key(String),
+    Unsupported(&'static str),
+}
+
+pub(crate) fn signing(root: &Path, dir: &str, properties: &Properties) -> Signing {
+    let is_on = |value: &str| value.eq_ignore_ascii_case("true");
+    if !is_on(&properties.sign_assembly) && !is_on(&properties.public_sign) {
+        return Signing::Off;
+    }
+    if is_on(&properties.public_sign) || is_on(&properties.delay_sign) {
+        return Signing::Unsupported("public signing or delayed signing");
+    }
+    let written = slashed(&properties.key_file);
+    if written.is_empty() {
+        return Signing::Unsupported("strong-name signing with a key container");
+    }
+    let inside = if Path::new(&written).is_absolute() {
+        Path::new(&written)
+            .strip_prefix(root)
+            .ok()
+            .and_then(|rest| rest.to_str())
+            .map(slashed)
+    } else {
+        Some(joined(dir, &written))
+    };
+    match inside.as_deref().and_then(normalized) {
+        Some(path) if root.join(&path).is_file() => Signing::Key(path),
+        _ => Signing::Unsupported("a strong-name key file that is not in the workspace"),
+    }
+}
+
+fn normalized(path: &str) -> Option<String> {
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop().map(drop)?;
+            }
+            name => parts.push(name),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 pub(crate) fn usings(items: &[Item]) -> impl Iterator<Item = String> {

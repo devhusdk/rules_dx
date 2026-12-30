@@ -7,10 +7,11 @@ use header_versions::HeaderVersions;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, GuardConsumer, LinterClasses, TargetRoot, allowlist, bundle_tools,
     command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
-    fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos,
-    linter_repos, linters, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
-    release_platform, repos_outside_exceptions, stale_exceptions, stale_repos, stub_bundle,
-    stub_url, target_guard_build, target_guard_bzl, unrecognized_linters, wrapper_build,
+    fetched_linter_problems, foreign_docs_labels, guard_consumer, is_placeholder,
+    jvm_sources_query, lazy_repos, linter_repos, linters, missing_target_repos, problems,
+    real_input, recorded_rules_dx_inputs, release_platform, repos_outside_exceptions,
+    stale_exceptions, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
+    unrecognized_linters, wrapper_build,
 };
 use repo_owners::RepoOwners;
 use serde_json::Value;
@@ -1233,7 +1234,6 @@ fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<Strin
 pub fn placeholder_inputs(lock: &Path, external: &Path, rules: &Path) -> Vec<String> {
     let key = dx_testing::env_text("DX_ANALYSIS_PLACEHOLDER");
     let placeholder = dx_testing::rlocation(key.trim())
-        .and_then(fs::canonicalize)
         .unwrap_or_else(|error| panic!("DX_ANALYSIS_PLACEHOLDER: {error}"));
     let mut recorded = if lock.is_file() {
         dx_testing::read(lock)
@@ -1268,8 +1268,7 @@ fn holds_placeholder(dir: &Path, placeholder: &Path) -> bool {
         if path.is_dir() {
             holds_placeholder(path, placeholder)
         } else {
-            path.file_name() != placeholder.file_name()
-                && fs::canonicalize(path).is_ok_and(|real| real == placeholder)
+            path.file_name() != placeholder.file_name() && is_placeholder(path, placeholder)
         }
     })
 }
@@ -1529,8 +1528,7 @@ mod tests {
         dx_testing::write(&rules.join("MODULE.bazel"), "");
         dx_testing::write(&rules.join("cli/src/BUILD.bazel"), "");
         let placeholder = rules.join("tools/srcs.placeholder");
-        dx_testing::write(&placeholder, "");
-        let placeholder = fs::canonicalize(&placeholder).expect("resolve the placeholder");
+        dx_testing::write(&placeholder, "placeholder\n");
         (rules, placeholder)
     }
 
@@ -1541,14 +1539,12 @@ mod tests {
         assert!(unfiltered_tree(&rules, &placeholder).is_some());
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_tree_where_the_placeholder_replaces_a_file_is_accepted() {
         for dropped in ["tool.rs", "cli/src/tool.rs"] {
             let dir = dx_test_scratch::tempdir("dx-guard-filtered-");
             let (rules, placeholder) = module_with_placeholder(dir.path());
-            dx_os_sys_core::fs::link_file(&placeholder, &rules.join(dropped))
-                .expect("link the placeholder");
+            dx_testing::write(&rules.join(dropped), "placeholder\n");
             assert_eq!(unfiltered_tree(&rules, &placeholder), None, "{dropped}");
         }
     }

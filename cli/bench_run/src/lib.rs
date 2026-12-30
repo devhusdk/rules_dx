@@ -25,7 +25,7 @@ pub struct Row {
 #[derive(Debug)]
 pub struct Format {
     pub args: Vec<OsString>,
-    pub csv: Option<PathBuf>,
+    pub report: Option<PathBuf>,
     pub empty: &'static str,
     pub env: Vec<(&'static str, PathBuf)>,
     pub once_args: Vec<&'static str>,
@@ -113,7 +113,7 @@ fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
     if !output.success() {
         return Err((failure_byte(output.shell_code()), String::new()));
     }
-    let text = bench_text(format.csv.as_deref(), stdout)?;
+    let text = bench_text(format.report.as_deref(), stdout)?;
     let rows = (format.parse)(&text).map_err(|message| (1, message))?;
     let Some(json) = render(&rows) else {
         return if measuring {
@@ -127,8 +127,8 @@ fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
         .map_err(|error| (1, format!("could not write dx-bench.json: {error}")))
 }
 
-fn bench_text(csv: Option<&Path>, stdout: String) -> Result<String, (u8, String)> {
-    csv.map_or(Ok(stdout), |path| {
+fn bench_text(report: Option<&Path>, stdout: String) -> Result<String, (u8, String)> {
+    report.map_or(Ok(stdout), |path| {
         fs::read_to_string(path)
             .map_err(|error| (1, format!("could not read {}: {error}", path.display())))
     })
@@ -192,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn bench_text_reads_the_csv_or_names_it_when_missing() {
+    fn bench_text_reads_the_report_or_names_it_when_missing() {
         let dir = dx_test_scratch::tempdir("dx-bench-run-");
         let csv = dir.path().join("bench.csv");
         assert_eq!(
@@ -200,7 +200,7 @@ mod tests {
             Ok("stdout rows".to_owned())
         );
         let (code, message) =
-            bench_text(Some(&csv), String::new()).expect_err("a missing csv is an error");
+            bench_text(Some(&csv), String::new()).expect_err("a missing report is an error");
         assert_eq!(code, 1u8);
         assert!(
             message.starts_with(&format!("could not read {}: ", csv.display())),

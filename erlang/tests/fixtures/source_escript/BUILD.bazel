@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//erlang:defs.bzl", "erlang_escript_archive")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+erlang_escript_archive(
+    name = "script",
+    testonly = True,
+    srcs = ["script.erl"],
+    hdrs = ["script.hrl"],
+)
+
+dx_hello_output_test(
+    name = "output_test",
+    binary = ":script",
+    expected = "hello from a source escript",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

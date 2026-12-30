@@ -78,7 +78,7 @@ fn parse(csv: &str) -> Result<Vec<Row>, String> {
 fn main() -> ExitCode {
     dx_bench_run::main(&Format {
         args: vec![OsString::from("--benchmark_format=csv")],
-        csv: None,
+        report: None,
         empty: "no benchmark results in the output",
         env: Vec::new(),
         once_args: vec!["--benchmark_min_time=1x"],

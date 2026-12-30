@@ -3,7 +3,6 @@ mod tests {
     use core::fmt::Write as _;
     use std::collections::BTreeSet;
     use std::env;
-    use std::fs;
     use std::path::{Path, PathBuf};
 
     use dx_testing::{Run, command_for, env_file, env_text, path_text, read, scratch_dir, write};
@@ -123,7 +122,7 @@ mod tests {
         let report = scratch.join("clean.jsonl");
         let out = lint(&env_file("CLEAN_LIST"), &report);
         assert!(out.status.success(), "{}", out.combined());
-        let findings = fs::read_to_string(&report).unwrap_or_default();
+        let findings = dx_testing::read_if_present(&report).unwrap_or_default();
         assert!(findings.is_empty(), "unexpected findings:\n{findings}");
     }
 
@@ -226,7 +225,7 @@ mod tests {
             let report = scratch.join(format!("{list}.jsonl"));
             let out = lint_with(&config, &all, &env_file(list), &report);
             assert!(out.status.success(), "{}", out.combined());
-            let found = fs::read_to_string(&report).unwrap_or_default();
+            let found = dx_testing::read_if_present(&report).unwrap_or_default();
             for id in ["if_bool", "no_toplevel_eval"] {
                 assert_eq!(
                     found.contains(&format!("\"value\":\"{id}\"")),

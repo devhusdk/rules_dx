@@ -164,6 +164,7 @@ rust_test(
         ":fake",
         ":ops",
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 
@@ -279,6 +280,7 @@ rust_test(
         ":ops",
         "//cli/archive/testing:dx_archive_testing",
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 

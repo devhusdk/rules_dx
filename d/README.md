@@ -17,7 +17,7 @@ the `dub.json` for you. Then:
 2. Put packages in the `deps` of your targets, such as `@dub//silly`. A
    sub-package `vibe-d:http` is `@dub//vibe-d.http`.
 
-Packages build from their `dub.json` or `dub.sdl`, as with DUB. To pick another
+Packages build from their `dub.json`, `dub.sdl` or `package.json`, as with DUB. To pick another
 configuration, name it in your `subConfigurations`. `dflags`, `buildOptions`,
 pre-build and pre-generate commands, and C or object files in `sourceFiles` are
 ignored, so a package that needs them fails.

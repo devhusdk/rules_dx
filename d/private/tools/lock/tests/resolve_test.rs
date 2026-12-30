@@ -219,6 +219,17 @@ mod tests {
     }
 
     #[test]
+    fn a_package_with_only_a_package_json_is_locked_from_it() {
+        const LIB: Files<'_> = &[
+            ("package.json", "{\"sourcePaths\": [\"other\"]}"),
+            ("other/lib.d", ""),
+        ];
+        let dir = set("{\"dependencies\": {\"lib\": \"*\"}}");
+        let _outcome = lock(dir.path(), &Catalog(&[("lib", "1.0.0", LIB)])).expect("lock");
+        assert_eq!(locked(dir.path()), ["lib 1.0.0"]);
+    }
+
+    #[test]
     fn an_upgrade_moves_only_the_packages_it_names() {
         const PLAIN: Files<'_> = &[("dub.json", "{}"), ("source/lib.d", "")];
         const LIB: Files<'_> = &[

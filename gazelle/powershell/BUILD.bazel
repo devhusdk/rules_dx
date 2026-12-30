@@ -53,6 +53,7 @@ go_test(
     embed = [":powershell"],
     deps = [
         "//gazelle/common/fixture",
+        "//gazelle/common/linktest",
         "//gazelle/common/treetest",
     ],
 )

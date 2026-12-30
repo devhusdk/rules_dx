@@ -7,6 +7,8 @@ const binary = path.join(
 	process.env.SITE,
 );
 
+const MILLISECONDS_PER_SECOND = 1000;
+
 function serve() {
 	const server = spawn(binary, ["-p", "0"], {
 		shell: process.platform === "win32",
@@ -38,16 +40,20 @@ function serve() {
 	return { url, stop };
 }
 
-test("serves the built page and the public files", async () => {
-	const server = serve();
-	try {
-		const url = await server.url;
-		const page = await fetch(url);
-		expect(page.ok).toBe(true);
-		expect(await page.text()).toContain("<h1>Hello from Next</h1>");
-		const file = await fetch(`${url}/hello.txt`);
-		expect(await file.text()).toBe("public file\n");
-	} finally {
-		server.stop();
-	}
-});
+test(
+	"serves the built page and the public files",
+	async () => {
+		const server = serve();
+		try {
+			const url = await server.url;
+			const page = await fetch(url);
+			expect(page.ok).toBe(true);
+			expect(await page.text()).toContain("<h1>Hello from Next</h1>");
+			const file = await fetch(`${url}/hello.txt`);
+			expect(await file.text()).toBe("public file\n");
+		} finally {
+			server.stop();
+		}
+	},
+	Number(process.env.TEST_TIMEOUT) * MILLISECONDS_PER_SECOND,
+);

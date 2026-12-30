@@ -97,6 +97,10 @@ jobs:
           DX_JOB_TIMEOUT_MINUTES: "360"
           SCOPE: --output=json //...
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: Report the space on the copy drive and its host
+        if: always()
+        run: Get-Volume -DriveLetter V, D | Format-Table DriveLetter, Size, SizeRemaining; Get-Item D:\dx-copies.vhdx | Format-Table Name, Length
+        shell: pwsh
   clippy-all-hosts:
     name: lint Rust for every host
     needs: [changed]

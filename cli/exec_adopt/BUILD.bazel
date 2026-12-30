@@ -137,6 +137,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
+        "//core/modules:dx_module_deps",
         "//core/quality:dx_unsupported",
         "//tools/testing:dx_testing",
     ],

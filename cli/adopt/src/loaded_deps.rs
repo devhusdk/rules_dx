@@ -6,6 +6,7 @@ use dx_error::DxError;
 use dx_module_bazel::{
     Arg, ExtensionUse, ModuleError, ModuleFile, NewTag, RULES_DX, RepoImport, label_path,
 };
+use dx_module_deps::RULES_DX_DEPS;
 use dx_path::label::repo_of;
 
 use crate::AdoptError;
@@ -14,7 +15,6 @@ use crate::load_graph::build_file_labels;
 use crate::lock_hubs::LockHubs;
 use crate::module_deps::{is_rules_dx_root, module_deps};
 use crate::module_pin::{ModuleEdit, read_if_exists};
-use crate::preflight::RULES_DX_DEPS;
 use crate::source_tree::SourceTree;
 
 const MODULE_FILE: &str = "MODULE.bazel";

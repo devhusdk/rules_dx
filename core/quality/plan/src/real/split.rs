@@ -5,7 +5,7 @@ use super::{
     Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec, execution,
     scripting, staging, tool_env,
 };
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_host::Os;
 use quality_exec_schema::file_url;
 use quality_exec_schema::schema::{
@@ -370,18 +370,33 @@ fn later_steps(tool_id: &str, input: &CheckInput<'_>) -> Result<Vec<Invocation>,
     }
 }
 
-fn rewritten_configs(tool_id: &str, tool: &RealTool) -> Result<Vec<(String, String)>, RunnerError> {
-    let Some((rel, bytes)) = staging::written_config(tool_id, tool, Path::new(SCRATCH_JSON)) else {
-        return Ok(Vec::new());
-    };
-    match String::from_utf8(bytes) {
-        Ok(text) => Ok(vec![(rel.to_owned(), text)]),
-        Err(_) if tool_id == "bicep" => Ok(Vec::new()),
-        Err(err) => Err(execution(
-            tool_id,
-            format!("the config is not UTF-8: {err}"),
-        )),
+fn rewritten_configs(
+    tool_id: &str,
+    tool: &RealTool,
+    context: &BTreeMap<String, String>,
+) -> Result<Vec<(String, String)>, RunnerError> {
+    let root = Path::new(SCRATCH_JSON);
+    let mut written: Vec<(String, Vec<u8>)> = staging::written_config(tool_id, tool, root)
+        .into_iter()
+        .map(|(rel, bytes)| (rel.to_owned(), bytes))
+        .collect();
+    if tool_id == "bicep" {
+        written.extend(staging::context_bicep_configs(context, root)?);
     }
+    let mut configs = Vec::with_capacity(written.len());
+    for (rel, bytes) in written {
+        match String::from_utf8(bytes) {
+            Ok(text) => configs.push((rel, text)),
+            Err(_) if tool_id == "bicep" => {}
+            Err(err) => {
+                return Err(execution(
+                    tool_id,
+                    format!("the config is not UTF-8: {err}"),
+                ));
+            }
+        }
+    }
+    Ok(configs)
 }
 
 fn split_stage_in(
@@ -449,7 +464,7 @@ fn split_stage_in(
         stdout_to: captures,
         tools,
     } = planned_steps;
-    let rewritten = rewritten_configs(tool_id, tool)?;
+    let rewritten = rewritten_configs(tool_id, tool, around.context)?;
     let made_configs: Vec<(String, String)> = rewritten
         .iter()
         .map(|written| {

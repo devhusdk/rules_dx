@@ -1,18 +1,14 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//javascript:defs.bzl", "javascript_library")
-load("//javascript:defs.bzl", "javascript_test")
-
-package(default_testonly = True)
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
 
 javascript_test(
     name = "page_test",
+    testonly = True,
     srcs = ["page.test.js"],
     browser = True,
-    config = "vitest.config.js",
+    config = ":vitest_config",
     data = [
-        "//:node_modules/@vitest/browser-playwright",
         "//:node_modules/@vitest/coverage-v8",
-        "//:node_modules/playwright",
         "//:node_modules/vitest",
     ],
     runner = "vitest",
@@ -20,6 +16,7 @@ javascript_test(
 
 javascript_library(
     name = "vitest_config",
+    testonly = True,
     srcs = ["vitest.config.js"],
     deps = [
         "//:node_modules/@vitest/browser-playwright",

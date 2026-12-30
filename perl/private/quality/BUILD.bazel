@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
@@ -20,5 +21,13 @@ starlark_library(
         "checks.bzl",
         "perl.bzl",
         "perl_tools.bzl",
+        "perlc.bzl",
     ],
+)
+
+exports_files(["perlc.pl"])
+
+perl_binary(
+    name = "perlc_bin",
+    srcs = ["perlc.pl"],
 )

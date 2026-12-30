@@ -6,7 +6,7 @@ load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "
 visibility(["//kotlin/tests/fixtures/checks"])
 
 _SHARDS = {"format": ["kotlin"], "lint": ["kotlin", "text"], "typecheck": ["kotlin"]}
-_WITH_JAVA_SHARDS = {"format": ["jvm", "kotlin"], "lint": ["jvm", "kotlin", "text"], "typecheck": ["kotlin"]}
+_WITH_JAVA_SHARDS = {"format": ["jvm", "kotlin"], "lint": ["bytecode", "jvm", "kotlin", "text"], "typecheck": ["kotlin"]}
 
 def kotlin_checks_tests(name):
     """Declares one target of each macro and the tests of their check targets."""

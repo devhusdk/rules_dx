@@ -2,16 +2,26 @@
 
 load("//core:entry.bzl", "dx_require_plain_list", "dx_srcs_with")
 load("//core:outputs.bzl", "dx_pick_kwargs")
+load("//core/quality:checks.bzl", "dx_check_rules")
 load("//rust/private:defs.bzl", "rust_static_library_with_checks")
+load("//rust/private/quality:checks.bzl", "RUST_CHECK_ASPECTS")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
-load(":checks.bzl", "QT_RUST_CHECKS")
 load(":defs.bzl", "qt_rust_cc_library")
+load(":platform.bzl", "QT_PLATFORM_TRANSITION")
 
 visibility(["//qt"])
 
 _CXX_CRATE = Label("//qt/private/crates:cxx")
 
 _CXX_QT_CRATE = Label("//qt/private/crates:cxx_qt")
+
+_qt_rust_format_check, _qt_rust_lint_check, _qt_rust_typecheck_check = dx_check_rules(RUST_CHECK_ASPECTS, QT_PLATFORM_TRANSITION)
+
+_QT_RUST_CHECKS = {
+    "format": _qt_rust_format_check,
+    "lint": _qt_rust_lint_check,
+    "typecheck": _qt_rust_typecheck_check,
+}
 
 def qt_rust_library(
         name,
@@ -48,7 +58,7 @@ def qt_rust_library(
     if crate_root != None:
         crate["crate_root"] = crate_root
     rust_static_library_with_checks(
-        QT_RUST_CHECKS,
+        _QT_RUST_CHECKS,
         name = name + "_rust",
         srcs = srcs,
         crate_name = crate_name or name,

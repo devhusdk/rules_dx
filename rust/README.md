@@ -194,6 +194,13 @@ Add it yourself when the include is inside `macro_rules!`. A test with this line
 cannot use `env!("CARGO_MANIFEST_DIR")` for anything else. Use a path relative
 to the source file there: `include_str!("prices.txt")`.
 
+A library or binary can keep `env!("CARGO_MANIFEST_DIR")` as a value only when
+it is the package path, so `dx generate` adds this line:
+
+```python
+rustc_env = {"CARGO_MANIFEST_DIR": "path/to/package"},
+```
+
 ### SQLx
 
 `sqlx::query!` and `sqlx::query_as!` read the `.sqlx` folder from

@@ -340,6 +340,7 @@ var writtenAttrs = map[string]attrCheck{
 		return runsOwnSpec(ExprSources(args.File, r.Attr("srcs")), r.AttrStrings("args")) && SameExpr(value, rule.ExprFromValue(r.AttrStrings("args")))
 	}, "ruby_test"),
 	"aspect_hints":     func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
+	"browser":          ofKinds(onlyValue(true), "javascript_test", "typescript_test"),
 	"bundle_id":        anyValue,
 	"compile_data":     ofKinds(anyValue, rustCrateKinds...),
 	"copied_resources": ofKinds(anyValue, swiftKinds...),
@@ -432,13 +433,15 @@ const CargoManifestDirEnv = "CARGO_MANIFEST_DIR"
 
 func CargoManifestDir(pkg string) string { return path.Join("$${pwd}", pkg) }
 
+func CargoManifestPath(pkg string) string { return path.Join(".", pkg) }
+
 func cargoPackageEnv(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 	env, ok := value.(*build.DictExpr)
 	return ok && !slices.ContainsFunc(env.List, func(kv *build.KeyValueExpr) bool {
 		key, text := kv.Key.(*build.StringExpr)
 		if text && key.Value == CargoManifestDirEnv {
 			dir, plain := kv.Value.(*build.StringExpr)
-			return !plain || dir.Value != CargoManifestDir(args.Rel)
+			return !plain || dir.Value != CargoManifestDir(args.Rel) && dir.Value != CargoManifestPath(args.Rel)
 		}
 		return !text || key.Value != "CARGO_PKG_NAME" && key.Value != "CARGO_PKG_DESCRIPTION"
 	})

@@ -497,6 +497,7 @@ fn keeps_unchanged(tool_id: &str) -> bool {
             | "gotype"
             | "jet"
             | "julialint"
+            | "perlc"
             | "luals"
             | "phpcs"
             | "phpstan"

@@ -1,0 +1,33 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("//core:defs.bzl", "starlark_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+exports_files(
+    [
+        "deno.build",
+        "runner.mjs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "deno",
+    srcs = [
+        "defs.bzl",
+        "lock.bzl",
+        "toolchain.bzl",
+    ],
+    visibility = ["//javascript:__subpackages__"],
+)
+
+javascript_library(
+    name = "runner",
+    srcs = ["runner.mjs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+module_srcs(name = "module_srcs")

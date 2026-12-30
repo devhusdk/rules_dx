@@ -1,0 +1,8 @@
+bazel_dep(name = "rules_dx", version = "0.0.0")
+
+deno = use_extension("@rules_dx//javascript:extensions.bzl", "deno")
+deno.lock(
+    name = "deno_deps",
+    lock = "//:deno.lock",
+)
+use_repo(deno, "deno_deps")

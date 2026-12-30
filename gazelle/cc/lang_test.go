@@ -76,12 +76,49 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	}
 }
 
+func TestHyphenatedGoogleTestSourceGetsTestRule(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/args-test.cc": "#include \"gtest/gtest.h\"\nTEST(args, one) {}\n",
+	}, []string{"args-test.cc"})
+	if len(result.Gen) != 1 || result.Gen[0].Kind() != TestKind {
+		t.Fatalf("generated %v, want one cc_test", result.Gen)
+	}
+}
+
 func TestSourceOfAnotherLanguageGetsNoLibrary(t *testing.T) {
 	const zig = "load(\"@rules_dx//zig:defs.bzl\", \"zig_binary\")\n\nzig_binary(\n    name = \"tool\",\n    copts = [\"-DFACTOR=2\"],\n    csrcs = [\"twice.c\"],\n    main = \"tool.zig\",\n)\n"
 	fixture.Rerun(t, NewLanguage, zig,
 		fixture.Step{Write: map[string]string{"tool.zig": "", "twice.c": "int twice(int v) { return FACTOR * v; }\n"}, Want: map[string]string{"demo": ""}},
 		fixture.Step{Write: map[string]string{"other.c": "int other(void) { return 0; }\n"}, Want: map[string]string{"demo": LibraryKind, "demo.srcs": `["other.c"]`}},
 	)
+}
+
+func TestModuleSourcesGetNoTarget(t *testing.T) {
+	cases := []struct{ name, source, want string }{
+		{"interface unit", "module;\n#include <string>\nexport module demo;\n", "plain.cc"},
+		{"implementation unit", "module demo;\n", "plain.cc"},
+		{"partition", "export module demo:part;\n", "plain.cc"},
+		{"importer", "#include <string>\nimport demo;\nint main() { return 0; }\n", "plain.cc"},
+		{"header unit", "import <vector>;\n", "plain.cc"},
+		{"conditional import", "#ifdef USE_MODULES\nimport std;\n#endif\n", "plain.cc,unit.cc"},
+		{"in a comment", "/*\nimport demo;\n*/\n", "plain.cc,unit.cc"},
+		{"variable named module", "void f() {\n  module instance;\n}\n", "plain.cc,unit.cc"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := fixture.Generate(t, NewLanguage(), map[string]string{
+				"pkg/demo/plain.cc": "int plain() { return 1; }\n",
+				"pkg/demo/unit.cc":  tc.source,
+			}, []string{"plain.cc", "unit.cc"})
+			var got []string
+			for _, r := range result.Gen {
+				got = append(got, r.AttrStrings("srcs")...)
+			}
+			if strings.Join(got, ",") != tc.want {
+				t.Errorf("srcs = %q, want %s", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestGenerateHeaderOnly(t *testing.T) {
@@ -877,6 +914,12 @@ func TestRemovedSourcesLeaveNoStaleTargets(t *testing.T) {
 			build: "cc_binary(\n    name = \"tool\",\n    srcs = [\n        \"more.inc\",\n        \"tool.cc\",\n    ],\n)\n",
 			files: map[string]string{"more.inc": "1,\n"},
 			want:  map[string]string{"tool": ""},
+		},
+		{
+			name:  "program source renamed to another extension",
+			build: "cc_binary(\n    name = \"tool\",\n    srcs = [\"tool.cc\"],\n)\n",
+			files: map[string]string{"tool.cxx": main},
+			want:  map[string]string{"tool": "cc_binary", "tool.srcs": "[\"tool.cxx\"]"},
 		},
 		{
 			name:  "moc header",

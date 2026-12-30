@@ -1052,6 +1052,9 @@ func TestGenerateSetsManifestDirOfTests(t *testing.T) {
 		refused               []string
 	}{
 		{name: "no include"},
+		{name: "read as a value by the crate", lib: value, want: map[string]string{"demo": `{"CARGO_MANIFEST_DIR":"pkg/demo"}`}},
+		{name: "value no longer read", build: "rust_library(name = \"demo\", crate_root = \"src/lib.rs\", rustc_env = {\"CARGO_MANIFEST_DIR\": \"pkg/demo\", \"MODE\": \"x\"})\n", want: map[string]string{"demo": `{"CARGO_MANIFEST_DIR":"pkg/demo","MODE":"x"}`, "demo_test": `{"MODE":"x"}`}},
+		{name: "value becomes an include", lib: include, build: "rust_library(name = \"demo\", crate_root = \"src/lib.rs\", rustc_env = {\"CARGO_MANIFEST_DIR\": \"pkg/demo\"})\n", want: map[string]string{"demo_test": "{" + dir + "}"}},
 		{name: "included in an integration test", api: include, want: map[string]string{"api_test": "{" + dir + "}"}},
 		{name: "included in the crate of a unit test", lib: include, want: map[string]string{"demo_test": "{" + dir + "}"}},
 		{name: "also read at run time", api: include + value, refused: []string{"api_test"}},

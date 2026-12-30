@@ -61,6 +61,9 @@ func TestWebNames(t *testing.T) {
 	if !NamedByDx(twins, "a.js", "a") || NamedByDx(twins, "a.js", "a_js") {
 		t.Error("a compiled script must give up only the plain name")
 	}
+	if gone := (language.GenerateArgs{Dir: t.TempDir(), Config: &config.Config{}, RegularFiles: []string{"sum.ts"}}); !NamedByDx(gone, "sum.mjs", "sum") || !NamedByDx(gone, "sum.mjs", "sum_js") || NamedByDx(gone, "sum.mjs", "mine") {
+		t.Error("a deleted script must own every name dx could have given it, and no other")
+	}
 	if _, err := NewWebNames(language.GenerateArgs{}).Of("---.js"); err == nil {
 		t.Error("Of(---.js) succeeded, want an error")
 	}

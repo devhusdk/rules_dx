@@ -317,6 +317,9 @@ _PREBUILT_URLS = ["https://one/{release}/{asset}", "https://two/{asset}?of={rele
 def _read(tools, urls = _PREBUILT_URLS):
     return read_prebuilt({"tools": tools, "urls": urls})
 
+def _read_unpublished(tools, unpublished):
+    return read_prebuilt({"tools": tools, "unpublished": unpublished, "urls": _PREBUILT_URLS})
+
 def _hub(mods, prebuilt = _EVERY_PREBUILT):
     return plan_hub(_plan(mods), "1.2.3", _EVERY_PIN, URL_TEMPLATE, _read(prebuilt))
 
@@ -383,7 +386,7 @@ def _prebuilt_file_checks():
     archive = {"inputs_sha256": "k", "release": "llvm_runtimes-1a2b", "sha256": {"macos_aarch64": _HASH}}
     source_files = {"release": "source_files-1a2b", "sha256": {"any": _HASH}}
     urls = "urls is a non-empty list of https URLs with {release} and {asset}"
-    shape = "takes tools, an entry by tool, and urls"
+    shape = "takes tools, an entry by tool, urls and an optional unpublished"
     return [
         expect_contains("prebuilt.json is an object", read_prebuilt([]).error, shape),
         expect_contains("prebuilt.json names its urls", read_prebuilt({"tools": {}}).error, shape),
@@ -399,6 +402,13 @@ def _prebuilt_file_checks():
             ["https://one/{release}"],
             ["https://one/{release}/{asset}/{version}"],
         ] if not _read({}, bad).error.endswith(urls)], []),
+        expect_equal("an unpublished file names its issue beside the published ones", _read_unpublished({"topiary": good}, {"topiary": {"linux_arm64": 7}, "llvm_runtimes": {"macos_aarch64": 7}}).error, ""),
+        expect_equal("an unpublished file pins no download", _read_unpublished({}, {"topiary": {"linux_arm64": 7}}).pins, {}),
+        expect_contains("a published file is not also unpublished", _read_unpublished({"topiary": good}, {"topiary": {"linux_x86_64": 7}}).error, "topiary linux_x86_64: has a sha256 in tools"),
+        expect_contains("an unpublished file is one of its tool's platforms", _read_unpublished({}, {"kcov": {"macos_arm64": 7}}).error, "kcov macos_arm64: not a platform"),
+        expect_contains("an unpublished file is of a prebuilt tool", _read_unpublished({}, {"dx": {"linux_x86_64": 7}}).error, "dx linux_x86_64: not a platform"),
+        expect_contains("an unpublished file names an issue number", _read_unpublished({}, {"topiary": {"linux_x86_64": "7"}}).error, "names the number of an open issue"),
+        expect_contains("unpublished is by tool and platform", _read_unpublished({}, {"topiary": 7}).error, "takes an issue number by tool and platform key"),
         expect_equal("a prebuilt.json entry pins its tool", _read({"topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
         expect_equal("a prebuilt.json entry names its release", _read({"topiary": good}).urls, {"topiary": ["https://one/topiary-1a2b/{asset}", "https://two/{asset}?of=topiary-1a2b"]}),
         expect_contains("prebuilt.json pins only prebuilt tools", _prebuilt_error({"dx": good}), "prebuilt.json: dx: not a prebuilt tool"),
@@ -408,7 +418,7 @@ def _prebuilt_file_checks():
         expect_contains("prebuilt.json holds fingerprints as sha256 digests", _prebuilt_error({"topiary": good | {"fingerprint": {"linux_x86_64": "abc"}}}), "topiary: each sha256 is 64 lowercase hex digits"),
         expect_contains("prebuilt.json holds sha256 digests", _prebuilt_error({"topiary": {"release": "r", "sha256": {"linux_x86_64": "abc"}}}), "topiary: each sha256 is 64 lowercase hex digits"),
         expect_equal("an archive entry is checked but pins no hub tool", _read({"llvm_runtimes": archive, "topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
-        expect_equal("the hub's prebuilt.bzl holds every checked entry, archives too", prebuilt_bzl(_read({"llvm_runtimes": archive, "topiary": good}).entries).split("PREBUILT = ")[1], json.encode_indent({"llvm_runtimes": archive, "topiary": good}, indent = "    ") + "\n"),
+        expect_equal("the hub's prebuilt.bzl holds every checked entry, archives too, and what is unpublished", prebuilt_bzl(_read({"llvm_runtimes": archive, "topiary": good}).entries, {}).split("PREBUILT = ")[1], json.encode_indent({"llvm_runtimes": archive, "topiary": good}, indent = "    ") + "\n\nUNPUBLISHED = {}\n"),
         expect_true("the hub writes prebuilt.bzl from its pins", "topiary-1a2b" in _hub([_mod("rules_dx", True)], prebuilt = {"topiary": good}).files["prebuilt.bzl"]),
         expect_equal("an archive entry names no hub release", _read({"llvm_runtimes": archive}).urls, {}),
         expect_contains("an archive entry names the hash of its inputs", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes an inputs_sha256, a release name"),

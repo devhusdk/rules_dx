@@ -88,6 +88,7 @@ esac
             out,
             path: dx_test_git::path_with_git([tools]),
             runner_environment: Some("github-hosted".into()),
+            android_home: None,
             scratch: None,
             step_timeout: outside_repos::STEP_TIMEOUT,
             repo_timeout: outside_repos::REPO_TIMEOUT,

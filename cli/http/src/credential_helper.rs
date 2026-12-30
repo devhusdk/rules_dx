@@ -1,4 +1,5 @@
 use core::time::Duration;
+use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -8,6 +9,7 @@ use ureq::http::Uri;
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
+const BARE_ENV: [&str; 2] = ["PATH", "SystemRoot"];
 const WORKSPACE_PREFIX: &str = "%workspace%";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -94,12 +96,49 @@ pub fn ask(
     url: &str,
     timeout: Duration,
 ) -> Result<Vec<(String, String)>, String> {
+    run(
+        &mut Command::new(program(helper, workspace)),
+        helper,
+        workspace,
+        url,
+        timeout,
+    )
+}
+
+#[must_use]
+#[inline]
+pub fn program_with_own_key(
+    helper: &str,
+    workspace: &Path,
+    url: &str,
+    timeout: Duration,
+) -> Option<PathBuf> {
+    let path = program(helper, workspace);
+    if !path.is_absolute() {
+        return None;
+    }
+    let mut command = Command::new(&path);
+    let bare = command.env_clear().envs(
+        BARE_ENV
+            .iter()
+            .filter_map(|name| Some((name, env::var_os(name)?))),
+    );
+    run(bare, helper, workspace, url, timeout)
+        .is_ok_and(|headers| headers.iter().any(|(_, value)| !value.is_empty()))
+        .then_some(path)
+}
+
+fn run(
+    command: &mut Command,
+    helper: &str,
+    workspace: &Path,
+    url: &str,
+    timeout: Duration,
+) -> Result<Vec<(String, String)>, String> {
     let failed = |reason: String| format!("credential helper {helper} failed for {url}: {reason}");
     let request = json!({ "uri": url }).to_string();
     let done = run_captured_with_input(
-        Command::new(program(helper, workspace))
-            .arg("get")
-            .current_dir(workspace),
+        command.arg("get").current_dir(workspace),
         Some(request.as_bytes()),
         timeout,
     )

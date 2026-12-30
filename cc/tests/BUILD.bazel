@@ -125,8 +125,8 @@ rust_test(
         "DX_FOREIGN_CMAKE_WRONG_ARCH_LINK": "$(rootpath //cc/tests/fixtures/foreign_cmake:zlib_arm64_wrong_arch_link)",
     },
     tags = ["no-coverage"],
-    # Why: reads logs of GCC builds, and the GCC toolchains execute on Linux only.
-    target_compatible_with = ["@platforms//os:linux"],
+    # Why: on an arm64 host the arm64 CMake build is native, so there is no cross configure or wrong-arch link to read.
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = ["//tools/testing:dx_testing"],
 )
 

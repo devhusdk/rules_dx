@@ -19,6 +19,8 @@ swift_library(
     testonly = True,
     srcs = ["Package.swift"],
     copts = manifest_copts("6.0"),
+    # Why: manifest_copts points at the PackageDescription module of the Linux Swift toolchain only.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 starlark_library(

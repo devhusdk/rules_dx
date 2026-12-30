@@ -2,6 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_files")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//deploy:defs.bzl", "consumer_archive")
 load("//rust:defs.bzl", "rust_test")
@@ -42,8 +43,8 @@ consumer_archive(
     min_runtime = "glibc-" + GLIBC_FLOOR,
     notice = "//deploy/tests/fixtures/consumer_archive:consumer_notice_files",
     runtime = ["//cc/private/toolchain:gcc_linux_glibc"],
-    # Why: the pinned GCC toolchains execute on Linux only.
-    target_compatible_with = ["@platforms//os:linux"],
+    # Why: consumer_archive takes its runtime libraries from the target platform, so on another CPU they do not match the x86_64 app.
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 cc_binary(
@@ -71,8 +72,8 @@ consumer_archive(
         "//cc/private/toolchain:gcc_linux_glibc",
         "//cc/private/toolchain:gcc_linux_libstdcxx",
     ],
-    # Why: the pinned GCC toolchains execute on Linux only.
-    target_compatible_with = ["@platforms//os:linux"],
+    # Why: consumer_archive takes its runtime libraries from the target platform, so on another CPU they do not match the x86_64 app.
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 rust_test(
@@ -112,8 +113,8 @@ rust_test(
         "GCC_RUNTIME_EXCEPTION": "$(rootpath @dx_gcc_runtime_notice//:COPYING.RUNTIME)",
         "GLIBC_FLOOR": GLIBC_FLOOR,
     },
-    # Why: the pinned GCC toolchains execute on Linux only.
-    target_compatible_with = ["@platforms//os:linux"],
+    # Why: runs the x86_64 programs packed in the archives.
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",

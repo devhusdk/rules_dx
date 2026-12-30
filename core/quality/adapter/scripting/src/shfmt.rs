@@ -1,4 +1,7 @@
-use quality_finding::common::{DiffExit, FileFinding, ParseError, code_name, diff_format, excerpt};
+use quality_finding::common::{
+    DiffExit, FileFinding, ParseError, code_name, diff_format, excerpt, finding, known_native,
+};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "shfmt";
 
@@ -10,13 +13,47 @@ pub fn parse_shfmt(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let errors = String::from_utf8_lossy(stderr);
-    if !errors.trim().is_empty() {
-        return Err(ParseError::shape(
+    if errors.trim().is_empty() {
+        return diff_format(TOOL, stdout, code, files, DiffExit::ZeroOrOne);
+    }
+    let unexpected = || {
+        ParseError::shape(
             TOOL,
             format!("exit {}: {}", code_name(code), excerpt(&errors)),
+        )
+    };
+    if code != Some(1) {
+        return Err(unexpected());
+    }
+    let mut findings = if stdout.is_empty() {
+        Vec::new()
+    } else {
+        diff_format(TOOL, stdout, code, files, DiffExit::ZeroOrOne)?
+    };
+    for line in errors.lines().filter(|line| !line.trim().is_empty()) {
+        let (path, position, message) = syntax_error(line).ok_or_else(unexpected)?;
+        findings.push(finding(
+            TOOL,
+            known_native(TOOL, files, path)?,
+            "parse_error".to_owned(),
+            message.to_owned(),
+            ToolSeverity::Error,
+            position,
+            ColumnEncoding::Utf8,
         ));
     }
-    diff_format(TOOL, stdout, code, files, DiffExit::ZeroOrOne)
+    Ok(findings)
+}
+
+fn syntax_error(line: &str) -> Option<(&str, TextPosition, &str)> {
+    line.match_indices(": ").find_map(|(at, separator)| {
+        let mut head = line.get(..at)?.rsplitn(3, ':');
+        let column = head.next()?.parse().ok()?;
+        let row = head.next()?.parse().ok()?;
+        let path = head.next()?;
+        let message = line.get(at + separator.len()..)?;
+        Some((path, TextPosition { line: row, column }, message))
+    })
 }
 
 #[cfg(test)]
@@ -47,13 +84,36 @@ mod tests {
     }
 
     #[test]
-    fn shfmt_never_hides_a_syntax_error_behind_the_diff_of_another_file() {
-        let stderr = b"bad.sh:1:10: `then` must be followed by a statement list\n";
-        for stdout in [DIRTY.as_bytes(), b""] {
-            let err = parse_shfmt(stdout, stderr, Some(1i32), &["bad.sh", "run.sh"])
-                .expect_err("bad.sh was not checked")
-                .to_string();
-            assert!(err.contains("bad.sh:1:10: `then` must be"), "{err}");
+    fn shfmt_reports_a_syntax_error_beside_the_diff_of_another_file() {
+        let stderr = b"bad.sh:1:10: `then` must be followed by: a statement list\n";
+        let findings = parse_shfmt(DIRTY.as_bytes(), stderr, Some(1i32), &["bad.sh", "run.sh"])
+            .expect("parsed");
+        let seen: Vec<_> = findings
+            .iter()
+            .map(|found| (found.file.as_str(), found.finding.severity))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("run.sh", ToolSeverity::Warning),
+                ("bad.sh", ToolSeverity::Error)
+            ]
+        );
+        assert_eq!(findings[1].finding.start.column, 10);
+        assert_eq!(
+            findings[1].finding.message,
+            "`then` must be followed by: a statement list"
+        );
+    }
+
+    #[test]
+    fn shfmt_rejects_stderr_that_is_not_a_located_syntax_error() {
+        for (stderr, code) in [
+            (&b"open bad.sh: permission denied\n"[..], Some(1i32)),
+            (&b"bad.sh:1:10: broken\n"[..], Some(2i32)),
+            (&b"other.sh:1:10: broken\n"[..], Some(1i32)),
+        ] {
+            drop(parse_shfmt(b"", stderr, code, &["bad.sh"]).expect_err("not a syntax error"));
         }
     }
 }

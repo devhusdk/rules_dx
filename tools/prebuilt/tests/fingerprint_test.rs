@@ -10,6 +10,9 @@ local_path_override(module_name = "dep", path = "dep")
 bazel_dep(name = "rules_haskell", version = "1")
 local_path_override(module_name = "rules_haskell", path = "rules_haskell")
 
+bazel_dep(name = "proof_cc", version = "1", repo_name = "rules_cc")
+local_path_override(module_name = "proof_cc", path = "proof_cc")
+
 bazel_dep(name = "rules_rust", version = "1")
 local_path_override(module_name = "rules_rust", path = "rules_rust")
 
@@ -19,7 +22,11 @@ patched(name = "patched", patch = "//:fix.patch", source = "//:upstream.txt")
 register_toolchains("//:registered")
 "#;
 
-const DEFS: &str = r#"_TYPE = "@rules_rust//rust:toolchain_type"
+const CC_INFO: &str = "CcInfo = provider(fields = [\"compilation_context\"])\n";
+
+const DEFS: &str = r#"load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+
+_TYPE = "@rules_rust//rust:toolchain_type"
 
 def _patched_impl(rctx):
     rctx.file("source.txt", rctx.read(rctx.attr.source))
@@ -68,6 +75,31 @@ tool = rule(
     toolchains = [_TYPE],
 )
 
+def _object_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".o")
+    ctx.actions.run(
+        executable = ctx.toolchains[_TYPE].wrapper,
+        arguments = ["-isystem", "system", out.path],
+        inputs = ctx.files.srcs + ctx.files.discovered,
+        outputs = [out],
+        mnemonic = "CppCompile",
+    )
+    return [
+        DefaultInfo(files = depset([out])),
+        CcInfo(compilation_context = struct(headers = depset(ctx.files.hdrs))),
+    ]
+
+compiled = rule(
+    implementation = _object_impl,
+    attrs = {
+        "discovered": attr.label_list(allow_files = True),
+        "hdrs": attr.label_list(allow_files = True),
+        "implementation_deps": attr.label_list(),
+        "srcs": attr.label_list(allow_files = True),
+    },
+    toolchains = [_TYPE],
+)
+
 def _program_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".bin")
     ctx.actions.symlink(output = out, target_file = ctx.file.src, is_executable = True)
@@ -80,7 +112,7 @@ program = rule(
 )
 "#;
 
-const BUILD: &str = r#"load(":defs.bzl", "mode", "program", "tool", "toolchain_impl")
+const BUILD: &str = r#"load(":defs.bzl", "compiled", "mode", "program", "tool", "toolchain_impl")
 load(":fingerprint.bzl", "fingerprint")
 
 program(
@@ -119,6 +151,25 @@ fingerprint(
     asset = "tool",
     target = ":tool",
 )
+
+compiled(
+    name = "object",
+    srcs = ["main.c"],
+    hdrs = ["declared.h"],
+    discovered = [],
+    implementation_deps = [":private"],
+)
+
+compiled(
+    name = "private",
+    hdrs = ["private.h"],
+)
+
+fingerprint(
+    name = "object_check",
+    asset = "object.o",
+    target = ":object",
+)
 "#;
 
 const PATCH: &str = "--- source.txt\n+++ source.txt\n@@ -1 +1 @@\n-upstream\n+fixed\n";
@@ -141,6 +192,16 @@ impl Proof {
             ("upstream.txt", "upstream\n"),
             ("main.txt", "main\n"),
             ("unrelated.txt", "unrelated\n"),
+            ("main.c", "main\n"),
+            ("declared.h", "declared 1\n"),
+            ("system/system.h", "system\n"),
+            ("private.h", "private 1\n"),
+            (
+                "proof_cc/MODULE.bazel",
+                "module(name = \"proof_cc\", version = \"1\")\n",
+            ),
+            ("proof_cc/cc/common/BUILD.bazel", ""),
+            ("proof_cc/cc/common/cc_info.bzl", CC_INFO),
             (
                 "dep/MODULE.bazel",
                 "module(name = \"dep\", version = \"1\")\n",
@@ -174,12 +235,17 @@ impl Proof {
     }
 
     fn fingerprint(&self, flags: &[&str]) -> String {
-        let args = [&["build", "//:check"], flags].concat();
+        self.fingerprint_of("check", "tool", flags)
+    }
+
+    fn fingerprint_of(&self, target: &str, asset: &str, flags: &[&str]) -> String {
+        let label = format!("//:{target}");
+        let args = [&["build", label.as_str()], flags].concat();
         let run = self.case.bazel(&args);
         assert!(run.status.success(), "{}", run.combined());
         let info = self.case.bazel(&[&["info", "bazel-bin"], flags].concat());
         assert!(info.status.success(), "{}", info.combined());
-        read(&PathBuf::from(info.stdout.trim()).join("tool.fingerprint"))
+        read(&PathBuf::from(info.stdout.trim()).join(format!("{asset}.fingerprint")))
     }
 
     fn rewrite_build(&mut self, from: &str, to: &str) {
@@ -235,4 +301,25 @@ fn changing_any_input_of_the_build_changes_the_fingerprint() {
         );
         seen.push(now);
     }
+}
+
+#[test]
+fn headers_a_compiler_discovered_do_not_change_the_fingerprint_and_declared_ones_do() {
+    let mut proof = Proof::new();
+    let object = |built: &Proof| built.fingerprint_of("object_check", "object.o", &[]);
+    let fresh = object(&proof);
+    proof.rewrite_build(
+        "discovered = [],",
+        "discovered = [\"declared.h\", \"private.h\", \"system/system.h\"],",
+    );
+    assert_eq!(object(&proof), fresh, "after header discovery");
+    proof.case.write("declared.h", "declared 2\n");
+    let changed = object(&proof);
+    assert_ne!(changed, fresh, "a declared header");
+    proof.case.write("private.h", "private 2\n");
+    assert_ne!(
+        object(&proof),
+        changed,
+        "a header of an implementation dependency"
+    );
 }

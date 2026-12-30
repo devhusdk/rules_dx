@@ -1,4 +1,4 @@
-Upstream: held (JuliaLang/julia)
+Upstream: JuliaLang/julia#66246
 Why: The pass that puts objects on the stack skipped a block, and every block it dominates, when an earlier `GC.@preserve` region had marked it. With two nested regions on one object, a block that only the outer one covers, such as one that throws, was missed. The stack slot was then reused while a pointer to it was still in use, so valid code read another object's value. Every region is walked completely, which also gives one set of blocks for every order of the regions.
 --- a/src/llvm-alloc-opt.cpp
 +++ b/src/llvm-alloc-opt.cpp

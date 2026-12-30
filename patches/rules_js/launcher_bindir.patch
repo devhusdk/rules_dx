@@ -1,5 +1,5 @@
-Upstream: held (aspect-build/rules_js)
-Why: The `js_binary` launcher finds its `bazel-out/<config>/bin` at run time instead of holding it, so the launcher is the same file in every configuration. Not reported upstream yet; drop when a rules_js release writes no output directory into the launcher
+Upstream: aspect-build/rules_js#3126, held (aspect-build/rules_js)
+Why: The `js_binary` launcher finds its `bazel-out/<config>/bin` at run time instead of holding it, so the launcher is the same file in every configuration. Drop when a rules_js release writes no output directory into the launcher
 diff --git a/js/private/js_binary.bzl b/js/private/js_binary.bzl
 index 39c8142..93da80b 100644
 --- a/js/private/js_binary.bzl

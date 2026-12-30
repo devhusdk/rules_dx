@@ -1,4 +1,4 @@
-Upstream: held (google/flatbuffers)
+Upstream: google/flatbuffers#8563, held (google/flatbuffers)
 Why: Adds `flatc --rust-extern-module FILE=MODULE`, so the Rust code of a schema names the types of the included FILE by their path in MODULE, which can be in another crate. Each `flatbuffers_rust_library` compiles only its own schemas, so the crates of two schemas share the types of a schema both include.
 --- a/include/flatbuffers/idl.h
 +++ b/include/flatbuffers/idl.h

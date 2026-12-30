@@ -1,0 +1,30 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+zig_library(
+    name = "c",
+    link_libc = True,
+    main = "c.zig",
+)
+
+zig_test(
+    name = "c_test",
+    size = "small",
+    module = ":c",
+)
+
+zig_binary(
+    name = "main",
+    main = "main.zig",
+    deps = [":c"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

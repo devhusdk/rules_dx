@@ -8,6 +8,8 @@ You need `gh` logged in to `devhusdk/rules_dx` with rights to push tags, run wor
 
 The release workflow accepts the [Visual Studio Build Tools license](https://visualstudio.microsoft.com/license-terms/) for its Windows test project, dry runs included. Read it first, and run the workflow only if you accept it.
 
+The Windows release cells run with symlinks off (`--nowindows_enable_symlinks`), Bazel's default, so they need no Developer Mode or admin rights.
+
 A dry run builds and checks every release file without uploading:
 
 ```sh

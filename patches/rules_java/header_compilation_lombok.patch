@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_java)
+Upstream: bazelbuild/rules_java#417
 Why: Lombok adds members inside javac, so Turbine rejects it or writes header jars without them; `ijar` of the compiled jar has them
 
 diff --git a/java/private/java_common_internal.bzl b/java/private/java_common_internal.bzl

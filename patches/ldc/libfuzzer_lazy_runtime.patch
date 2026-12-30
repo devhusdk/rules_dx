@@ -1,4 +1,4 @@
-Upstream: held (ldc-developers/ldc)
+Upstream: ldc-developers/ldc#5347
 Why: On Windows, `DefineTestOneInput` of `ldc.libfuzzer` calls `rt_init` from a CRT constructor of priority 10, which runs before the default-priority CRT constructors that register druntime's garbage collectors, so a module constructor that allocates ends the program with "No GC was initialized". The patch calls `rt_init` from the first `LLVMFuzzerTestOneInput` instead.
 --- a/import/ldc/libfuzzer.di
 +++ b/import/ldc/libfuzzer.di

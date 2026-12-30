@@ -1,0 +1,77 @@
+{
+  "build_number": "11948202",
+  "build_tools": "35.0.0",
+  "sources": {
+    "build": {
+      "commit": "3d9c9aacdb6ca0b745b3048dad88d0db4680d50e",
+      "path": "build",
+      "project": "build",
+      "sparse": [
+        "tools/zipalign"
+      ]
+    },
+    "frameworks_base": {
+      "commit": "4e43ad12e1b211f15152e9c5b16b0fe88e6b93f3",
+      "patches": [
+        "//patches:aosp/files_const_vector.patch"
+      ],
+      "path": "frameworks/base",
+      "project": "frameworks/base",
+      "sparse": [
+        "cmds/idmap2",
+        "libs/androidfw",
+        "tools/aapt2"
+      ]
+    },
+    "frameworks_native": {
+      "commit": "f7274fca5e36082674740bc6c976f73c4578d009",
+      "path": "frameworks/native",
+      "project": "frameworks/native",
+      "sparse": [
+        "include",
+        "libs/binder/include"
+      ]
+    },
+    "incremental_delivery": {
+      "commit": "fcd1a7622ab49905e2bd3e3fd46bd2b15ca75389",
+      "path": "system/incfs",
+      "project": "system/incremental_delivery",
+      "sparse": [
+        "incfs"
+      ]
+    },
+    "libbase": {
+      "commit": "68f963c62f7fddc70c34df141d943ae0f7631020",
+      "patches": [
+        "//patches:aosp/libbase_stdlib.patch"
+      ],
+      "path": "system/libbase",
+      "project": "system/libbase"
+    },
+    "libziparchive": {
+      "commit": "13b815f485784ed356869746796bb405ec86a7d4",
+      "path": "system/libziparchive",
+      "project": "system/libziparchive"
+    },
+    "logging": {
+      "commit": "54d3fa266d2123c0b076c646fae60d049311052a",
+      "path": "system/logging",
+      "project": "system/logging",
+      "sparse": [
+        "liblog"
+      ]
+    },
+    "system_core": {
+      "commit": "fc7bc8c4bfb4c6095e34ea784509dae56f25b486",
+      "path": "system/core",
+      "project": "system/core",
+      "sparse": [
+        "libcutils",
+        "libsystem",
+        "libutils"
+      ]
+    }
+  },
+  "tag": "android-15.0.0_r1",
+  "url": "https://android.googlesource.com/platform/{project}"
+}

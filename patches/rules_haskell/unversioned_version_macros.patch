@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2560, held (tweag/rules_haskell)
 Why: A target without a version lost the MIN_VERSION macros of all its dependencies, so CPP guards on base did not compile
 --- a/haskell/private/packages.bzl
 +++ b/haskell/private/packages.bzl

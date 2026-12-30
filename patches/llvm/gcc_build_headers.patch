@@ -1,0 +1,13 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: The libstdc++ headers of one GCC version are reachable only through that version's own repository, which `bazel mod tidy` takes out of `use_repo` again, so a build that compiles against a fixed libstdc++ has no label for them. The `@gcc` repository gives every version's `build_headers`, as it does the other per-version targets.
+
+diff --git a/3rd_party/gcc/extension/trampoline.BUILD.bazel b/3rd_party/gcc/extension/trampoline.BUILD.bazel
+--- a/3rd_party/gcc/extension/trampoline.BUILD.bazel
++++ b/3rd_party/gcc/extension/trampoline.BUILD.bazel
+@@ -26,5 +26,6 @@
+ _VERSION_MATRIX_TARGETS = [
++    "build_headers",
+     "libstdcxx_autoconf_audit_inputs",
+     "libstdcxx_cxx26",
+ ]
+ 

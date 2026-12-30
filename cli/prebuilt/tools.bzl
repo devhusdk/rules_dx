@@ -8,9 +8,10 @@ visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle",
 
 RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLATFORMS])
 
-def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = [], prebuilt = False, notice = False, licenses = [], job = "cell"):
-    """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}; a prebuilt tool takes its pins from prebuilt.json, every other tool from the version release; notice ships the licence texts of its crates next to it, licenses are the labels of licence texts a release ships once; job is the release job that builds it."""
+def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = [], prebuilt = False, notice = False, licenses = [], job = "cell", host = ""):
+    """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}; a prebuilt tool takes its pins from prebuilt.json, every other tool from the version release; notice ships the licence texts of its crates next to it, licenses are the labels of licence texts a release ships once; job is the release job that builds it; host is the platform key that builds every platform of the tool, by default each platform builds its own."""
     return struct(
+        host = host,
         job = job,
         jvm_flags = jvm_flags,
         licenses = licenses,
@@ -42,8 +43,8 @@ def _jar(name, source, main_class, jvm_flags = [], prebuilt = False):
 def _jar_library(name, source):
     return _jar(name, source, main_class = "", prebuilt = True)
 
-def _library(name, file, source, ext = ".dll", role = "exec", platforms = ["windows_arm64"]):
-    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-{os}-{cpu}" + ext, role = role, platforms = platforms, fallbacks = {}, library = file, prebuilt = True)
+def _library(name, file, source, ext = ".dll", role = "exec", platforms = ["windows_arm64"], fallbacks = {}, host = ""):
+    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-{os}-{cpu}" + ext, role = role, platforms = platforms, fallbacks = fallbacks, library = file, prebuilt = True, host = host)
 
 _PYTHON_SOURCE = "@rules_dx//core/quality/tools/python:"
 
@@ -184,7 +185,9 @@ TOOLS = {
     "tree_sitter": _library("tree_sitter", "tree-sitter.dll", "@jvm_tree_sitter//:tree-sitter.dll"),
     "tree_sitter_pkl": _library("tree_sitter_pkl", "tree-sitter-pkl.dll", "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll"),
     "julia_codegen": _library("julia_codegen", "libjulia-codegen.so", "@rules_dx//julia/private/runtime:libjulia_codegen", ext = ".so", role = "target", platforms = _JULIA),
+    "julia_codegen_windows": _library("julia_codegen_windows", "libjulia-codegen.dll", "@rules_dx//julia/private/runtime:libjulia_codegen_windows", role = "target", platforms = ["windows_x86_64"], fallbacks = EMULATED_BY, host = "linux_x86_64"),
     "julia_internal": _library("julia_internal", "libjulia-internal.so", "@rules_dx//julia/private/runtime:libjulia_internal", ext = ".so", role = "target", platforms = _JULIA),
+    "julia_internal_windows": _library("julia_internal_windows", "libjulia-internal.dll", "@rules_dx//julia/private/runtime:libjulia_internal_windows", role = "target", platforms = ["windows_x86_64"], fallbacks = EMULATED_BY, host = "linux_x86_64"),
     "pcov": _library("pcov", "pcov.so", "@dx_php_pcov//:pcov.so", ext = ".so", role = "target", platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"]),
     "hlint": _tool("hlint", "@rules_dx//haskell/private/tools/hlint/bin:source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}, prebuilt = True),
     "ormolu": _tool("ormolu", "@rules_dx//haskell/private/tools/ormolu/bin:source", platforms = ["linux_arm64"], fallbacks = {}, prebuilt = True),
@@ -296,6 +299,10 @@ def archive_host(platform):
     """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
     return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
 
+def tool_host(tool, key):
+    """Returns the platform key that builds tool's asset for key: the tool's own host, ANY_HOST for a platform-independent asset, else key itself."""
+    return TOOLS[tool].host or (ANY_HOST if key == "any" else key)
+
 def released(platform):
     """Returns whether prebuilts are built and published on the platform key platform."""
     return "unreleased" not in PLATFORMS.get(platform, {})
@@ -303,10 +310,10 @@ def released(platform):
 def prebuilt_registry_lines(tools):
     """Returns one "<tool> <key> <asset> <host>" line per release asset of tools and ARCHIVES that a released host builds, sorted, for the prebuilt release tool."""
     return sorted([
-        "{} {} {} {}".format(tool, key, asset_name(tool, key), ANY_HOST if key == "any" else key)
+        "{} {} {} {}".format(tool, key, asset_name(tool, key), tool_host(tool, key))
         for tool in tools
         for key in TOOLS[tool].platforms
-        if released(ANY_HOST if key == "any" else key)
+        if released(tool_host(tool, key))
     ] + [
         "{} {} {} {}".format(name, platform, entry.asset.format(platform = platform), archive_host(platform))
         for name, entry in ARCHIVES.items()

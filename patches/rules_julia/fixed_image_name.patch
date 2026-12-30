@@ -1,0 +1,58 @@
+Upstream: held (periareon/rules_julia)
+Why: on Windows the linker stores the name of its output in a package image, and Julia links to a randomly named file, so two builds of one package differ
+--- a/julia/private/precompile.jl
++++ b/julia/private/precompile.jl
+@@ -223,4 +223,5 @@
+     end
+ end
+ 
++fixed_image_name!()
+ main()
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -178,6 +178,33 @@
+ end
+ 
+ """
++    fixed_image_name!()
++
++Make every package image that `Base.compilecache` links afterwards independent of
++the name of its output file. Call it at top level, so that the caller sees the new
++method.
++
++On Windows the linker stores the name of its output in the image, and
++`Base.compilecache` links to a file with a random name.
++"""
++function fixed_image_name!()
++    Sys.iswindows() || return
++    @eval Base.Linking function link_image(
++        path,
++        out,
++        internal_stderr::IO = stderr,
++        internal_stdout::IO = stdout,
++    )
++        mktempdir(dirname(out)) do dir
++            image = joinpath(dir, "image.dll")
++            run(link_image_cmd(path, image), Base.DevNull(), internal_stderr, internal_stdout)
++            mv(image, out; force = true)
++        end
++    end
++    return
++end
++
++"""
+     configure_depots!(root, depots)
+ 
+ Make build-time precompile caches visible. `root` (the runfiles root) is added
+--- a/julia/private/tests/precompile/precompile_paths_test.jl
++++ b/julia/private/tests/precompile/precompile_paths_test.jl
+@@ -61,6 +61,9 @@
+             @test !occursin(configuration, cache)
+             @test !occursin(realpath(root), cache)
+         end
++        if endswith(file, ".dll")
++            @test occursin("image.dll\0", read(joinpath(dir, file), String))
++        end
+         parts = splitpath(relpath(joinpath(dir, file), depot))
+         push!(entries, joinpath(parts[1:min(4, length(parts))]...))
+     end

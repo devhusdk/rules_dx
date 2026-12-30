@@ -23,12 +23,23 @@ _COPIED_TREES = [
     "share/julia/terminfo",
 ]
 
-_PREBUILT_LIBRARIES = ["julia_codegen", "julia_internal"]
+_TRIPLETS = {
+    "linux_arm64": "aarch64_linux_gnu",
+    "linux_x86_64": "x86_64_linux_gnu",
+    "macos_arm64": "aarch64_apple_darwin",
+    "windows_x86_64": "x86_64_w64_mingw32",
+}
+
+_STOCK_TRIPLETS = _TRIPLETS | {platform: _TRIPLETS[emulated] for platform, emulated in EMULATED_BY.items()}
+
+def _prebuilt_libraries(platform):
+    suffix = "_windows" if platform.startswith("windows_") else ""
+    return [name + suffix for name in ["julia_codegen", "julia_internal"]]
 
 SOURCE_PLATFORMS = [
     platform
-    for platform in TOOLS["julia_internal"].platforms
-    if platform in TOOLS["julia_codegen"].platforms
+    for platform in _STOCK_TRIPLETS
+    if all([EMULATED_BY.get(platform, platform) in TOOLS[name].platforms for name in _prebuilt_libraries(platform)])
 ]
 
 SOURCE_COMPATIBLE_WITH = only_on([Label("//core/platforms:" + platform) for platform in SOURCE_PLATFORMS])
@@ -36,7 +47,7 @@ SOURCE_COMPATIBLE_WITH = only_on([Label("//core/platforms:" + platform) for plat
 def source_exec_compatible_with(platform, downloaded, source_constraints):
     """Returns the exec constraints of a platform's source toolchain: none when downloaded, the DOWNLOADED of @dx_prebuilt, has both libraries for it, else source_constraints."""
     key = "_".join(release_parts(platform))
-    if all([key in downloaded.get(name, []) for name in _PREBUILT_LIBRARIES]):
+    if all([key in downloaded.get(name, []) for name in _prebuilt_libraries(platform)]):
         return []
     return source_constraints
 
@@ -61,15 +72,6 @@ def julia_source_toolchain_targets(name, toolchain = Label("//julia/private/runt
             toolchain = toolchain,
             toolchain_type = toolchain_type,
         )
-
-_TRIPLETS = {
-    "linux_arm64": "aarch64_linux_gnu",
-    "linux_x86_64": "x86_64_linux_gnu",
-    "macos_arm64": "aarch64_apple_darwin",
-    "windows_x86_64": "x86_64_w64_mingw32",
-}
-
-_STOCK_TRIPLETS = _TRIPLETS | {platform: _TRIPLETS[emulated] for platform, emulated in EMULATED_BY.items()}
 
 def julia_stock_toolchain_targets(name, toolchain = None, toolchain_type = Label(_JULIA_TOOLCHAIN)):
     """Declares the toolchain <name>_<version>_<platform> for the Julia release of each platform in @julia_toolchains.
@@ -147,14 +149,17 @@ def _julia_source_toolchain_impl(ctx):
     directory = "{}/{}/".format(ctx.label.name, stock.julia.dirname.split("/")[-2])
     built = {}
     aliases = {}
+    windows = stock.julia.extension == "exe"
     for stem, target in ctx.attr.libraries.items():
-        name = "{}.so.{}".format(stem, JULIA_RUNTIME_VERSION)
+        name = stem + (".dll" if windows else ".so." + JULIA_RUNTIME_VERSION)
         files = target[DefaultInfo].files.to_list()
         found = [f for f in files if f.basename == name] or files
         if len(found) != 1:
             fail("{} holds no {} and is not one file".format(target.label, name))
-        library = "lib/julia/" + name
+        library = ("bin/" if windows else "lib/julia/") + name
         built[library] = found[0]
+        if windows:
+            continue
         aliases["lib/julia/{}.so".format(stem)] = library
         aliases[library.rpartition(".")[0]] = library
     tree = {}

@@ -251,6 +251,7 @@ single_version_override(
         "//patches/llvm:libfuzzer_terminate_process.patch",
         "//patches/llvm:windows_tool_hard_links.patch",
         "//patches/llvm:prebuilt_runtimes_unpinned.patch",
+        "//patches/llvm:gcc_build_headers.patch",
     ],
     version = "0.8.28",
 )
@@ -291,7 +292,7 @@ llvm_gcc.versions(versions = [
     "14.3.0",
     "17.0.0",
 ])
-use_repo(llvm_gcc, "gcc", "gcc_14_3_0")
+use_repo(llvm_gcc, "gcc")
 
 # floor: equals tested
 bazel_dep(name = "make", version = "4.4.1.bcr.3")
@@ -2348,6 +2349,7 @@ dx_pins.archive(
         "//patches:rules_julia/cross_image.patch",
         "//patches:rules_julia/named_tree.patch",
         "//patches:rules_julia/fastbuild_check_bounds.patch",
+        "//patches:rules_julia/fixed_image_name.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

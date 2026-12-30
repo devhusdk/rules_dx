@@ -3,7 +3,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
-load("//core:platform_key.bzl", "on_aarch64", "only_on")
+load("//core:platform_key.bzl", "on_aarch64", "on_windows", "only_on")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -16,6 +16,10 @@ _TARGET_PLATFORM = on_aarch64(
     ["//tools/platforms:linux_x86_64"],
 )
 
+# Why: these targets link the ELF libraries; the _windows targets below link the DLLs.
+_LINUX = ["@platforms//os:linux"]
+
+# Why: Julia is released for x86_64 Windows only, and windows_arm64 runs these DLLs emulated.
 _WINDOWS = only_on(["//core/platforms:windows_x86_64"])
 
 _MAJOR_MINOR = ".".join(JULIA_RUNTIME_VERSION.split(".")[:2])
@@ -91,10 +95,16 @@ julia_runtime_files(
 
 julia_source_toolchain(
     name = "source_julia",
-    libraries = {
-        "libjulia-codegen": "@dx_prebuilt//:julia_codegen",
-        "libjulia-internal": "@dx_prebuilt//:julia_internal",
-    },
+    libraries = on_windows(
+        {
+            "libjulia-codegen": "@dx_prebuilt//:julia_codegen_windows",
+            "libjulia-internal": "@dx_prebuilt//:julia_internal_windows",
+        },
+        {
+            "libjulia-codegen": "@dx_prebuilt//:julia_codegen",
+            "libjulia-internal": "@dx_prebuilt//:julia_internal",
+        },
+    ),
     target_compatible_with = SOURCE_COMPATIBLE_WITH,
     visibility = [
         "//julia:__subpackages__",
@@ -115,7 +125,7 @@ julia_shipped_libs(
         "libzstd.so.1",
         "libatomic.so.1",
     ],
-    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    target_compatible_with = _LINUX,
 )
 
 cc_binary(
@@ -126,7 +136,7 @@ cc_binary(
         "-Wl,--as-needed",
     ],
     linkshared = True,
-    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    target_compatible_with = _LINUX,
     deps = [
         ":codegen_shipped_libs",
         "@julia_src//:libjulia_codegen_objects",
@@ -138,7 +148,7 @@ cc_toolchain_files(
     srcs = [":" + _LIBJULIA_CODEGEN],
     compiler = "gcc",
     platforms = _TARGET_PLATFORM,
-    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    target_compatible_with = _LINUX,
     visibility = [
         "//julia:__subpackages__",
         "//tools/prebuilt:__pkg__",
@@ -155,7 +165,7 @@ julia_shipped_libs(
         "libzstd.so.1",
         "libatomic.so.1",
     ],
-    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    target_compatible_with = _LINUX,
 )
 
 cc_binary(
@@ -166,7 +176,7 @@ cc_binary(
         "-lm",
     ],
     linkshared = True,
-    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    target_compatible_with = _LINUX,
     deps = [
         ":shipped_libs",
         "@julia_src//:libjulia_internal_objects",
@@ -178,7 +188,7 @@ cc_toolchain_files(
     srcs = [":" + _LIBJULIA_INTERNAL],
     compiler = "gcc",
     platforms = _TARGET_PLATFORM,
-    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    target_compatible_with = _LINUX,
     visibility = [
         "//julia:__subpackages__",
         "//tools/prebuilt:__pkg__",
@@ -188,7 +198,7 @@ cc_toolchain_files(
 
 alias(
     name = "libstdcxx_headers",
-    actual = "@gcc_14_3_0//:build_headers",
+    actual = "@gcc//:gcc_14_3_0/build_headers",
     target_compatible_with = _WINDOWS,
     visibility = ["@julia_src//:__pkg__"],
 )
@@ -196,7 +206,6 @@ alias(
 _WINDOWS_LINKOPTS = [
     "-Wl,--export-all-symbols",
     "-Wl,--allow-multiple-definition",
-    "-Wl,--gc-sections",
     "-Wl,--stack,8388608",
     "-lpsapi",
     "-lws2_32",

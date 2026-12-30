@@ -40,6 +40,8 @@ _SHARED_FLAGS = select({
     "@platforms//os:windows": [],
     "//conditions:default": [
         "-fPIC",
+        "-fdata-sections",
+        "-ffunction-sections",
         "-fvisibility=hidden",
     ],
 })
@@ -51,8 +53,6 @@ _C_SHIPFLAGS = _CPPFLAGS + [
     "-fasynchronous-unwind-tables",
     "-fno-strict-aliasing",
     "-falign-functions",
-    "-ffunction-sections",
-    "-fdata-sections",
     "-D_FILE_OFFSET_BITS=64",
     "-DNDEBUG",
     "-DJL_NDEBUG",
@@ -361,8 +361,6 @@ _CXX_SHIPFLAGS = _CPPFLAGS + [
     "-fno-rtti",
     "-fno-strict-aliasing",
     "-falign-functions",
-    "-ffunction-sections",
-    "-fdata-sections",
     "-pedantic",
     "-D__STDC_CONSTANT_MACROS",
     "-D__STDC_FORMAT_MACROS",

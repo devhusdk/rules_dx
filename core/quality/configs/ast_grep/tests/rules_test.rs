@@ -81,6 +81,16 @@ mod tests {
             want: &[],
         },
         Case {
+            name: "SkipsTest.java",
+            text: "class A {\n  @Ignore\n  void a() {}\n\n  @Test\n  @org.junit.jupiter.api.Disabled()\n  void b() {}\n\n  @Ignore(\"slow\")\n  void c() {}\n\n  // needs a GPU\n  @Ignore\n  void d() {}\n\n  @Test\n  // needs a GPU\n  @Disabled\n  void e() {}\n}\n",
+            want: &[(2, "skipped_test"), (6, "skipped_test")],
+        },
+        Case {
+            name: "SkipsTest.kt",
+            text: "// flaky upstream\n@Ignore\nclass A\n\nclass B {\n    @Ignore\n    fun a() {}\n\n    @Disabled(\"slow\")\n    fun b() {}\n\n    // needs a GPU\n    @Ignore\n    fun c() {}\n}\n",
+            want: &[(6, "skipped_test")],
+        },
+        Case {
             name: "BUILD",
             text: "cc_library(copts = [\"-w\"], args = [\"-w\"])\ncc_library(cxxopts = [\"-Wall\", \"-Wno-unused\"])\n",
             want: &[(1, "disabled_warning"), (2, "disabled_warning")],
@@ -318,6 +328,18 @@ mod tests {
             "cpp",
             "a_test.cc",
             "TEST(S, DISABLED_a) {}\n",
+        ),
+        (
+            "skipped_test",
+            "java",
+            "ATest.java",
+            "class A {\n  @Ignore\n  void a() {}\n}\n",
+        ),
+        (
+            "skipped_test",
+            "kotlin",
+            "ATest.kt",
+            "class A {\n    @Ignore\n    fun a() {}\n}\n",
         ),
         (
             "spotbugs_suppression",

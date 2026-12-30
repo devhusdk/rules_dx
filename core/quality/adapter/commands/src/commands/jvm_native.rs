@@ -539,14 +539,14 @@ pub fn phpstan_neon(
     out
 }
 
-#[must_use]
 pub fn detekt_check(
     binary: &Path,
     files: &[&Path],
     config: &Path,
     baseline: Option<&Path>,
     report: &Path,
-) -> Invocation {
+    classpath: &[&Path],
+) -> Result<Invocation, std::env::JoinPathsError> {
     let mut report_arg = OsString::from("xml:");
     report_arg.push(report);
     let mut input = OsString::new();
@@ -564,14 +564,20 @@ pub fn detekt_check(
     if let Some(path) = baseline {
         argv.extend([OsString::from("--baseline"), path.as_os_str().to_owned()]);
     }
+    if !classpath.is_empty() {
+        argv.extend([
+            OsString::from("--classpath"),
+            std::env::join_paths(classpath)?,
+        ]);
+    }
     argv.extend([
         OsString::from("--report"),
         report_arg,
         OsString::from("--input"),
         input,
     ]);
-    Invocation {
+    Ok(Invocation {
         argv,
         cwd_rel: String::new(),
-    }
+    })
 }

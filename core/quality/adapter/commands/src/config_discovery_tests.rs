@@ -66,7 +66,15 @@ fn table_head() -> Vec<(&'static str, How)> {
         (
             "detekt",
             Arg(|binary, file, config| {
-                detekt_check(binary, &[file], config, None, Path::new("/scratch/report"))
+                detekt_check(
+                    binary,
+                    &[file],
+                    config,
+                    None,
+                    Path::new("/scratch/report"),
+                    &[],
+                )
+                .expect("detekt")
             }),
         ),
         (

@@ -1,10 +1,8 @@
 package common
 
 import (
-	"errors"
 	"io/fs"
 	"maps"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -156,13 +154,14 @@ func Named(args language.GenerateArgs, name string) bool {
 	return args.File != nil && namedInFile(args.File, name, nil) || namedElsewhere(args, name)
 }
 
-var errNamed = errors.New("named")
-
 func namedElsewhere(args language.GenerateArgs, name string) bool {
 	return Cached(args.Config, "named", args.Rel+":"+name, func() bool {
-		return WalkDir(args.Config, "", func(rel string, d fs.DirEntry, err error) error {
+		named := false
+		err := WalkDir(args.Config, "", func(rel string, d fs.DirEntry, err error) error {
 			if err != nil {
-				return err
+				ReportUnread("gazelle", args.Rel, rel, err)
+				named = true
+				return nil
 			}
 			if d.IsDir() {
 				if rel != "" && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
@@ -178,11 +177,18 @@ func namedElsewhere(args language.GenerateArgs, name string) bool {
 			default:
 				return nil
 			}
-			content, err := os.ReadFile(absPath(args.Config, rel))
-			if err == nil && strings.Contains(string(content), reference) {
-				err = errNamed
+			content, err := ReadOptional(absPath(args.Config, rel))
+			if err != nil {
+				ReportUnread("gazelle", args.Rel, rel, err)
 			}
-			return err
-		}) != nil
+			if err != nil || strings.Contains(string(content), reference) {
+				named = true
+			}
+			return nil
+		})
+		if err != nil {
+			ReportUnread("gazelle", args.Rel, ".", err)
+		}
+		return named || err != nil
 	})
 }

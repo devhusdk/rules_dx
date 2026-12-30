@@ -5,7 +5,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::{env, fs};
 
-    const GLIBC: &[&str] = &[
+    const LIBC: &[&str] = &[
+        "libc.musl-aarch64.so.1",
+        "libc.musl-x86_64.so.1",
         "libc.so.6",
         "libdl.so.2",
         "libm.so.6",
@@ -23,28 +25,24 @@ mod tests {
     }
 
     fn assert_finds_the_libraries_of_ghc(variable: &str) {
-        let path = env_files(variable)
+        let libraries: Vec<PathBuf> = env_files(variable)
             .into_iter()
-            .find(|path| path.extension().is_some_and(|extension| extension == "so"))
-            .unwrap_or_else(|| panic!("{variable} has no shared library"));
-        let found =
-            elf::dynamic(&path).unwrap_or_else(|| panic!("{} is not an ELF file", path.display()));
-        assert_eq!(found.rpath, Vec::<String>::new());
-        let absolute: Vec<&String> = found
-            .runpath
-            .iter()
-            .filter(|entry| !entry.starts_with("$ORIGIN"))
+            .filter(|path| path.extension().is_some_and(|extension| extension == "so"))
             .collect();
-        assert_eq!(
-            absolute,
-            Vec::<&String>::new(),
-            "{} names a directory of the machine that linked it",
-            path.display()
-        );
+        assert!(!libraries.is_empty(), "{variable} has no shared library");
+        for path in libraries {
+            assert_finds_the_libraries(&path);
+        }
+    }
+
+    fn assert_finds_the_libraries(path: &Path) {
+        let found =
+            elf::dynamic(path).unwrap_or_else(|| panic!("{} is not an ELF file", path.display()));
+        assert_names_no_machine_directory(path, &found);
         let bundled: Vec<&String> = found
             .needed
             .iter()
-            .filter(|name| !GLIBC.contains(&name.as_str()))
+            .filter(|name| !LIBC.contains(&name.as_str()))
             .collect();
         for library in ["libHSbase-", "libgmp.so."] {
             assert!(
@@ -57,7 +55,7 @@ mod tests {
         let missing: Vec<&&String> = bundled
             .iter()
             .filter(|name| {
-                resolve(&path, &found.runpath, name)
+                resolve(path, &found.runpath, name)
                     .is_none_or(|directory| !directory.starts_with(&runfiles))
             })
             .collect();
@@ -67,6 +65,21 @@ mod tests {
             "{} does not find these in its runfiles through {:?}",
             path.display(),
             found.runpath
+        );
+    }
+
+    fn assert_names_no_machine_directory(path: &Path, found: &elf::Dynamic) {
+        assert_eq!(found.rpath, Vec::<String>::new());
+        let absolute: Vec<&String> = found
+            .runpath
+            .iter()
+            .filter(|entry| !entry.starts_with("$ORIGIN"))
+            .collect();
+        assert_eq!(
+            absolute,
+            Vec::<&String>::new(),
+            "{} names a directory of the machine that linked it",
+            path.display()
         );
     }
 
@@ -87,7 +100,7 @@ mod tests {
         let bundled: Vec<&String> = found
             .needed
             .iter()
-            .filter(|name| !GLIBC.contains(&name.as_str()))
+            .filter(|name| !LIBC.contains(&name.as_str()))
             .collect();
         assert!(
             bundled.iter().any(|name| name.starts_with("libgmp.so.")),
@@ -106,6 +119,37 @@ mod tests {
     #[test]
     fn haskell_library_finds_the_libraries_of_ghc_in_its_runfiles() {
         assert_finds_the_libraries_of_ghc("LIBRARY");
+    }
+
+    fn assert_names_only_its_runfiles(variable: &str) {
+        let libraries: Vec<PathBuf> = env_files(variable)
+            .into_iter()
+            .filter(|path| path.extension().is_some_and(|extension| extension == "so"))
+            .collect();
+        assert!(!libraries.is_empty(), "{variable} has no shared library");
+        for path in libraries {
+            let found = elf::dynamic(&path)
+                .unwrap_or_else(|| panic!("{} is not an ELF file", path.display()));
+            assert_names_no_machine_directory(&path, &found);
+            let directory = resolve(&path, &found.runpath, "libgmp.so.10")
+                .unwrap_or_else(|| panic!("libgmp.so.10 is not in {:?}", found.runpath));
+            let runfiles = fs::canonicalize(env::var_os("TEST_SRCDIR").unwrap()).unwrap();
+            assert!(
+                directory.starts_with(runfiles),
+                "{} is outside",
+                directory.display()
+            );
+        }
+    }
+
+    #[test]
+    fn haskell_library_names_no_directory_of_the_linking_machine() {
+        assert_names_only_its_runfiles("LIBRARY");
+    }
+
+    #[test]
+    fn cabal_library_names_no_directory_of_the_linking_machine() {
+        assert_names_only_its_runfiles("CABAL_LIBRARY");
     }
 
     #[test]

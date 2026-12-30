@@ -695,6 +695,9 @@ impl Runner {
             self.use_checkout(workspace)?;
             if self.add_user_steps(repo, workspace, &mut steps)? {
                 save(&steps)?;
+                if steps.iter().any(|step| step.step == Step::UserSteps) {
+                    self.keep_profile(repo, workspace, Step::UserSteps)?;
+                }
                 let args = if repo.user_steps.is_empty() && repo.user_moves.is_empty() {
                     FIRST_RUN
                 } else {
@@ -738,6 +741,7 @@ impl Runner {
                 &Rule::Baseline(&repo.expect_failed_tests, &repo.expect_failed_builds),
             )?);
             save(steps)?;
+            self.keep_profile(repo, workspace, Step::Baseline)?;
             self.events(repo, Step::Baseline)?
                 .iter()
                 .filter(|event| event.name == "diagnostic")
@@ -1263,6 +1267,19 @@ impl Runner {
             external_repos: count_repos(&output_base.join("external"))?,
             downloaded_bytes: size_of_tree(&repository_cache.join("content_addressable")),
         }))
+    }
+
+    fn keep_profile(&self, repo: &Repo, workspace: &Workspace, step: Step) -> Result<(), String> {
+        let Some((output_base, _)) = self.bazel_dirs(workspace) else {
+            return Ok(());
+        };
+        let profile = output_base.join("command.profile.gz");
+        let into = self.log(repo, step).stdout.with_extension("profile.gz");
+        match fs::copy(&profile, &into) {
+            Ok(_) => Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(format!("copy {}: {error}", profile.display())),
+        }
     }
 
     fn bazel_dirs(&self, workspace: &Workspace) -> Option<(PathBuf, PathBuf)> {

@@ -7,7 +7,7 @@ mod tests {
     };
     use core::time::Duration;
     use dx_testing::{read_json, write};
-    use outside_repos::{Repo, count_repos, parse_list, select};
+    use outside_repos::{ExpectFindings, Repo, count_repos, parse_list, select};
     use serde_json::{Value, json};
     use std::fs;
     use std::path::Path;
@@ -272,6 +272,23 @@ echo "worker died" > "$HOME/base/bazel-workers/multiplex-worker-1-Javac.log"
                 .join("logs/greeter/bazel-workers/multiplex-worker-1-Javac.log");
             assert_eq!(log.exists(), kept, "{name}");
         }
+    }
+
+    #[test]
+    fn a_step_of_the_first_runs_keeps_its_bazel_profile() {
+        let mut fixture = fixture(
+            "outside-profile",
+            r#"mkdir -p "$HOME/base"
+[ "$1" = info ] || echo "$1" > "$HOME/base/command.profile.gz"
+"#,
+        );
+        fixture.repo.expect_findings = Some(ExpectFindings {
+            tools: ["ruff".to_owned()].into(),
+            reason: "finds an import".to_owned(),
+        });
+        drop(report_of(&fixture));
+        let profile = fixture.runner.out.join("logs/greeter/baseline.profile.gz");
+        assert_eq!(dx_testing::read(&profile), "check\n");
     }
 
     #[test]

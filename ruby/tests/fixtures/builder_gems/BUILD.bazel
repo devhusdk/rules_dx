@@ -1,0 +1,100 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//ruby:defs.bzl", "ruby_library", "ruby_test")
+load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install", "rb_gem", "rb_gem_build")
+load("//ruby/private:cmake_gems.bzl", "cmake_gems")
+load("//ruby/private:rust_gems.bzl", "rust_gems")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+rb_gem_build(
+    name = "cargo_probe-1.0.0",
+    data = [
+        "ext/cargo_probe/Cargo.lock",
+        "ext/cargo_probe/Cargo.toml",
+        "ext/cargo_probe/src/lib.rs",
+    ],
+    gemspec = "cargo_probe.gemspec",
+)
+
+rb_gem(
+    name = "cargo_probe",
+    gem = ":cargo_probe-1.0.0",
+)
+
+rb_gem_build(
+    name = "cmake_probe-1.0.0",
+    data = [
+        "ext/cmake_probe/CMakeLists.txt",
+        "ext/cmake_probe/cmake_probe.c",
+    ],
+    gemspec = "cmake_probe.gemspec",
+)
+
+rb_gem(
+    name = "cmake_probe",
+    gem = ":cmake_probe-1.0.0",
+)
+
+cmake_gems(name = "cmake_gems")
+
+rust_gems(name = "rust_gems")
+
+rb_bundle_install(
+    name = "gems",
+    data = [":cargo_probe-1.0.0"],
+    env = select({
+        "@platforms//os:windows": {"BUNDLE_CACHE_PATH": "%CD:\\=/%/$(execpath :cargo_probe-1.0.0)/.."},
+        "//conditions:default": {
+            "PROBE_GEM": "$PWD/$(execpath :cargo_probe-1.0.0)",
+            "BUNDLE_CACHE_PATH": "${PROBE_GEM%/*}",
+        },
+    }),
+    gemfile = "Gemfile",
+    gemfile_lock = "Gemfile.lock",
+    gems = [
+        ":cargo_probe",
+        ":cmake_probe",
+    ],
+    preload = [
+        ":cmake_gems",
+        ":rust_gems",
+    ],
+)
+
+filegroup(
+    name = "installed_gems",
+    srcs = [":gems"],
+    output_group = "gems",
+)
+
+ruby_test(
+    name = "builder_gems_test",
+    size = "small",
+    srcs = ["test/builder_gems_test.rb"],
+    data = [":installed_gems"],
+    env = {"GEMS": "$(rootpath :installed_gems)"},
+    main = "test/builder_gems_test.rb",
+    deps = ["@gems//minitest"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+ruby_library(
+    name = "builder_gems",
+    srcs = [
+        "Gemfile",
+        "cargo_probe.gemspec",
+        "cmake_probe.gemspec",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["ext/cargo_probe/Cargo.toml"],
+)

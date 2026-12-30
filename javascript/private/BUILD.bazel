@@ -31,6 +31,15 @@ javascript_library(
     srcs = ["vitest_driver.mjs"],
 )
 
+javascript_library(
+    name = "browser_env",
+    srcs = [
+        "browser_env.cjs",
+        "chromium_env.cjs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 copy_to_bin(
     name = "vite_tool_entry",
     srcs = ["vite_tool.mjs"],
@@ -45,6 +54,8 @@ module_srcs(
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
         "bench_driver.mjs",
+        "browser_env.cjs",
+        "chromium_env.cjs",
         "fuzz_driver.cjs",
         "jest_config.mjs",
         "jest_reporter.cjs",
@@ -58,6 +69,7 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "browser.bzl",
         "defs.bzl",
         "dev_hub.bzl",
         "drivers.bzl",

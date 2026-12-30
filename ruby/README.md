@@ -39,8 +39,10 @@ use_repo(ruby, "tools_gems")
 ### Native gems
 
 Native gems compile with your build's C++ toolchain on Linux (Xcode on macOS, the
-Ruby's own compiler on Windows). On Linux they don't see the machine's libraries,
-so name what they need with `native_gem`:
+Ruby's own compiler on Windows). A gem that builds with `CMakeLists.txt` uses a
+`cmake` that dx downloads. A gem that builds with `Cargo.toml` uses your build's
+Rust toolchain and must ship its `Cargo.lock`. On Linux, native gems don't see
+the machine's libraries, so name what they need with `native_gem`:
 
 ```python
 ruby.native_gem(

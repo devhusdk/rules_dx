@@ -242,7 +242,7 @@ func readCase(t *testing.T, dir string) testCase {
 }
 
 func isBuildFile(file string) bool {
-	base := path.Base(file)
+	base := filepath.Base(file)
 	return base == "BUILD" || base == "BUILD.bazel"
 }
 

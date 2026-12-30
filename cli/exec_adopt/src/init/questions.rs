@@ -275,10 +275,12 @@ impl Questions<'_, '_> {
     ) -> Result<(), Stop> {
         let mut languages: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for needed in open.missing {
-            languages
-                .entry(needed.id)
-                .or_default()
-                .push(needed.language);
+            let needing = if needed.tools {
+                "rules_dx's check tools, built with MSVC".to_owned()
+            } else {
+                needed.language
+            };
+            languages.entry(needed.id).or_default().push(needing);
         }
         for (id, needing) in languages {
             let terms = dx_adopt::licenses::terms_url(&id).unwrap_or_default();

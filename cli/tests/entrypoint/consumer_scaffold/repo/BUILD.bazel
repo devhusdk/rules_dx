@@ -12,7 +12,6 @@ genrule(
         "foreign/myproj/MODULE.bazel",
         "foreign/myproj/.bazelversion",
     ],
-    tools = ["@rules_dx//tools/testing:unpublished_release"],
     cmd = """
 set -eu
 public="$(execpath @rules_dx//dx/launch:dx)"
@@ -27,16 +26,16 @@ mkdir -p "$$foreign" "$$fortree" "$$checktree"
 echo "keep" > "$$fortree/README.md"
 mkdir -p "$$fortree/src"
 echo "keep" > "$$fortree/src/keep.txt"
-echo 'module(name = "mine")' > "$$fortree/MODULE.bazel"
+printf '%s\\n' 'module(name = "mine")' 'dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")' 'dx_licenses.accept(ids = ["visual-studio-build-tools"])' > "$$fortree/MODULE.bazel"
 echo "keep" > "$$checktree/README.md"
-"$$releases" "$$public" init --apply --no-generate myproj --workspace "$$foreign" > "$(execpath init_dir_apply.txt)" 2>&1
+"$$releases" "$$public" init --apply --no-generate --accept-license visual-studio-build-tools myproj --workspace "$$foreign" > "$(execpath init_dir_apply.txt)" 2>&1
 echo "exit=0" >> "$(execpath init_dir_apply.txt)"
 grep -q "wrote myproj/MODULE.bazel" "$(execpath init_dir_apply.txt)"
 test -f "$$foreign/myproj/MODULE.bazel"
 test -f "$$foreign/myproj/.bazelversion"
 grep -q 'name = "myproj"' "$$foreign/myproj/MODULE.bazel"
 cp "$$foreign/myproj/MODULE.bazel" "$$root/module.orig"
-"$$releases" "$$public" init --apply --no-generate myproj --workspace "$$foreign" > "$(execpath init_dir_reapply.txt)" 2>&1
+"$$releases" "$$public" init --apply --no-generate --accept-license visual-studio-build-tools myproj --workspace "$$foreign" > "$(execpath init_dir_reapply.txt)" 2>&1
 echo "exit=0" >> "$(execpath init_dir_reapply.txt)"
 cmp "$$root/module.orig" "$$foreign/myproj/MODULE.bazel"
 "$$releases" "$$public" init --apply --no-generate --workspace "$$fortree" > "$(execpath init_apply.txt)" 2>&1
@@ -67,5 +66,6 @@ test ! -e "$$root/evil"
         "@rules_dx//core/exec:native": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    tools = ["@rules_dx//tools/testing:unpublished_release"],
     visibility = ["//visibility:public"],
 )

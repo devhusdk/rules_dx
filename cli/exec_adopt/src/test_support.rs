@@ -221,6 +221,7 @@ pub(crate) fn env<'a>(
         registry: &no_registry,
         release_base: None,
         release_source: &published,
+        host: Some("linux_x86_64"),
         out,
         err,
     }

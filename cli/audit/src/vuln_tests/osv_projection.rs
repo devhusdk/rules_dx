@@ -497,6 +497,35 @@ fn osv_typed_severity_unknown_fails_closed_and_last_affected_inclusive() {
 }
 
 #[test]
+fn a_github_range_without_a_fix_ends_at_its_exclusive_bound() {
+    for (known, scope, newer_affected) in [
+        ("< 4.0.0", ">=3.0.0, <4.0.0", false),
+        ("<= 3.9.0", ">=3.0.0", true),
+        ("<", ">=3.0.0", true),
+    ] {
+        let text = serde_json::json!([{
+            "id": "GHSA-major-0001",
+            "modified": "2026-09-18T00:00:00Z",
+            "affected": [{
+                "package": {"name": "nuxt", "ecosystem": "npm"},
+                "ranges": [{"type": "SEMVER", "events": [{"introduced": "3.0.0"}]}],
+                "database_specific": {"last_known_affected_version_range": known}
+            }]
+        }])
+        .to_string();
+        let parsed = parse_snapshot(&text).expect("osv parses");
+        let scopes: Vec<&str> = parsed.iter().map(|entry| entry.versions.as_str()).collect();
+        assert_eq!(scopes, [scope], "{known}");
+        assert!(version_affected("npm", scope, "3.20.1"), "{known}");
+        assert_eq!(
+            version_affected("npm", scope, "4.7.1"),
+            newer_affected,
+            "{known}"
+        );
+    }
+}
+
+#[test]
 fn a_packagist_repository_entry_belongs_to_packagist() {
     let text = r#"[{
         "id": "DRUPAL-CONTRIB-0001",

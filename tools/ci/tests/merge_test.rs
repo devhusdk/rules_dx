@@ -6,8 +6,14 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
-    const DX: &str = "printf '%s\\n' \"$@\" > \"$CALLS/dx\"
-! grep -q unformatted \"$2\"
+    const DX: &str = "printf '%s\\n' \"$@\" >> \"$CALLS/dx\"
+shift 2
+for file; do
+if grep -q unowned \"$file\"; then echo 'dx: no_owner: no Bazel target owns it'; exit 2; fi
+done
+for file; do
+if grep -q unformatted \"$file\"; then exit 1; fi
+done
 ";
 
     const GH: &str = "case \"$*\" in
@@ -86,7 +92,10 @@ esac
     fn only_the_changed_files_are_formatted_and_the_merged_head_holds_main() {
         let pull = pull(&[("a b", "fine"), ("c", "fine")]);
         dx_testing::assert_success(&pull.merge());
-        assert_eq!(pull.called("dx").as_deref(), Some("format\na b\nc\n"));
+        assert_eq!(
+            pull.called("dx").as_deref(),
+            Some("format\n--output=text\na b\nc\n")
+        );
         assert!(pull.work.join("landed").is_file());
         let head = git(&pull.work, &["rev-parse", "HEAD"]);
         assert!(pull.pushed().starts_with(&head));
@@ -96,9 +105,24 @@ esac
     }
 
     #[test]
+    fn a_file_no_target_owns_is_named_and_the_others_still_merge() {
+        let pull = pull(&[("a", "fine"), ("ignored", "unowned")]);
+        let output = pull.merge();
+        dx_testing::assert_success(&output);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("format not checked, no Bazel target owns ignored\n"),
+            "{stderr}"
+        );
+        assert!(pull.called("gh").is_some());
+    }
+
+    #[test]
     fn nothing_is_pushed_or_merged_without_formatted_committed_changes() {
         for (on_branch, uncommitted, formats) in [
             (&[("a", "unformatted")][..], false, true),
+            (&[("a", "unformatted"), ("b", "unowned")], false, true),
+            (&[("a", "unowned"), ("b", "unformatted")], false, true),
             (&[("a", "fine")], true, false),
             (&[], false, false),
         ] {

@@ -24,6 +24,7 @@ rust_test(
         "check_versions.sh",
         "collect_checksums.sh",
         "consumer_names.sh",
+        "consumer_quickstart.sh",
         "consumer_resolve.sh",
         "consumer_run.sh",
         "consumer_verify.sh",
@@ -50,6 +51,7 @@ rust_test(
         "DX_CHECK_VERSIONS_SH": "$(rootpath check_versions.sh)",
         "DX_COLLECT_CHECKSUMS_SH": "$(rootpath collect_checksums.sh)",
         "DX_CONSUMER_NAMES_SH": "$(rootpath consumer_names.sh)",
+        "DX_CONSUMER_QUICKSTART_SH": "$(rootpath consumer_quickstart.sh)",
         "DX_CONSUMER_RESOLVE_SH": "$(rootpath consumer_resolve.sh)",
         "DX_CONSUMER_RUN_SH": "$(rootpath consumer_run.sh)",
         "DX_CONSUMER_VERIFY_SH": "$(rootpath consumer_verify.sh)",
@@ -136,6 +138,11 @@ shell_binary(
 shell_binary(
     name = "consumer_names_bin",
     srcs = ["consumer_names.sh"],
+)
+
+shell_binary(
+    name = "consumer_quickstart_bin",
+    srcs = ["consumer_quickstart.sh"],
 )
 
 shell_binary(

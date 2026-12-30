@@ -55,6 +55,7 @@ func NewLanguage() language.Language {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
+		ParsesAhead:    true,
 		IsStdLib:       IsStdLib,
 		Provided:       provided,
 		Candidates:     common.JVMCandidates,

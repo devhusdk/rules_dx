@@ -2,9 +2,10 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@npm_nuxt_fixture//:defs.bzl", "npm_link_all_packages")
 load("//core:defs.bzl", "starlark_library", "yaml_library")
 load("//core:dependency_set.bzl", "dx_dependency_set")
-load("//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
+load("//javascript:defs.bzl", "javascript_framework_types", "javascript_library", "javascript_test")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_report")
+load("//vue:defs.bzl", "vue_nuxt_app")
 
 package(default_visibility = ["//vue/tests:__pkg__"])
 
@@ -33,6 +34,7 @@ javascript_framework_types(
     data = [
         "nuxt.config.ts",
         "package.json",
+        "site.test.mjs",
         "tsconfig.json",
         "//vue/tests/fixtures/nuxt/app:types_srcs",
         "//vue/tests/fixtures/nuxt/app/lib:types_srcs",
@@ -44,6 +46,27 @@ javascript_framework_types(
         "vue",
         "vue-router",
     ],
+)
+
+vue_nuxt_app(
+    name = "site",
+    testonly = True,
+    srcs = [
+        "tsconfig.json",
+        "//vue/tests/fixtures/nuxt/app:types_srcs",
+        "//vue/tests/fixtures/nuxt/app/lib:types_srcs",
+        "//vue/tests/fixtures/nuxt/server/api:types_srcs",
+    ],
+    public = glob(["public/**"]),
+)
+
+javascript_test(
+    name = "site_test",
+    testonly = True,
+    srcs = ["site.test.mjs"],
+    data = [":site"],
+    env = {"SITE": "$(rootpath :site)"},
+    node_options = ["--experimental-vm-modules"],
 )
 
 typescript_config(

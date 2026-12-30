@@ -120,6 +120,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Binary {
 		binaries = &BinarySpec{MainClass: true, FileClass: s.FileClass}
 	}
+	var foreign *foreignSources
+	if s.Dotnet && s.Projects != nil {
+		foreign = &foreignSources{projectExt: s.Projects.fileExt, exts: s.Exts, language: s.LanguageName}
+	}
 	spec := SingleLangSpec{
 		LanguageName:   s.LanguageName,
 		LibraryKind:    s.LibraryKind,
@@ -159,6 +163,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				joined, together, ok := s.Projects.Join(args, kinds, s.LanguageName, rep)
 				if args, mixed = joined, mixed || together; !ok {
 					return language.GenerateResult{}
+				}
+			}
+			if foreign != nil {
+				if s.Projects.IsRoot(args.Config, args.Rel) {
+					args = foreign.join(args)
+				} else if !holdsDotnetProject(args.Config, args.Rel) {
+					args.RegularFiles = foreign.compiledElsewhere(args.Config, rep.Fail, args.Rel, args.RegularFiles)
 				}
 			}
 			helpers.start(args, s.Projects)
@@ -498,6 +509,15 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				ids = append(ids, src.Package+"."+name, src.Package+"."+name+definitionSuffix)
 			}
 			return ids, src.API, nil
+		}
+	}
+	if foreign != nil {
+		generate := spec.Generate
+		spec.Generate = func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			result := generate(args, kinds, rep)
+			foreign.relabel(args.Config, rep.Fail, args.Rel, result)
+			foreign.export(args, rep.Fail, &result)
+			return result
 		}
 	}
 	return spec

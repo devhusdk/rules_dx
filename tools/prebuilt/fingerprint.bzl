@@ -1,11 +1,24 @@
 """Digests every action a target's build runs and every file those actions read, without running the build."""
 
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+
 visibility("private")
 
 _ActionsInfo = provider(
     doc = "Actions of a target and of everything it depends on.",
-    fields = {"actions": "Depset of struct(action, shell_env): an action and the default shell environment of its configuration, which --action_env and --host_action_env set and action.env leaves out.", "links": "Depset of the runfiles paths that rules chose by name, which actions only spell out after their files are built."},
+    fields = {"actions": "Depset of struct(action, shell_env, declared): an action, the default shell environment of its configuration, which --action_env and --host_action_env set and action.env leaves out, and the files its rule declares to the C++ compiler.", "links": "Depset of the runfiles paths that rules chose by name, which actions only spell out after their files are built."},
 )
+
+_DISCOVERING = ["CppCompile"]
+
+_DECLARING_ATTRS = ["additional_compiler_inputs", "hdrs", "srcs", "textual_hdrs"]
+
+def _declared(target, ctx):
+    headers = [target[CcInfo].compilation_context.headers] if CcInfo in target else []
+    return depset(
+        [file for name in _DECLARING_ATTRS for file in getattr(ctx.rule.files, name, [])],
+        transitive = headers,
+    )
 
 def _actions_aspect_impl(target, ctx):
     transitive = []
@@ -17,7 +30,8 @@ def _actions_aspect_impl(target, ctx):
                 transitive.append(dep[_ActionsInfo].actions)
                 links.append(dep[_ActionsInfo].links)
     shell_env = json.encode(ctx.configuration.default_shell_env)
-    own = [struct(action = action, shell_env = shell_env) for action in target.actions]
+    declared = _declared(target, ctx)
+    own = [struct(action = action, shell_env = shell_env, declared = declared) for action in target.actions]
     runfiles = target[DefaultInfo].default_runfiles if DefaultInfo in target else None
     named = [
         "link {} {} {}".format(kind, json.encode(link.path), json.encode(link.target_file.path))
@@ -59,16 +73,43 @@ def _output(file):
 def _is_opaque(action):
     return action.mnemonic not in _LAYOUT_ONLY and action.argv == None and action.content == None and action.substitutions == None
 
+def _under(file, directories):
+    parts = file.path.split("/")
+    for end in range(1, len(parts)):
+        if "/".join(parts[:end]) in directories:
+            return True
+    return False
+
+def _include_directories(argv):
+    directories = {}
+    for flag, value in zip([""] + argv, argv):
+        if flag == "-isystem":
+            directories[value] = True
+        elif value.startswith("-resource-dir="):
+            directories[value.removeprefix("-resource-dir=")] = True
+    return directories
+
+def _inputs(entry):
+    inputs = entry.action.inputs.to_list()
+    if entry.action.mnemonic not in _DISCOVERING:
+        return inputs
+    declared = {file: True for file in entry.declared.to_list()}
+    directories = _include_directories(entry.action.argv)
+    directories.update({file.path: True for file in inputs})
+    mandatory = [file for file in inputs if file not in declared and not _under(file, directories)]
+    return sorted(mandatory + declared.keys(), key = lambda file: file.path)
+
 def _producing(actions, shipped):
     made = {}
-    shell_envs = {}
+    entries = {}
     for entry in actions:
-        shell_envs[entry.action] = entry.shell_env
+        entries[entry.action] = entry
         for file in entry.action.outputs.to_list():
             made[file] = entry.action
     kept = {}
     seen = {shipped: True}
     frontier = [shipped]
+    inputs = {}
     for _ in range(len(actions) + 1):
         following = []
         for file in frontier:
@@ -76,14 +117,15 @@ def _producing(actions, shipped):
             if action == None or action in kept:
                 continue
             kept[action] = True
-            for read in action.inputs.to_list():
+            inputs[action] = _inputs(entries[action])
+            for read in inputs[action]:
                 if read not in seen:
                     seen[read] = True
                     following.append(read)
         frontier = following
         if not frontier:
             break
-    return [struct(action = action, shell_env = shell_envs[action]) for action in kept], made, seen.keys()
+    return [struct(action = action, shell_env = entries[action].shell_env, inputs = inputs[action]) for action in kept], made, seen.keys()
 
 def _impl(ctx):
     shipped = [f for f in ctx.files.target if f.basename == ctx.attr.asset]
@@ -106,7 +148,7 @@ def _impl(ctx):
         manifest.add("env " + json.encode(action.env or {}))
         manifest.add("content " + json.encode(None if action.mnemonic in _LAYOUT_ONLY else action.content))
         manifest.add("substitutions " + json.encode(action.substitutions))
-        manifest.add_all(action.inputs, map_each = _input, expand_directories = False)
+        manifest.add_all(entry.inputs, map_each = _input, expand_directories = False)
         manifest.add_all(action.outputs, map_each = _output, expand_directories = False)
     manifest.add_all(ctx.attr.target[_ActionsInfo].links)
     manifest.add_all(hashed, format_each = "file %s", expand_directories = False)

@@ -41,20 +41,8 @@ alias(
 
 [
     platform(
-        name = name + "_mingw",
-        constraint_values = PLATFORMS[name]["constraints"] + WINDOWS_MINGW_CONSTRAINTS,
-    )
-    for name in HOST_PLATFORMS
-    if PLATFORMS[name]["os"] == "windows"
-]
-
-[
-    platform(
         name = name + "_no_msvc",
-        constraint_values = PLATFORMS[name]["constraints"] + [
-            "@llvm//constraints/windows/abi:gnullvm",
-            "@llvm//constraints/windows/crt:msvcrt",
-        ],
+        constraint_values = PLATFORMS[name]["constraints"] + WINDOWS_MINGW_CONSTRAINTS,
     )
     for name in HOST_PLATFORMS
     if PLATFORMS[name]["os"] == "windows"

@@ -705,6 +705,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches:rules_android/aar_actions_path_mapped.patch",
+        "//patches:rules_android/asset_entry_separators.patch",
         "//patches:rules_android/bundle_keystore_properties.patch",
         "//patches:rules_android/create_system_jar_extract.patch",
         "//patches:rules_android/create_system_path_mapping.patch",

@@ -9,5 +9,3 @@ use std::rc::Rc;
 pub fn replace(map: &RefCell<BTreeMap<String, Rc<BTreeMap<String, Vec<String>>>>>) {
     map.borrow_mut().insert(String::new(), Rc::new(BTreeMap::new()));
 }
-
-pub const EXPERIMENT: u8 = 7;

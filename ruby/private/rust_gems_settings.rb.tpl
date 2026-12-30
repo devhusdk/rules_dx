@@ -12,15 +12,6 @@ root = __FILE__.delete_suffix(settings.fetch("path"))
 home = File.join(root, "dx_cargo_#{Digest::SHA256.hexdigest(ENV.fetch("BUNDLE_PATH"))[0, 8]}")
 
 unless ENV["DX_CARGO_HOME"] == home
-  Thread.new do
-    sleep 300
-    $stderr.puts "EXP watchdog"
-    $stderr.puts `C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | Sort-Object ProcessId | ForEach-Object { 'EXP ' + $_.ProcessId + ' <- ' + $_.ParentProcessId + ' ' + $_.CreationDate + ' cpu ' + $_.UserModeTime + ' ' + $_.CommandLine }"`
-    Thread.list.each { |thread| $stderr.puts "EXP thread", thread.backtrace }
-    Dir.glob("#{root}/bazel-out/*/bin/ruby/tests/fixtures/builder_gems/vendor/**/{gem_make.out,mkmf.log}").each { |log| $stderr.puts "EXP log #{log}", File.read(log) }
-    $stderr.flush
-    system("C:/Windows/System32/taskkill.exe", "/F", "/T", "/PID", Process.pid.to_s)
-  end if RbConfig::CONFIG["host_os"].include?("mingw")
   FileUtils.rm_rf(home)
   bin = File.join(home, "bin")
   compilers = File.join(home, "compilers")

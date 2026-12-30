@@ -13,7 +13,8 @@ unless ENV["PATH"].to_s.start_with?(bin + File::PATH_SEPARATOR)
   ENV["Ruby_ROOT"] = RbConfig::CONFIG["prefix"]
 
   if RbConfig::CONFIG["host_os"].include?("mingw")
-    ENV["CMAKE_GENERATOR"] = "MinGW Makefiles"
+    # Why: a MinGW makefile names cmd.exe as its shell, which the MSYS make of RubyInstaller starts with -c, and cmd.exe then waits for input.
+    ENV["CMAKE_GENERATOR"] = "MSYS Makefiles"
   elsif ENV["CC"]
     # Why: CMake splits CC into a compiler and one argument, which loses the quotes of the toolchain flags.
     compilers = File.join(root, "dx_cmake")

@@ -573,7 +573,7 @@ func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from la
 	have := graph.actuals(from, listed)
 	needed = graph.withoutCycles(c, from, slices.DeleteFunc(needed, func(need string) bool {
 		return !slices.ContainsFunc(graph.actual(CanonicalLabel(from, need)), func(target label.Label) bool { return !have[target] })
-	}))
+	}), nil)
 	if old == nil && len(needed) == 0 {
 		return
 	}

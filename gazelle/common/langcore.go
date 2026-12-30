@@ -1282,6 +1282,7 @@ type ResolveSpec struct {
 	LanguageName        string
 	WantKind            string
 	Attr                string
+	BorrowCycle         func(r *rule.Rule, from label.Label, members []label.Label) bool
 	CompileDeps         []string
 	Associates          bool
 	Origins             map[string][]ImportOrigin
@@ -1399,7 +1400,11 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if !graph.dropping && !unresolved {
 		graph.noticeUnderivedDeps(c, r, from, spec, union)
 	}
-	kept := graph.withoutCycles(c, from, union)
+	var borrow CycleBorrower
+	if spec.BorrowCycle != nil {
+		borrow = func(members []label.Label) bool { return spec.BorrowCycle(r, from, members) }
+	}
+	kept := graph.withoutCycles(c, from, union, borrow)
 	if spec.Associates {
 		var associates []string
 		if associates, kept = graph.splitAssociates(r, from, spec.LanguageName+"_library", kept); len(associates) > 0 {

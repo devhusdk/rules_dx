@@ -46,6 +46,7 @@ func NewLanguage() language.Language {
 		PackageIDs:     true,
 		Candidates:     namespaceCandidates,
 		Parse:          Parse,
+		ParsesAhead:    true,
 		IsStdLib:       IsStdLib,
 		External:       "nuget",
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName},

@@ -61,7 +61,7 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 - No other extension, rule attribute or environment variable accepts a license.
 - The manifest `setup.licenses` lists the ids a language needs and the platforms that need them.
 - `dx init --accept-license <id>` writes the tag.
-- When the detected languages need an id that is neither given nor in `MODULE.bazel`, `dx init` exits non-zero, names the id and the flag, and writes nothing.
+- When the detected languages need an id that is neither given nor in `MODULE.bazel`, `dx init` exits non-zero, names the id and the flag, and writes nothing. A module that does not depend on rules_dx needs no license; `dx init` names the missing `bazel_dep` instead.
 - A fetch that needs an id that is not accepted fails and names the id.
 
 ## Flags

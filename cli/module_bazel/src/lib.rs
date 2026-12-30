@@ -175,17 +175,6 @@ pub fn rules_dx_repo(workspace: &Path) -> Result<String, DxError> {
 }
 
 #[inline]
-pub fn module_uses_rules_dx(workspace: &Path) -> Result<bool, DxError> {
-    let module = read_in(workspace, &workspace.join(MODULE_BAZEL))?;
-    if ModuleFile::parse(&module).is_ok_and(|root| root.repo_name(RULES_DX).is_some()) {
-        return Ok(true);
-    }
-    Ok(workspace_module_files(workspace)?
-        .iter()
-        .any(|file| file.repo_name(RULES_DX).is_some()))
-}
-
-#[inline]
 pub fn workspace_module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
     load_with_includes(
         &read_in(workspace, &workspace.join(MODULE_BAZEL))?,

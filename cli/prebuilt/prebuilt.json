@@ -1,5 +1,14 @@
 {
 	"tools": {
+		"aapt2": {
+			"fingerprint": {
+				"linux_arm64": "b902d102baded68f3718ffa9c541567f655a8b2f2751de9245bb59a1806c8749"
+			},
+			"release": "prebuilt-aapt2-7328a707dd3d",
+			"sha256": {
+				"linux_arm64": "dbfbd91c9f89e868543ef6d99ef6026a1aa178ddc8611e0995dced1d5deadef4"
+			}
+		},
 		"capnp": {
 			"fingerprint": {
 				"linux_arm64": "a8ec96ad0f6a64f632b00a36e93adf26237a45f2634c6aa3d39050a4965a4a5d",
@@ -360,23 +369,26 @@
 				"linux_arm64": "aee8d330487d5cbf1f4dfcdeef8e738c3bdeeffee6d46975256805c654a19421",
 				"linux_x86_64": "ded41f7a0d5203e5817e1b5a6366aac144c2f7cba9015ab1989a9e63efb59d6f"
 			}
+		},
+		"zipalign": {
+			"fingerprint": {
+				"linux_arm64": "71a8bb7ea234a925973056197d838e50ced8394b766947dbe6d6c6607f3e6b39"
+			},
+			"release": "prebuilt-zipalign-36ac3358c120",
+			"sha256": {
+				"linux_arm64": "95b64b6e351d26cae4482876df71c7bbb1c11c63a0c9fc879f3b4faf833368ee"
+			}
 		}
 	},
 	"urls": [
 		"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
 	],
 	"unpublished": {
-		"aapt2": {
-			"linux_arm64": 20601
-		},
 		"gopackagesdriver": {
 			"linux_arm64": 23384,
 			"linux_x86_64": 23384,
 			"windows_arm64": 23384,
 			"windows_x86_64": 23384
-		},
-		"zipalign": {
-			"linux_arm64": 20601
 		}
 	}
 }

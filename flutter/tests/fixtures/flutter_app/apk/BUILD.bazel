@@ -25,7 +25,7 @@ rust_library(
             "DX_APK_APP_ID": "dk.devhus.flutterapp",
         },
         tags = ["block-network"],
-        # Why: Google publishes no Android SDK host tools for linux_arm64.
+        # Why: Flutter publishes no Android gen_snapshot for a linux_arm64 host.
         target_compatible_with = select({
             ":linux_arm64": ["@platforms//:incompatible"],
             "//conditions:default": [],

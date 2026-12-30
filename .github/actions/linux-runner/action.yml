@@ -1,9 +1,9 @@
 ---
 name: linux-runner
-description: Allow unprivileged user namespaces on a Linux runner, delete preinstalled SDKs in the background and name the disk watcher.
+description: Allow unprivileged user namespaces on a Linux runner, delete preinstalled SDKs in the background, add swap and name the disk watcher.
 inputs:
   free-disk:
-    description: true deletes the preinstalled SDKs. free-disk-report waits for it.
+    description: true deletes the preinstalled SDKs and adds swap. free-disk-report waits for the delete.
     required: true
 runs:
   using: composite
@@ -21,6 +21,12 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       name: Free preinstalled Linux content
       run: bash "$ACTION_PATH/free_linux.sh"
+      shell: bash
+    - if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      name: Add swap
+      run: bash "$ACTION_PATH/add_swap.sh" /dx-swapfile 8G
       shell: bash
     - if: ${{ runner.os == 'Linux' }}
       env:

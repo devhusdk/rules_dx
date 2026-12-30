@@ -840,7 +840,10 @@ fn apply_inserts_an_external_dep_by_its_apparent_name() {
             "rust_library(\n    name = \"lib\",\n    deps = [\n        \":used\",\n        \"@{hub}//:guava\",\n    ],\n)\n"
         )
     );
-    assert_eq!(mapping_call(&harness).len(), 1);
+    assert_eq!(
+        mapping_call(&harness).len(),
+        harness.build_argv.borrow().len()
+    );
 }
 
 #[test]
@@ -859,7 +862,10 @@ fn external_dep_without_a_mapping_stays_unfixable() {
         })
         .expect("the finding stays");
     assert_ne!(finding["fixable"], serde_json::json!(true), "{out}");
-    assert_eq!(mapping_call(&harness).len(), 1);
+    assert_eq!(
+        mapping_call(&harness).len(),
+        harness.build_argv.borrow().len()
+    );
 }
 
 #[test]

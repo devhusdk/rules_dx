@@ -1,7 +1,7 @@
 name: scratch-rubocop-windows
 on:
   push:
-    branches: [claude/scratch-rubocop-windows]
+    branches: [claude/scratch-rubocop-windows*]
 permissions:
   contents: read
 jobs:

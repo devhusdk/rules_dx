@@ -341,7 +341,8 @@ func TestExternalMavenSharedPackages(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "maven_install.json", `{
   "packages": {
-    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.members", "org.shared"], "a:right": ["org.members", "org.shared"], "a:alone": ["org.alone"], "a:flat": ["flat"]
+    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.members", "org.shared"], "a:right": ["org.members", "org.shared"], "a:alone": ["org.alone"], "a:flat": ["flat"],
+    "org.own:annotations": ["org.own.annotations"], "com.fat:embeddable": ["org.own.annotations"]
   },
   "split_package_classes": {
     "a:direct": {"org.shared": ["Twice"]},
@@ -371,6 +372,8 @@ func TestExternalMavenSharedPackages(t *testing.T) {
 		{"flat.Type", "@maven//:a_flat"},
 		{"flat.*", "@maven//:a_flat"},
 		{"other.topLevel", ""},
+		{"org.own.annotations.Nullable", "@maven//:org_own_annotations"},
+		{"org.own.annotations.*", "@maven//:org_own_annotations"},
 	} {
 		if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
 			t.Errorf("%s: labels = %q, want %q", tc.imp, labelStrings(got), tc.want)

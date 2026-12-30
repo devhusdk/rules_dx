@@ -35,7 +35,7 @@ class RailsTestRunnerTest < Minitest::Test
     write(app, "app/greeting.rb", "def greet = 1\n")
     write(app, "test/a_test.rb", "require_relative '../app/greeting'\n")
     write(root, "stub/rails/all.rb", "")
-    env = { "DX_RAILS_ROOT" => app, "TEST_TMPDIR" => root }
+    env = { "COVERAGE" => nil, "COVERAGE_DIR" => nil, "DX_RAILS_ROOT" => app, "RUBYOPT" => nil, "TEST_TMPDIR" => root }
     code = <<~RUBY
       require #{File.expand_path(ENV.fetch("RUNFILES_PATHS")).dump}
       require #{File.expand_path(ENV.fetch("COVERAGE_PATHS")).dump}

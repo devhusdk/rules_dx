@@ -6,6 +6,15 @@ package(
     default_visibility = ["//deploy/private/symbols:__subpackages__"],
 )
 
+# Why: these fixtures are ELF files with build ids, which only a Linux target links.
+_ELF = ["@platforms//os:linux"]
+
+# Why: these fixtures are Mach-O files with dSYM bundles, which only a macOS target links.
+_DSYM = ["@platforms//os:macos"]
+
+# Why: these fixtures are PE files with PDBs, which only a Windows target links.
+_PDB = ["@platforms//os:windows"]
+
 exports_files(["known.c"])
 
 cc_binary(
@@ -19,7 +28,7 @@ cc_binary(
         "-g",
     ],
     features = ["-strip_debug_symbols"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _ELF,
 )
 
 cc_binary(
@@ -30,7 +39,7 @@ cc_binary(
         "-g",
     ],
     features = ["-strip_debug_symbols"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _ELF,
 )
 
 cc_binary(
@@ -40,7 +49,7 @@ cc_binary(
         "known.h",
     ],
     linkopts = ["-Wl,--build-id=none"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _ELF,
 )
 
 filegroup(
@@ -66,14 +75,14 @@ cc_binary(
         "-g",
     ],
     features = ["-strip_debug_symbols"],
-    target_compatible_with = ["@platforms//os:macos"],
+    target_compatible_with = _DSYM,
 )
 
 filegroup(
     name = "known_dsym_symbols",
     srcs = [":known_macos.debug_symbols"],
     output_group = "symbols",
-    target_compatible_with = ["@platforms//os:macos"],
+    target_compatible_with = _DSYM,
 )
 
 cc_binary(
@@ -84,49 +93,49 @@ cc_binary(
     ],
     copts = ["/O2"],
     local_defines = ["DX_PRINT_RVA"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = _PDB,
 )
 
 cc_binary(
     name = "other_windows",
     srcs = ["other.c"],
     copts = ["/O2"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = _PDB,
 )
 
 filegroup(
     name = "known_pdb_symbols",
     srcs = [":known_windows.debug_symbols"],
     output_group = "symbols",
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = _PDB,
 )
 
 filegroup(
     name = "other_pdb_symbols",
     srcs = [":other_windows.debug_symbols"],
     output_group = "symbols",
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = _PDB,
 )
 
 filegroup(
     name = "known_stripped",
     srcs = [":known.debug_symbols"],
     output_group = "binary",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _ELF,
 )
 
 filegroup(
     name = "known_dsym_binary",
     srcs = [":known_macos.debug_symbols"],
     output_group = "binary",
-    target_compatible_with = ["@platforms//os:macos"],
+    target_compatible_with = _DSYM,
 )
 
 filegroup(
     name = "known_pdb_binary",
     srcs = [":known_windows.debug_symbols"],
     output_group = "binary",
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = _PDB,
 )
 
 starlark_library(

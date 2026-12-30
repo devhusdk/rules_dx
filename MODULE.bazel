@@ -882,6 +882,7 @@ single_version_override(
         "//patches/rules_jvm_external:aar_import_on_demand.patch",
         "//patches/rules_jvm_external:stamp_compile_jar.patch",
         "//patches/rules_jvm_external:compile_jar_path_mapping.patch",
+        "//patches/rules_jvm_external:compile_jar_jvm_flags.patch",
         "//patches/rules_jvm_external:break_dependency_cycles.patch",
         "//patches/rules_jvm_external:index_downloaded_aar.patch",
     ],
@@ -2499,6 +2500,7 @@ dx_pins.archive(
         "//patches:rules_ruby/runtime_toolchain.patch",
         "//patches:rules_ruby/gem_install_platform.patch",
         "//patches:rules_ruby/cross_compile_native_gems.patch",
+        "//patches:rules_ruby/windows_arm64_pkg_config.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -3236,6 +3238,15 @@ flutter_dev_pub.from_lock(
 )
 use_repo(flutter_dev_pub, "dx_flutter_app_deps", "dx_flutter_deps", "dx_flutter_padded_archive")
 
+# floor: equals tested; patched
+bazel_dep(name = "gawk", version = "5.3.2.bcr.7")
+single_version_override(
+    module_name = "gawk",
+    patch_strip = 1,
+    patches = ["//patches:gawk/windows_mingw.patch"],
+    version = "5.3.2.bcr.7",
+)
+
 # floor: equals tested
 bazel_dep(name = "tar.bzl", version = "0.10.9")
 single_version_override(
@@ -3893,6 +3904,7 @@ single_version_override(
         "//patches/rules_py:pytest_main_named_files.patch",
         "//patches/rules_py:builtin_wheel_patch.patch",
         "//patches/rules_py:package_metadata.patch",
+        "//patches/rules_py:mtree_no_readlink_on_windows.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -5227,7 +5239,7 @@ use_repo(doxygen, "dx_doxygen")
 grpc_java_plugin = use_extension("//java/private/grpc:extensions.bzl", "grpc_java_plugin")
 use_repo(grpc_java_plugin, "dx_grpc_java_plugin")
 
-playwright = use_extension("//typescript/private/playwright:extensions.bzl", "playwright")
+playwright = use_extension("//typescript:extensions.bzl", "playwright")
 use_repo(
     playwright,
     "dx_playwright_chromium",

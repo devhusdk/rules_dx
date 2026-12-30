@@ -40,6 +40,7 @@ func NewLanguage() language.Language {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
+		ParsesAhead:    true,
 		IsStdLib:       IsStdLib,
 		Companions:     common.KotlinTestAnnotationOwners,
 		Candidates:     common.JVMCandidates,
@@ -57,6 +58,7 @@ func NewLanguage() language.Language {
 		},
 		TestClass: true,
 		BenchKind: "kotlin_bench",
+		OptIns:    optIns,
 	})
 }
 

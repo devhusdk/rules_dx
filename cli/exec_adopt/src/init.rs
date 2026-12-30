@@ -999,6 +999,7 @@ mod tests {
     use dx_adopt::licenses;
     use dx_adopt::licenses::license_extension_line;
     use dx_error::{DxError, ErrorKind, Location};
+    use dx_module_deps::RULES_DX_DEPS;
     use dx_process::pre_exec_code;
     use dx_process::root_lock::ROOT_LOCK;
     use dx_process_core::shell::word_for;
@@ -1609,7 +1610,7 @@ mod tests {
                 (*name, code, out)
             })
             .collect();
-        let rules_cc = dx_adopt::preflight::RULES_DX_DEPS
+        let rules_cc = RULES_DX_DEPS
             .iter()
             .find_map(|&(name, version)| (name == "rules_cc").then_some(version))
             .expect("rules_dx depends on rules_cc");

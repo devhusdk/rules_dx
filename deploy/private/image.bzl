@@ -318,8 +318,9 @@ _runtime_files = rule(
     attrs = {
         "drop": attr.string_list(doc = "Path prefixes left out."),
         "include": attr.string_list(doc = "Paths kept; a trailing / keeps a directory."),
+        "platform": attr.label(doc = "Bazel platform of the image, which the toolchain targets are read for.", mandatory = True),
         "prefix": attr.string(doc = "Directory in the image.", mandatory = True),
-        "srcs": attr.label_list(doc = "Targets of the toolchain repository.", allow_files = True, mandatory = True),
+        "srcs": attr.label_list(doc = "Targets of the toolchain repository.", allow_files = True, cfg = platform_transition, mandatory = True),
         "strip_prefix": attr.string(doc = "Leading path removed before matching."),
     },
 )
@@ -445,6 +446,51 @@ _image_base = rule(
     },
 )
 
+def _deduplicated_tar_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".tar")
+    args = ctx.actions.args()
+    args.add("--hardlink-duplicates")
+    args.add(out)
+    args.add(ctx.file.tar)
+    ctx.actions.run(
+        executable = ctx.executable._archiver,
+        arguments = ["archiver", args],
+        inputs = [ctx.file.tar],
+        outputs = [out],
+        mnemonic = "DxImageLayer",
+        resource_set = dx_light_resources,
+        progress_message = "Dx image layer %{label}",
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+_deduplicated_tar = rule(
+    implementation = _deduplicated_tar_impl,
+    doc = "A tar in which a file equal to an earlier one is a hard link to it, such as the versioned names of a shared library in runfiles.",
+    attrs = {
+        "tar": attr.label(doc = "Uncompressed tar.", allow_single_file = [".tar"], mandatory = True),
+        "_archiver": attr.label(
+            cfg = "exec",
+            default = Label("@dx_prebuilt//dx:archiver"),
+            executable = True,
+        ),
+    },
+)
+
+def _layer(name, target_compatible_with, testonly, **kwargs):
+    pkg_tar(
+        name = name + "_files_tar",
+        tags = ["manual"],
+        target_compatible_with = target_compatible_with,
+        testonly = testonly,
+        **kwargs,
+    )
+    _deduplicated_tar(
+        name = name,
+        tar = name + "_files_tar",
+        target_compatible_with = target_compatible_with,
+        testonly = testonly,
+    )
+
 def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None, extra_binaries = []):
     """Builds an OCI image holding binary, extra_binaries and their runfiles under /app."""
     if type(platforms) == "list":
@@ -496,7 +542,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 binary = name + "_binary" + suffix,
                 **propagated,
             )
-            pkg_tar(
+            _layer(
                 name = name + "_layer" + suffix,
                 srcs = [name + "_binary" + suffix, name + "_links" + suffix],
                 include_runfiles = True,
@@ -531,7 +577,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 binary = extra_name + "_binary" + suffix,
                 **propagated,
             )
-            pkg_tar(
+            _layer(
                 name = extra_name + "_layer" + suffix,
                 srcs = [extra_name + "_binary" + suffix, extra_name + "_links" + suffix],
                 include_runfiles = True,
@@ -547,11 +593,12 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 srcs = [str(Label(IMAGE_RUNTIMES[base][platform]))],
                 drop = layout.get("drop", []),
                 include = layout["include"],
+                platform = label,
                 prefix = "/opt/" + base,
                 strip_prefix = layout["strip"],
                 **propagated,
             )
-            pkg_tar(
+            _layer(
                 name = name + "_runtime" + suffix,
                 srcs = [name + "_runtime_files" + suffix],
                 **propagated,

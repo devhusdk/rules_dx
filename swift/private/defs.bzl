@@ -14,7 +14,7 @@ load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//swift/private:library.bzl", _swift_source_library = "swift_source_library")
@@ -149,13 +149,40 @@ def _swift_test_coverage(ctx, upstream):
         tool_runfiles = _swift_profile_tool_runfiles(ctx),
     )
 
+def _swift_test_siblings(ctx):
+    programs = {}
+    for program in ctx.attr.programs:
+        executable = program[DefaultInfo].files_to_run.executable
+        if executable.basename in programs:
+            fail("programs: {} and {} are both named {}".format(programs[executable.basename].path, executable.path, executable.basename))
+        programs[executable.basename] = executable
+    siblings = dx_runtime_dlls(ctx) + programs.values()
+    if not siblings or not programs:
+        return siblings
+    upstream = dx_upstream(ctx)[DefaultInfo]
+    runfiles = upstream.files_to_run.executable.basename + ".runfiles/" + ctx.workspace_name + "/"
+
+    # Why: the copy sits one folder below the binary, so its libraries are found only through the runfiles rpath.
+    return siblings + [
+        (runfiles + library.short_path, library)
+        for library in upstream.default_runfiles.files.to_list()
+        if library.short_path.startswith("_solib_")
+    ]
+
+_SWIFT_PROGRAMS_ATTR = {
+    "programs": attr.label_list(
+        cfg = _swift_program_platforms_transition,
+        doc = "Executables placed beside the test binary, as SwiftPM lays them out, so a test can start them.",
+    ),
+}
+
 _swift_forward_test = dx_executable_forward_rule(
     _SWIFT,
     "test",
     dx_forward_spec(
         provides = DX_EXEC_PROVIDES,
         quiet_providers = [SwiftInfo],
-        extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
+        extra_attrs = SWIFT_PLATFORM_ATTRS | _SWIFT_PROGRAMS_ATTR | dx_runtime_dlls_attr() | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
         extra_providers = _swift_executable_providers,
         upstream_aspects = [swift_modules_aspect],
         upstream_cfg = _swift_program_platforms_transition,
@@ -163,7 +190,7 @@ _swift_forward_test = dx_executable_forward_rule(
         coverage_tools = dx_native_coverage_tools(),
         toolchains = dx_native_coverage_toolchains() + binary_check_toolchains(),
         cfg = dx_msvc_crt_reset_transition,
-        sibling_files = dx_runtime_dlls,
+        sibling_files = _swift_test_siblings,
     ),
 )
 
@@ -298,13 +325,17 @@ def _swift_coverage_kwargs(kwargs):
         "//conditions:default": [],
     }))
 
-def swift_test(name, *, srcs = None, visibility = None, **kwargs):
+def swift_test(name, *, srcs = None, visibility = None, programs = None, **kwargs):
     """Wraps swift_test and builds it with the pinned Swift."""
     written = srcs or []
     srcs, kwargs = swift_resource_kwargs(name, srcs, swift_kwargs(kwargs))
     upstream_kwargs = _swift_coverage_kwargs(kwargs)
     kwargs.pop("language_mode", None)
-    dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = written, extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
+    forward_kwargs = _swift_runtime_kwargs(kwargs)
+    if programs:
+        forward_kwargs["programs"] = programs
+        forward_kwargs["data"] = dx_append_flags(forward_kwargs, "data", programs)["data"]
+    dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = written, extra_forward_kwargs = forward_kwargs, **kwargs)
 
 def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer, which Windows leaves out, plus a `<name>_run` runner for `dx fuzz`."""

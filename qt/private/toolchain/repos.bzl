@@ -31,6 +31,7 @@ QUALITY_TOOLS = ["qmlformat", "qmllint"]
 
 _MSVC_ABI = "@llvm//constraints/windows/abi:msvc"
 
+# Why: each cell's Qt binaries run on one platform; these are toolchain constraints, not a restriction on a check.
 PINNED_CONSTRAINTS = {
     cell: platform_constraints(cell) + ([_MSVC_ABI] if CELLS[cell].layout.compiler == "msvc" else [])
     for cell in CELLS

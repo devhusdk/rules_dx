@@ -586,7 +586,7 @@ if [ -e "published/${9##*/}" ]; then cp "published/${9##*/}" "$8"; else cp "asse
     }
 
     #[test]
-    fn hosts_are_those_that_build_the_named_tools() {
+    fn hosts_are_those_that_build_the_named_tools_or_every_tool() {
         let workspace = Workspace::new();
         let hosts = |tools| workspace.run(&["hosts", "--tools", tools, "--out", "outputs"]);
         for (tools, platforms) in [
@@ -595,6 +595,7 @@ if [ -e "published/${9##*/}" ]; then cp "published/${9##*/}" "$8"; else cp "asse
                 "maven_resolver,deadnix",
                 r#"["linux_x86_64","macos_arm64"]"#,
             ),
+            ("", r#"["linux_x86_64","macos_arm64"]"#),
         ] {
             dx_testing::assert_success(&hosts(tools));
             assert_eq!(
@@ -603,7 +604,6 @@ if [ -e "published/${9##*/}" ]; then cp "published/${9##*/}" "$8"; else cp "asse
             );
         }
         refused(&hosts("nope"), "no recipe builds nope");
-        refused(&hosts(""), "names no tool");
     }
 
     #[test]

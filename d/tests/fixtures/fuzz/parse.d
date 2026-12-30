@@ -4,7 +4,7 @@ import std.algorithm.searching : startsWith;
 
 mixin DefineTestOneInput!fuzz_target;
 
-/// Reads past the buffer on the input "fuz".
+/// Reads past the buffer on the input "fuz"; Windows, without AddressSanitizer, asserts instead.
 ///
 /// Params:
 ///     data = the fuzz input
@@ -13,8 +13,13 @@ mixin DefineTestOneInput!fuzz_target;
 int fuzz_target(in ubyte[] data)
 {
     static immutable ubyte[3] marker = [0x66, 0x75, 0x7a];
-    auto p = cast(ubyte*) data.ptr;
-    cast(void)(data.startsWith(marker[]) ? (p[data.length] = 0) : 0);
+    version (Windows)
+        assert(!data.startsWith(marker[]), "the fuzzer reaches this");
+    else
+    {
+        auto p = cast(ubyte*) data.ptr;
+        cast(void)(data.startsWith(marker[]) ? (p[data.length] = 0) : 0);
+    }
     return 0;
 }
 

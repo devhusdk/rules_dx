@@ -61,6 +61,7 @@ go_test(
     embed = [":zig"],
     deps = [
         "//gazelle/common/fixture",
+        "//gazelle/common/linktest",
         "//gazelle/common/treetest",
     ],
 )

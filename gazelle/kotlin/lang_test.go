@@ -3,6 +3,7 @@ package kotlin
 import (
 	"context"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -359,7 +360,40 @@ func TestLeftOut(t *testing.T) {
 		"lib/src":                     false,
 		"":                            false,
 	} {
-		if got := leftOut(nil, rel); got != want {
+		c := config.New()
+		c.RepoRoot = t.TempDir()
+		if got := leftOut(c, rel); got != want {
+			t.Errorf("leftOut(%q) = %t, want %t", rel, got, want)
+		}
+	}
+}
+
+func TestLeftOutBesideJVM(t *testing.T) {
+	c := config.New()
+	c.RepoRoot = t.TempDir()
+	for file, content := range map[string]string{
+		"src/commonMain/kotlin/a/Api.kt":   "package a\n\nexpect fun name(): String\n\nexpect fun host(): String\n",
+		"src/jvmMain/kotlin/a/Jvm.kt":      "package a\n\nactual fun name(): String = \"jvm\"\n",
+		"src/nonAppleMain/kotlin/a/Any.kt": "package a\n\nactual fun name(): String = \"any\"\n",
+		"src/nonJsMain/kotlin/a/Host.kt":   "package a\n\nactual fun host(): String = \"host\"\n",
+		"src/plainMain/kotlin/a/Plain.kt":  "package a\n\nfun plain(): String = \"plain\"\n",
+	} {
+		full := filepath.Join(c.RepoRoot, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for rel, want := range map[string]bool{
+		"src/nonAppleMain/kotlin/a": true,
+		"src/nonJsMain/kotlin/a":    false,
+		"src/plainMain/kotlin/a":    false,
+		"src/jvmMain/kotlin/a":      false,
+		"src/commonMain/kotlin/a":   false,
+	} {
+		if got := leftOut(c, rel); got != want {
 			t.Errorf("leftOut(%q) = %t, want %t", rel, got, want)
 		}
 	}

@@ -31,7 +31,7 @@ const (
 var swiftKinds = map[string]rule.KindInfo{
 	LibraryKind:  common.LibraryKindInfo(modeAttr),
 	BinaryKind:   common.LibraryKindInfo(modeAttr),
-	TestKind:     common.LibraryKindInfo(modeAttr),
+	TestKind:     testKindInfo(),
 	importKind:   {},
 	IOSAppKind:   appKindInfo,
 	MacOSAppKind: appKindInfo,
@@ -39,7 +39,16 @@ var swiftKinds = map[string]rule.KindInfo{
 
 var manifestName = regexp.MustCompile(`^Package(@swift-\d+(\.\d+){0,2})?\.swift$`)
 
-const modeAttr = "language_mode"
+const (
+	modeAttr     = "language_mode"
+	programsAttr = "programs"
+)
+
+func testKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo(modeAttr, programsAttr)
+	info.ResolveAttrs[programsAttr] = true
+	return info
+}
 
 var flutterModules = []string{"Flutter", "FlutterMacOS"}
 
@@ -104,6 +113,32 @@ func (l *swiftLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Re
 		raw = set
 	}
 	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
+	if r.Kind() == TestKind {
+		setPrograms(c, ix, r, from)
+	}
+}
+
+func setPrograms(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label) {
+	if target, ok := targetAt(c, from.Pkg); !ok || target.kind != TestKind {
+		return
+	}
+	_, targets, _ := targetsAbove(c, from.Pkg)
+	var programs []string
+	for _, target := range targets.roots {
+		if target.kind != BinaryKind {
+			continue
+		}
+		spec := resolve.ImportSpec{Lang: languageName, Imp: programImport(ModuleName(target.name))}
+		for _, found := range ix.FindRulesByImportWithConfig(c, spec, languageName) {
+			programs = append(programs, found.Label.Rel(from.Repo, from.Pkg).String())
+		}
+	}
+	if len(programs) == 0 {
+		r.DelAttr(programsAttr)
+		return
+	}
+	slices.Sort(programs)
+	r.SetAttr(programsAttr, slices.Compact(programs))
 }
 
 const linuxMainFile = "LinuxMain.swift"
@@ -261,6 +296,9 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		owned := old == nil || old.Attr("resources") == nil || common.IsOptionalGlob(old.Attr("resources"))
 		common.SetOwnedAttr(r, old, "resources", resources, common.IsOptionalGlob)
 		common.SetOwnedAttr(r, old, "copied_resources", copied, func(build.Expr) bool { return owned })
+		if r.Kind() == TestKind {
+			common.SetOwnedAttr(r, old, "data", fixtureData(args, target, rep), common.IsOptionalGlob)
+		}
 		var compatible build.Expr
 		if !target.on.any() {
 			compatible = target.on.value().BzlExpr()
@@ -310,6 +348,37 @@ func resourceAttrs(args language.GenerateArgs, target manifestTarget, rep common
 	return resources, rule.ExprFromValue(slices.Compact(copied))
 }
 
+func fixtureData(args language.GenerateArgs, target manifestTarget, rep common.Reporter) build.Expr {
+	var patterns []string
+	for _, folder := range target.fixtures() {
+		info, err := os.Stat(filepath.Join(args.Dir, folder))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			common.FailRead(rep.Fail, languageName, args.Rel, folder, err)
+		case info.IsDir():
+			patterns = append(patterns, folder+"/**")
+		}
+	}
+	if len(patterns) == 0 {
+		return nil
+	}
+	slices.Sort(patterns)
+	return rule.ExprFromValue(rule.GlobValue{Patterns: slices.Compact(patterns), AllowEmpty: true})
+}
+
+func inTestFixtures(c *config.Config, file string) bool {
+	for dir := range common.Ancestors(path.Dir(file)) {
+		if target, ok := targetAt(c, dir); ok {
+			name := below(dir, file)
+			return target.kind == TestKind && slices.ContainsFunc(target.fixtures(), func(folder string) bool {
+				return name != folder && within(folder, name)
+			})
+		}
+	}
+	return false
+}
+
 func foreignSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed parseCache, rep common.Reporter) map[string]bool {
 	owners := common.FileOwners(args, kinds)
 	scripts, flutter, written := make(map[string]bool), false, false
@@ -353,6 +422,7 @@ func foreignSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(targetFolders)
+	common.RegisterFixtureFolders(inTestFixtures)
 }
 
 func ownsEntry(r *rule.Rule, entries map[string]bool) bool {

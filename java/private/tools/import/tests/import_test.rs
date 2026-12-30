@@ -486,21 +486,20 @@ runtime = [\"a-lib\", \"part\"]
     }
 
     #[test]
-    fn the_jars_of_gradle_are_not_reported_as_jars_on_disk() {
-        let imported = run(&[
-            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
-            (
-                "build.gradle",
-                "apply plugin: 'java-library'\ndependencies { compileOnly gradleApi() }\n"
-                    .to_owned(),
-            ),
-        ])
-        .expect("import");
-        assert_eq!(unmoved(&imported), Vec::<String>::new());
-    }
-
-    #[test]
     fn the_jars_of_gradle_are_left_out_when_the_temporary_folder_is_a_link() {
+        if env::var_os("DX_TEMPORARY_FOLDER_IS_LINKED").is_some() {
+            let imported = run(&[
+                ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+                (
+                    "build.gradle",
+                    "apply plugin: 'java-library'\ndependencies { compileOnly gradleApi() }\n"
+                        .to_owned(),
+                ),
+            ])
+            .expect("import");
+            assert_eq!(unmoved(&imported), Vec::<String>::new());
+            return;
+        }
         let dir = tempdir("java-import-link-");
         let real = dir.path().join("real");
         let link = dir.path().join("link");
@@ -511,8 +510,9 @@ runtime = [\"a-lib\", \"part\"]
             Command::new(own)
                 .args([
                     "--exact",
-                    "tests::the_jars_of_gradle_are_not_reported_as_jars_on_disk",
+                    "tests::the_jars_of_gradle_are_left_out_when_the_temporary_folder_is_a_link",
                 ])
+                .env("DX_TEMPORARY_FOLDER_IS_LINKED", "1")
                 .env("TMPDIR", &link)
                 .env("TMP", &link)
                 .env("TEMP", &link),
@@ -827,7 +827,7 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
     #[test]
     fn gradle_runs_on_the_first_tier_compiler_and_keeps_the_java_options() {
         let build = "def used = java.lang.management.ManagementFactory.runtimeMXBean.inputArguments
-def missing = ['-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC'] - used
+def missing = ['-XX:TieredStopAtLevel=1', '-XX:ReservedCodeCacheSize=240m', '-XX:+UseSerialGC'] - used
 if (missing) {
     throw new GradleException(\"missing $missing\")
 }

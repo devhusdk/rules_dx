@@ -6,10 +6,12 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 rust_library(
     name = "dx_archive",
     srcs = [
+        "src/dedupe.rs",
         "src/lib.rs",
         "src/write.rs",
     ],
     deps = all_crate_deps(normal = True) + [
+        "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//core/quality/portable_name:dx_portable_name",
     ],
@@ -18,6 +20,7 @@ rust_library(
 rust_test(
     name = "dx_archive_test",
     srcs = [
+        "src/dedupe.rs",
         "src/lib.rs",
         "src/tests.rs",
         "src/write.rs",

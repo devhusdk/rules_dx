@@ -93,7 +93,7 @@ cc_binary(
 ndk_stages_runtime_libs_test(
     name = "ndk_link_runtime_libs_test",
     mnemonics = ["CppLink"],
-    target_under_test = ":native_lib_link_upstream",
+    target_under_test = ":native_lib_link_upstream/native_lib_link",
 )
 
 ndk_stages_runtime_libs_test(

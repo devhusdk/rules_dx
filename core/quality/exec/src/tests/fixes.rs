@@ -573,18 +573,22 @@ fn a_clean_check_skips_the_fix_only_when_its_clean_report_proves_it() {
     let lowered = BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())]);
     let kept = BTreeMap::new();
     let messages = r#"[{"filePath":"a.toml","messages":[]}]"#;
-    let found = r#"[{"filePath":"a.toml","messages":[{"ruleId":"x"}]}]"#;
+    let found = r#"[{"filePath":"a.toml","messages":[{"ruleId":"x","fix":{"text":""}}]}]"#;
+    let unfixable = r#"[{"filePath":"/s/a.toml","messages":[{"ruleId":"x"}]}]"#;
+    let elsewhere = r#"[{"filePath":"/s/ba.toml","messages":[]}]"#;
     let formatted = r#"{"success":true,"files":[{"filename":"a.toml","formatted":true,"valid":true,"warnings":[]}]}"#;
     let unformatted = r#"{"success":false,"files":[{"filename":"a.toml","formatted":false,"valid":true,"warnings":[]}]}"#;
     let warned = r#"{"success":false,"files":[{"filename":"a.toml","formatted":true,"valid":true,"warnings":[{"category":"x"}]}]}"#;
     let formatted_only = r#"{"files":[{"path":"a.toml","formatted":true}]}"#;
     let parse_error = r#"{"files":[{"path":"a.toml","parse_errors":[{"line":1}]}]}"#;
     let invalid = r#"{"files":[{"path":"a.toml","formatted":true,"valid":false}]}"#;
-    let cases: [(CleanReport, &[&str], &BTreeMap<String, String>); 17] = [
+    let cases: [(CleanReport, &[&str], &BTreeMap<String, String>); 19] = [
         (CleanReport::None, &["echo", messages], &lowered),
         (CleanReport::None, &["echo", ""], &lowered),
         (CleanReport::MessageList, &["echo", messages], &kept),
         (CleanReport::MessageList, &["echo", found], &lowered),
+        (CleanReport::MessageList, &["echo", unfixable], &kept),
+        (CleanReport::MessageList, &["echo", elsewhere], &lowered),
         (CleanReport::MessageList, &["echo", "not json"], &lowered),
         (CleanReport::Blank, &["echo", ""], &kept),
         (CleanReport::Blank, &["echo", "[]"], &kept),

@@ -70,7 +70,8 @@
 						"minProperties": 1,
 						"additionalProperties": { "$ref": "#/$defs/strings" }
 					},
-					"types_packages": { "type": "boolean" }
+					"types_packages": { "type": "boolean" },
+					"tsconfig_packages": { "type": "array", "items": { "type": "string" } }
 				}
 			}
 		},

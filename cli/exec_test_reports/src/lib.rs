@@ -6,6 +6,7 @@ mod changed_coverage;
 mod collect;
 mod coverage_candidate;
 mod live;
+mod missing_data;
 mod report;
 #[cfg(test)]
 #[path = "test_reports_tests.rs"]
@@ -703,6 +704,9 @@ const JVM_ENDINGS: [&str; 3] = ["java", "kt", "scala"];
 fn failure_next(workspace: &Path, reported: &[TestOutcome]) -> Result<Option<String>, String> {
     if failed_on_python_warning(reported) {
         return Ok(Some(PYTHON_WARNING_NEXT.to_owned()));
+    }
+    if let Some(next) = missing_data::missing_data(workspace, reported)? {
+        return Ok(Some(next));
     }
     Ok(source_tree_reader(workspace, reported)?.map(|(file, target)| {
         format!(

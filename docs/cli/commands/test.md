@@ -96,6 +96,8 @@ The file has `record_version`, `run_id`, `exit_code` (Bazel's), `complete` and `
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
+A test sees only the files its target declares. When a Python or Node.js test cannot open a file that is in the repository, the `next:` line names the `data` entry to add.
+
 ## Run some cases of a test
 
 ```sh

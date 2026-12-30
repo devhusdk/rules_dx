@@ -607,16 +607,10 @@ rust_binary(
                 files_from(root, &path, checkout, found);
                 continue;
             }
-            let real = dx_testing::must(
-                fs::canonicalize(&path).map_err(|error| {
-                    format!("{}: {error}: {:?}", path.display(), fs::read_link(&path))
-                }),
-                "resolve a runfile",
-            );
-            if !dx_path::without_verbatim(&real).starts_with(checkout) {
+            let name = path.strip_prefix(root).expect("a file below the root");
+            if !checkout.join(name).is_file() {
                 continue;
             }
-            let name = path.strip_prefix(root).expect("a file below the root");
             let name = name.to_string_lossy().replace('\\', "/");
             found.push((name, fs::read(&path).expect("read a runfile")));
         }

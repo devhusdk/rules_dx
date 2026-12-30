@@ -8,6 +8,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
+load("//core/modules:versions.bzl", "LLVM_VERSION")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
@@ -409,13 +410,18 @@ rust_test(
 )
 
 nested_bazel_test(
-    name = "macos_sdk_containment_test",
-    srcs = ["macos_sdk_containment_test.rs"],
-    data = ["@llvm//:http_pkg_archive"],
-    env = {"DX_HTTP_PKG_ARCHIVE": "$(rootpaths @llvm//:http_pkg_archive)"},
+    name = "macos_sdk_archive_test",
+    srcs = ["macos_sdk_archive_test.rs"],
+    data = ["//patches/llvm:macos_sdk_resolve_symlinks.patch"],
+    env = {
+        "DX_LLVM_VERSION": LLVM_VERSION,
+        "DX_SDK_PATCH": "$(rootpath //patches/llvm:macos_sdk_resolve_symlinks.patch)",
+    },
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested_core",
+        "@dx_crates//flate2",
+        "@dx_crates//lzma-rust2",
     ],
 )
 

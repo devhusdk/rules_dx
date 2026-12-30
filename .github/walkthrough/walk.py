@@ -51,6 +51,8 @@ def main():
         git(root, "add", "--all")
         git(root, "commit", "--quiet", "-m", "start")
         for step, argv in STEPS:
+            if step == "init" and sys.platform == "win32":
+                argv = [*argv, "--accept-license", "visual-studio-build-tools"]
             log = logs / f"{step}.log"
             code, seconds = run(argv, root, log)
             text = log.read_text(encoding="utf-8", errors="replace")

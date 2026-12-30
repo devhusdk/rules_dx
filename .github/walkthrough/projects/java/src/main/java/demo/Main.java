@@ -5,6 +5,7 @@ import java.util.logging.Logger;
 
 /** Logs a greeting. */
 public final class Main {
+  /** Logger. */
   private static final Logger LOG = Logger.getLogger(Main.class.getName());
 
   private Main() {}

@@ -15,6 +15,8 @@ STDLIB = "lib/ocaml"
 
 STUBLIBS = STDLIB + "/stublibs"
 
+RESOURCE_DIR = "-resource-dir="
+
 _COMPILE_OPTS = ["-keep-locs", "-short-paths", "-strict-formats", "-strict-sequence"]
 
 DROPPED_LINK_OPTS = ["-lc++", "-fobjc-link-runtime", "-headerpad_max_install_names", "-lm"]
@@ -116,9 +118,18 @@ def msvc_runtime_path(target):
     """Returns the directory of msvcrt.lib. OCaml's runtime always links the DLL CRT, whose libraries the C toolchain leaves out of LIB in a static CRT configuration."""
     return target[DirectoryInfo].path
 
+def _last_flag_value(line, flag):
+    return ([""] + [arg.removeprefix(flag) for arg in line if arg.startswith(flag)])[-1]
+
+def clang_runtime_path(compile_line, link_line):
+    """Returns the directory of the Clang runtime libraries in the resource directory of the link, or nothing without one. An instrumented C object names clang_rt.profile.lib, which flexlink looks up in LIB."""
+    resource_dir = _last_flag_value(link_line, RESOURCE_DIR)
+    target = _last_flag_value(compile_line, "--target=")
+    return "{}/lib/{}".format(resource_dir, target) if resource_dir and target else ""
+
 def msvc_env(assembler, linker, objcopy, path, lib, compiler = ""):
-    """Returns the variables that point the ml64, link and cl drivers at the given C tools, and the PATH and LIB of ocamlopt."""
-    env = {"DX_OCAML_MSVC_LINK": linker, "DX_OCAML_MSVC_OBJCOPY": objcopy, "LIB": lib, "PATH": path}
+    """Returns the variables that point the ml64, link and cl drivers at the given C tools, and the PATH and LIB of ocamlopt, the latter from a list of directories."""
+    env = {"DX_OCAML_MSVC_LINK": linker, "DX_OCAML_MSVC_OBJCOPY": objcopy, "LIB": path_list_separator(True).join([directory for directory in lib if directory]), "PATH": path}
     if assembler:
         env["DX_OCAML_MSVC_ML64"] = assembler
     if compiler:
@@ -176,6 +187,11 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
     drivers = cc_drivers(ctx, windows)
     if windows:
         separator = path_list_separator(windows)
+        compile_line = cc_common.get_memory_inefficient_command_line(
+            feature_configuration = features,
+            action_name = ACTION_NAMES.c_compile,
+            variables = cc_common.create_compile_variables(feature_configuration = features, cc_toolchain = cc),
+        )
         assembler = msvc_assembler(ctx.files.msvc_host_tools)
         objcopy = find_basename(ctx.files.msvc_host_tools, "llvm-objcopy.exe")
         zstd = ctx.actions.declare_file(ctx.label.name + "_lib/zstd.lib")
@@ -185,7 +201,7 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
             linker = find_basename(cc.all_files.to_list(), "lld-link.exe").path,
             objcopy = objcopy.path,
             path = separator.join([drivers.dirname, ctx.file.compiler.dirname]),
-            lib = separator.join([zstd.dirname, link_env.get("LIB", ""), msvc_runtime_path(ctx.attr.msvc_runtime)]),
+            lib = [zstd.dirname, link_env.get("LIB", ""), msvc_runtime_path(ctx.attr.msvc_runtime), clang_runtime_path(compile_line, link_line)],
         )
         return {
             "cc_link_env_vars": env,

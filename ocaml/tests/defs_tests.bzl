@@ -3,11 +3,14 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private/quality:cc.bzl", "real_cc_lint_aspect")
 load("//cc/tests:resource_dir.bzl", "assert_resource_dir_declared")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core/quality:compile_check.bzl", "CompileCheckInfo", "compile_check_aspect")
 load("//core/testing:defs.bzl", "coverage_subject_settings")
+load("//ocaml/private:defs.bzl", "OCAML_EMITTER_FLAG")
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
-visibility(["//ocaml/tests/fixtures/bench", "//ocaml/tests/fixtures/dune_lib", "//ocaml/tests/fixtures/native", "//ocaml/tests/fixtures/ocaml_app/lexer", "//ocaml/tests/fixtures/runtime"])
+visibility(["//ocaml/tests/fixtures/bench", "//ocaml/tests/fixtures/dune_cc_libs", "//ocaml/tests/fixtures/dune_lib", "//ocaml/tests/fixtures/native", "//ocaml/tests/fixtures/ocaml_app/lexer", "//ocaml/tests/fixtures/runtime"])
 
 _OUTPUT_ROOT = "bazel-out/"
 
@@ -251,3 +254,29 @@ _exec_tools_shared_test = analysistest.make(
 def ocaml_exec_tools_shared_test(name, target_under_test):
     """Asserts a module compiles with the exec tools every other rule in the build uses."""
     _exec_tools_shared_test(name = name, size = "small", target_under_test = target_under_test)
+
+_WINDOWS = "//tools/platforms:windows_x86_64"
+
+def _check_windows_clang_runtime(env, actions):
+    links = [action for action in actions if action.mnemonic in ["DxDuneLibrary", "LinkOCamlExecutable"] and "LIB" in action.env]
+    asserts.true(env, links, "no action links with LIB: %s" % [(action.mnemonic, sorted(action.env)) for action in actions])
+    for action in links:
+        trees = [f.path for f in action.inputs.to_list() if f.is_directory]
+        libs = [directory.removeprefix("$ROOT/") for directory in action.env["LIB"].split(";")]
+        found = [lib for lib in libs if lib.endswith("/lib/x86_64-pc-windows-msvc") and lib.removesuffix("/lib/x86_64-pc-windows-msvc") in trees]
+        asserts.equals(env, 1, len(found), "%s names no declared Clang runtime directory in LIB: %s" % (action.mnemonic, libs))
+
+_windows_clang_runtime_test = platform_actions_test(
+    _check_windows_clang_runtime,
+    config_settings = coverage_subject_settings() | {
+        "//command_line_option:extra_execution_platforms": [str(Label(_WINDOWS))],
+        "//command_line_option:host_platform": str(Label(_WINDOWS)),
+        "//command_line_option:platforms": [str(Label(_WINDOWS))],
+        OCAML_EMITTER_FLAG: "sys",
+    },
+    cross_tests = True,
+)
+
+def ocaml_windows_clang_runtime_test(name, target_under_test):
+    """Asserts the actions that link a target on Windows find the Clang runtime libraries, which instrumented C objects name, among their inputs."""
+    _windows_clang_runtime_test(name = name, size = "small", target_compatible_with = cross_tests_compatible_with("windows_x86_64"), target_under_test = target_under_test)

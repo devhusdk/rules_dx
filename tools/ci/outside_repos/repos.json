@@ -154,11 +154,6 @@
 				"reason": "the test expects ENOTFOUND from a name lookup, and a sandboxed test has no network, which gives EAI_AGAIN"
 			},
 			{
-				"target": "//tests/unit/adapters:http_test",
-				"case": "//tests/unit/adapters:http_test",
-				"reason": "one file of over 200 tests against real servers, which takes longer than the 60 s that a dx test has by default"
-			},
-			{
 				"target": "//tests/unit:regression_test",
 				"case": "regression > issues > 4999 > should not fail with query parsing",
 				"reason": "the test requests postman-echo.com, and a sandboxed test has no network"

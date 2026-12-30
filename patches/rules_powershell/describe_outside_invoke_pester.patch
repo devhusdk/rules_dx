@@ -32,7 +32,7 @@ diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process
 +    .DESCRIPTION
 +        Pester runs a script that starts with a block on its own, as an editor would. The
 +        script then ends with the number of failed tests as its exit code, so a script
-+        without tests passes, and so does one where a multiple of 256 tests fail.
++        without tests passes.
 +
 +        A block that Invoke-Pester did not start calls Pester's `Invoke-Interactively`, so
 +        only a block that runs counts, whatever name or file it runs from.
@@ -55,7 +55,9 @@ diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process
  $RulesPowerShellMain = Initialize-RulesPowerShellEnvironment
  
  # Restore PowerShell's default so the user's script runs with the same preferences
-@@ -179,7 +210,19 @@
+@@ -180,9 +211,21 @@ $ErrorActionPreference = 'Continue'
+ $RulesPowerShellMainPath = $ExecutionContext.InvokeCommand.GetCommand($RulesPowerShellMain, 'ExternalScript').Path
+ $global:LASTEXITCODE = 0
  $RulesPowerShellErrorCount = $Error.Count
 +if ($script:RulesPowerShellIsTest) {
 +    $RulesPowerShellBlock = Watch-RulesPowerShellPesterBlock
@@ -73,8 +75,8 @@ diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process
 +}
 +
  if (-not $RulesPowerShellSucceeded) {
-     if ($Error.Count -gt $RulesPowerShellErrorCount -and
-         $Error[0].Exception -is [System.Management.Automation.ParseException]) {
+     if ($LASTEXITCODE -eq 0 -and $Error.Count -gt $RulesPowerShellErrorCount -and
+         "$($Error[0].ScriptStackTrace)".Contains(", ${PSCommandPath}:") -and
 diff --git a/powershell/private/pwsh_executable.bzl b/powershell/private/pwsh_executable.bzl
 --- a/powershell/private/pwsh_executable.bzl
 +++ b/powershell/private/pwsh_executable.bzl
@@ -106,7 +108,7 @@ diff --git a/powershell/private/pwsh_executable.bzl b/powershell/private/pwsh_ex
  pwsh_binary = rule(
      doc = """\
  The `pwsh_binary` rule is used to declare executable powershell scripts.
-@@ -181,7 +184,7 @@ pwsh_binary(
+@@ -182,7 +185,7 @@ pwsh_binary(
  )
  
  def _pwsh_test_impl(ctx):

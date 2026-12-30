@@ -1,4 +1,4 @@
-"""The Chromium headless shell that the playwright-core of a project's pnpm lock downloads."""
+"""The browsers that the playwright-core of a project's pnpm lock downloads."""
 
 visibility(["//..."])
 
@@ -9,10 +9,10 @@ _CDNS = ["https://cdn.playwright.dev/dbazure/download/playwright", "https://play
 _CHROME_FOR_TESTING = "https://storage.googleapis.com/chrome-for-testing-public/%s/%s/chrome-headless-shell-%s.zip"
 
 _PLATFORMS = {
-    "linux_arm64": struct(chrome = "linux-arm64", playwright = "linux-arm64", chrome_since = [1, 63]),
-    "linux_x86_64": struct(chrome = "linux64", playwright = "linux", chrome_since = [1, 58]),
-    "macos_arm64": struct(chrome = "mac-arm64", playwright = "mac-arm64", chrome_since = [1, 58]),
-    "windows_x86_64": struct(chrome = "win64", playwright = "win64", chrome_since = [1, 58]),
+    "linux_arm64": struct(chrome = "linux-arm64", playwright = "linux-arm64", chrome_since = [1, 63], firefox = "ubuntu-22.04-arm64"),
+    "linux_x86_64": struct(chrome = "linux64", playwright = "linux", chrome_since = [1, 58], firefox = "ubuntu-22.04"),
+    "macos_arm64": struct(chrome = "mac-arm64", playwright = "mac-arm64", chrome_since = [1, 58], firefox = None),
+    "windows_x86_64": struct(chrome = "win64", playwright = "win64", chrome_since = [1, 58], firefox = "win64"),
 }
 
 def _numbers(version):
@@ -46,6 +46,20 @@ def headless_shell(browsers_json):
         if browser["name"] == _HEADLESS_SHELL:
             return struct(revision = browser["revision"], browser_version = browser["browserVersion"])
     return None
+
+def firefox_revision(browsers_json):
+    """Returns the revision of the Firefox that a browsers.json of playwright-core names, or None."""
+    for browser in json.decode(browsers_json)["browsers"]:
+        if browser["name"] == "firefox":
+            return browser["revision"]
+    return None
+
+def firefox_urls(revision, platform):
+    """Returns the URLs of one Firefox revision on platform, or None where rules_dx pins none."""
+    archive = _PLATFORMS[platform].firefox
+    if archive == None:
+        return None
+    return ["%s/builds/firefox/%s/firefox-%s.zip" % (cdn, revision, archive) for cdn in _CDNS]
 
 def supported_rejection(version):
     """Returns why a playwright-core version has no headless shell to download, or None."""

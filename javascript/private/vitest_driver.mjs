@@ -570,7 +570,7 @@ if (covered) {
 process.chdir(testRoot);
 process.env.CI ??= "true";
 function setUpBrowser() {
-	if (!process.env.DX_PLAYWRIGHT_MARKER) {
+	if (!process.env.DX_PLAYWRIGHT_MARKERS) {
 		return;
 	}
 	const load = createRequire(import.meta.url);

@@ -1,6 +1,13 @@
 {
   "cells": {
     "linux_arm64": {
+      "firefox": {
+        "sha256": "095b22a1cb6acb6cc225f0245376b60c6a172969e88717e37b6dd82c96f6d703",
+        "urls": [
+          "https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1589/firefox-ubuntu-22.04-arm64.zip",
+          "https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/firefox/1589/firefox-ubuntu-22.04-arm64.zip"
+        ]
+      },
       "sha256": "92677b97e77ff53aea4b4711b03521179adb880d199b90ba0b838e17273ec5e9",
       "type": "zip",
       "urls": [
@@ -8,6 +15,13 @@
       ]
     },
     "linux_x86_64": {
+      "firefox": {
+        "sha256": "fd5910fd9118e0f13345ab0e8a068086d1e3855dac45b19d10d29d6d221e4959",
+        "urls": [
+          "https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1589/firefox-ubuntu-22.04.zip",
+          "https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/firefox/1589/firefox-ubuntu-22.04.zip"
+        ]
+      },
       "sha256": "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430",
       "type": "zip",
       "urls": [
@@ -22,6 +36,13 @@
       ]
     },
     "windows_x86_64": {
+      "firefox": {
+        "sha256": "2afcddb9c7b9a62f3c90a89c8ec6825295ea2c3fe0f62ccb53a8bde180fe2771",
+        "urls": [
+          "https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1589/firefox-win64.zip",
+          "https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/firefox/1589/firefox-win64.zip"
+        ]
+      },
       "sha256": "2a8b03eba5c794105abffad9547d80c92264b30057a6191925bfe45e582234f3",
       "type": "zip",
       "urls": [
@@ -29,6 +50,7 @@
       ]
     }
   },
+  "firefox_revision": "1589",
   "playwright": "1.66.1",
   "revision": "1260",
   "typescript": {

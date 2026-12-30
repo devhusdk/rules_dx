@@ -1,4 +1,4 @@
-"""The repository rule that downloads the pinned Chromium headless shell for typescript_playwright_test, pinned in typescript/pins.json."""
+"""The repository rule that downloads one Playwright browser and, on Linux, the libraries it loads."""
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pinned")
@@ -6,8 +6,10 @@ load("//javascript/private:browser.bzl", "CLOSURE_DIR")
 
 visibility(["//..."])
 
-def _chromium_impl(rctx):
-    browser = "browsers/chromium_headless_shell-" + rctx.attr.revision
+def _browser_impl(rctx):
+    if rctx.attr.missing:
+        fail(rctx.attr.missing)
+    browser = "browsers/" + rctx.attr.folder
     fetch_pinned(
         rctx,
         urls = rctx.attr.urls,
@@ -40,12 +42,13 @@ def _chromium_impl(rctx):
     ]))
     return rctx.repo_metadata(reproducible = True)
 
-chromium_repo = repository_rule(
-    implementation = _chromium_impl,
+browser_repo = repository_rule(
+    implementation = _browser_impl,
     attrs = {
-        "packages": attr.string(mandatory = True, doc = "JSON list of the .deb packages the browser loads libraries from."),
-        "revision": attr.string(mandatory = True),
-        "sha256": attr.string(mandatory = True),
-        "urls": attr.string_list(mandatory = True),
+        "folder": attr.string(doc = "The directory Playwright looks for this browser in."),
+        "missing": attr.string(doc = "Why there is nothing to download; the fetch fails with it."),
+        "packages": attr.string(doc = "JSON list of the .deb packages the browser loads libraries from."),
+        "sha256": attr.string(),
+        "urls": attr.string_list(),
     },
 )

@@ -26,6 +26,20 @@ perl_library(
     tags = ["manual"],
 )
 
+perl_library(
+    name = "typecheck_dirty",
+    testonly = True,
+    srcs = ["lib/TypecheckDirty.pm"],
+    tags = ["manual"],
+)
+
+perl_library(
+    name = "typecheck_warned",
+    testonly = True,
+    srcs = ["lib/TypecheckWarned.pm"],
+    tags = ["manual"],
+)
+
 upstream_perl_library(
     name = "upstream_lint_dirty",
     srcs = ["lib/LintDirty.pm"],
@@ -133,7 +147,7 @@ dx_conformance_suite(
                 "perl",
                 "text",
             ],
-            "typecheck": [],
+            "typecheck": ["perl"],
         },
     )
     for owner in [

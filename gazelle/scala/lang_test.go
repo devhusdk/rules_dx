@@ -72,6 +72,16 @@ func TestGenerateMixedPackagesFail(t *testing.T) {
 	fixture.WantRefusal(t, got, "scala: pkg/demo: mixed packages alpha, beta in one directory;")
 }
 
+func TestGenerateTakesFilesOfTheDefaultPackageWithPackagedOnes(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/A.scala": "package alpha\n\nclass A\n",
+		"pkg/demo/B.scala": "class B\n",
+	}, []string{"A.scala", "B.scala"})
+	if len(result.Gen) != 1 || strings.Join(result.Gen[0].AttrStrings("srcs"), ",") != "A.scala,B.scala" {
+		t.Errorf("generated %v, want one library of both files", result.Gen)
+	}
+}
+
 func TestGenerateMainFollowsSources(t *testing.T) {
 	fixture.RerunAt(t, NewLanguage, "src/main/scala/pkg/demo", "",
 		fixture.Step{Write: map[string]string{"Main.scala": "package demo\n\nobject Main {\n  def main(args: Array[String]): Unit = {}\n}\n"}, Want: map[string]string{"demo.srcs": `["Main.scala"]`, "Main": BinaryKind, "Main.main_class": `"demo.Main"`, "Main.runtime_deps": `[":demo"]`, "Main.srcs": ""}},

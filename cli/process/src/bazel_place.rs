@@ -28,6 +28,28 @@ pub fn first_error(stderr: &str, cwd: &Path) -> Option<Location> {
     None
 }
 
+#[inline]
+#[must_use]
+pub fn error_around(stderr: &str, line: usize, cwd: &Path) -> Option<Location> {
+    let lines = stderr.lines().collect::<Vec<_>>();
+    let (before, after) = lines.split_at_checked(line.checked_add(1)?)?;
+    let start = before.iter().rposition(|text| starts_entry(text))?;
+    let end = after
+        .iter()
+        .position(|text| starts_entry(text))
+        .unwrap_or(after.len());
+    let entry = [before.get(start..)?, after.get(..end)?].concat();
+    first_error(&entry.join("\n"), cwd)
+}
+
+fn starts_entry(line: &str) -> bool {
+    let line = strip_ansi(line);
+    let line = line.trim_start_matches('\r');
+    [ERROR, "WARNING: ", "INFO: ", "DEBUG: "]
+        .iter()
+        .any(|tag| line.starts_with(tag))
+}
+
 fn file_and_line(problem: &str) -> Option<(&str, usize, &str)> {
     let (at, message) = problem.split_once(": ")?;
     let (before, column) = at.rsplit_once(':')?;

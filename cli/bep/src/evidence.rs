@@ -20,6 +20,7 @@ const KEEP_BYTES: usize = 256 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadError {
     pub command_line: bool,
+    pub location: Option<SourcePlace>,
     pub message: String,
 }
 
@@ -98,12 +99,14 @@ pub fn collect_failure_evidence<R: BufRead>(
                 if !failed {
                     return false;
                 }
+                let location = aborted.failure_detail.as_ref().and_then(place);
                 aborted_details.extend(aborted.failure_detail);
                 let is_target =
                     matches!(id, Some(Id::TargetConfigured(_) | Id::TargetCompleted(_)));
                 if !is_target && !aborted.description.is_empty() {
                     evidence.load_errors.push(LoadError {
                         command_line: matches!(id, Some(Id::Pattern(_))),
+                        location,
                         message: aborted.description,
                     });
                 }
@@ -293,7 +296,7 @@ mod tests {
             concat!(
                 r#"{"id":{"pattern":{"pattern":["//a:x"]}},"aborted":{"reason":"LOADING_FAILURE","description":"first"}}"#,
                 "\n",
-                r#"{"id":{"unconfiguredLabel":{"label":"//a:y"}},"aborted":{"reason":"LOADING_FAILURE","description":"second"}}"#,
+                r#"{"id":{"unconfiguredLabel":{"label":"//a:y"}},"aborted":{"reason":"LOADING_FAILURE","description":"second","failureDetail":{"location":{"file":"/w/a/BUILD","line":3}}}}"#,
                 "\n",
                 r#"{"id":{"targetConfigured":{"label":"//a:z"}},"aborted":{"reason":"ANALYSIS_FAILURE","description":"other kind"}}"#,
                 "\n",
@@ -305,10 +308,16 @@ mod tests {
         );
         assert_eq!(
             evidence.load_errors,
-            [(true, "first"), (false, "second")].map(|(command_line, message)| LoadError {
-                command_line,
-                message: message.to_owned(),
-            })
+            [(true, None, "first"), (false, Some(3), "second")].map(
+                |(command_line, line, message)| LoadError {
+                    command_line,
+                    location: line.map(|line| SourcePlace {
+                        file: "/w/a/BUILD".to_owned(),
+                        line,
+                    }),
+                    message: message.to_owned(),
+                }
+            )
         );
     }
 

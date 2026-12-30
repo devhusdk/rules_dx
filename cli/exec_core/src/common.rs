@@ -2,7 +2,7 @@
 #[path = "common_tests.rs"]
 mod tests;
 use crate::bazel_hint;
-use crate::failure::{code_step, plain_step, report_next};
+use crate::failure::{plain_step, report_next};
 use crate::guidance;
 use core::cell::{Cell, RefCell};
 use core::fmt;
@@ -982,18 +982,15 @@ pub fn bazel_exit_event(
     status: i32,
     phase: &'static str,
 ) -> Result<serde_json::Value, dx_output::OutputError> {
-    let location = match code {
-        ErrorCode::ApplicationFailed | ErrorCode::TestsFailed => None,
-        _ => stderr_tail::last_bazel_error(),
-    };
-    let next = code_step(code);
-    let message = match code {
-        ErrorCode::NoToolchain => bazel_hint::name_toolchain(
-            message,
-            &stderr_tail::last_bazel_stderr(),
-            &stderr_tail::last_bazel_evidence(),
-        ),
-        _ => message.to_owned(),
+    let hint = bazel_hint::recorded_as(code);
+    let next = hint
+        .as_ref()
+        .map_or_else(|| code.next(), |hint| hint.next.as_str());
+    let message = bazel_hint::name_toolchain(message, hint.as_ref());
+    let location = match (code, &hint) {
+        (ErrorCode::ApplicationFailed | ErrorCode::TestsFailed, _) => None,
+        (_, Some(hint)) => hint.location.clone(),
+        (_, None) => stderr_tail::last_bazel_error(),
     };
     dx_output::failure_event(
         code,
@@ -1004,7 +1001,7 @@ pub fn bazel_exit_event(
             status: Some(status),
             excerpt: None,
             location: location.as_ref(),
-            next: Some(&next),
+            next: Some(plain_step(next)),
         },
     )
 }

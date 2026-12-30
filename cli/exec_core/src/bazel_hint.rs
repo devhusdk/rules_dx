@@ -1,40 +1,81 @@
-use dx_bep::{FailureEvidence, LoadError};
+use dx_bep::{FailureEvidence, LoadError, SourcePlace};
 use dx_error::code::ErrorCode;
-use dx_error::docs_url;
+use dx_error::{Location, docs_url};
 use dx_module_bazel::RULES_DX;
 use dx_plan::resolve::no_targets;
-use dx_process::bazel_place::toplevel_call;
+use dx_process::bazel_place::{error_around, first_error, place, toplevel_call};
 use dx_process_core::bazel_errors;
 use dx_tool_sys::text::strip_ansi;
 use dx_worktree::bazelisk::release_pin;
 use std::path::Path;
 
+const NO_TOOLCHAIN: &str = "No matching toolchains found for target platform ";
 const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hint {
     pub code: ErrorCode,
+    pub location: Option<Location>,
     pub next: String,
+    pub unmatched: Option<String>,
 }
 
-#[inline]
-#[must_use]
-pub fn classify(stderr: &str, evidence: &FailureEvidence) -> Option<Hint> {
+impl Hint {
+    const fn new(code: ErrorCode, location: Option<Location>, next: String) -> Self {
+        Self {
+            code,
+            location,
+            next,
+            unmatched: None,
+        }
+    }
+}
+
+struct Printed<'run> {
+    stderr: &'run str,
+    workspace: &'run Path,
+}
+
+impl Printed<'_> {
+    fn place_of(&self, sign: impl Fn(&str) -> bool) -> Option<Location> {
+        let line = self.stderr.lines().position(sign)?;
+        error_around(self.stderr, line, self.workspace)
+    }
+
+    fn load_error(&self, error: &LoadError, same: impl Fn(&str) -> bool) -> Option<Location> {
+        match error.location.as_ref() {
+            Some(at) => Some(self.source(at)),
+            None => self.place_of(same),
+        }
+    }
+
+    fn source(&self, at: &SourcePlace) -> Location {
+        let line = usize::try_from(at.line).unwrap_or_default();
+        place(&at.file, line, self.workspace)
+    }
+}
+
+fn has_any(line: &str, signs: &[&str]) -> bool {
+    signs.iter().any(|sign| line.contains(sign))
+}
+
+fn classify(stderr: &str, evidence: &FailureEvidence, workspace: &Path) -> Option<Hint> {
+    let printed = &Printed { stderr, workspace };
     let errors = load_errors(stderr, evidence);
     let built = format!("{}{stderr}", evidence.action_output);
-    shm_full(stderr)
-        .or_else(|| path_too_long(stderr))
-        .or_else(|| bazel_not_downloaded(stderr))
-        .or_else(|| untrusted_certificate(stderr))
-        .or_else(|| module_not_found(stderr))
-        .or_else(|| starlark_fail(stderr))
-        .or_else(|| lockfile_drift(stderr))
-        .or_else(|| no_toolchain(stderr, evidence))
-        .or_else(|| unknown_label(&errors))
-        .or_else(|| stale_generated(&errors, &built))
+    shm_full(printed)
+        .or_else(|| path_too_long(printed))
+        .or_else(|| bazel_not_downloaded(printed))
+        .or_else(|| untrusted_certificate(printed))
+        .or_else(|| module_not_found(printed))
+        .or_else(|| failed_call(printed))
+        .or_else(|| lockfile_drift(printed))
+        .or_else(|| no_toolchain(printed, evidence))
+        .or_else(|| unknown_label(printed, &errors))
+        .or_else(|| stale_generated(printed, &errors, &built))
         .or_else(|| swift_strict(&built))
         .or_else(|| warnings_as_errors(&built))
-        .or_else(|| fetch_failed(stderr))
+        .or_else(|| fetch_failed(printed))
 }
 
 #[inline]
@@ -48,9 +89,13 @@ pub fn recorded() -> Option<Hint> {
     )
 }
 
+pub(crate) fn recorded_as(code: ErrorCode) -> Option<Hint> {
+    recorded().filter(|hint| hint.code == code)
+}
+
 fn explain(stderr: &str, evidence: &FailureEvidence, workspace: &Path) -> Option<Hint> {
     no_package(stderr, workspace)
-        .or_else(|| classify(stderr, evidence))
+        .or_else(|| classify(stderr, evidence, workspace))
         .or_else(|| other_bazel(stderr, workspace))
 }
 
@@ -62,12 +107,13 @@ fn other_bazel(stderr: &str, workspace: &Path) -> Option<Hint> {
         .find_map(|line| line.split_once(SERVER)?.1.split_once(')'))?
         .0;
     let pin = release_pin(workspace)?;
-    (!pin.accepts(ran)).then(|| Hint {
-        code: ErrorCode::BazelFailed,
-        next: format!(
+    (!pin.accepts(ran)).then(|| Hint::new(
+        ErrorCode::BazelFailed,
+        first_error(stderr, workspace),
+        format!(
             "next: Bazel {ran} ran, but the workspace pins Bazel {pin}; put Bazelisk on PATH as `bazel`, then run the command again."
         ),
-    })
+    ))
 }
 
 fn load_errors(stderr: &str, evidence: &FailureEvidence) -> Vec<LoadError> {
@@ -81,18 +127,20 @@ fn printed_error(line: &str) -> LoadError {
     let asked = bazel_errors::asked_missing_target(line);
     LoadError {
         command_line: asked.is_some(),
+        location: None,
         message: asked.unwrap_or(line).to_owned(),
     }
 }
 
 fn no_package(stderr: &str, workspace: &Path) -> Option<Hint> {
     let error = no_targets(stderr, workspace)?;
-    Some(Hint {
-        code: ErrorCode::InvalidScope,
-        next: format!(
+    Some(Hint::new(
+        ErrorCode::InvalidScope,
+        None,
+        format!(
             "next: name a folder that holds a Bazel package, then run the command again: {error}"
         ),
-    })
+    ))
 }
 
 #[inline]
@@ -103,9 +151,7 @@ pub fn refine(generic: ErrorCode) -> ErrorCode {
 
 pub(crate) fn starlark_fail(stderr: &str) -> Option<Hint> {
     let lines = stderr.lines().collect::<Vec<_>>();
-    let call = lines.windows(2).position(
-        |pair| matches!(pair, [call, error] if calls_fail(call) && error.starts_with("Error: ")),
-    )?;
+    let call = fail_line(&lines)?;
     let next = lines
         .get(..call)
         .and_then(failing_place)
@@ -117,9 +163,21 @@ pub(crate) fn starlark_fail(stderr: &str) -> Option<Hint> {
                 )
             },
         );
+    Some(Hint::new(ErrorCode::StarlarkFail, None, next))
+}
+
+fn fail_line(lines: &[&str]) -> Option<usize> {
+    lines.windows(2).position(
+        |pair| matches!(pair, [call, error] if calls_fail(call) && error.starts_with("Error: ")),
+    )
+}
+
+fn failed_call(printed: &Printed<'_>) -> Option<Hint> {
+    let line = fail_line(&printed.stderr.lines().collect::<Vec<_>>())?;
+    let hint = starlark_fail(printed.stderr)?;
     Some(Hint {
-        code: ErrorCode::StarlarkFail,
-        next,
+        location: error_around(printed.stderr, line, printed.workspace),
+        ..hint
     })
 }
 
@@ -160,20 +218,27 @@ fn toplevel_place(line: &str) -> Option<String> {
     Some(format!("{file}:{}", at.replace(", column ", ":")))
 }
 
-fn lockfile_drift(stderr: &str) -> Option<Hint> {
+fn lockfile_drift(printed: &Printed<'_>) -> Option<Hint> {
+    let stderr = printed.stderr;
     let drifted = stderr.contains("lockfile_mode=error")
         || stderr.contains("no longer up-to-date")
         || (stderr.contains("lockfile") && stderr.contains("out of date"));
-    drifted.then(|| Hint {
-        code: ErrorCode::LockfileDrift,
-        next: "next: MODULE.bazel.lock is out of date; run `dx update --apply` (or `bazel mod deps --lockfile_mode=update`) and run the command again.".to_owned(),
-    })
+    let at = |line: &str| {
+        has_any(
+            line,
+            &["lockfile_mode=error", "no longer up-to-date", "lockfile"],
+        )
+    };
+    drifted.then(|| Hint::new(
+        ErrorCode::LockfileDrift,
+        printed.place_of(at),
+        "next: MODULE.bazel.lock is out of date; run `dx update --apply` (or `bazel mod deps --lockfile_mode=update`) and run the command again.".to_owned(),
+    ))
 }
 
-fn module_not_found(stderr: &str) -> Option<Hint> {
-    let line = stderr
-        .lines()
-        .find(|line| line.contains("not found in registries"))?;
+fn module_not_found(printed: &Printed<'_>) -> Option<Hint> {
+    let sign = |line: &str| line.contains("not found in registries");
+    let line = printed.stderr.lines().find(|line| sign(line))?;
     let before = line.split(": module ").nth(1)?.split(" not found").next()?;
     let (name, version) = before.split_once('@').unwrap_or((before, ""));
     let module = if version.is_empty() {
@@ -188,97 +253,125 @@ fn module_not_found(stderr: &str) -> Option<Hint> {
     } else {
         String::new()
     };
-    Some(Hint {
-        code: ErrorCode::ModuleNotFound,
-        next: format!(
+    Some(Hint::new(
+        ErrorCode::ModuleNotFound,
+        printed.place_of(sign),
+        format!(
             "next: module {module} is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings{checkout}, then run the command again."
         ),
-    })
+    ))
 }
 
-fn unknown_label(errors: &[LoadError]) -> Option<Hint> {
-    let label = errors
+fn unknown_label(printed: &Printed<'_>, errors: &[LoadError]) -> Option<Hint> {
+    let (error, label) = errors
         .iter()
         .filter(|error| error.command_line)
-        .find_map(|error| bazel_errors::missing_target(&error.message))?;
-    Some(Hint {
-        code: ErrorCode::InvalidScope,
-        next: format!(
+        .find_map(|error| Some((error, bazel_errors::missing_target(&error.message)?)))?;
+    Some(Hint::new(
+        ErrorCode::InvalidScope,
+        error.location.as_ref().map(|at| printed.source(at)),
+        format!(
             "next: {label} names no target; check the label, which `bazel query <package>:all` lists, and run the command again."
         ),
-    })
+    ))
 }
 
-fn stale_generated(errors: &[LoadError], built: &str) -> Option<Hint> {
-    missing_package(errors).or_else(|| missing_dependency(errors, built))
+fn stale_generated(printed: &Printed<'_>, errors: &[LoadError], built: &str) -> Option<Hint> {
+    missing_package(printed, errors).or_else(|| missing_dependency(printed, errors, built))
 }
 
-fn missing_package(errors: &[LoadError]) -> Option<Hint> {
-    let message = errors
-        .iter()
-        .map(|error| error.message.as_str())
-        .find(|message| {
-            message.contains("no such package")
-                && (message.contains("BUILD file not found") || message.contains(".dx/"))
-        })?;
-    let package = bazel_errors::missing_package(message).unwrap_or("a generated label");
-    Some(Hint {
-        code: ErrorCode::StaleGenerated,
-        next: format!(
+fn missing_package(printed: &Printed<'_>, errors: &[LoadError]) -> Option<Hint> {
+    let error = errors.iter().find(|error| {
+        error.message.contains("no such package")
+            && (error.message.contains("BUILD file not found") || error.message.contains(".dx/"))
+    })?;
+    let named = bazel_errors::missing_package(&error.message);
+    let package = named.unwrap_or("a generated label");
+    Some(Hint::new(
+        ErrorCode::StaleGenerated,
+        printed.load_error(error, |line| {
+            named.is_some() && bazel_errors::missing_package(line) == named
+        }),
+        format!(
             "next: package {package} has no BUILD file, so generated files are missing or stale; run `dx generate --apply` and run the command again."
         ),
-    })
+    ))
 }
 
-fn missing_dependency(errors: &[LoadError], built: &str) -> Option<Hint> {
-    let line = errors
+fn missing_dependency(printed: &Printed<'_>, errors: &[LoadError], built: &str) -> Option<Hint> {
+    let undeclared = |line: &str| {
+        has_any(
+            line,
+            &["undeclared inclusion(s) in rule", "[strict] Using type"],
+        )
+    };
+    let missing = errors
         .iter()
-        .map(|error| error.message.as_str())
-        .find(|message| message.contains("no such target"))
-        .or_else(|| {
-            built.lines().find(|line| {
-                line.contains("undeclared inclusion(s) in rule")
-                    || line.contains("[strict] Using type")
-            })
-        })?;
-    let subject =
-        bazel_errors::missing_target(line).map_or_else(|| "a dependency".to_owned(), str::to_owned);
-    Some(Hint {
-        code: ErrorCode::StaleGenerated,
-        next: format!(
+        .find(|error| error.message.contains("no such target"));
+    let (named, location) = if let Some(error) = missing {
+        let named = bazel_errors::missing_target(&error.message);
+        let same = |line: &str| named.is_some() && bazel_errors::missing_target(line) == named;
+        (named, printed.load_error(error, same))
+    } else if built.lines().any(undeclared) {
+        (None, printed.place_of(undeclared))
+    } else {
+        return None;
+    };
+    let subject = named.unwrap_or("a dependency");
+    Some(Hint::new(
+        ErrorCode::StaleGenerated,
+        location,
+        format!(
             "next: {subject} is not a declared dependency, so the BUILD files are probably stale after a new import or include; run `dx generate --apply` and run the command again."
         ),
-    })
+    ))
 }
 
-pub(crate) fn name_toolchain(message: &str, stderr: &str, evidence: &FailureEvidence) -> String {
-    unmatched(stderr, evidence).map_or_else(
+pub(crate) fn name_toolchain(message: &str, hint: Option<&Hint>) -> String {
+    hint.and_then(|hint| hint.unmatched.as_deref()).map_or_else(
         || message.to_owned(),
         |subject| format!("no matching toolchain for {subject}; {message}"),
     )
 }
 
-fn unmatched(stderr: &str, evidence: &FailureEvidence) -> Option<String> {
-    missing_toolchain(stderr)
-        .or_else(|| evidence.incompatible_target.clone())
-        .or_else(|| incompatible_target(stderr))
-        .or_else(|| evidence.unmatched_toolchain.clone())
+fn unmatched(
+    printed: &Printed<'_>,
+    evidence: &FailureEvidence,
+) -> Option<(String, Option<Location>)> {
+    if let Some(toolchain) = missing_toolchain(printed.stderr) {
+        return Some((
+            toolchain,
+            printed.place_of(|line| line.contains(NO_TOOLCHAIN)),
+        ));
+    }
+    let incompatible = evidence
+        .incompatible_target
+        .clone()
+        .or_else(|| incompatible_target(printed.stderr));
+    if let Some(target) = incompatible {
+        return Some((target, None));
+    }
+    let toolchain = evidence.unmatched_toolchain.clone()?;
+    let location = evidence.location.as_ref().map(|at| printed.source(at));
+    Some((toolchain, location))
 }
 
-fn no_toolchain(stderr: &str, evidence: &FailureEvidence) -> Option<Hint> {
-    let subject = unmatched(stderr, evidence)?;
+fn no_toolchain(printed: &Printed<'_>, evidence: &FailureEvidence) -> Option<Hint> {
+    let (subject, location) = unmatched(printed, evidence)?;
     Some(Hint {
         code: ErrorCode::NoToolchain,
+        location,
         next: format!(
             "next: no matching toolchain for {subject}; run `dx status --all` to see the toolchains and platforms dx pins, then run the command again."
         ),
+        unmatched: Some(subject),
     })
 }
 
 fn missing_toolchain(stderr: &str) -> Option<String> {
     let mut lines = stderr.lines();
     let platform = lines.find_map(|line| {
-        let (_, platform) = line.split_once("No matching toolchains found for target platform ")?;
+        let (_, platform) = line.split_once(NO_TOOLCHAIN)?;
         Some(platform.trim_end().trim_end_matches(':'))
     })?;
     let toolchain = lines.next()?.split_whitespace().next()?;
@@ -295,28 +388,32 @@ fn incompatible_target(stderr: &str) -> Option<String> {
     })
 }
 
-fn shm_full(stderr: &str) -> Option<Hint> {
-    (stderr.contains("No space left on device") && stderr.contains("/dev/shm")).then(|| Hint {
-        code: ErrorCode::DiskFull,
-        next: "next: /dev/shm is full; free it or pass `-- --sandbox_base=` to use the output base instead, then run the command again.".to_owned(),
-    })
+fn shm_full(printed: &Printed<'_>) -> Option<Hint> {
+    const FULL: &str = "No space left on device";
+    let stderr = printed.stderr;
+    (stderr.contains(FULL) && stderr.contains("/dev/shm")).then(|| Hint::new(
+        ErrorCode::DiskFull,
+        printed.place_of(|line| line.contains(FULL)),
+        "next: /dev/shm is full; free it or pass `-- --sandbox_base=` to use the output base instead, then run the command again.".to_owned(),
+    ))
 }
 
-fn path_too_long(stderr: &str) -> Option<Hint> {
+fn path_too_long(printed: &Printed<'_>) -> Option<Hint> {
     const SIGNS: &[&str] = &[
         "The filename or extension is too long",
         "The file name is too long",
         "exceeds MAX_PATH",
     ];
-    SIGNS.iter().any(|sign| stderr.contains(sign)).then(|| Hint {
-        code: ErrorCode::PathTooLong,
-        next: concat!(
+    has_any(printed.stderr, SIGNS).then(|| Hint::new(
+        ErrorCode::PathTooLong,
+        printed.place_of(|line| has_any(line, SIGNS)),
+        concat!(
             "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see ",
             docs_url!("cli/commands/windows"),
             "), then run the command again."
         )
         .to_owned(),
-    })
+    ))
 }
 
 fn swift_strict(stderr: &str) -> Option<Hint> {
@@ -334,10 +431,11 @@ fn swift_strict(stderr: &str) -> Option<Hint> {
         "due to missing import of defining module",
     ];
     let stderr = strip_ansi(stderr);
-    SIGNS.iter().any(|sign| stderr.contains(sign)).then(|| Hint {
-        code: ErrorCode::WarningsAsErrors,
-        next: "next: fix the Swift errors above; to accept one warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target; then run the command again.".to_owned(),
-    })
+    has_any(&stderr, SIGNS).then(|| Hint::new(
+        ErrorCode::WarningsAsErrors,
+        None,
+        "next: fix the Swift errors above; to accept one warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target; then run the command again.".to_owned(),
+    ))
 }
 
 fn warnings_as_errors(stderr: &str) -> Option<Hint> {
@@ -355,18 +453,19 @@ fn warnings_as_errors(stderr: &str) -> Option<Hint> {
     ];
     let stderr = strip_ansi(stderr);
     let check = error_prone_check(&stderr);
-    if check.is_none() && !SIGNS.iter().any(|sign| stderr.contains(sign)) {
+    if check.is_none() && !has_any(&stderr, SIGNS) {
         return None;
     }
     let one_check = check.map_or_else(String::new, |name| {
         format!(" turn off one check of a target with `javacopts = [\"-Xep:{name}:OFF\"]`; or")
     });
-    Some(Hint {
-        code: ErrorCode::WarningsAsErrors,
-        next: format!(
+    Some(Hint::new(
+        ErrorCode::WarningsAsErrors,
+        None,
+        format!(
             "next: fix the compiler warnings above; or{one_check} allow warnings for one target with `warnings_as_errors = False` in its BUILD file; then run the command again."
         ),
-    })
+    ))
 }
 
 fn error_prone_check(stderr: &str) -> Option<&str> {
@@ -384,40 +483,29 @@ fn error_prone_check(stderr: &str) -> Option<&str> {
     })
 }
 
-fn without_warnings(stderr: &str) -> String {
-    stderr
-        .lines()
-        .filter(|line| !is_warning(line))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 fn is_warning(line: &str) -> bool {
     strip_ansi(line)
         .trim_start_matches('\r')
         .starts_with("WARNING: ")
 }
 
-fn untrusted_certificate(stderr: &str) -> Option<Hint> {
+fn untrusted_certificate(printed: &Printed<'_>) -> Option<Hint> {
     const SIGNS: &[&str] = &[
         "PKIX path building failed",
         "SSLHandshakeException",
         "unable to find valid certification path",
     ];
-    let stderr = &without_warnings(stderr);
-    if !SIGNS.iter().any(|sign| stderr.contains(sign)) {
-        return None;
-    }
-    let named = failed_url(stderr, SIGNS);
-    Some(Hint {
-        code: ErrorCode::FetchFailed,
-        next: format!(
+    let (named, location) = failed_download(printed, SIGNS)?;
+    Some(Hint::new(
+        ErrorCode::FetchFailed,
+        location,
+        format!(
             "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as {PROXY_DOCS} shows, then run the command again."
         ),
-    })
+    ))
 }
 
-fn fetch_failed(stderr: &str) -> Option<Hint> {
+fn fetch_failed(printed: &Printed<'_>) -> Option<Hint> {
     const SIGNS: &[&str] = &[
         "UnknownHostException",
         "Unable to tunnel through proxy",
@@ -428,36 +516,40 @@ fn fetch_failed(stderr: &str) -> Option<Hint> {
         "404 Not Found",
         "GET returned 40",
     ];
-    let stderr = &without_warnings(stderr);
-    if !SIGNS.iter().any(|sign| stderr.contains(sign)) {
-        return None;
-    }
-    let named = failed_url(stderr, SIGNS);
-    Some(Hint {
-        code: ErrorCode::FetchFailed,
-        next: format!(
+    let (named, location) = failed_download(printed, SIGNS)?;
+    Some(Hint::new(
+        ErrorCode::FetchFailed,
+        location,
+        format!(
             "next: Bazel could not fetch {named}; check the network and proxy settings (HTTPS_PROXY) and the URL, or point at a populated cache with `--repository_cache`, then run the command again."
         ),
-    })
+    ))
 }
 
-fn bazel_not_downloaded(stderr: &str) -> Option<Hint> {
-    const SIGN: &str = "could not download Bazel";
-    stderr.contains(SIGN).then(|| Hint {
-        code: ErrorCode::FetchFailed,
-        next: format!(
-            "next: Bazel itself could not be downloaded from {}; check the network, the proxy settings (HTTPS_PROXY) and your company CA as {PROXY_DOCS} shows, then run the command again.",
-            failed_url(stderr, &[SIGN])
+fn bazel_not_downloaded(printed: &Printed<'_>) -> Option<Hint> {
+    let (named, location) = failed_download(printed, &["could not download Bazel"])?;
+    Some(Hint::new(
+        ErrorCode::FetchFailed,
+        location,
+        format!(
+            "next: Bazel itself could not be downloaded from {named}; check the network, the proxy settings (HTTPS_PROXY) and your company CA as {PROXY_DOCS} shows, then run the command again."
         ),
-    })
+    ))
 }
 
-fn failed_url(stderr: &str, signs: &[&str]) -> String {
-    stderr
-        .lines()
-        .filter(|line| signs.iter().any(|sign| line.contains(sign)))
-        .find_map(first_url)
-        .map_or_else(|| "a download".to_owned(), ToOwned::to_owned)
+fn failed_download(printed: &Printed<'_>, signs: &[&str]) -> Option<(String, Option<Location>)> {
+    let failed = || {
+        printed
+            .stderr
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| !is_warning(line) && has_any(line, signs))
+    };
+    let (line, named) = failed()
+        .find_map(|(at, line)| Some((at, first_url(line)?)))
+        .or_else(|| Some((failed().next()?.0, "a download")))?;
+    let location = error_around(printed.stderr, line, printed.workspace);
+    Some((named.to_owned(), location))
 }
 
 fn first_url(line: &str) -> Option<&str> {
@@ -474,7 +566,8 @@ mod tests {
     use dx_module_bazel::ModuleFile;
 
     fn printed(stderr: &str) -> Option<Hint> {
-        classify(stderr, &FailureEvidence::default())
+        let found = classify(stderr, &FailureEvidence::default(), Path::new("/w"))?;
+        Some(Hint::new(found.code, None, found.next))
     }
 
     fn code(stderr: &str) -> Option<ErrorCode> {
@@ -482,10 +575,7 @@ mod tests {
     }
 
     fn hint(code: ErrorCode, next: &str) -> Option<Hint> {
-        Some(Hint {
-            code,
-            next: next.to_owned(),
-        })
+        Some(Hint::new(code, None, next.to_owned()))
     }
 
     fn undeclared(subject: &str) -> Option<Hint> {
@@ -889,22 +979,19 @@ mod tests {
 
     #[test]
     fn the_message_of_a_missing_toolchain_names_its_type_and_the_platform() {
-        assert_eq!(
-            name_toolchain(
-                "Bazel generate failed with exit 1",
+        for (stderr, want) in [
+            (
                 "ERROR: /w/a/BUILD.bazel:1:5: While resolving toolchains for target //a:b (abc): No matching toolchains found for target platform @@rules_dx+//tools/platforms:linux_x86_64:\n  @@rules_cc+//cc:toolchain_type\nERROR: Analysis of target '//a:b' failed",
-                &FailureEvidence::default(),
+                "no matching toolchain for @@rules_cc+//cc:toolchain_type on platform @@rules_dx+//tools/platforms:linux_x86_64; Bazel generate failed with exit 1",
             ),
-            "no matching toolchain for @@rules_cc+//cc:toolchain_type on platform @@rules_dx+//tools/platforms:linux_x86_64; Bazel generate failed with exit 1"
-        );
-        assert_eq!(
-            name_toolchain(
-                "Bazel generate failed with exit 1",
-                "",
-                &FailureEvidence::default()
-            ),
-            "Bazel generate failed with exit 1"
-        );
+            ("", "Bazel generate failed with exit 1"),
+        ] {
+            let hint = classify(stderr, &FailureEvidence::default(), Path::new("/w"));
+            assert_eq!(
+                name_toolchain("Bazel generate failed with exit 1", hint.as_ref()),
+                want
+            );
+        }
     }
 
     #[test]
@@ -963,9 +1050,19 @@ mod tests {
     #[test]
     fn the_build_events_decide_over_what_bazel_printed() {
         let missing = "no such target '//a:x': target 'x' not declared in package 'a'";
-        let loading = |command_line| FailureEvidence {
+        let at = |package: &str, line| {
+            Some(Location::new(format!("{package}/BUILD")).with_line(Some(line)))
+        };
+        let source = |file: &str, line| {
+            Some(SourcePlace {
+                file: file.to_owned(),
+                line,
+            })
+        };
+        let loading = |command_line, location| FailureEvidence {
             load_errors: vec![LoadError {
                 command_line,
+                location,
                 message: missing.to_owned(),
             }],
             ..FailureEvidence::default()
@@ -974,29 +1071,171 @@ mod tests {
             action_output: "a.c:1:1: error: unused [-Werror,-Wunused]\n".to_owned(),
             ..FailureEvidence::default()
         };
-        let toolchain = FailureEvidence {
-            unmatched_toolchain: Some("//t:type".to_owned()),
+        let toolchain = |name: &str, file: &str, line| FailureEvidence {
+            location: source(file, line),
+            unmatched_toolchain: Some(name.to_owned()),
             ..FailureEvidence::default()
         };
         let incompatible = FailureEvidence {
-            incompatible_target: Some("//a:mac".to_owned()),
+            incompatible_target: Some("//c:mac".to_owned()),
             ..FailureEvidence::default()
         };
-        let printed_as_requested = format!("ERROR: {missing}");
-        for (stderr, evidence, want) in [
-            ("", &loading(true), ErrorCode::InvalidScope),
+        let none = FailureEvidence::default();
+        let no_x = "ERROR: /w/a/BUILD:3:1: While resolving toolchains for target //a:x: No matching toolchains found for target platform //p:p:\n  //t:x\n";
+        let no_y = "ERROR: /w/b/BUILD:5:1: While resolving toolchains for target //b:y: No matching toolchains found for target platform //p:p:\n  //t:y\n";
+        let fail = "ERROR: /w/a/BUILD:7:1: in r rule //a:bad: \nTraceback (most recent call last):\n\tFile \"/w/r.bzl\", line 2, column 9, in _r\n\t\tfail(\"no\")\nError: no\n";
+        let broken = "ERROR: /w/a/BUILD:3:1: in r rule //a:broken: failed\n";
+        let mac = "WARNING: Target //c:mac is incompatible and cannot be built, but was explicitly requested\n";
+        let compile = "ERROR: /w/b/BUILD:9:1: Compiling b.c failed: (Exit 1): cc failed\n";
+        let unused = "b.c:1:1: error: unused [-Werror,-Wunused]\n";
+        let dependency = format!("ERROR: /w/d/BUILD:4:1: {missing} and referenced by '//d:d'\n");
+        let fetch = "INFO: Repository x\nERROR: /w/MODULE.bazel:6:1: fetching x: Error downloading [https://example.com/x] to /x\n";
+        let no_url = "ERROR: /w/e/BUILD:2:1: GET returned 404 Not Found\n";
+        let requested = format!("ERROR: {missing}\n");
+        let x = Some("//t:x on platform //p:p");
+        let y = Some("//t:y on platform //p:p");
+        let module = || Some(Location::new("MODULE.bazel").with_line(Some(6)));
+        for (stderr, evidence, code, location, unmatched) in [
             (
-                printed_as_requested.as_str(),
-                &loading(false),
-                ErrorCode::StaleGenerated,
+                vec![],
+                loading(true, None),
+                ErrorCode::InvalidScope,
+                None,
+                None,
             ),
-            ("", &action, ErrorCode::WarningsAsErrors),
-            ("", &toolchain, ErrorCode::NoToolchain),
-            ("", &incompatible, ErrorCode::NoToolchain),
+            (
+                vec![requested.as_str()],
+                loading(false, None),
+                ErrorCode::StaleGenerated,
+                None,
+                None,
+            ),
+            (
+                vec![],
+                loading(false, source("/w/d/BUILD", 4)),
+                ErrorCode::StaleGenerated,
+                at("d", 4),
+                None,
+            ),
+            (vec![], action, ErrorCode::WarningsAsErrors, None, None),
+            (
+                vec![],
+                toolchain("//t:type", "/w/a/BUILD", 3),
+                ErrorCode::NoToolchain,
+                at("a", 3),
+                Some("//t:type"),
+            ),
+            (
+                vec![],
+                incompatible.clone(),
+                ErrorCode::NoToolchain,
+                None,
+                Some("//c:mac"),
+            ),
+            (
+                vec![no_x, no_y],
+                toolchain("//t:x", "/w/a/BUILD", 3),
+                ErrorCode::NoToolchain,
+                at("a", 3),
+                x,
+            ),
+            (
+                vec![no_y, no_x],
+                toolchain("//t:x", "/w/a/BUILD", 3),
+                ErrorCode::NoToolchain,
+                at("b", 5),
+                y,
+            ),
+            (
+                vec![fail, no_y],
+                toolchain("//t:y", "/w/b/BUILD", 5),
+                ErrorCode::StarlarkFail,
+                at("a", 7),
+                None,
+            ),
+            (
+                vec![no_y, fail],
+                toolchain("//t:y", "/w/b/BUILD", 5),
+                ErrorCode::StarlarkFail,
+                at("a", 7),
+                None,
+            ),
+            (
+                vec![fail, mac],
+                incompatible.clone(),
+                ErrorCode::StarlarkFail,
+                at("a", 7),
+                None,
+            ),
+            (
+                vec![mac, fail],
+                incompatible,
+                ErrorCode::StarlarkFail,
+                at("a", 7),
+                None,
+            ),
+            (
+                vec![mac, broken, compile],
+                none.clone(),
+                ErrorCode::NoToolchain,
+                None,
+                Some("//c:mac"),
+            ),
+            (
+                vec![compile, broken, mac],
+                none.clone(),
+                ErrorCode::NoToolchain,
+                None,
+                Some("//c:mac"),
+            ),
+            (
+                vec![broken, compile, unused],
+                none.clone(),
+                ErrorCode::WarningsAsErrors,
+                None,
+                None,
+            ),
+            (
+                vec![compile, unused, broken],
+                none.clone(),
+                ErrorCode::WarningsAsErrors,
+                None,
+                None,
+            ),
+            (
+                vec![broken, dependency.as_str()],
+                loading(false, None),
+                ErrorCode::StaleGenerated,
+                at("d", 4),
+                None,
+            ),
+            (
+                vec![dependency.as_str(), broken],
+                loading(false, None),
+                ErrorCode::StaleGenerated,
+                at("d", 4),
+                None,
+            ),
+            (
+                vec![broken, fetch, no_url],
+                none.clone(),
+                ErrorCode::FetchFailed,
+                module(),
+                None,
+            ),
+            (
+                vec![no_url, fetch, broken],
+                none,
+                ErrorCode::FetchFailed,
+                module(),
+                None,
+            ),
         ] {
+            let stderr = stderr.concat();
+            let found = classify(&stderr, &evidence, Path::new("/w")).expect(&stderr);
             assert_eq!(
-                classify(stderr, evidence).map(|hint| hint.code),
-                Some(want),
+                (found.code, found.location, found.unmatched.as_deref()),
+                (code, location, unmatched),
                 "{stderr} {evidence:?}"
             );
         }

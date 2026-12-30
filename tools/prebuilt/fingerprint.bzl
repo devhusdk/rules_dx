@@ -11,6 +11,13 @@ _ActionsInfo = provider(
 
 _DISCOVERING = ["CppCompile"]
 
+_D_TOOLCHAIN = Label("//d:toolchain_type")
+
+_LAUNCHERS = [
+    Label("//cli/launcher:exec_launcher"),
+    Label("//cli/launcher:exec_launcher_upstream"),
+]
+
 _DECLARING_ATTRS = ["additional_compiler_inputs", "hdrs", "srcs", "textual_hdrs"]
 
 def _declared(target, ctx):
@@ -22,14 +29,14 @@ def _declared(target, ctx):
     )
 
 def _actions_aspect_impl(target, ctx):
-    transitive = []
-    links = []
+    deps = [ctx.rule.toolchains[_D_TOOLCHAIN]] if _D_TOOLCHAIN in ctx.rule.toolchains else []
     for name in dir(ctx.rule.attr):
         value = getattr(ctx.rule.attr, name)
-        for dep in value if type(value) == "list" else value.keys() if type(value) == "dict" else [value]:
-            if type(dep) == "Target" and _ActionsInfo in dep:
-                transitive.append(dep[_ActionsInfo].actions)
-                links.append(dep[_ActionsInfo].links)
+        candidates = value if type(value) == "list" else value.keys() if type(value) == "dict" else [value]
+        deps.extend([dep for dep in candidates if type(dep) == "Target"])
+    infos = [dep[_ActionsInfo] for dep in deps if _ActionsInfo in dep]
+    transitive = [info.actions for info in infos]
+    links = [info.links for info in infos]
     shell_env = json.encode(ctx.configuration.default_shell_env)
     declared = _declared(target, ctx)
     own = [struct(action = action, shell_env = shell_env, declared = declared) for action in target.actions]
@@ -47,11 +54,7 @@ def _actions_aspect_impl(target, ctx):
 _actions_aspect = aspect(
     implementation = _actions_aspect_impl,
     attr_aspects = ["*"],
-    toolchains_aspects = [
-        "@bazel_tools//tools/cpp:toolchain_type",
-        "@rules_rust//rust:toolchain_type",
-        "@rules_haskell//haskell:toolchain",
-    ],
+    toolchains_aspects = [str(_D_TOOLCHAIN)],
 )
 
 _optimized = transition(
@@ -120,7 +123,7 @@ def _producing(actions, shipped):
             kept[action] = True
             inputs[action] = _inputs(entries[action])
             for read in inputs[action]:
-                if read not in seen:
+                if read not in seen and read.owner not in _LAUNCHERS:
                     seen[read] = True
                     following.append(read)
         frontier = following
@@ -172,7 +175,7 @@ def _impl(ctx):
 
 fingerprint = rule(
     implementation = _impl,
-    doc = "Writes <asset>.fingerprint, one SHA-256 over every action that leads to the file asset of target and the content of every file they read.",
+    doc = "Writes <asset>.fingerprint, one SHA-256 over every action that leads to the file asset of target and the content of every file they read, except the launcher that starts a tool from its descriptor.",
     attrs = {
         "asset": attr.string(mandatory = True, doc = "Name of the file of target to fingerprint."),
         "target": attr.label(mandatory = True, aspects = [_actions_aspect], doc = "Build to fingerprint."),

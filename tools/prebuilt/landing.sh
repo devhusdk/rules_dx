@@ -3,6 +3,7 @@ set -euo pipefail
 branch="${BRANCH:?}"
 commit="${COMMIT:?}"
 merged="${1:?usage: landing.sh <new dir>}"
+git fetch --quiet origin "$commit"
 git worktree add --quiet --detach "$merged" "$commit"
 cd "$merged"
 archive_inputs() {

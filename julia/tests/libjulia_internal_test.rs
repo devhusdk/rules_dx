@@ -168,10 +168,7 @@ mod tests {
         let tree = scratch.path().join("julia");
         let copy = |from: &Path, to: &Path| {
             fs::create_dir_all(to.parent().expect("parent")).expect("mkdir");
-            fs::copy(from, to).map_or_else(
-                |error| panic!("copy {}: {error}", from.display()),
-                |_bytes| (),
-            );
+            dx_testing::copy_executable(from, to);
         };
         for listed in fs::read_dir(root.join("bin")).expect("read bin") {
             let entry = listed.expect("bin entry");

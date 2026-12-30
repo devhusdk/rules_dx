@@ -36,14 +36,16 @@ SHARD_SPECS = {
 
 _REACHED_ONLY = "it does not check a library on its own; nothing to do if a zig_binary or zig_test uses these files, otherwise add a zig_test that uses them"
 
-_BUILD_SCRIPT = "nothing to do; `zig build` compiles this file and dx does not run it"
+_BUILD_SCRIPT = "only `zig build` compiles a build.zig; nothing to do"
 
-_library_hook = compile_check_hook("zig", unchecked = _REACHED_ONLY, included = "extra_srcs")
-_build_script_hook = compile_check_hook("zig", unchecked = _BUILD_SCRIPT, included = "extra_srcs")
+_zig_compile_hook = compile_check_hook("zig", unchecked = _REACHED_ONLY, included = "extra_srcs")
+
+_zig_build_script_hook = compile_check_hook("zig", unchecked = _BUILD_SCRIPT, included = "extra_srcs")
 
 def _zig_hook(target, ctx, resolved, capability, what, shared):
-    is_build_script = [f.basename for f in ctx.rule.files.srcs] == ["build.zig"]
-    return (_build_script_hook if is_build_script else _library_hook)(target, ctx, resolved, capability, what, shared)
+    names = [f.basename for f in getattr(ctx.rule.files, "srcs", [])]
+    hook = _zig_build_script_hook if names == ["build.zig"] else _zig_compile_hook
+    return hook(target, ctx, resolved, capability, what, shared)
 
 def _zig_ast_check_hook(_target, _ctx, _resolved, _capability, _what, _shared):
     return real_context()

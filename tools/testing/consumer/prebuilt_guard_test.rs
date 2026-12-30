@@ -110,6 +110,8 @@ rb_bundle_install(
 )
 "#;
 
+const COMMAND_TOOLS: &[&str] = &["gazelle", "gopackagesdriver"];
+
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
 
 const RELEASED_TOOLS: &[&str] = &["dx", "gazelle", "launcher", "runtime"];
@@ -683,7 +685,7 @@ pub fn commands_analyse_without_cc(var: &str) {
         "an extension does not declare what it exports: {}",
         resolved.combined()
     );
-    let case = consumer("without_cc", &["gazelle", "gopackagesdriver"]);
+    let case = consumer("without_cc", COMMAND_TOOLS);
     let external = external_dir(&case);
     let commands = command_roots("@rules_dx", &guard.commands);
     let patterns: Vec<&str> = commands.iter().map(String::as_str).collect();

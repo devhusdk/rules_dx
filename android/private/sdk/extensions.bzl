@@ -2,7 +2,6 @@
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 load("//cli/prebuilt:hub.bzl", "asset_pin", "read_prebuilt")
-load("//core:cells.bzl", "unsupported")
 load("//core:license.bzl", "accepted_ids")
 load("//core:repo.bzl", "hub_repo")
 load(":app_sdk.bzl", "app_sdk_substitutions")
@@ -116,8 +115,7 @@ def _android_impl(module_ctx):
             _declare(android_ndk_repo, ndk_repository_name(host), NDK_ARTIFACTS[host], "ndk", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[host], host = host, prebuilt = NDK_PREBUILT[host], **llvm)
         for host in sorted({own_host(cell): True for cell in repos["build_tools"].keys()}.keys()):
             archive_host = SDK_HOSTS[host]
-            borrowed = dict(incompatible = unsupported("android"), replaced_tools = BORROWED_TOOLS) if host in BORROWED_HOSTS else {}
-            _declare(android_build_tools_repo, build_tools_repository_name(host), BUILD_TOOLS_ARTIFACTS[archive_host], "build-tools", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[archive_host], host = host, replacements = replacements.get(host, ""), **borrowed)
+            _declare(android_build_tools_repo, build_tools_repository_name(host), BUILD_TOOLS_ARTIFACTS[archive_host], "build-tools", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[archive_host], host = host, replacements = replacements.get(host, ""))
         for level in [] if request.use_android_home else sorted(repos["platform"].keys()):
             _declare(android_platform_repo, repos["platform"][level], PLATFORM_ARTIFACTS[level], "platform", mirror, license_error)
         for host in sorted({SDK_HOSTS[cell]: True for cell in repos.get("platform_tools", {}).keys()}.keys()):

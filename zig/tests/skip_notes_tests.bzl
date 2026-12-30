@@ -17,7 +17,7 @@ def zig_skip_notes_tests(name, **kwargs):
     )
     _notes_test(
         name = name + "_build_script",
-        notes = ["zig on zig/tests/fixtures/build_runner/build.zig: skipped, nothing to do; `zig build` compiles this file and dx does not run it\n"],
+        notes = ["zig on zig/tests/fixtures/build_runner/build.zig: skipped, only `zig build` compiles a build.zig; nothing to do\n"],
         target_under_test = "//zig/tests/fixtures/build_runner:build_script",
         **kwargs,
     )

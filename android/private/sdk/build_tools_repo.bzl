@@ -1,5 +1,6 @@
 """Repository rule that fetches one pinned Android build-tools archive."""
 
+load("//core:cells.bzl", "unsupported")
 load(":archive.bzl", "ARCHIVE_ATTRS", "acquire_archive")
 load(":replace.bzl", "REPLACEMENT_ATTRS", "replace_files")
 load(":tool_filegroup.bzl", "tool_filegroup")
@@ -13,12 +14,12 @@ _BUILD_TOOLS_LIBS = {
     "windows_x86_64": [],
 }
 
-def _build_tools_build(anchor, host, suffix, replaced, incompatible):
-    """Returns the BUILD file exposing one host's acquired build-tools archive."""
+def _build_tools_build(anchor, host, suffix, replaced):
+    """Returns the BUILD file exposing one host's acquired build-tools archive; in an archive with replaced tools, only those run on the host."""
     lines = []
     for name in ["zipalign", "aapt", "dexdump"]:
-        if incompatible and name not in replaced:
-            lines.extend(["filegroup(", '    name = "%s",' % name, "    target_compatible_with = %s," % incompatible, '    visibility = ["//visibility:public"],', ")", ""])
+        if replaced and name not in replaced:
+            lines.extend(["filegroup(", '    name = "%s",' % name, "    target_compatible_with = %s," % unsupported("android"), '    visibility = ["//visibility:public"],', ")", ""])
         else:
             lines.extend(tool_filegroup(name, name + suffix, _BUILD_TOOLS_LIBS[host]))
     lines.extend(tool_filegroup("apksigner_jar", "lib/apksigner.jar", []))
@@ -26,7 +27,7 @@ def _build_tools_build(anchor, host, suffix, replaced, incompatible):
     return "\n".join(lines)
 
 def _android_build_tools_repo_impl(ctx):
-    acquire_archive(ctx, lambda anchor: _build_tools_build(anchor, ctx.attr.host, ctx.attr.exe_suffix, ctx.attr.replaced_tools, ctx.attr.incompatible))
+    acquire_archive(ctx, lambda anchor: _build_tools_build(anchor, ctx.attr.host, ctx.attr.exe_suffix, json.decode(ctx.attr.replacements or "{}")))
     replace_files(ctx, ctx.attr.replacements, "extracted/")
     return ctx.repo_metadata(reproducible = True)
 
@@ -38,7 +39,5 @@ android_build_tools_repo = repository_rule(
             mandatory = True,
             values = sorted(_BUILD_TOOLS_LIBS.keys()),
         ),
-        "incompatible": attr.string_list(doc = "The target_compatible_with labels of the tools that do not run on the host, empty when all run."),
-        "replaced_tools": attr.string_list(doc = "Tools that run on the host because their files are replaced."),
     },
 )

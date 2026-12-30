@@ -86,6 +86,9 @@ func TestGenerateChecksBuildScriptWithoutCompilingIt(t *testing.T) {
 	if script.Kind() != LibraryKind || script.AttrString("main") != "build.zig" {
 		t.Fatalf("build script = %s(%s, main=%s)", script.Kind(), script.Name(), script.AttrString("main"))
 	}
+	if tags := script.AttrStrings("tags"); len(tags) != 0 {
+		t.Errorf("tags = %v, want none, so every check applies", tags)
+	}
 	if specs := lang.Imports(nil, script, nil); len(specs) != 0 {
 		t.Errorf("build script is importable as %v", specs)
 	}

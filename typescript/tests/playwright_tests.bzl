@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//typescript/private/playwright:pins.bzl", "playwright_compatible_with")
+load("//javascript/private:browser.bzl", "browser_compatible_with")
 
 visibility("private")
 
@@ -48,7 +48,7 @@ _TESTS = {
 
 def playwright_compatibility_tests(name):
     """Checks that the compatibility select accepts every supported platform."""
-    _probe(name = name + "_probe", constraints = playwright_compatible_with())
+    _probe(name = name + "_probe", constraints = browser_compatible_with())
     platforms = sorted(HOST_PLATFORMS)
     if platforms != sorted(_TESTS.keys()):
         fail("compatibility tests cover %s, want %s" % (sorted(_TESTS.keys()), platforms))

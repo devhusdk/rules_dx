@@ -25,6 +25,7 @@ static TERMS: LazyLock<Value> =
 pub struct NeededLicense {
     pub id: String,
     pub language: String,
+    pub tools: bool,
 }
 
 #[must_use]
@@ -61,13 +62,14 @@ pub fn needed_licenses(
     platform: &str,
 ) -> Result<BTreeSet<NeededLicense>, PathIoError> {
     let marks = file_extensions(tree)?;
-    Ok(dx_families::licenses()
+    let on_platform: Vec<NeededLicense> = dx_families::licenses()
         .iter()
-        .filter(|entry| entry.marks.iter().any(|mark| marks.contains(mark)))
         .flat_map(|entry| {
+            let marked = entry.marks.iter().any(|mark| marks.contains(mark));
             entry
                 .licenses
                 .iter()
+                .filter(move |license| marked || license.tools)
                 .filter(|license| {
                     license
                         .platforms
@@ -77,8 +79,18 @@ pub fn needed_licenses(
                 .map(|license| NeededLicense {
                     id: license.id.clone(),
                     language: entry.language.clone(),
+                    tools: license.tools,
                 })
         })
+        .collect();
+    let by_tools: BTreeSet<String> = on_platform
+        .iter()
+        .filter(|needed| needed.tools)
+        .map(|needed| needed.id.clone())
+        .collect();
+    Ok(on_platform
+        .into_iter()
+        .filter(|needed| needed.tools || !by_tools.contains(&needed.id))
         .collect())
 }
 
@@ -339,6 +351,7 @@ mod tests {
             needed.contains(&NeededLicense {
                 id: "visual-studio-build-tools".to_owned(),
                 language: "cc".to_owned(),
+                tools: true,
             }),
             "{needed:?}"
         );
@@ -348,6 +361,26 @@ mod tests {
                 .is_empty()
         );
         assert!(known_license_ids().contains("visual-studio-build-tools"));
+    }
+
+    #[test]
+    fn check_tool_licenses_need_no_source_file() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-tool-licenses-");
+        fs::write(scratch.path().join("main.py"), "print(1)\n").expect("write");
+        let tree = SourceTree::changing(scratch.path());
+        for platform in ["windows_arm64", "windows_x86_64"] {
+            assert_eq!(
+                needed_licenses(&tree, platform).expect("scan"),
+                BTreeSet::from([NeededLicense {
+                    id: "visual-studio-build-tools".to_owned(),
+                    language: "cc".to_owned(),
+                    tools: true,
+                }])
+            );
+        }
+        for platform in ["linux_arm64", "linux_x86_64", "macos_arm64"] {
+            assert!(needed_licenses(&tree, platform).expect("scan").is_empty());
+        }
     }
 
     #[test]

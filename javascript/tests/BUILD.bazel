@@ -10,6 +10,7 @@ load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javasc
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
+load(":deno_lock_tests.bzl", "deno_lock_tests")
 load(":dev_hub_tests.bzl", "dev_hub_tests")
 load(":launcher_tests.bzl", "native_js_binary", "source_launcher_toolchains", "windows_launcher_tests")
 load(":libc_tests.bzl", "libc_select_tests")
@@ -46,6 +47,8 @@ javascript_binary(
     schemas = ["//core/quality/testdata:schema_check/schema.json"],
     visibility = ["//core/quality/tests:__pkg__"],
 )
+
+deno_lock_tests(name = "deno_lock_tests")
 
 libc_select_tests(
     name = "libc_select_test",
@@ -147,6 +150,14 @@ javascript_test(
     env = {"DX_BENCH_DRIVER": "$(rlocationpath //javascript/private:bench_driver)"},
     main = "bench_driver.test.mjs",
     patch_node_fs = False,
+    runner = "node",
+)
+
+javascript_test(
+    name = "browser_env_test",
+    srcs = ["browser_env.test.cjs"],
+    data = ["//javascript/private:browser_env"],
+    main = "browser_env.test.cjs",
     runner = "node",
 )
 
@@ -443,6 +454,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
+        "deno_lock_tests.bzl",
         "dev_hub_tests.bzl",
         "launcher_tests.bzl",
         "libc_tests.bzl",

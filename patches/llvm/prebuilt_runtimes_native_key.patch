@@ -1,0 +1,80 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: the key of the prebuilt runtimes hashes every patch of the tag, some hundred KB, and the Starlark SHA-256 took seconds on each new Bazel server, so Bazel hashes it through a `file://` download and Starlark only where the download is refused. The key is the same, so this can't change the runtimes and is no input of their key (upstream: held (hermeticbuild/hermetic-llvm))
+
+--- a/extensions/llvm.bzl
++++ b/extensions/llvm.bzl
+@@ -4,7 +4,7 @@
+ load("//private:llvm_project_common.bzl", "default_source_excludes")
+ load("//private:llvm_project_from_git.bzl", "llvm_project_from_git")
+ load("//private:llvm_project_from_path.bzl", "llvm_project_from_path")
+-load("//prebuilt/runtimes:key.bzl", "prebuilt_runtimes_key")
++load("//prebuilt/runtimes:key.bzl", "prebuilt_runtimes_key_text", "sha256")
+ load("//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS", "prebuilt_runtimes_entries", "prebuilt_runtimes_names")
+ 
+ _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
+@@ -299,9 +299,23 @@
+ def _has_source_override(mctx):
+     return any([module.tags.from_path or module.tags.from_git or module.tags.from_archive for module in mctx.modules])
+ 
++def _file_url(path):
++    for char, escape in [("%", "%25"), (" ", "%20"), ("#", "%23"), ("?", "%3F")]:
++        path = path.replace(char, escape)
++    return "file://" + ("" if path.startswith("/") else "/") + path
++
++def _sha256_of(mctx, text):
++    mctx.file("prebuilt_runtimes_key", text, executable = False, legacy_utf8 = False)
++    hashed = mctx.download(
++        url = _file_url(str(mctx.path("prebuilt_runtimes_key"))),
++        output = "prebuilt_runtimes_key.hashed",
++        allow_fail = True,
++    )
++    return hashed.sha256 if hashed.success else sha256(text)
++
+ def _get_prebuilt_runtimes_key(mctx, tag, llvm_version):
+     module_version = [module.version for module in mctx.modules if module.name == "llvm"][0]
+-    return prebuilt_runtimes_key(module_version, llvm_version, [mctx.read(mctx.path(patch)) for patch in tag.patches])
++    return _sha256_of(mctx, prebuilt_runtimes_key_text(module_version, llvm_version, [mctx.read(mctx.path(patch)) for patch in tag.patches]))
+ 
+ _PINNED_RUNTIMES = "llvm_runtimes"
+ 
+--- a/prebuilt/runtimes/key.bzl
++++ b/prebuilt/runtimes/key.bzl
+@@ -92,8 +92,8 @@
+             return "\n".join(lines[i:])
+     return patch
+ 
+-def prebuilt_runtimes_key(module_version, llvm_version, patches):
+-    """Returns the key of runtimes built by a module version, an LLVM version and patches.
++def prebuilt_runtimes_key_text(module_version, llvm_version, patches):
++    """Returns the bytes whose SHA-256 is the key of runtimes built by a module version, an LLVM version and patches.
+ 
+     Args:
+         module_version: Version of the llvm module.
+@@ -101,9 +101,23 @@
+         patches: Text of each patch applied to the llvm module, in order.
+ 
+     Returns:
+-        The SHA-256 of all three, with each canonical label of the patches read as
+-        a label of the main repository, so a patch keys alike wherever its labels point.
+-        The text above the first file of a patch changes no file, so it is left out.
++        All three, each after its length, with each canonical label of the patches
++        read as a label of the main repository, so a patch keys alike wherever its
++        labels point. The text above the first file of a patch changes no file, so
++        it is left out.
+     """
+     parts = [module_version, llvm_version] + [_main_repo_labels(_without_preamble(patch)) for patch in patches]
+-    return sha256("".join(["%d:%s" % (len(part), part) for part in parts]))
++    return "".join(["%d:%s" % (len(part), part) for part in parts])
++
++def prebuilt_runtimes_key(module_version, llvm_version, patches):
++    """Returns the SHA-256 of the key text, computed in Starlark.
++
++    Args:
++        module_version: Version of the llvm module.
++        llvm_version: Version of LLVM whose sources the runtimes build from.
++        patches: Text of each patch applied to the llvm module, in order.
++
++    Returns:
++        The 64 character hex digest.
++    """
++    return sha256(prebuilt_runtimes_key_text(module_version, llvm_version, patches))

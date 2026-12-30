@@ -2,10 +2,9 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pinned")
+load("//javascript/private:browser.bzl", "CLOSURE_DIR")
 
 visibility(["//..."])
-
-CLOSURE_DIR = "closure"
 
 def _chromium_impl(rctx):
     browser = "browsers/chromium_headless_shell-" + rctx.attr.revision

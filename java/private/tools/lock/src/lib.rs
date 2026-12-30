@@ -491,6 +491,13 @@ pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Resul
     Ok(Outcome::Written)
 }
 
+fn release(version: &Value) -> Vec<u64> {
+    let text = version.as_str().unwrap_or_default();
+    text.split(['.', '-'])
+        .map_while(|part| part.parse().ok())
+        .collect()
+}
+
 #[inline]
 pub fn with_junit_runner(config: &str, resolved: &[u8]) -> Result<Option<String>, String> {
     let resolved = parse_resolved(resolved)?;
@@ -501,17 +508,28 @@ pub fn with_junit_runner(config: &str, resolved: &[u8]) -> Result<Option<String>
         .and_then(Value::as_array_mut)
         .ok_or_else(|| "the maven resolver config has no artifacts".to_owned())?;
     let mut missing = Vec::new();
+    let mut raised = false;
     if version(JUPITER_API).is_some() {
-        let is_listed = |module: &str| {
-            listed.iter().any(|entry| {
+        for (api, runner) in JUNIT_RUNNER {
+            let Some(wanted) = version(api).filter(|wanted| version(runner) != Some(*wanted))
+            else {
+                continue;
+            };
+            let entry = listed.iter_mut().find(|entry| {
                 let field = |name: &str| entry.get(name).and_then(Value::as_str);
-                module.split_once(':') == field("group").zip(field("artifact"))
-            })
-        };
-        missing.extend(JUNIT_RUNNER.into_iter().filter_map(|(api, runner)| {
-            (version(runner) != version(api) && !is_listed(runner))
-                .then_some((runner, version(api)?))
-        }));
+                runner.split_once(':') == field("group").zip(field("artifact"))
+            });
+            let Some(entry) = entry else {
+                missing.push((runner, wanted));
+                continue;
+            };
+            if let Some(own) = entry.get_mut("version")
+                && release(own) < release(wanted)
+            {
+                *own = wanted.clone();
+                raised = true;
+            }
+        }
     }
     let is_kotlin_test = |entry: &Value| {
         entry.get("group").and_then(Value::as_str) == Some(KOTLIN)
@@ -530,7 +548,7 @@ pub fn with_junit_runner(config: &str, resolved: &[u8]) -> Result<Option<String>
         };
         missing.push((framework, kotlin));
     }
-    if missing.is_empty() {
+    if missing.is_empty() && !raised {
         return Ok(None);
     }
     listed.extend(missing.into_iter().filter_map(|(module, pinned)| {

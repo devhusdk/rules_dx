@@ -6,6 +6,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library")
 load(":checks_tests.bzl", "xcframework_checks_tests")
 
+# Why: needs Xcode's compilers and SDKs, which exist only on macOS.
 _MACOS_ARM64 = platform_constraints("macos_arm64")
 
 rust_static_library(

@@ -41,8 +41,8 @@ def node_jest_upstream_attrs(node_modules, kwargs, package_json_label = None):
         attrs["chdir"] = chdir
     return attrs
 
-def node_vitest_upstream_attrs(driver, srcs, node_modules, config, kwargs, package_json_label, present):
-    """Returns the js_test attributes that make driver run the test files in srcs with vitest, plus the env they need and the data that is not in present yet."""
+def node_vitest_upstream_attrs(driver, srcs, node_modules, config, kwargs, package_json_label, present, browser = None):
+    """Returns the js_test attributes that make driver run the test files in srcs with vitest, plus the env they need and the data that is not in present yet. browser, when set, holds the data, env and target_compatible_with of the browser."""
     env = dict(kwargs.get("env") or {})
     env["DX_VITEST_SRCS"] = " ".join(["$(rlocationpaths %s)" % src for src in srcs])
     data = [node_modules + "/vitest"]
@@ -50,6 +50,11 @@ def node_vitest_upstream_attrs(driver, srcs, node_modules, config, kwargs, packa
         env["DX_VITEST_CONFIG"] = "$(rlocationpaths %s)" % config
         data.append(config)
     attrs = {"entry_point": driver, "patch_node_fs": False}
+    if browser != None:
+        env.update(browser.env)
+        data = data + browser.data
+        attrs["no_copy_to_bin"] = browser.no_copy
+        kwargs["target_compatible_with"] = (kwargs.pop("target_compatible_with", None) or []) + browser.target_compatible_with
     chdir = _node_test_chdir(package_json_label, kwargs)
     if chdir != None:
         attrs["chdir"] = chdir
@@ -65,13 +70,15 @@ def node_test_inputs(runner, node_modules, package_json):
         package_json = _ROOT_PACKAGE_JSON if package_json == None else package_json,
     )
 
-def node_test_runner_rejection(kind, name, runner, node_modules, main, kwargs):
+def node_test_runner_rejection(kind, name, runner, node_modules, main, kwargs, browser = False):
     """Returns the rejection for a bad runner or runner arguments, or None."""
     target = "{} //{}:{}".format(kind, native.package_name(), name)
     if runner not in _RUNNERS:
         return target + ' runner must be "jest", "node" or "vitest", got "' + str(runner) + '".'
     if runner != "node" and main != None:
         return target + ' with runner = "' + runner + '" runs ' + runner + '; set runner = "node" to use main.'
+    if browser and runner != "vitest":
+        return target + ' with runner = "' + runner + '" has no browser mode; `browser` needs runner = "vitest".'
     if runner == "vitest":
         for key in _JEST_ONLY_KEYS:
             if key in kwargs:

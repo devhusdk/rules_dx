@@ -20,7 +20,8 @@
 		"licenses": [
 			{
 				"id": "visual-studio-build-tools",
-				"platforms": ["windows_arm64", "windows_x86_64"]
+				"platforms": ["windows_arm64", "windows_x86_64"],
+				"tools": true
 			}
 		]
 	},

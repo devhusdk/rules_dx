@@ -1,6 +1,13 @@
 {
 	"refusals": [
 		{
+			"reason": "the change removes the only deno.json, so TypeScript owns the sources and refuses the Deno test name",
+			"says": "test files are *.test.ts",
+			"steps": {
+				"javascript/deno": ["deleting deno.json", "renaming deno.json"]
+			}
+		},
+		{
 			"reason": "the change removes the only tsconfig.json over these sources",
 			"says": "no tsconfig.json here or above",
 			"steps": {

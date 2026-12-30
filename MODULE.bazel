@@ -221,6 +221,7 @@ single_version_override(
         "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:prebuilt_runtimes_fingerprint.patch",
+        "//patches/llvm:prebuilt_runtimes_native_key.patch",
         "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
@@ -1237,6 +1238,8 @@ register_toolchains("@dx_toolchains//dx_coreutils:all")
 
 register_toolchains("@dx_toolchains//dx_cmake:all")
 
+register_toolchains("@dx_toolchains//dx_deno:all")
+
 register_toolchains("@dx_toolchains//dx_ninja:all")
 
 register_toolchains("//core/foreign_cc:all")
@@ -1395,6 +1398,13 @@ dx_pins.pin(
     build = "//core/coreutils:coreutils.build",
     pins = "//core/coreutils:pins.json",
     toolchain_type = "//core/coreutils:toolchain_type",
+)
+dx_pins.pin(
+    name = "dx_deno",
+    build = "//javascript/private/deno:deno.build",
+    compatible_with = "both",
+    pins = "//javascript:pins.json",
+    toolchain_type = "//javascript:deno_toolchain_type",
 )
 dx_pins.pin(
     name = "dx_cmake",
@@ -1861,6 +1871,7 @@ dx_pins.archive(
         "//patches:rules_dotnet/program_deps_json.patch",
         "//patches:rules_dotnet/package_metadata.patch",
         "//patches:rules_dotnet/web_framework_assets.patch",
+        "//patches:rules_dotnet/razor_source_paths.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -2782,6 +2793,11 @@ use_repo(
     "dx_d_ldc",
     "dx_d_libddoc",
     "dx_d_libdparse",
+    "dx_deno__linux_arm64",
+    "dx_deno__linux_x86_64",
+    "dx_deno__macos_arm64",
+    "dx_deno__windows_arm64",
+    "dx_deno__windows_x86_64",
     "dx_elvis",
     "dx_erlfmt",
     "dx_error_prone",
@@ -3454,7 +3470,7 @@ cpan.lock(
 use_repo(cpan, perl_cpan = "perl_app_cpan")
 
 cuda = use_extension("//cuda/private:extensions.bzl", "cuda")
-use_repo(cuda, "cuda", "dx_cuda_toolchain")
+use_repo(cuda, "cuda", "dx_cuda_license", "dx_cuda_toolchain")
 
 register_toolchains("@dx_toolchains//cuda:all")
 
@@ -5312,3 +5328,10 @@ use_repo(qt, "dx_qt", "qt_host")
 
 rules_kotlin_extensions = use_extension("@rules_kotlin//src/main/starlark/core/repositories:bzlmod_setup.bzl", "rules_kotlin_extensions")
 use_repo(rules_kotlin_extensions, "btapi_impl", "com_github_google_ksp", "com_github_jetbrains_kotlin", "com_github_jetbrains_kotlin_git", "com_github_pinterest_ktlint", "jarjar", "kotlin_build_tools_api", "kotlinx_coroutines_core_jvm", "kotlinx_serialization_core_jvm", "kotlinx_serialization_json", "kotlinx_serialization_json_jvm")
+
+deno = use_extension("//javascript:extensions.bzl", "deno", dev_dependency = True)
+deno.lock(
+    name = "dx_deno_fixture",
+    lock = "//javascript/tests/fixtures/deno:deno.lock",
+)
+use_repo(deno, "dx_deno_fixture")

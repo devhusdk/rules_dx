@@ -114,15 +114,17 @@ mod tests {
             .join(dx_path::host::host_filename("uv"))
             .display()
             .to_string();
+        let mut args = vec![
+            "init",
+            "--apply",
+            "--agents=claude,codex,gemini,copilot",
+            "--workspace",
+            root.to_str().expect("utf8"),
+        ];
+        args.extend(dx_testing::cli::host_license_args());
         let out = run_env(
             dx.to_str().expect("utf8"),
-            &[
-                "init",
-                "--apply",
-                "--agents=claude,codex,gemini,copilot",
-                "--workspace",
-                root.to_str().expect("utf8"),
-            ],
+            &args,
             root,
             env,
             "",

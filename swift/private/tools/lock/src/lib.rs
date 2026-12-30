@@ -1029,12 +1029,28 @@ pub fn library_targets(described: &Value) -> Result<LibraryTargets, String> {
                 continue 'products;
             }
             pending.extend(strings(&target["target_dependencies"]));
-            seen.extend([(target_name, (*target).clone())]);
+            seen.extend([(target_name, slashed(target))]);
         }
         products.extend([(name.to_owned(), roots)]);
         targets.extend(seen);
     }
     Ok((products, targets))
+}
+
+fn slashed(target: &Value) -> Value {
+    let mut slashed = target.clone();
+    let slash = |path: &mut Value| {
+        if let Some(text) = path.as_str() {
+            *path = json!(text.replace('\\', "/"));
+        }
+    };
+    if let Some(path) = slashed.get_mut("path") {
+        slash(path);
+    }
+    if let Some(sources) = slashed.get_mut("sources").and_then(Value::as_array_mut) {
+        sources.iter_mut().for_each(slash);
+    }
+    slashed
 }
 
 fn unchanged<'l>(old: &'l Lock, pin: &Pin) -> Option<&'l Package> {

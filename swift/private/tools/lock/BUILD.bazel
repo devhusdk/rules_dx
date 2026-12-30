@@ -58,7 +58,7 @@ rust_test(
         "ProgramFiles",
         "ProgramFiles(x86)",
     ],
-    shard_count = 4,
+    shard_count = 8,
     tags = ["block-network"],
     deps = all_crate_deps(
         normal = True,

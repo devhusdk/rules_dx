@@ -264,6 +264,33 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_packages_config_with_no_project_beside_it_is_not_read() {
+        let app = sdk(
+            NET10,
+            r#"<PackageReference Include="Tool" Version="1.0.0" />"#,
+        );
+        let imported = import(
+            &[
+                ("app/App.csproj", &app),
+                (
+                    "docs/tools/packages.config",
+                    r#"<packages><package id="Tool" version="0.9.0" /></packages>"#,
+                ),
+            ],
+            &["app/App.csproj", "docs/tools/packages.config"],
+        )
+        .unwrap();
+        assert_eq!(
+            packages(&imported),
+            [r#"<PackageVersion Include="Tool" Version="1.0.0" />"#]
+        );
+        assert_eq!(
+            left(&imported),
+            ["docs/tools/packages.config: its packages, which no project beside it builds with"]
+        );
+    }
+
     fn settings(imported: &Imported, folder: &str) -> Vec<String> {
         let found = imported.attributes.get(folder);
         found
@@ -399,9 +426,44 @@ mod tests {
             [
                 "compiler warnings, which fail the build here",
                 "the files of <Compile Include=\"../shared/Shared.cs\">, which are in another folder",
-                "the files that <Compile Remove=\"Skipped.cs\"> leaves out",
             ]
             .map(|what| format!("a/A.csproj: {what} (1 more project has the same)"))
+        );
+    }
+
+    #[test]
+    fn files_that_a_project_removes_from_compile_are_left_out_of_its_targets() {
+        let project = app(
+            "",
+            r#"<Compile Remove="Only/*.cs" Condition="'$(Target)' != 'other'" />
+<Compile Remove="Skipped.cs" />
+<Compile Remove="Nested/**" />"#,
+        );
+        let source = "class C {}\n";
+        let files = [
+            ("a/A.csproj", project.as_str()),
+            ("a/Kept.cs", source),
+            ("a/Skipped.cs", source),
+            ("a/Only/One.cs", source),
+            ("a/obj/Made.cs", source),
+            ("a/Nested/Nested.csproj", "<Project />\n"),
+            ("a/Nested/Own.cs", source),
+        ];
+        let imported = import(&files, &["a/A.csproj"]).unwrap();
+        assert_eq!(
+            imported.extra.get("a/BUILD.bazel").map(String::as_str),
+            Some("# gazelle:exclude Only/One.cs\n# gazelle:exclude Skipped.cs\n")
+        );
+
+        let mut written = files.to_vec();
+        written.push(("a/BUILD.bazel", "# gazelle:exclude Skipped.cs\n"));
+        let again = import(&written, &["a/A.csproj"]).unwrap();
+        assert_eq!(again.extra.get("a/BUILD.bazel"), None);
+        assert_eq!(
+            left(&again),
+            [
+                "a/BUILD.bazel: `# gazelle:exclude Only/One.cs`, for files that the project does not compile"
+            ]
         );
     }
 

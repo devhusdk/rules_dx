@@ -254,7 +254,7 @@ fn hides_unqualified_name(
     key.1 == ANONYMIZE
         && group
             .iter()
-            .filter_map(|item| text.get(..usize::try_from(item.start).ok()?))
+            .filter_map(|item| text.get(..usize::try_from(item.end).ok()?))
             .filter_map(|head| head.rsplit(|each| !identifier_char(each)).next())
             .any(|name| unqualified.contains(name))
 }
@@ -350,26 +350,37 @@ mod tests {
             text.find("Write").expect("Write"),
         );
         let path = text.find("io::Read").expect("path");
-        let (fixed, applied, _) = splice_suggestions(
-            text,
-            vec![
-                (key(ANONYMIZE), at(read + 4, read + 4, " as _")),
-                (
+        for (anonymize_read, anonymize_write) in [
+            (
+                at(read, read + 4, "Read as _"),
+                at(write, write + 5, "Write as _"),
+            ),
+            (
+                at(read + 4, read + 4, " as _"),
+                at(write + 5, write + 5, " as _"),
+            ),
+        ] {
+            let (fixed, applied, _) = splice_suggestions(
+                text,
+                vec![
+                    (key(ANONYMIZE), anonymize_read),
+                    (
+                        ("a.rs".to_owned(), ANONYMIZE.to_owned(), 1, 2),
+                        anonymize_write,
+                    ),
+                    (key(UNQUALIFY), at(path, path + 4, "")),
+                ],
+                false,
+            );
+            assert_eq!(fixed, "use io::{Read, Write as _}; fn f(r: impl Read) {}");
+            assert_eq!(
+                applied,
+                BTreeSet::from([
                     ("a.rs".to_owned(), ANONYMIZE.to_owned(), 1, 2),
-                    at(write + 5, write + 5, " as _"),
-                ),
-                (key(UNQUALIFY), at(path, path + 4, "")),
-            ],
-            false,
-        );
-        assert_eq!(fixed, "use io::{Read, Write as _}; fn f(r: impl Read) {}");
-        assert_eq!(
-            applied,
-            BTreeSet::from([
-                ("a.rs".to_owned(), ANONYMIZE.to_owned(), 1, 2),
-                key(UNQUALIFY)
-            ])
-        );
+                    key(UNQUALIFY)
+                ])
+            );
+        }
     }
 
     #[test]

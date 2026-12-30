@@ -54,6 +54,10 @@ def ini_flags(ini):
     """Returns the -d flags for an ini dict, sorted by key."""
     return [flag for key in sorted(ini.keys()) for flag in ("-d", key + "=" + ini[key])]
 
+def ini_lines(ini):
+    """Returns the descriptor lines of an ini dict, sorted by key."""
+    return [descriptor_line(lit(flag)) for flag in ini_flags(ini)]
+
 def _src_args(file):
     return ["--src", file.path, external_path(file.short_path)]
 
@@ -291,9 +295,7 @@ def descriptor_line(token):
 
 def launcher_descriptor(php, ini, tokens):
     """Returns the descriptor text the native launcher reads: the runfiles php with -n, the ini flags and the tokens."""
-    lines = ["program=" + php, "arg=-n"]
-    for flag in ini_flags(ini):
-        lines.append("arg=" + flag)
+    lines = ["program=" + php, "arg=-n"] + ini_lines(ini)
     lines.extend([descriptor_line(token) for token in tokens])
     return "\n".join(lines) + "\n"
 

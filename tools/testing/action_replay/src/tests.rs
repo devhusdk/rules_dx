@@ -560,7 +560,7 @@ fn a_param_file_is_written_where_bazel_writes_it() {
     let staged = scratch.path().join("staged");
     fs::create_dir_all(&staged).unwrap();
     let show = if cfg!(windows) {
-        "copy bazel-out\\cfg\\out.params bazel-out\\cfg\\out"
+        "copy bazel-out\\cfg\\out.params bazel-out\\cfg\\out & rem"
     } else {
         "cp bazel-out/cfg/out.params bazel-out/cfg/out"
     };

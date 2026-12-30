@@ -9,7 +9,7 @@ on:
         description: "Host of a run of targets."
         type: choice
         default: windows_x86_64
-        options: [linux_x86_64, linux_arm64, windows_x86_64, windows_arm64]
+        options: [linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64]
       targets:
         description: "Bazel target patterns such as //pkg/... to check and test on the platform alone. Empty runs the full check of main."
         type: string

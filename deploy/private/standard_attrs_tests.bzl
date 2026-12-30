@@ -6,7 +6,7 @@ visibility("private")
 
 PROBE_TAG = "dx_attrs_probe"
 PROBE_VISIBILITY = ["//visibility:private"]
-PROBE_COMPATIBLE = ["@platforms//os:linux"]
+PROBE_COMPATIBLE = []
 
 def _missing(prefix):
     missing = []

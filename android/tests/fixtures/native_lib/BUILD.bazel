@@ -131,7 +131,7 @@ rust_test(
         "DX_DEVICE_SO": "$(rlocationpath :native_lib_device)",
         "DX_EMULATOR_SO": "$(rlocationpath :native_lib_emulator)",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = [],
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing:dx_testing_artifacts",

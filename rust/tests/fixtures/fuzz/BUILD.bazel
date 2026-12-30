@@ -23,7 +23,7 @@ dx_fuzz_run_test(
     ]],
     data = [":parse_fuzz"],
     seed = "corpus/planted",
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = [],
 )
 
 rust_library(

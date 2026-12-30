@@ -20,7 +20,7 @@ rust_library(
             "DX_APK_APP_ID": "dk.devhus.flutterapp",
         },
         tags = ["block-network"],
-        target_compatible_with = platform_constraints("linux_x86_64"),
+        target_compatible_with = [],
         deps = [
             "//cli/archive:dx_archive",
             "//tools/testing:dx_testing",

@@ -56,7 +56,7 @@ erlang_release_layout_test(
         "lib/dx_cpp/priv/static/note.txt",
     ],
     target = ":release",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
 )
 
 erlang_test(

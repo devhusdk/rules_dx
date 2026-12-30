@@ -11,12 +11,12 @@ cc_library(
     hdrs = ["greet.h"],
     copts = ["-fPIC"],
     includes = ["."],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
 )
 
 cc_shared_library(
     name = "greet_shared",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     deps = [":greet"],
 )
 

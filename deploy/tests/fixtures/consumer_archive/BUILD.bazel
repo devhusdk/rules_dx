@@ -79,7 +79,7 @@ rust_test(
         "DX_ARCHIVE_NOTICE": "consumer-release NOTICE",
         "DX_ARCHIVE_TARBALL": "$(rootpath :consumer_release_archive)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
@@ -287,7 +287,7 @@ rust_test(
         "DX_ARCHIVE_NOTICE": "external-release NOTICE",
         "DX_ARCHIVE_TARBALL": "$(rootpath :external_release_archive)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
@@ -309,7 +309,7 @@ rust_test(
         "DX_WORKSPACE_TARBALL": "$(rootpath :external_release_archive)",
         "RUST_TEST_THREADS": "1",
     },
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
@@ -503,7 +503,7 @@ rust_test(
     env = {
         "DX_LONG_TARBALL": "$(rootpath :long_path_release_archive)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     deps = [
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",

@@ -195,14 +195,14 @@ def build_script_libstdcxx_test(name, target):
     _libstdcxx_test(
         name = name,
         size = "small",
-        target_compatible_with = platform_constraints("linux_x86_64"),
+        target_compatible_with = [],
         target_under_test = target,
     )
     _libstdcxx_test(
         name = name + "_arm64",
         size = "small",
         gcc = "dx_gcc_linux_aarch64",
-        target_compatible_with = platform_constraints("linux_arm64"),
+        target_compatible_with = [],
         target_under_test = target,
     )
 
@@ -214,7 +214,7 @@ def build_script_compiler_tests(name, target):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = platform_constraints("linux_x86_64"),
+            target_compatible_with = [],
             target_under_test = target,
         )
         tests.append(test)
@@ -224,7 +224,7 @@ def build_script_compiler_tests(name, target):
                 name = arm64,
                 size = "small",
                 gcc = "dx_gcc_linux_aarch64",
-                target_compatible_with = platform_constraints("linux_arm64"),
+                target_compatible_with = [],
                 target_under_test = target,
             )
             tests.append(arm64)
@@ -232,7 +232,7 @@ def build_script_compiler_tests(name, target):
     _llvm_test(
         name = llvm_windows,
         size = "small",
-        target_compatible_with = platform_constraints("windows_x86_64"),
+        target_compatible_with = [],
         target_under_test = target,
     )
     tests.append(llvm_windows)
@@ -316,7 +316,7 @@ def cross_build_script_identity_tests(name, target):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = platform_constraints("linux_x86_64"),
+            target_compatible_with = [],
             target_under_test = target,
         )
         tests.append(test)
@@ -327,7 +327,7 @@ def build_script_msvc_test(name, target):
     _msvc_test(
         name = name,
         size = "small",
-        target_compatible_with = platform_constraints("windows_x86_64"),
+        target_compatible_with = [],
         target_under_test = target,
     )
 
@@ -426,7 +426,7 @@ def rust_link_windows_test(name, target):
     _link_windows_test(
         name = name,
         size = "small",
-        target_compatible_with = platform_constraints("windows_x86_64"),
+        target_compatible_with = [],
         target_under_test = target,
     )
 
@@ -444,7 +444,7 @@ def rust_static_archive_link_test(name, target, **kwargs):
     """Asserts the Rust link step links the native static archive by path, not by name, on Linux."""
     _static_archive_link_test(
         name = name,
-        target_compatible_with = ["@platforms//os:linux"],
+        target_compatible_with = [],
         target_under_test = target,
         **kwargs,
     )
@@ -457,7 +457,7 @@ def rust_link_compiler_tests(name, target):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = platform_constraints("linux_x86_64"),
+            target_compatible_with = [],
             target_under_test = target,
         )
         tests.append(test)
@@ -467,7 +467,7 @@ def rust_link_compiler_tests(name, target):
                 name = arm64,
                 size = "small",
                 gcc = "dx_gcc_linux_aarch64",
-                target_compatible_with = platform_constraints("linux_arm64"),
+                target_compatible_with = [],
                 target_under_test = target,
             )
             tests.append(arm64)
@@ -528,7 +528,7 @@ def rust_msvc_crt_mixed_actions_test(name, target):
     _crt_mixed_actions_test(
         name = name,
         size = "small",
-        target_compatible_with = platform_constraints("windows_x86_64"),
+        target_compatible_with = [],
         target_under_test = target,
         **_CRT_MISMATCH,
     )
@@ -554,7 +554,7 @@ def rust_msvc_crt_tests(name, ok, bad, target_flag):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = platform_constraints("windows_x86_64"),
+            target_compatible_with = [],
             target_under_test = target,
             **expected,
         )
@@ -568,7 +568,7 @@ def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
         _crt_bad_test(
             name = test,
             size = "small",
-            target_compatible_with = platform_constraints("windows_x86_64"),
+            target_compatible_with = [],
             target_under_test = target,
             **_CRT_MISMATCH,
         )
@@ -612,7 +612,7 @@ def build_script_crt_tests(name, target):
             name = test,
             size = "small",
             static = static,
-            target_compatible_with = platform_constraints(host),
+            target_compatible_with = [],
             target_under_test = target,
         )
         tests.append(test)
@@ -646,6 +646,6 @@ def build_script_absolute_tool_test(name, target):
     _absolute_tool_test(
         name = name,
         size = "small",
-        target_compatible_with = ["@platforms//os:windows"],
+        target_compatible_with = [],
         target_under_test = target,
     )

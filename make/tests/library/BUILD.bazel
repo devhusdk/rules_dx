@@ -23,7 +23,7 @@ cc_test(
     name = "greet_test",
     size = "small",
     srcs = ["greet_test.cc"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_compatible_with = [],
     deps = [":greet"],
 )
 

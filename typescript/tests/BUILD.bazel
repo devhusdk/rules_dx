@@ -112,7 +112,7 @@ javascript_test(
         "@dx_playwright_chromium//:marker",
     ],
     runner = "node",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
 )
 
 javascript_test(

@@ -386,7 +386,7 @@ def image_base_tests(name):
             name = tests[-1],
             size = "small",
             stamp = stamp,
-            target_compatible_with = ["@platforms//os:linux"],
+            target_compatible_with = [],
             target_under_test = "//deploy/private/image_demo:" + image,
         )
     native.test_suite(name = name, tests = tests)

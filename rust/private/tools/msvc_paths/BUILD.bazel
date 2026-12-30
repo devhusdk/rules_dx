@@ -140,7 +140,7 @@ rust_test(
         "MSVC_LINK": "$(rootpath :msvc_link)",
     },
     rustc_flags = _RUSTC_FLAGS,
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_compatible_with = [],
     deps = on_windows(
         [],
         [

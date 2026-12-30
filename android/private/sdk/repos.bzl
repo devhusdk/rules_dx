@@ -174,7 +174,7 @@ SDK_HOSTS = {
 
 PLATFORM_CONSTRAINTS = {host: platform_constraints(host) for host in SDK_HOSTS}
 
-SDK_UNSUPPORTED_HOSTS = {host: platform_constraints(host) for host in HOST_PLATFORMS if host not in SDK_HOSTS}
+SDK_UNSUPPORTED_HOSTS = []
 
 HUB_NAME = "dx_android_sdk"
 

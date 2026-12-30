@@ -8,7 +8,7 @@ rust_binary(
     name = "aborted",
     testonly = True,
     srcs = ["aborted.rs"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_compatible_with = [],
 )
 
 rust_test(
@@ -23,7 +23,7 @@ rust_test(
         "ABORTED": "$(rootpath :aborted)",
         "RUNNER": "$(rootpath //julia/private/coverage:runner)",
     },
-    target_compatible_with = JULIA_COMPATIBLE_WITH + except_on(["@platforms//os:windows"]),
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

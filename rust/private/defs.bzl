@@ -45,7 +45,7 @@ _INCOMPATIBLE = Label("@platforms//:incompatible")
 _UNWIND = Label("//rust/private:unwind")
 _LIBCXX_MSVC = Label("//rust/private:libcxx_msvc")
 _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverage_map_format"]
-_LINUX = Label("@platforms//os:linux")
+_LINUX = []
 _WINDOWS = Label("@platforms//os:windows")
 _MSVC = Label("//core/platforms:msvc")
 MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib"]

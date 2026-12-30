@@ -63,7 +63,7 @@ cc_test(
         "launcher_script_helper.lua",
         ":launcher_test_entry",
     ],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_compatible_with = [],
     visibility = ["//visibility:private"],
     deps = [
         "@lua//:liblua",

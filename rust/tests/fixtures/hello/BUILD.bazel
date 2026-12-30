@@ -101,7 +101,7 @@ python_test(
     env = {"DX_CDYLIB": "$(rootpath :hello_cdylib)"},
     imports = ["."],
     runner = "plain",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
 )
 
 rust_shared_library(
@@ -221,7 +221,7 @@ rust_native_coverage_tests(
     name = "native_coverage_test",
     objects_list = "cc/tests/fixtures/hello/hello_upstreamruntime_objects_list.txt",
     target = ":native_data_test",
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_compatible_with = [],
 )
 
 thin_compare_subject(

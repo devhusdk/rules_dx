@@ -30,9 +30,9 @@ _REQUIRED = artifact_selects(_BRANCHES, False)
 
 _LAZY = artifact_selects(_BRANCHES, True)
 
-_WINDOWS = ["@platforms//os:windows"]
+_WINDOWS = []
 
-_SOURCE_EXEC = ["@platforms//os:linux"]
+_SOURCE_EXEC = []
 
 julia_wrapper_contract_tests(name = "wrapper_contract_tests")
 
@@ -343,7 +343,7 @@ resolved_source_julia_toolchain(
 build_test(
     name = "source_toolchain_cross_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     targets = [":source_toolchain_" + platform for platform in SOURCE_PLATFORMS],
 )
 

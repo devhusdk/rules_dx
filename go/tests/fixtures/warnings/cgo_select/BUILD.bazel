@@ -5,10 +5,7 @@ load("//go:defs.bzl", "go_library", "go_test")
 
 package(default_testonly = True)
 
-_UNIX = only_on([
-    "@platforms//os:linux",
-    "@platforms//os:macos",
-])
+_UNIX = []
 
 go_library(
     name = "cgo_select",

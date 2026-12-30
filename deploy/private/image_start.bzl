@@ -20,7 +20,7 @@ def image_start_tests(images, manual):
                 "DX_IMAGE_OUTPUT": output,
             },
             tags = ["manual"] if rule in manual else [],
-            target_compatible_with = platform_constraints("linux_x86_64"),
+            target_compatible_with = [],
             testonly = True,
             deps = [
                 "//cli/archive:dx_archive",

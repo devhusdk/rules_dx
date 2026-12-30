@@ -42,13 +42,13 @@ cc_library(
     name = "dxprebuilt_impl",
     srcs = ["dxprebuilt.c"],
     hdrs = ["dxprebuilt.h"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     deps = ["@rules_python//python/cc:current_py_cc_headers"],
 )
 
 cc_shared_library(
     name = "dxprebuilt_native",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     deps = [":dxprebuilt_impl"],
 )
 
@@ -57,7 +57,7 @@ python_extension(
     imports = ["."],
     library = ":dxprebuilt_native",
     pyi_srcs = ["dxprebuilt.pyi"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
 )
 
 python_test(
@@ -66,7 +66,7 @@ python_test(
     srcs = ["test_prebuilt_ext.py"],
     imports = ["."],
     runner = "plain",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     deps = [":dxprebuilt"],
 )
 
@@ -105,10 +105,7 @@ python_test(
     ),
     imports = ["."],
     runner = "plain",
-    target_compatible_with = only_on([
-        "@platforms//os:linux",
-        "@platforms//os:windows",
-    ]),
+    target_compatible_with = [],
     deps = [
         ":stubs",
         "@rules_python//python/runfiles",
@@ -119,7 +116,7 @@ cc_toolchain_test(
     name = "native_ext_gcc_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     test = ":test_native_ext",
 )
 
@@ -127,7 +124,7 @@ cc_toolchain_test(
     name = "native_ext_msvc_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = platform_constraints("windows_x86_64"),
+    target_compatible_with = [],
     test = ":test_native_ext",
 )
 

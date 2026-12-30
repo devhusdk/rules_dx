@@ -19,7 +19,7 @@ field rustc.path=external/+rust+default_rust_toolchains/rustc/""" + _RUSTC + """
 field rustfmt.owner=""" + _AT + """@+rust+""" + _RUSTFMT + """//:bin/rustfmt
 field rustfmt.path=external/+rust+""" + _RUSTFMT + """/bin/rustfmt"""
 
-_LINUX_X86_64 = platform_constraints("linux_x86_64")
+_LINUX_X86_64 = []
 
 def toolchain_identity_tests(name, size = "small"):
     starlark_test(

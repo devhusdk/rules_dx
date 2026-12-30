@@ -148,6 +148,7 @@ jobs:
           SCOPE: --output=json ${{ inputs.targets }}
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
       - name: dx test
+        if: ${{ !cancelled() }}
         env:
           DX_VERB: test
           DX_JOB_TIMEOUT_MINUTES: "360"

@@ -12,23 +12,11 @@ load(":unsupported_tests.bzl", "cgo_unsupported_toolchain_tests")
 
 package(default_testonly = True)
 
-_UNIX = only_on([
-    "@platforms//os:linux",
-    "@platforms//os:macos",
-])
+_UNIX = []
 
-_CGO_HOSTS = only_on([
-    "@platforms//os:linux",
-    "@platforms//os:macos",
-    "@platforms//os:windows",
-])
+_CGO_HOSTS = []
 
-_CGO_SUBJECT = only_on([
-    "@platforms//os:linux",
-    "@platforms//os:macos",
-    "@platforms//os:windows",
-    "//go/tests/fixtures/cgo:unsupported_probe_on",
-])
+_CGO_SUBJECT = []
 
 bool_flag(
     name = "unsupported_probe",
@@ -162,7 +150,7 @@ cc_toolchain_test(
     name = "gcc_cgo_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     test = ":cgo_test",
 )
 
@@ -170,7 +158,7 @@ cc_toolchain_test(
     name = "gcc_cxx_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     test = ":cxx_test",
 )
 
@@ -178,7 +166,7 @@ cc_toolchain_test(
     name = "gcc_cgo_race_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     test = ":cgo_race_test",
 )
 

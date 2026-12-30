@@ -43,7 +43,7 @@ rust_library(
     name = "lint_not_windows",
     srcs = ["greet.rs"],
     edition = "2024",
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_compatible_with = [],
 )
 
 rust_library(
@@ -67,7 +67,7 @@ rust_library(
     srcs = ["lint_undeclared.rs"],
     edition = "2024",
     tags = ["manual"],
-    target_compatible_with = except_on(["//core/env:windows_arm64"]),
+    target_compatible_with = [],
     deps = [":lint_not_windows"],
 )
 
@@ -79,7 +79,7 @@ rust_build_script(
     edition = "2024",
     pkg_name = "lint_undeclared_build_script",
     tags = ["manual"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_compatible_with = [],
     version = "0.1.0",
 )
 
@@ -109,7 +109,7 @@ failure_tests(
         "lint_undeclared_indirect_exclusion_test": (":lint_undeclared_indirect_lint_test", "lint_undeclared_indirect depends on @@//rust/tests/conformance:lint_not_windows, which target_compatible_with excludes from windows_arm64"),
         "lint_undeclared_partly_exclusion_test": (":lint_undeclared_partly_lint_test", "lint_undeclared_partly depends on @@//rust/tests/conformance:lint_not_windows, which target_compatible_with excludes from windows_x86_64"),
     },
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    target_compatible_with = [],
 )
 
 cross_lint_absent(

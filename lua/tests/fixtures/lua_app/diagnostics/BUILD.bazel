@@ -49,7 +49,7 @@ lua_test(
         "UNFORMATTED": "$(rlocationpath testdata/unformatted.lua)",
     },
     main = "diagnostics_test.lua",
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = [],
 )
 
 filegroup(

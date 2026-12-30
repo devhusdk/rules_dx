@@ -71,7 +71,7 @@ def native_lib_msvc_crt_tests(name, target, size = "small"):
         rule(
             name = test,
             size = size,
-            target_compatible_with = platform_constraints("windows_x86_64"),
+            target_compatible_with = [],
             target_under_test = target,
         )
         tests.append(":" + test)

@@ -82,9 +82,7 @@ rust_test(
         "DX_COSIGN_FIXTURES": "$(rootpath tests/fixtures/ca.pem)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = except_on([
-        "@platforms//os:windows",
-    ]),
+    target_compatible_with = [],
     toolchains = ["//deploy/private/release/cosign"],
     deps = [
         ":dx_install_tools",

@@ -40,10 +40,7 @@ def source_exec_compatible_with(platform, downloaded, source_constraints):
         return []
     return source_constraints
 
-SOURCE_EXEC_COMPATIBLE_WITH = {
-    platform: source_exec_compatible_with(platform, DOWNLOADED, ["@platforms//os:linux"])
-    for platform in SOURCE_PLATFORMS
-}
+SOURCE_EXEC_COMPATIBLE_WITH = []
 
 def julia_source_toolchain_targets(name, toolchain = Label("//julia/private/runtime:source_julia"), toolchain_type = Label(_JULIA_TOOLCHAIN)):
     """Declares the toolchain <name>_<platform> that runs every Julia action and binary of each source platform on the source-built libjulia-internal and libjulia-codegen."""

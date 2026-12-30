@@ -10,7 +10,7 @@ load(":validate.bzl", "appimage_name_errors")
 
 visibility(["//appimage"])
 
-_LINUX_ONLY = select(compat_cases([Label("@platforms//os:linux")], "appimage"))
+_LINUX_ONLY = []
 
 AppImageInfo = provider(
     doc = "Identity of one packaged AppImage.",

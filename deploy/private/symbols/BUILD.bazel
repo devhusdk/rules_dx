@@ -57,7 +57,7 @@ rust_test(
         "DX_OTHER_PDB_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:other_pdb_symbols)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [],
     deps = [
         ":dx_symbols",
         "//cli/test_scratch:dx_test_scratch",
@@ -95,7 +95,7 @@ rust_test(
         "DX_OTHER_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:other_symbols)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = [],
     deps = [
         ":dx_symbols",
         "//cli/test_scratch:dx_test_scratch",

@@ -5,7 +5,7 @@ load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 package(default_testonly = True)
 
-_WINDOWS = ["@platforms//os:windows"]
+_WINDOWS = []
 
 python_library(
     name = "first_party",

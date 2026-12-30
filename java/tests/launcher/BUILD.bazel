@@ -26,7 +26,7 @@ java_binary(
 source_launcher_binary(
     name = "source_launcher_app",
     binary = ":app",
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [],
 )
 
 rust_test(
@@ -34,7 +34,7 @@ rust_test(
     srcs = ["launcher_test.rs"],
     data = [":source_launcher_app"],
     env = {"LAUNCHER_APP": "$(rootpath :source_launcher_app)"},
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = [],
     deps = ["//tools/testing:dx_testing"],
 )
 

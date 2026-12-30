@@ -49,7 +49,7 @@ dx_subcommand(
         "--target-framework": "//dotnet:target_framework",
     },
     subcommand = "csharp_lock",
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = [],
     visibility = ["//:__subpackages__"],
 )
 
@@ -68,7 +68,7 @@ rust_test(
         "GOLDEN": "$(rootpath testdata/golden.lock.json)",
     },
     tags = ["block-network"],
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = [],
     deps = [
         ":csharp_lock_lib",
         "//cli/archive/testing:dx_archive_testing",

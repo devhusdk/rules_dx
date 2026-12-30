@@ -110,7 +110,11 @@ impl SharedBuild {
 
     fn publish(&self, tree: &str) -> Result<(), LaunchError> {
         let current = self.dir.join(CURRENT_FILE);
-        let last = fs::read_to_string(&current).unwrap_or_default();
+        let last = match fs::read_to_string(&current) {
+            Ok(last) => last,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(io_failure("read", &current, &error)),
+        };
         if last == tree {
             return Ok(());
         }
@@ -245,5 +249,21 @@ mod tests {
         }
         assert!(!slot.copy_of("one").exists());
         assert!(slot.copy_of("two").is_file());
+    }
+
+    #[test]
+    fn an_unreadable_record_of_the_current_copy_drops_no_copy() {
+        let scratch = dx_test_scratch::tempdir("dx-shim-");
+        let slot = SharedBuild {
+            dir: scratch.path().to_path_buf(),
+            from_main: false,
+            main: scratch.path().to_path_buf(),
+        };
+        let older = slot.copy_of("older");
+        fs::create_dir_all(older.parent().expect("parent")).expect("copies");
+        fs::write(&older, "dx").expect("copy");
+        fs::write(slot.dir.join(CURRENT_FILE), [0xffu8]).expect("record");
+        assert!(slot.publish("newer").is_err());
+        assert!(older.is_file());
     }
 }

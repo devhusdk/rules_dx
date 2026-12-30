@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING eslint @typescript-eslint/no-dynamic-delete core/quality/testdata/eslint_profile/a.ts 84 87 fixable=false "Do not delete dynamically computed property keys."
-terminal 1
-terminal WARNING eslint @typescript-eslint/no-dynamic-delete core/quality/testdata/eslint_profile/a.ts 84 87 fixable=false "Do not delete dynamically computed property keys."
 replacements 0

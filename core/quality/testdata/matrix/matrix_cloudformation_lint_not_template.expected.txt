@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR cfn_lint dx/cloudformation-root matrix/cfn_plain/data.yaml - - fixable=false "not a CloudFormation template: it needs a root AWSTemplateFormatVersion or a Resources entry with an AWS:: Type"
-terminal 1
-terminal ERROR cfn_lint dx/cloudformation-root matrix/cfn_plain/data.yaml - - fixable=false "not a CloudFormation template: it needs a root AWSTemplateFormatVersion or a Resources entry with an AWS:: Type"
 replacements 0

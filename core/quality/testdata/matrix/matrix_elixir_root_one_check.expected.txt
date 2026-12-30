@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial WARNING credo credo/Warning.IoInspect matrix/credo_root_one_check/checked.ex 42 42 fixable=false "There should be no calls to `IO.inspect/1`."
-terminal 1
-terminal WARNING credo credo/Warning.IoInspect matrix/credo_root_one_check/checked.ex 42 42 fixable=false "There should be no calls to `IO.inspect/1`."
 replacements 0

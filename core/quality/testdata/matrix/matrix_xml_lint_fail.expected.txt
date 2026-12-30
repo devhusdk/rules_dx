@@ -6,6 +6,4 @@ completed_rounds 1
 convergence STABLE
 initial 1
 initial ERROR xml_check syntax matrix/xml_dirty.xml 16 16 fixable=false "ill-formed document: expected `</item>`, but `</root>` was found"
-terminal 1
-terminal ERROR xml_check syntax matrix/xml_dirty.xml 16 16 fixable=false "ill-formed document: expected `</item>`, but `</root>` was found"
 replacements 0

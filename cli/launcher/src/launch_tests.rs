@@ -1014,12 +1014,18 @@ fn env_prepend_adds_an_existing_directory_and_env_save_keeps_the_old_value() {
     let inherited = |name: &str| (name == "LIBS").then(|| OsString::from("/old"));
     let env = child_env(&resolver, &descriptor, &inherited).unwrap();
 
-    let joined = join_paths([root.join("_main/otp/closure/lib"), PathBuf::from("/old")]).unwrap();
+    let paths = env
+        .iter()
+        .map(|(name, value)| (name.as_str(), split_paths(value).collect()))
+        .collect::<Vec<(_, Vec<_>)>>();
     assert_eq!(
-        env,
+        paths,
         [
-            ("SAVED".to_owned(), OsString::from("/old")),
-            ("LIBS".to_owned(), joined),
+            ("SAVED", vec![PathBuf::from("/old")]),
+            (
+                "LIBS",
+                vec![root.join("_main/otp/closure/lib"), PathBuf::from("/old")]
+            ),
         ]
     );
 }

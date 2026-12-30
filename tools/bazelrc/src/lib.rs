@@ -156,7 +156,11 @@ const LINUX_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const BUILD_PROFILES: [Flag; 6] = [
+const BUILD_PROFILES: [Flag; 7] = [
+    (
+        "build --noexperimental_merged_skyframe_analysis_execution",
+        "Analyze every target before running actions, so a build with nothing to do is faster in a large repository.",
+    ),
     (
         "build --host_compilation_mode=fastbuild",
         "Build host tools without optimization.",
@@ -382,8 +386,8 @@ const RESOURCE_FLAGS: [Flag; 33] = [
         "Shrink persistent worker pools when memory runs low.",
     ),
     (
-        "build --experimental_total_worker_memory_limit_mb=4096",
-        "Cap the memory of all persistent workers together at 4 GB.",
+        "build --experimental_total_worker_memory_limit_mb=HOST_RAM*.5",
+        "Cap the memory of all persistent workers together at half of the host's RAM.",
     ),
     (
         "build:linux --experimental_worker_multiplex_sandboxing",

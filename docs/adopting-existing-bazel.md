@@ -111,15 +111,19 @@ For other languages, look up the dx rule in
 - One package: restore its `load()` lines.
 - The rules_dx version: run `dx upgrade --to <version> --apply`
   ([`dx upgrade`](cli/commands/upgrade.md)).
-- All of rules_dx:
-  1. Restore the `load()` lines of every package you moved. Delete the
-     `BUILD.bazel` files that `dx generate` wrote.
-  2. In `MODULE.bazel`, delete the `bazel_dep` line, the `include()` of
-     `third_party/rules_dx`, and every extension and `use_repo()` that loads
-     from `@rules_dx`.
+- All of rules_dx. `git grep -l rules_dx` lists what is left:
+  1. In your `BUILD.bazel` files, restore the `load()` lines of every package
+     you moved, and delete the targets `dx generate` added with their
+     `@rules_dx` `load()` lines. Delete the `BUILD.bazel` files it created.
+  2. In `MODULE.bazel`, delete the `bazel_dep` line, its `archive_override`,
+     the `include()` of `third_party/rules_dx`, and every extension and
+     `use_repo()` that loads from `@rules_dx`.
   3. Delete `.dx/` and `third_party/rules_dx/`.
-  4. Put your own Bazel version back in `.bazelversion`.
-  5. Run `bazel test //...` with plain Bazel.
+  4. Delete the files `dx init` created that run `dx`:
+     `.github/workflows/ci.yml` and `dx-update.yml`, `.envrc`,
+     `.devcontainer/`, and the `dx` block in `AGENTS.md`.
+  5. Put your own Bazel version back in `.bazelversion`.
+  6. Run `bazel test //...` with plain Bazel.
 
 ## Reference
 

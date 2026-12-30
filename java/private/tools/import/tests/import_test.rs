@@ -282,6 +282,31 @@ testRuntime-web = ["client-tests"]
     }
 
     #[test]
+    fn a_test_that_reads_the_source_tree_is_named() {
+        let root = project(
+            "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
+            <modules><module>app</module></modules>",
+        );
+        let app = module("app", "");
+        let reads = "class A {\n    Path base = Path.of(\"src/main/resources\");\n}\n".to_owned();
+        let classpath = "class B {\n    String name = \"messages.properties\";\n}\n".to_owned();
+        let imported = run(&[
+            ("pom.xml", root),
+            ("app/pom.xml", app),
+            ("app/src/test/java/org/app/A.java", reads.clone()),
+            ("app/src/test/java/org/app/B.java", classpath),
+            ("app/src/main/java/org/app/Main.java", reads),
+        ])
+        .expect("import");
+        assert_eq!(
+            subjects(&imported),
+            [
+                "app/src/test/java/org/app/A.java:2: reads the source tree by relative path, which a test cannot see"
+            ]
+        );
+    }
+
+    #[test]
     fn maven_scopes_decide_the_runtime_bundles() {
         let root = "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
             <modules><module>api</module><module>spi</module><module>web</module></modules>";
@@ -461,21 +486,20 @@ runtime = [\"a-lib\", \"part\"]
     }
 
     #[test]
-    fn the_jars_of_gradle_are_not_reported_as_jars_on_disk() {
-        let imported = run(&[
-            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
-            (
-                "build.gradle",
-                "apply plugin: 'java-library'\ndependencies { compileOnly gradleApi() }\n"
-                    .to_owned(),
-            ),
-        ])
-        .expect("import");
-        assert_eq!(unmoved(&imported), Vec::<String>::new());
-    }
-
-    #[test]
     fn the_jars_of_gradle_are_left_out_when_the_temporary_folder_is_a_link() {
+        if env::var_os("DX_TEMPORARY_FOLDER_IS_LINKED").is_some() {
+            let imported = run(&[
+                ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+                (
+                    "build.gradle",
+                    "apply plugin: 'java-library'\ndependencies { compileOnly gradleApi() }\n"
+                        .to_owned(),
+                ),
+            ])
+            .expect("import");
+            assert_eq!(unmoved(&imported), Vec::<String>::new());
+            return;
+        }
         let dir = tempdir("java-import-link-");
         let real = dir.path().join("real");
         let link = dir.path().join("link");
@@ -486,8 +510,9 @@ runtime = [\"a-lib\", \"part\"]
             Command::new(own)
                 .args([
                     "--exact",
-                    "tests::the_jars_of_gradle_are_not_reported_as_jars_on_disk",
+                    "tests::the_jars_of_gradle_are_left_out_when_the_temporary_folder_is_a_link",
                 ])
+                .env("DX_TEMPORARY_FOLDER_IS_LINKED", "1")
                 .env("TMPDIR", &link)
                 .env("TMP", &link)
                 .env("TEMP", &link),
@@ -797,6 +822,21 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
             error,
             "build.gradle: minSdk 19 is below 21, the lowest android_apk takes. Set minSdk = 21, which drops devices with an older API level, then run this again"
         );
+    }
+
+    #[test]
+    fn gradle_runs_on_the_first_tier_compiler_and_keeps_the_java_options() {
+        let build = "def used = java.lang.management.ManagementFactory.runtimeMXBean.inputArguments
+def missing = ['-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC'] - used
+if (missing) {
+    throw new GradleException(\"missing $missing\")
+}
+";
+        let _imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("imported");
     }
 
     #[test]

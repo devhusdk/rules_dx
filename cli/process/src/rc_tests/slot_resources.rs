@@ -206,10 +206,16 @@ fn a_slot_sets_its_worker_limit_unless_the_user_does() {
     for (rc, verb, user, expected) in [
         ("", "build", &[][..], &ours),
         (
-            "build --experimental_total_worker_memory_limit_mb=4096\n",
+            "build --experimental_total_worker_memory_limit_mb=HOST_RAM*.5\n",
             "build",
             &[],
             &ours,
+        ),
+        (
+            "build --experimental_total_worker_memory_limit_mb=HOST_RAM*.3\n",
+            "build",
+            &[],
+            &None,
         ),
         (
             "build --experimental_total_worker_memory_limit_mb=1536\n",

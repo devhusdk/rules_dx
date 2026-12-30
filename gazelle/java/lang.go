@@ -77,6 +77,7 @@ func newSingleLang() *common.SingleLang {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
+		ParsesAhead:    true,
 		IsStdLib:       IsStdLib,
 		Candidates:     common.JVMCandidates,
 		Peers:          []string{"kotlin", "scala", "twirl"},

@@ -75,14 +75,14 @@ func joinedRoots(c *config.Config, base string) []string {
 	return roots
 }
 
-func leftOut(_ *config.Config, rel string) bool {
+func leftOut(c *config.Config, rel string) bool {
 	dirs := strings.Split(rel, "/")
 	for i, dir := range dirs[1:] {
-		if dirs[i] == "src" && unbuilt(dir) {
+		if dirs[i] == "src" && (unbuilt(dir) || besideJVM(c, strings.Join(dirs[:i+1], "/"), dir)) {
 			return true
 		}
 	}
-	return false
+	return inJVMlessModule(c, rel)
 }
 
 func unbuilt(set string) bool {
@@ -129,6 +129,14 @@ func intermediates(c *config.Config, base string) []string {
 		})
 		return !actualizedByJVM && !actualizesForJVM
 	})
+}
+
+func besideJVM(c *config.Config, base, set string) bool {
+	if !intermediate(set) || !slices.Contains(common.Folders(c, base), jvmSources) || slices.Contains(intermediates(c, base), set) {
+		return false
+	}
+	jvm := declarations(c, path.Join(base, jvmSources))
+	return overlaps(declarations(c, path.Join(base, set)).actuals, jvm.actuals)
 }
 
 func overlaps(a, b []string) bool {

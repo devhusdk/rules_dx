@@ -57,13 +57,21 @@ type ClassLangSpec struct {
 	Processors     bool
 	SourcePlugins  func(imports []string) []string
 	PluginKind     string
+	ParsesAhead    bool
+	OptIns         func(c *config.Config, rel string, test bool) []string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
 	isTest := func(name string) bool { return s.TestNames.match(name, s.Exts) }
+	var ahead *parseAhead
+	if s.ParsesAhead {
+		ahead = &parseAhead{parse: s.Parse, exts: s.Exts}
+		s.Parse = ahead.get
+	}
 	parse := s.Parse
 	if s.Projects != nil && s.Projects.circles != nil {
+		s.Projects.circles.parse = s.Parse
 		parse = s.Projects.circles.take
 	}
 	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, layout: s.MavenLayout, benches: s.BenchKind != "", read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
@@ -136,6 +144,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		External:       s.External,
 		LowerObjects:   s.LowerObjects,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			if ahead != nil {
+				ahead.start(args.Config.RepoRoot)
+			}
 			if s.Resources && inResources(args.Config, args.Rel) {
 				return language.GenerateResult{}
 			}
@@ -233,6 +244,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 							}
 						}
 						addPlugins(args, r, tests != nil && r.Kind() == tests.Kind, fromSources)
+					}
+					if s.OptIns != nil && len(r.AttrStrings("srcs")) > 0 {
+						addOptIns(args, r, s.OptIns(args.Config, args.Rel, tests != nil && r.Kind() == tests.Kind))
 					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)

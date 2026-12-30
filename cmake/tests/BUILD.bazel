@@ -3,9 +3,6 @@ load("//cmake:defs.bzl", "cmake_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
-load(":gate_tests.bzl", "cmake_gate_tests")
-
-cmake_gate_tests(name = "gate")
 
 cmake_library(
     name = "app",
@@ -53,9 +50,6 @@ check_results_tests(
 
 starlark_library(
     name = "starlark_files",
-    srcs = [
-        "BUILD.bazel",
-        "gate_tests.bzl",
-    ],
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

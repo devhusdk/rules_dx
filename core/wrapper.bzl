@@ -129,8 +129,11 @@ def dx_quality_sources(files, specs, label):
     return quality_sources_info({key: buckets[key] for key in order}, label)
 
 def dx_symlink_executable_name(name, upstream_executable):
-    """Maps one forwarder output name to the upstream's own filename suffix."""
+    """Maps one forwarder output name to the upstream's own filename suffix, or keeps the upstream's filename when it was built in <name>_upstream/."""
     basename = upstream_executable.basename
+    if upstream_executable.dirname.endswith("/" + name + "_upstream"):
+        directory, separator, _ = name.rpartition("/")
+        return directory + separator + basename
     prefix = name + "_upstream"
     if basename.startswith(prefix):
         rest = basename[len(prefix):]
@@ -197,8 +200,8 @@ def dx_symlink_with_siblings(ctx, executable, sibling_files):
         siblings.append(copy)
     return link, siblings
 
-def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = [], allow_file = False):
-    """Builds the executable DefaultInfo symlinking the upstream binary, or with allow_file its only file, or a replacement executable, with sibling_files symlinked next to it."""
+def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = [], allow_file = False, keep_upstream_files = False):
+    """Builds the executable DefaultInfo symlinking the upstream binary, or with allow_file its only file, or a replacement executable, with sibling_files symlinked next to it, and with keep_upstream_files the other upstream files."""
     upstream = dx_upstream(ctx)
     exe = dx_upstream_executable(upstream, what, allow_file)
     link, siblings = dx_symlink_with_siblings(ctx, executable if executable != None else exe, sibling_files)
@@ -206,9 +209,10 @@ def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None,
     if extra_runfiles != None:
         merged.append(extra_runfiles)
     runfiles = ctx.runfiles(files = [link] + siblings + getattr(ctx.files, "data", [])).merge_all(merged)
+    kept = [f for f in upstream[DefaultInfo].files.to_list() if f != exe] if keep_upstream_files else []
     return DefaultInfo(
         executable = link,
-        files = depset([link]),
+        files = depset([link] + kept),
         runfiles = runfiles,
     )
 
@@ -365,7 +369,8 @@ def dx_forward_spec(
         cfg = None,
         sibling_files = None,
         launcher = None,
-        composed_env = []):
+        composed_env = [],
+        keep_upstream_files = False):
     """Returns the per-rule facts of one forward rule, shared by dx_library_forward_rule and dx_executable_forward_rule."""
     return struct(
         provides = provides,
@@ -389,6 +394,7 @@ def dx_forward_spec(
         sibling_files = sibling_files,
         launcher = launcher,
         composed_env = composed_env,
+        keep_upstream_files = keep_upstream_files,
     )
 
 _DX_LIBRARY_ONLY_FIELDS = ["instrument_srcs"]
@@ -599,7 +605,7 @@ def dx_executable_forward_rule(language, kind, spec):
             launcher_info = launcher(ctx)
         if launcher_info != None and coverage_executable != None:
             fail(what + ": a launcher cannot replace a coverage executable: " + str(ctx.label))
-        default_info = dx_symlink_default_info(ctx, what, extra_runfiles, coverage_executable, sibling_files(ctx) if sibling_files != None else [], spec.upstream_allow_files)
+        default_info = dx_symlink_default_info(ctx, what, extra_runfiles, coverage_executable, sibling_files(ctx) if sibling_files != None else [], spec.upstream_allow_files, spec.keep_upstream_files)
         binary = None
         if launcher_info != None:
             binary = default_info.files.to_list()[0]
@@ -859,11 +865,14 @@ def dx_declare_checked(owner_rule, name, checks = None, checked_target = None, c
     owner_rule(name = name, **_checked_owner_kwargs(name, checks, kwargs))
     _declare_checks(name, checked_target or name, checks, kwargs, checks_compatible_with)
 
-def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, checked_target = None, declare_sbom = dx_sbom, **kwargs):
-    """Instantiates one private upstream binary plus its public forwarder and <name>.sbom. checked_target is that of dx_declare_checked."""
+def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, checked_target = None, declare_sbom = dx_sbom, keep_filename = False, **kwargs):
+    """Instantiates one private upstream binary plus its public forwarder and <name>.sbom. keep_filename gives the public file the name the upstream rule would give it under <name>. checked_target is that of dx_declare_checked."""
+    upstream = name + "_upstream"
+    if keep_filename:
+        upstream += "/" + name.rpartition("/")[2]
     effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs)
     upstream_rule(
-        name = name + "_upstream",
+        name = upstream,
         **effective,
     )
     forward_kwargs = dx_binary_forward_kwargs(kwargs)
@@ -874,7 +883,7 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
         name = name,
         checks = checks,
         checked_target = checked_target,
-        upstream = name + "_upstream",
+        upstream = upstream,
         srcs = quality_srcs if quality_srcs != None else (srcs or []),
         visibility = visibility,
         **forward_kwargs,

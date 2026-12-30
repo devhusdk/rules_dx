@@ -167,6 +167,9 @@ common:ci --repo_env=JAVA_HOME=dx-no-local-jdk
 
 # Performance: build speed and the dx compilation configs.
 
+# Analyze every target before running actions, so a build with nothing to do is faster in a large repository.
+build --noexperimental_merged_skyframe_analysis_execution
+
 # Build host tools without optimization.
 build --host_compilation_mode=fastbuild
 
@@ -325,8 +328,8 @@ common --install_base_gc_max_age=7d
 # Shrink persistent worker pools when memory runs low.
 build --experimental_shrink_worker_pool
 
-# Cap the memory of all persistent workers together at 4 GB.
-build --experimental_total_worker_memory_limit_mb=4096
+# Cap the memory of all persistent workers together at half of the host's RAM.
+build --experimental_total_worker_memory_limit_mb=HOST_RAM*.5
 
 # On Linux, run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.
 build:linux --experimental_worker_multiplex_sandboxing

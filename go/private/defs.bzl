@@ -1,5 +1,7 @@
 """Minimal Go wrappers."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_go//go:def.bzl", _GoArchive = "GoArchive", _GoInfo = "GoInfo", _go_binary = "go_binary", _go_library = "go_library", _go_test = "go_test")
 load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_info")
@@ -8,7 +10,7 @@ load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "no_coverage_transition", "wasm_coverage_transition")
-load("//core:platform.bzl", "moved_platform_transition")
+load("//core:platform.bzl", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "target_has", "target_is_windows", "windows_os_attr")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_test_forward_kwargs", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
@@ -60,11 +62,21 @@ def _validate_cgo(ctx):
     if err:
         fail(str(ctx.label) + ": " + err)
 
+def _validate_c_archive(ctx):
+    if target_is_windows(ctx) and ctx.attr._windows_cgo[BuildSettingInfo].value:
+        _validate_warnings(ctx)
+    else:
+        _validate_cgo(ctx)
+
 _GO = dx_language_spec(what = "go_*", quality_specs = GO_AND_C_SOURCE_SPECS, allow_files = True, toolchains = OPTIONAL_CC_TOOLCHAINS, validate = _validate_cgo, wasm = True)
+
+_GO_C_ARCHIVE = dx_language_spec(what = "go_*", quality_specs = GO_AND_C_SOURCE_SPECS, allow_files = True, toolchains = OPTIONAL_CC_TOOLCHAINS, validate = _validate_c_archive, wasm = True)
 
 _LIBRARY_TRANSITION = moved_platform_transition(library = True, inputs = [WINDOWS_CGO_FLAG], retarget = windows_cgo_retarget)
 
 _EXECUTABLE_TRANSITION = moved_platform_transition(inputs = [WINDOWS_CGO_FLAG], retarget = windows_cgo_retarget)
+
+_CGO_ARCHIVE_TRANSITION = platforms_transition(inputs = [WINDOWS_CGO_FLAG], platforms = lambda _attr, _current: [], retarget = windows_cgo_retarget)
 
 _go_library_forward = dx_library_forward_rule(
     _GO,
@@ -97,6 +109,25 @@ _go_linked_library_forward = dx_library_forward_rule(
         runtime = "besteffort",
         extra_attrs = _CGO_ATTRS,
         cfg = _LIBRARY_TRANSITION,
+    ),
+)
+
+def _c_archive_cc_info(ctx, upstream):
+    infos = [upstream[CcInfo], ctx.attr._msvc_init[CcInfo]]
+    return [cc_common.merge_cc_infos(cc_infos = infos)]
+
+_go_c_archive_forward = dx_library_forward_rule(
+    _GO_C_ARCHIVE,
+    dx_forward_spec(
+        upstream_providers = [[_GoArchive]],
+        quiet_providers = [_GoArchive],
+        extra_providers = _c_archive_cc_info,
+        runtime = "besteffort",
+        extra_attrs = _CGO_ATTRS | {
+            "_msvc_init": attr.label(default = Label("//go/private:msvc_c_archive_init"), providers = [CcInfo]),
+            "_windows_cgo": attr.label(default = Label("//go:windows_cgo"), providers = [BuildSettingInfo]),
+        },
+        upstream_cfg = _CGO_ARCHIVE_TRANSITION,
     ),
 )
 
@@ -168,7 +199,7 @@ def go_binary(name, *, srcs = None, visibility = None, **kwargs):
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
     if kwargs.get("linkmode") in _LINKED_LIBRARY_MODES:
-        forward = _go_linked_library_forward
+        forward = _go_c_archive_forward if kwargs["linkmode"] == "c-archive" else _go_linked_library_forward
         kwargs = {"basename": name} | kwargs
     else:
         forward = _go_binary_forward

@@ -490,6 +490,23 @@ fn a_pnpm_workspace_whose_members_declare_the_dependencies_gets_a_hub() {
 }
 
 #[test]
+fn a_pnpm_lock_that_lists_no_package_gets_the_hub_its_build_file_loads() {
+    let hubs = plan(&[
+        (expand("<npm:manifest>"), "{\"private\": true}"),
+        (
+            expand("<npm:lock>"),
+            "lockfileVersion: '9.0'\nimporters:\n  .: {}\n",
+        ),
+    ]);
+    assert!(
+        planned(&hubs)
+            .iter()
+            .any(|found| format!("{found:?}").contains("npm_translate_lock")),
+        "{hubs:?}"
+    );
+}
+
+#[test]
 fn a_git_ignored_uv_lock_below_the_root_still_gets_a_hub() {
     let dir = tempdir("lock_hubs_ignored_uv");
     write(dir.path(), MODULE_FILE, MODULE).unwrap();

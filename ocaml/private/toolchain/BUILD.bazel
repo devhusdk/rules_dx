@@ -58,6 +58,7 @@ filegroup(
         "@llvm//tools:llvm-objcopy",
     ],
     tags = ["manual"],
+    # Why: the MSVC host tools are Windows programs.
     target_compatible_with = ["@platforms//os:windows"],
 )
 

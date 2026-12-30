@@ -535,7 +535,7 @@ pub fn phpstan_neon(
             out.push('\n');
         }
     }
-    out.push_str("    parallel:\n        maximumNumberOfProcesses: 1\n");
+    out.push_str("    parallel:\n        maximumNumberOfProcesses: 0\n");
     out
 }
 

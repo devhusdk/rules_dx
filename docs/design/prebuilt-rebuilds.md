@@ -13,6 +13,15 @@ This page fixes which tools a publish run builds and where every pinned tool is 
 - A pinned tool that was not named may share sources with a named one. `pin` downloads the `.source.tar.gz` of each such release and warns when a file at the same path differs from what this run built from: name that tool too. A download that fails ends the run.
 - The warning compares sources only. A change of flags, toolchain or dependency version that changes another tool's bytes shows in the weekly rebuild.
 
+## Unpublished files
+
+`unpublished` in `cli/prebuilt/prebuilt.json` lists, by tool and platform, a file whose inputs changed before a publish run could pin it, with the number of an open issue. It has no `sha256`, so every build takes it from source and no older binary passes as current.
+
+- `<recipe>_pin_test` and `<recipe>_bytes_test` pass for it.
+- The rebuild leaves it out.
+- `pin` drops the entry once it writes a `sha256` for the file.
+- `.github/workflows/switched-off.yml` fails when the issue is closed.
+
 ## Full rebuilds
 
 `.github/workflows/prebuilt-rebuild.yml` rebuilds every tool from scratch and publishes nothing. It runs weekly on `main`, and a version release calls it on the commit that it releases.

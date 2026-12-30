@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@dart_analyzer_source_files_upstream//:source_packages.bzl", DART_ANALYZER_KEY = "SOURCE_KEY")
-load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
+load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT", "UNPUBLISHED")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
 load("//cli/prebuilt:tools.bzl", "ANY_HOST", "ARCHIVES", "JAR_TOOLS", "PREBUILT_TOOLS", "TOOLS", "archive_host", "asset_name", "deploy_jar", "released")
@@ -309,6 +309,7 @@ def _pin_tests(recipe, asset, pin_name, platform, target_compatible_with, key = 
         "recipe": ":" + recipe,
         "size": "small",
         "target_compatible_with": target_compatible_with,
+        "unpublished_issue": UNPUBLISHED.get(pin_name, {}).get(platform, 0),
     }
     prebuilt_pin_test(
         name = recipe + "_pin_test",
@@ -356,7 +357,7 @@ def _host_set(name, by_key, suffix):
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    Each recipe also gets <recipe>_fingerprint, listed for the host in <name>_fingerprints, and <recipe>_pin_test, a prebuilt_pin_test, which builds nothing of the recipe and fails when prebuilt.json does not pin its fingerprint, and the manual <recipe>_bytes_test, which builds it and compares the file. A platform without released prebuilts gets neither test. The manual suite <name>_bytes_tests runs every one of those.
+    Each recipe also gets <recipe>_fingerprint, listed for the host in <name>_fingerprints, and <recipe>_pin_test, a prebuilt_pin_test, which builds nothing of the recipe and fails when prebuilt.json does not pin its fingerprint, and the manual <recipe>_bytes_test, which builds it and compares the file. Both pass where prebuilt.json lists the file as unpublished. A platform without released prebuilts gets neither test. The manual suite <name>_bytes_tests runs every one of those.
 
     Args:
         name: Name of the target that holds the host's recipes.

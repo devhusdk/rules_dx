@@ -15,9 +15,19 @@ struct Pin {
     platform: String,
     recipe: String,
     sha256: String,
+    unpublished_issue: u64,
+}
+
+impl Pin {
+    fn unpublished(&self) -> bool {
+        self.sha256.is_empty() && self.unpublished_issue != 0
+    }
 }
 
 fn check(file: &Path, built_key: &str, pin: &Pin) -> Result<(), String> {
+    if pin.unpublished() {
+        return Ok(());
+    }
     let name = file
         .file_name()
         .ok_or_else(|| format!("{}: no file name", file.display()))?
@@ -39,6 +49,9 @@ fn check(file: &Path, built_key: &str, pin: &Pin) -> Result<(), String> {
 }
 
 fn check_fingerprint(file: &Path, built_key: &str, pin: &Pin) -> Result<(), String> {
+    if pin.unpublished() {
+        return Ok(());
+    }
     let built = fs::read_to_string(file).map_err(|err| format!("{}: {err}", file.display()))?;
     let built = built.trim();
     let name = &pin.recipe;
@@ -93,6 +106,9 @@ fn run() -> Result<(), String> {
         platform: var("DX_PIN_PLATFORM")?,
         recipe: var("DX_PIN_RECIPE")?,
         sha256: var("DX_PIN_SHA256")?,
+        unpublished_issue: var("DX_PIN_UNPUBLISHED_ISSUE")?
+            .parse()
+            .map_err(|err| format!("DX_PIN_UNPUBLISHED_ISSUE: {err}"))?,
     };
     let built_key = var("DX_PIN_BUILT_KEY")?;
     let lookup = |key: &str| resolver.lookup(key).map_err(|err| err.to_string());
@@ -131,6 +147,7 @@ mod tests {
             platform: "linux_x86_64".to_owned(),
             recipe: "//tools/prebuilt:tool_linux_x86_64".to_owned(),
             sha256,
+            unpublished_issue: 0,
         }
     }
 

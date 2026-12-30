@@ -30,6 +30,7 @@ def _check_test(ctx, files, env):
             "DX_PIN_PLATFORM": ctx.attr.platform,
             "DX_PIN_RECIPE": str(ctx.attr.recipe.label).removeprefix("@@"),
             "DX_PIN_SHA256": ctx.attr.pinned_sha256,
+            "DX_PIN_UNPUBLISHED_ISSUE": str(ctx.attr.unpublished_issue),
         }),
     ]
 
@@ -52,6 +53,7 @@ _ATTRS = {
     "pinned_sha256": attr.string(mandatory = True, doc = "The sha256 the pin names, or \"\" without a pin, which fails the test."),
     "platform": attr.string(mandatory = True, doc = "Platform key the pin is for."),
     "recipe": attr.label(mandatory = True, doc = "Recipe that builds the shipped file and its sidecars."),
+    "unpublished_issue": attr.int(doc = "The issue prebuilt.json names for a file not published yet, or 0. A test without a pin passes with one."),
     "_check": attr.label(
         default = ":pin_check",
         executable = True,

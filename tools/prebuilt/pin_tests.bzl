@@ -42,7 +42,7 @@ _toy_recipe = rule(
 )
 
 def prebuilt_pin_tests(name):
-    """Declares the unit test of pinned_file, a prebuilt_bytes_test whose pin is the published SHA-256 of abc and a prebuilt_pin_test whose pinned fingerprint is that of the toy, and the suite name of all three."""
+    """Declares the unit test of pinned_file, a prebuilt_bytes_test whose pin is the published SHA-256 of abc a prebuilt_pin_test whose pinned fingerprint is that of the toy and one of an unpublished file, and the suite name of all four."""
     starlark_test(
         name = name + "_pinned_file",
         mode = "unit",
@@ -77,4 +77,15 @@ def prebuilt_pin_tests(name):
         platform = "any",
         recipe = ":" + toy,
     )
-    native.test_suite(name = name, tests = [":" + name + "_pinned_file", ":" + toy + "_bytes_test", ":" + toy + "_pin_test"])
+    prebuilt_pin_test(
+        name = toy + "_unpublished_pin_test",
+        size = "small",
+        fingerprint = ":" + toy + "_fingerprint",
+        pin_name = "toy",
+        pinned_fingerprint = "",
+        pinned_sha256 = "",
+        platform = "any",
+        recipe = ":" + toy,
+        unpublished_issue = 1,
+    )
+    native.test_suite(name = name, tests = [":" + name + "_pinned_file", ":" + toy + "_bytes_test", ":" + toy + "_pin_test", ":" + toy + "_unpublished_pin_test"])

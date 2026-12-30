@@ -53,6 +53,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
   - Run `dx check` on the changed files. Then merge with `tools/ci/merge.sh <pull request number>` on the pull request's branch, and never with `gh api` or the button. It merges `origin/main` in, stops if a changed file is not formatted, names the files no target owns (check those yourself), pushes, and squash-merges that head.
   - On a conflict, merge `origin/main` and test again.
 - Use GitHub runners only for prebuilt publishes and for what needs Windows. Run Linux tests on your own machine.
+- After a Rust change, run `bazel test --config=clippy_all_hosts --build_tests_only --test_tag_filters=dx-clippy-all-hosts <packages>`. It compiles the code for Linux, macOS and Windows, so a `cfg` mistake shows before the merge.
 - After a change under `gazelle/`, run `dx generate --apply` at the root and commit the BUILD files it rewrites.
 - A reported failure may be fixed already: run it on a freshly fetched `origin/main` first.
 - Run a test that may take over 10 minutes in the background. A foreground shell cuts it off.

@@ -135,6 +135,62 @@ rust_test(
     ],
 )
 
+platform_transition_filegroup(
+    name = "musl_cabal_library",
+    testonly = True,
+    srcs = ["@haskell_exe_hackage//:hspec-discover"],
+    tags = ["manual"],
+    target_platform = select({
+        "@platforms//cpu:aarch64": "//tools/platforms:linux_arm64_musl",
+        "//conditions:default": "//tools/platforms:linux_x86_64_musl",
+    }),
+)
+
+platform_transition_filegroup(
+    name = "musl_ghc_libraries",
+    testonly = True,
+    srcs = ["//haskell:ghc_libraries"],
+    tags = ["manual"],
+    target_platform = select({
+        "@platforms//cpu:aarch64": "//tools/platforms:linux_arm64_musl",
+        "//conditions:default": "//tools/platforms:linux_x86_64_musl",
+    }),
+)
+
+platform_transition_filegroup(
+    name = "musl_library",
+    testonly = True,
+    srcs = [":probe_upstream"],
+    tags = ["manual"],
+    target_platform = select({
+        "@platforms//cpu:aarch64": "//tools/platforms:linux_arm64_musl",
+        "//conditions:default": "//tools/platforms:linux_x86_64_musl",
+    }),
+)
+
+rust_test(
+    name = "musl_library_runpath_test",
+    srcs = ["library_runpath_test.rs"],
+    args = ["names_no_directory"],
+    crate_root = "library_runpath_test.rs",
+    data = [
+        ":musl_cabal_library",
+        ":musl_ghc_libraries",
+        ":musl_library",
+    ],
+    env = {
+        "CABAL_LIBRARY": "$(rootpaths :musl_cabal_library)",
+        "LIBRARY": "$(rootpaths :musl_library)",
+    },
+    tags = ["no-coverage"],
+    # Why: fetches the musl toolchain, and only Linux has one.
+    target_compatible_with = ["@platforms//os:linux"] + cross_tests_compatible_with(runner = None),
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
+)
+
 haskell_interfaces(
     name = "interfaces",
     testonly = True,

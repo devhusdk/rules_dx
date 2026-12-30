@@ -169,6 +169,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 }
 
 func generateSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	if dir, missing := unlockedPackages(args.Config, args.Rel); len(missing) > 0 {
+		common.NoticeSkippedFileOnce("swiftpm "+dir, path.Join(dir, manifestFile), fmt.Sprintf("depends on %s, which the root %s does not declare, so no target of this package is generated: add it to the root %s to build them", strings.Join(missing, ", "), manifestFile, manifestFile))
+		return language.GenerateResult{}
+	}
 	reportManifest(args, rep)
 	if isSnippetFolder(args) {
 		return generateSnippets(args, kinds, rep)

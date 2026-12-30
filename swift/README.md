@@ -75,6 +75,10 @@ Each file under `Snippets/` beside a `Package.swift` is its own
 `swift_binary`, as in SwiftPM. One with top-level code has
 `features = ["swift.top_level_code"]`.
 
+A nested `Package.swift`, such as `Benchmarks/Package.swift`, gets targets only
+when the root `Package.swift` also declares its dependencies, or when it has its
+own `swiftpm.lock.json`.
+
 A test can also start the program. `programs` puts each listed executable in the
 folder of the test executable, where SwiftPM puts it, under its target name:
 

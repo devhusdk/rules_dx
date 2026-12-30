@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -358,5 +359,45 @@ func TestOnlyTheExcludedFoldersOfATestTargetHoldFixtures(t *testing.T) {
 		if got := common.IsFixtureFile(config, file); got != want {
 			t.Errorf("IsFixtureFile(%q) = %v, want %v", file, got, want)
 		}
+	}
+}
+
+func TestANestedPackageWithItsOwnDependenciesGetsNoTargets(t *testing.T) {
+	manifest := func(dependencies string) string {
+		return "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(name: \"p\", dependencies: [" + dependencies + "], targets: [.target(name: \"Bench\")])\n"
+	}
+	const log = `.package(url: "https://github.com/apple/swift-log.git", from: "1.0.0")`
+	const benchmark = `.package(url: "https://github.com/ordo-one/Package-Benchmark", from: "1.0.0")`
+	for _, tc := range []struct {
+		name, root, nested string
+		locked, generated  bool
+		skipped            []string
+	}{
+		{name: "a dependency the root lacks", root: manifest(log), nested: manifest(log + ", " + benchmark), skipped: []string{"bench/Package.swift depends on package-benchmark, which the root Package.swift does not declare, so no target of this package is generated: add it to the root Package.swift to build them"}},
+		{name: "only dependencies of the root", root: manifest(log), nested: manifest(`.package(path: ".."), ` + log), generated: true},
+		{name: "no root package", nested: manifest(benchmark), generated: true},
+		{name: "a lock of its own", root: manifest(log), nested: manifest(benchmark), locked: true, generated: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			common.TakeSkippedFiles()
+			files := map[string]string{"bench/Package.swift": tc.nested, "bench/Sources/Bench/Bench.swift": "public let one = 1\n"}
+			if tc.root != "" {
+				files["Package.swift"] = tc.root
+			}
+			if tc.locked {
+				files["bench/swiftpm.lock.json"] = "{}"
+			}
+			result := fixture.GenerateAt(t, NewLanguage(), "bench/Sources/Bench", files, []string{"Bench.swift"})
+			if got := len(result.Gen) > 0; got != tc.generated {
+				t.Errorf("generated = %v, want %v", got, tc.generated)
+			}
+			var skipped []string
+			for _, notice := range common.TakeSkippedFiles() {
+				skipped = append(skipped, notice.Message)
+			}
+			if !slices.Equal(skipped, tc.skipped) {
+				t.Errorf("skipped = %q, want %q", skipped, tc.skipped)
+			}
+		})
 	}
 }

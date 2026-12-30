@@ -256,6 +256,7 @@ def _mixed_checks():
             _attrs(targets["CMapped"], ["copts", "defines", "local_defines", "linkstatic"]),
             struct(
                 kind = "cc_library",
+                # Why: the hub turns off warnings for third-party C.
                 copts = _call("+", ["-w"], ["-fno-builtin"]),
                 defines = None,
                 local_defines = _call("+", ["SWIFT_PACKAGE=1"], ["_GNU_SOURCE"]),
@@ -348,6 +349,7 @@ def _checks():
                 includes = ["Sources/CCore/include", "Sources/CCore/private"],
                 aspect_hints = [":CCore_hint"],
                 warnings_as_errors = False,
+                # Why: the hub turns off warnings for third-party C.
                 copts = _call("+", ["-w"], []),
             ),
         ),

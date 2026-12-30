@@ -5,7 +5,7 @@ mod tests {
     use quality_adapter::suppression_guard::{
         MARKERS, bans_ignores, suppression_guard, without_reasoned,
     };
-    use quality_commands::commands::ast_grep_check;
+    use quality_commands::commands::{AST_GREP_GLOBS, ast_grep_check};
     use quality_finding::ColumnEncoding;
     use quality_finding::common::FileFinding;
     use std::collections::BTreeSet;
@@ -62,6 +62,42 @@ mod tests {
             name: "data.json",
             text: "{\n  // biome-ignore lint: x\n  \"a\": 1\n}\n",
             want: &[(2, "biome_suppression")],
+        },
+        Case {
+            name: "skips_test.cc",
+            text: "TEST(S, DISABLED_a) {}\nTEST_F(S, b) {\n  GTEST_SKIP();\n  GTEST_SKIP() << \"no GPU\";\n  SKIP();\n  SKIP(\"no GPU\");\n}\nTEST_CASE(\"c\", \"[.slow]\") {}\nTEST_CASE(\"d\", \"[a][!mayfail]\") {}\nTEST_CASE(\"e\" * doctest::skip()) {}\nTEST_CASE(\"f\" * doctest::skip(false)) {}\nTEST_CASE(\"g\", \"[a.b]\") {}\n",
+            want: &[
+                (1, "skipped_test"),
+                (3, "skipped_test"),
+                (5, "skipped_test"),
+                (8, "skipped_test"),
+                (9, "skipped_test"),
+                (10, "skipped_test"),
+            ],
+        },
+        Case {
+            name: "reasoned_test.cc",
+            text: "// broken on arm64\nTEST(S, DISABLED_a) {}\nTEST_F(S, b) {\n  // no GPU\n  GTEST_SKIP();\n  // no GPU\n  if (x) SKIP();\n}\n// slow\nTEST_CASE(\"c\", \"[.slow]\") {}\n",
+            want: &[],
+        },
+        Case {
+            name: "BUILD",
+            text: "cc_library(copts = [\"-w\"], args = [\"-w\"])\ncc_library(cxxopts = [\"-Wall\", \"-Wno-unused\"])\n",
+            want: &[(1, "disabled_warning"), (2, "disabled_warning")],
+        },
+        Case {
+            name: "BUILD.bazel",
+            text: "cc_library(\n    # vendored headers\n    copts = [\"-w\"],\n)\ncc_library(\n    conlyopts = [\n        # vendored headers\n        \"-Wno-unused\",\n    ],\n)\nstruct(\n    # vendored headers\n    copts = joined(\"+\", [\"-w\"]),\n)\n",
+            want: &[],
+        },
+        Case {
+            name: "msvc.cc",
+            text: "#pragma warning(disable : 4996)\n#pragma warning(suppress: 4100)\n#pragma warning(disable : 4996) // the CRT deprecates it\n#pragma warning(push)\n",
+            want: &[
+                (1, "clang_syntax_suppression"),
+                (2, "clang_syntax_suppression"),
+                (3, "clang_syntax_suppression"),
+            ],
         },
         Case {
             name: "page.vue",
@@ -155,6 +191,12 @@ mod tests {
             "elixir",
             "a.ex",
             "defmodule A do\n  @dialyzer {:nowarn_function, a: 0}\nend\n",
+        ),
+        (
+            "disabled_warning",
+            "python",
+            "BUILD",
+            "cc_library(copts = [\"-w\"])\n",
         ),
         (
             "elixirc_suppression",
@@ -272,6 +314,12 @@ mod tests {
             "#shellcheck shell=bash disable=SC2086\necho $1\n",
         ),
         (
+            "skipped_test",
+            "cpp",
+            "a_test.cc",
+            "TEST(S, DISABLED_a) {}\n",
+        ),
+        (
             "spotbugs_suppression",
             "java",
             "A.java",
@@ -356,7 +404,14 @@ mod tests {
         let file = scratch.path().join(name);
         write(&file, text);
         let shown = path_text(&file);
-        let invocation = ast_grep_check(&env_file("AST_GREP"), &[file.as_path()], &env_file(pack));
+        let globs = scratch.path().join("globs.yml");
+        write(&globs, AST_GREP_GLOBS);
+        let invocation = ast_grep_check(
+            &env_file("AST_GREP"),
+            &[file.as_path()],
+            &env_file(pack),
+            &globs,
+        );
         let (program, args) = invocation.argv.split_first().expect("program");
         let out = run_command(Command::new(program).args(args).current_dir(scratch.path()))
             .expect("run ast-grep");

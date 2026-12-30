@@ -3,6 +3,7 @@
 require "digest"
 require "fileutils"
 require "json"
+require "pathname"
 require "rubygems/package"
 require "shellwords"
 require "zlib"
@@ -144,4 +145,29 @@ unless ENV["DX_CARGO_HOME"] == home
   ENV["RB_SYS_CARGO_TARGET_DIR"] = File.join(home, "target")
   ENV["RB_SYS_FORCE_INSTALL_RUST_TOOLCHAIN"] = "false"
   ENV["PATH"] = [bin, ENV["PATH"]].join(File::PATH_SEPARATOR)
+end
+
+if defined?(Gem::VERSION)
+  require "rubygems/installer"
+
+  # Why: Cargo looks for a workspace in every directory above a crate, and an install without a sandbox runs below the Cargo.toml of the workspace that Bazel builds.
+  Gem::Installer.prepend(Module.new do
+    def build_extensions
+      originals = dx_crates_without_workspace.to_h { |manifest| [manifest, File.binread(manifest)] }
+      originals.each { |manifest, text| File.binwrite(manifest, "#{text}\n[workspace]\n") }
+      super
+    ensure
+      originals&.each { |manifest, text| File.binwrite(manifest, text) }
+    end
+
+    private
+
+    def dx_crates_without_workspace
+      spec.extensions.filter_map do |extension|
+        directories = Pathname(extension).dirname.ascend.to_a | [Pathname(".")]
+        manifests = directories.map { |directory| File.join(gem_dir, directory, "Cargo.toml") }.select { |path| File.file?(path) }
+        manifests.first if manifests.none? { |path| File.read(path).match?(/^\s*(\[workspace[\].]|workspace\s*=)/) }
+      end.uniq
+    end
+  end)
 end

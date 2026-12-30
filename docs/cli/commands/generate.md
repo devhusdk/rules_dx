@@ -303,6 +303,7 @@ A test in another folder sees `internal` types only when you add its target name
 
 - A `deps` entry that points into a deleted directory is removed, so you can delete a crate and run `dx generate --apply`. Entries marked `# keep` stay.
 - With a `Cargo.toml`, targets get its default features in `crate_features`; lists you wrote stay, so update them when features change. A target with unmet `required-features` gets no rule.
+- When `[dev-dependencies]` turn on more features of a workspace crate, the crate also gets a `testonly` library named `<name>_dev_features`, and the tests that need those features depend on it. This follows `cargo test --workspace`. Testing one package with `cargo test -p <package>` turns on only that package's own dev-dependencies, so a test that needs another member's can fail to compile there.
 - `src/bin/` files become `rust_binary` targets, with a `_bin_test` when they have unit tests.
 - Integration tests live in a `tests/` folder, as in Cargo. Each `tests/*.rs` file with a test gets a `rust_test`; put shared test code in `tests/<name>/mod.rs`. `dx generate` fails on a `*_test.rs` test root outside `tests/` and names the `git mv` to run. Unit tests stay in the file they test.
 

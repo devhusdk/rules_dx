@@ -153,8 +153,7 @@ pub fn execute_docs_with(
             }
         }
     }
-    if !json
-        && invocation.chatty()
+    if invocation.chatty()
         && let Err(exit) = check_stdout_write(writeln!(env.out, "{summary}"))
     {
         return exit;
@@ -273,7 +272,6 @@ fn locate_sites(
     book: Option<&Path>,
 ) -> Result<(Vec<PathBuf>, Option<PathBuf>), i32> {
     let workspace = env.workspace;
-    let json = invocation.output == OutputMode::Json;
     let mut refuse = |code: ErrorCode, error: &dx_error::DxError| {
         dx_atomic_fs::discard_file(bep);
         report_dx_error(invocation.output, env.out, env.err, code, error)
@@ -289,7 +287,7 @@ fn locate_sites(
     }
     let site = build_site(&events, workspace, own_book, &shards)
         .map_err(|error| refuse(ErrorCode::DocsSiteFailed, &error))?;
-    if !json && invocation.chatty() {
+    if invocation.chatty() {
         let page = site.join("index.html");
         check_stdout_write(writeln!(env.out, "Docs site: {}", page.display()))?;
     }
@@ -336,7 +334,7 @@ fn serve_docs(
             );
         }
     };
-    if !json && invocation.chatty() {
+    if invocation.chatty() {
         if let Err(exit) = check_stdout_write(writeln!(
             env.out,
             "Serving docs at {url} ({serve_dir_text})"
@@ -407,8 +405,37 @@ fn open_browser(env: &mut Env<'_>, url: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{opener_argv, opener_argv_for, preview_url};
+    use super::{RunningPreview as _, StdRunning, opener_argv, opener_argv_for, preview_url};
+    use dx_docs_serve::Site;
+    use dx_process_core::record_interrupt;
+    use dx_test_scratch::{tempdir, write_file};
     use dx_testing::cli::strings;
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpStream;
+    use std::thread;
+
+    #[test]
+    fn the_preview_answers_until_the_run_is_interrupted() {
+        let dir = tempdir("docs-preview");
+        write_file(dir.path(), "index.html", "<h1>home</h1>");
+        let site = Site::bind("127.0.0.1", 0, dir.path().to_path_buf(), "").expect("bind");
+        let addr = site.local_addr().expect("addr");
+        record_interrupt(0);
+        thread::scope(|scope| {
+            let server = scope.spawn(move || Box::new(StdRunning(site)).run());
+            let mut stream = TcpStream::connect(addr).expect("connect");
+            stream
+                .set_read_timeout(Some(dx_test_wait::time_left()))
+                .expect("timeout");
+            write!(stream, "GET / HTTP/1.1\r\nHost: x\r\n\r\n").expect("send");
+            let mut raw = String::new();
+            let read = stream.read_to_string(&mut raw);
+            record_interrupt(2);
+            server.join().expect("server thread").expect("serve");
+            assert!(read.is_ok() && raw.ends_with("<h1>home</h1>"), "{raw}");
+        });
+        record_interrupt(0);
+    }
 
     #[test]
     fn opener_argv_names_the_os_opener() {

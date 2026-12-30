@@ -74,8 +74,7 @@ fn execute(invocation: &Invocation, mut env: Env<'_>, editor_files: bool) -> i32
     if json && let Err(exit) = announce_collection(invocation, env.out, op_scope.as_deref()) {
         return exit;
     }
-    if !json
-        && invocation.chatty()
+    if invocation.chatty()
         && let Err(exit) = check_stdout_write(writeln!(env.out, "{}", plan.summary))
     {
         return exit;

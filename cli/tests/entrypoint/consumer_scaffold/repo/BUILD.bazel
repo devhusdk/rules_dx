@@ -12,7 +12,6 @@ genrule(
         "foreign/myproj/MODULE.bazel",
         "foreign/myproj/.bazelversion",
     ],
-    tools = ["@rules_dx//tools/testing:unpublished_release"],
     cmd = """
 set -eu
 public="$(execpath @rules_dx//dx/launch:dx)"
@@ -67,5 +66,6 @@ test ! -e "$$root/evil"
         "@rules_dx//core/exec:native": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    tools = ["@rules_dx//tools/testing:unpublished_release"],
     visibility = ["//visibility:public"],
 )

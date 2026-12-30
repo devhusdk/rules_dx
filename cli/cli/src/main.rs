@@ -300,7 +300,7 @@ fn run_as_tool() -> Option<i32> {
     };
     Some(match tool {
         Tool::QualityParse => quality_parse::action::parse_cli(&lossy(args)),
-        Tool::QualityPlan => quality_runner::split::plan_cli(&lossy(args)),
+        Tool::QualityPlan => quality_plan::split::plan_cli(&lossy(args)),
         Tool::LspCheck => lsp_check::entry::run_process(&lossy(args)),
         Tool::CollectNative => collect_native::run_process(&lossy(args)),
         Tool::EnvShardWriter => writer::run_process(&args.collect::<Vec<_>>()),

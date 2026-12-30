@@ -87,6 +87,31 @@ A library that needs UIKit sets `target_compatible_with = ["@platforms//os:ios"]
 (not inside a `select`). On a Mac `dx check` then checks it on the arm64 iOS
 simulator; set `min_os` if it needs a newer iOS.
 
+### Use Swift from Rust or C++
+
+Export a function with `@_cdecl`, then list the `swift_library` in `link_deps` of
+a Rust target or `deps` of a C++ target:
+
+```swift
+@_cdecl("swift_add")
+public func swiftAdd(_ a: Int32, _ b: Int32) -> Int32 { a + b }
+```
+
+```starlark
+rust_binary(
+    name = "tool",
+    srcs = ["main.rs"],
+    allow_unsafe_code = True,
+    link_deps = [":add"],
+)
+```
+
+The Swift runtime links statically on Linux. On Windows, list the Swift DLLs in
+`runtime_dlls`.
+
+On Linux, a library that imports `Foundation` needs glibc 2.29 or newer: build
+for a platform with the `@llvm//constraints/libc:gnu.2.35` constraint.
+
 ### Resources
 
 List the files a target reads in `resources`, then open them with `Bundle.module`:

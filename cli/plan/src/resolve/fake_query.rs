@@ -92,8 +92,8 @@ impl FakeQuery {
 }
 
 impl QueryRunner for FakeQuery {
-    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-        None
+    fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
+        vec![None; urls.len()]
     }
     fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
         None
@@ -192,8 +192,8 @@ impl BazelPackages {
 }
 
 impl QueryRunner for BazelPackages {
-    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-        None
+    fn fetch_registry_files(&self, urls: &[String]) -> Vec<Option<Vec<u8>>> {
+        vec![None; urls.len()]
     }
     fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
         None

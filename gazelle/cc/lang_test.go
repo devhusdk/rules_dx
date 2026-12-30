@@ -76,6 +76,15 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	}
 }
 
+func TestHyphenatedGoogleTestSourceGetsTestRule(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/args-test.cc": "#include \"gtest/gtest.h\"\nTEST(args, one) {}\n",
+	}, []string{"args-test.cc"})
+	if len(result.Gen) != 1 || result.Gen[0].Kind() != TestKind {
+		t.Fatalf("generated %v, want one cc_test", result.Gen)
+	}
+}
+
 func TestSourceOfAnotherLanguageGetsNoLibrary(t *testing.T) {
 	const zig = "load(\"@rules_dx//zig:defs.bzl\", \"zig_binary\")\n\nzig_binary(\n    name = \"tool\",\n    copts = [\"-DFACTOR=2\"],\n    csrcs = [\"twice.c\"],\n    main = \"tool.zig\",\n)\n"
 	fixture.Rerun(t, NewLanguage, zig,

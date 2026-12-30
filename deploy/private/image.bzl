@@ -476,16 +476,17 @@ _deduplicated_tar = rule(
     },
 )
 
-def _layer(name, target_compatible_with, testonly, **kwargs):
+def _layer(name, tags, target_compatible_with, testonly, **kwargs):
     pkg_tar(
         name = name + "_files_tar",
-        tags = ["manual"],
+        tags = tags + ["manual"],
         target_compatible_with = target_compatible_with,
         testonly = testonly,
         **kwargs,
     )
     _deduplicated_tar(
         name = name,
+        tags = tags,
         tar = name + "_files_tar",
         target_compatible_with = target_compatible_with,
         testonly = testonly,
@@ -503,7 +504,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
     single = len(platforms) == 1
     image_label = "//%s:%s" % (native.package_name(), name)
 
-    propagated = {"target_compatible_with": target_compatible_with, "testonly": testonly}
+    propagated = {"tags": tags or [], "target_compatible_with": target_compatible_with, "testonly": testonly}
     images = []
     for label in platforms:
         platform = IMAGE_LABEL_PLATFORMS[label]
@@ -559,7 +560,6 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 image = image_label,
                 main = main,
                 program = entrypoint[0],
-                tags = tags or [],
                 **propagated,
             )
             image_command = name + "_entrypoint" + suffix

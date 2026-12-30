@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
 use core::fmt;
 use std::fs;
 use std::path::PathBuf;
@@ -500,7 +501,7 @@ impl Lookup<'_> {
             }
             Err(error) => Err(AdvisoryLoadError::Read {
                 rel: path.display().to_string(),
-                error,
+                error: Arc::new(error),
             }),
         }
     }
@@ -516,7 +517,7 @@ impl Lookup<'_> {
             .and_then(|()| dx_atomic_fs::write_dx_file(&path, bytes).map_err(std::io::Error::other))
             .map_err(|error| AdvisoryLoadError::Read {
                 rel: path.display().to_string(),
-                error,
+                error: Arc::new(error),
             })
     }
 

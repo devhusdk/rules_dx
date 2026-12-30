@@ -19,12 +19,13 @@ use crate::audit_thresholds::severity_for_level;
 use crate::audit_unchecked::Unchecked;
 use crate::audit_uncovered::FoundFiles;
 use alloc::collections::BTreeMap;
+use alloc::rc::Rc;
 use core::mem;
 use dx_adopt::dependency_sets::{Ecosystem, selects_workspace};
 use dx_audit::AuditFamily;
 use dx_audit::advisory;
 use dx_audit::advisory_fetch;
-use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
+use dx_audit::advisory_live::{AdvisoryLoadError, FamilyAdvisories};
 use dx_audit::exception;
 use dx_audit::exception::ExceptionProblem;
 use dx_audit::exception::PackageException;
@@ -87,12 +88,13 @@ pub(crate) struct SecurityInputs<'input> {
 }
 
 struct Assessable {
-    advisories: Vec<Advisory>,
+    advisories: Rc<[Advisory]>,
     exception_set: String,
     label: String,
     lock_paths: LockPaths,
     mirrored: Vec<String>,
     packages: Vec<LockedPackage>,
+    yanked: Vec<Advisory>,
 }
 
 struct PolicyChecks<'input> {
@@ -234,6 +236,7 @@ fn collect_target(
     family: &str,
     policy: &SecurityPolicy,
     offline: bool,
+    known: &mut FamilyAdvisories<'_>,
 ) -> Result<Assessable, (ErrorCode, DxError)> {
     let set = target.set;
     let label = set.name.clone();
@@ -266,14 +269,17 @@ fn collect_target(
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     };
+    let advisories = known.load(&family, &label).map_err(fail)?;
     let source = advisory::source_base();
-    let base = source.as_deref();
-    let mut advisories =
-        load_advisories(workspace, &family, &label, offline, base).map_err(fail)?;
-    advisories.append(
-        &mut advisory_live::load_yanked(workspace, &family, &label, &packages, offline, base)
-            .map_err(fail)?,
-    );
+    let yanked = advisory_live::load_yanked(
+        workspace,
+        &family,
+        &label,
+        &packages,
+        offline,
+        source.as_deref(),
+    )
+    .map_err(fail)?;
     Ok(Assessable {
         advisories,
         exception_set: set.ecosystem.name().to_owned(),
@@ -281,6 +287,7 @@ fn collect_target(
         lock_paths,
         mirrored,
         packages,
+        yanked,
     })
 }
 
@@ -367,12 +374,13 @@ fn collect_upstream(
         &lock_paths.fallback,
     ));
     Ok(Assessable {
-        advisories: found.advisories,
+        advisories: Rc::from(found.advisories),
         exception_set: ecosystem.to_owned(),
         label,
         lock_paths,
         mirrored: Vec::new(),
         packages: found.packages,
+        yanked: Vec::new(),
     })
 }
 
@@ -484,7 +492,12 @@ fn check_policy<'input>(
     }
 }
 
-fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut SecurityAcc) {
+fn assess_target(
+    ctx: &TargetCtx<'_>,
+    target: &AuditTarget<'_>,
+    known: &mut FamilyAdvisories<'_>,
+    acc: &mut SecurityAcc,
+) {
     let TargetCtx {
         workspace,
         policy,
@@ -504,7 +517,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
     let assessable = if matches!(set.ecosystem, Ecosystem::Bazel | Ecosystem::Zig) {
         collect_upstream(ctx, target, acc)
     } else if let Some(family) = set.ecosystem.advisory_family() {
-        collect_target(workspace, target, family, policy, offline)
+        collect_target(workspace, target, family, policy, offline, known)
     } else {
         match count_locked(workspace, target) {
             Err(error) => acc.note_incomplete(ErrorCode::AuditFailed, error),
@@ -526,9 +539,10 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         advisories,
         exception_set,
         mut mirrored,
+        yanked,
     } = assessable;
     acc.mirrored.append(&mut mirrored);
-    let (findings, unassessed) = vuln::match_packages(&packages, &advisories);
+    let (findings, unassessed) = vuln::match_packages(&packages, advisories.iter().chain(&yanked));
     acc.candidates
         .extend(findings.iter().map(|finding| VulnCandidate {
             advisory: finding.advisory.clone(),
@@ -747,8 +761,9 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         private_registry: false,
         unchecked: inputs.found.unchecked.clone(),
     };
+    let mut known = FamilyAdvisories::new(workspace, offline, advisory::source_base());
     for target in sets {
-        assess_target(&ctx, target, &mut acc);
+        assess_target(&ctx, target, &mut known, &mut acc);
     }
     if is_whole && acc.incomplete.is_empty() {
         note_unused_mirrors(&policy, &mut acc);

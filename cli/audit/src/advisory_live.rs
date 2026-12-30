@@ -1,3 +1,6 @@
+use alloc::collections::BTreeMap;
+use alloc::rc::Rc;
+use alloc::sync::Arc;
 use std::env;
 use std::fs;
 use std::io::Error;
@@ -14,7 +17,7 @@ use serde::{Deserialize, Serialize};
 #[path = "advisory_live_tests.rs"]
 mod tests;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, thiserror::Error)]
 pub enum AdvisoryLoadError {
     #[error("could not fetch the {family} advisories for {set}: {detail}")]
     Fetch {
@@ -32,12 +35,26 @@ pub enum AdvisoryLoadError {
     Read {
         rel: String,
         #[source]
-        error: Error,
+        error: Arc<Error>,
     },
     #[error("could not obtain current advisory data for {set}: unsupported set")]
     Unsupported { set: String },
     #[error("could not obtain current advisory data for {set}: {rel} is not valid UTF-8")]
     Utf8 { set: String, rel: String },
+}
+
+impl AdvisoryLoadError {
+    fn for_set(mut self, label: &str) -> Self {
+        match &mut self {
+            Self::Fetch { set, .. }
+            | Self::OfflineRequired { set, .. }
+            | Self::Parse { set, .. }
+            | Self::Unsupported { set }
+            | Self::Utf8 { set, .. } => label.clone_into(set),
+            Self::Read { .. } => {}
+        }
+        self
+    }
 }
 
 impl From<&AdvisoryLoadError> for DxError {
@@ -58,6 +75,47 @@ impl From<&AdvisoryLoadError> for DxError {
                 Self::failure(message)
             }
         }
+    }
+}
+
+type Loaded = Result<Rc<[Advisory]>, AdvisoryLoadError>;
+
+#[derive(Debug)]
+pub struct FamilyAdvisories<'input> {
+    base: Option<String>,
+    loaded: BTreeMap<String, Loaded>,
+    offline: bool,
+    workspace: &'input Path,
+}
+
+impl<'input> FamilyAdvisories<'input> {
+    #[must_use]
+    #[inline]
+    pub const fn new(workspace: &'input Path, offline: bool, base: Option<String>) -> Self {
+        Self {
+            base,
+            loaded: BTreeMap::new(),
+            offline,
+            workspace,
+        }
+    }
+
+    #[inline]
+    pub fn load(&mut self, key: &str, label: &str) -> Loaded {
+        let family = advisory::advisory_family(key).unwrap_or(key);
+        if let Some(loaded) = self.loaded.get(family) {
+            return loaded.clone().map_err(|error| error.for_set(label));
+        }
+        let loaded = load_advisories(
+            self.workspace,
+            family,
+            label,
+            self.offline,
+            self.base.as_deref(),
+        )
+        .map(Rc::from);
+        let _first = self.loaded.insert(family.to_owned(), loaded.clone());
+        loaded
     }
 }
 
@@ -166,7 +224,7 @@ pub(crate) fn refresh(
 pub fn read_text(path: &Path, label: &str) -> Result<String, AdvisoryLoadError> {
     let bytes = fs::read(path).map_err(|error| AdvisoryLoadError::Read {
         rel: path.display().to_string(),
-        error,
+        error: Arc::new(error),
     })?;
     String::from_utf8(bytes).map_err(|error| {
         tracing::info!(%error, "advisory data is not valid UTF-8");

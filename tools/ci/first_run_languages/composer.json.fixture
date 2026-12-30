@@ -1,0 +1,15 @@
+{
+	"name": "demo/greet",
+	"type": "project",
+	"require": {
+		"psr/log": "^3.0"
+	},
+	"require-dev": {
+		"phpunit/phpunit": "^12.0"
+	},
+	"autoload": {
+		"psr-4": {
+			"Demo\\": "src/"
+		}
+	}
+}

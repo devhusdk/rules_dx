@@ -396,10 +396,6 @@
 				"php/keep_split": [
 					"renaming pkg/src/Split/Format/Upper.php",
 					"renaming pkg/src/Split/Greeter.php"
-				],
-				"python/extension_sources": [
-					"renaming stubs/plain.cc",
-					"renaming stubs/quick.cc"
 				]
 			}
 		},

@@ -3,6 +3,7 @@ package common
 import (
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -66,6 +67,30 @@ func PackageTargetName(args language.GenerateArgs, hints ...string) (string, err
 		repoName = args.Config.RepoName
 	}
 	return RootTargetName(append(append([]string{}, hints...), repoName)...), nil
+}
+
+func PackageLibraryName(args language.GenerateArgs, lang string, kinds map[string]rule.KindInfo) (string, error) {
+	name, err := PackageTargetName(args)
+	if err != nil {
+		return "", err
+	}
+	return name + librarySuffix(args, name, lang, kinds), nil
+}
+
+func librarySuffix(args language.GenerateArgs, name, lang string, kinds map[string]rule.KindInfo) string {
+	foreign := func(r *rule.Rule) bool {
+		return r.Name() == name && strings.HasSuffix(r.Kind(), "_library") && !owns(kinds, r.Kind())
+	}
+	if slices.ContainsFunc(args.OtherGen, foreign) ||
+		args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return foreign(r) && HasSourceOnDisk(args, r) }) {
+		return "_" + lang
+	}
+	return ""
+}
+
+func owns(kinds map[string]rule.KindInfo, kind string) bool {
+	_, ok := kinds[kind]
+	return ok
 }
 
 func Stem(name string, exts []string) string {

@@ -1,4 +1,4 @@
-"""Builds Rust targets for every host platform from Linux, so host-gated code compiles on each OS."""
+"""Builds Rust targets for every host platform on each host, so host-gated code compiles on each OS."""
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
@@ -14,13 +14,11 @@ def _host_build_test_impl(name, visibility, targets):
             name = build,
             testonly = True,
             srcs = targets,
-            target_compatible_with = ["@platforms//os:linux"],
             target_platform = Label("//tools/platforms:" + platform),
         )
         build_test(
             name = build + "_build_test",
             size = "small",
-            target_compatible_with = ["@platforms//os:linux"],
             targets = [":" + build],
         )
         tests.append(":" + build + "_build_test")

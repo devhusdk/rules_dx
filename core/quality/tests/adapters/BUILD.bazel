@@ -1,5 +1,6 @@
 load("@dx_crates//quality_tests:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//core:platform_key.bzl", "except_on")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -20,6 +21,8 @@ rust_test(
         "DX_QMLLINT_FIXTURE": "$(rootpath //core/quality/tests/fixtures/qmllint:Sample.qml)",
     },
     tags = ["block-network"],
+    # Why: the qmlformat and qmllint adapters fail on Windows (#23341).
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",

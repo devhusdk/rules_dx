@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "starlark_library")
+load("//core:platform_key.bzl", "except_on")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:script_shell.bzl", "SCRIPT_SHELL_DATA", "SCRIPT_SHELL_ENV")
@@ -33,6 +34,8 @@ rust_test(
         "DX_RELEASE_ASSETS": "$(rootpath //cli/prebuilt:release_assets)",
         "DX_VERIFY_CELLS_SH": "$(rootpath verify_cells.sh)",
     } | SCRIPT_SHELL_ENV,
+    # Why: GitHub runs these workflow scripts on Linux runners only.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

@@ -2,6 +2,7 @@ load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "json_library", "shell_binary", "starlark_library", "toml_library", "yaml_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "except_on")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -787,6 +788,8 @@ rust_test(
         "DX_STUB_TOOL": "$(rootpath //tools/testing/stub_tool)",
         "DX_UNCHECKED_COMMIT_SCRIPT": "$(rootpath unchecked_commit.sh)",
     },
+    # Why: GitHub runs these workflow scripts on Linux runners only.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

@@ -3,6 +3,22 @@ mod tests {
     use dx_tool_sys::text::strip_ansi;
     use std::collections::BTreeMap;
 
+    fn gnu_positions(text: &str) -> String {
+        text.lines()
+            .map(|line| gnu_position(line).unwrap_or_else(|| line.to_owned()))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn gnu_position(line: &str) -> Option<String> {
+        let (head, rest) = line.split_once("): ")?;
+        let (file, position) = head.rsplit_once('(')?;
+        let (row, column) = position.split_once(',')?;
+        let number = |text: &str| text.parse::<u32>().ok();
+        let (row, column) = (number(row)?, number(column)?);
+        Some(format!("{file}:{row}:{column}: {rest}"))
+    }
+
     #[test]
     fn each_source_fails_with_its_message() {
         let messages: BTreeMap<String, String> =
@@ -11,7 +27,7 @@ mod tests {
         let mut wrong = Vec::new();
         for (log, want) in messages {
             let raw = dx_testing::read(&dx_testing::resolve_runfiles(&log));
-            let text = strip_ansi(&raw);
+            let text = gnu_positions(&strip_ansi(&raw));
             let (first, output) = text.split_once('\n').expect("the log has an exit line");
             let code: i32 = first
                 .strip_prefix("exit: ")

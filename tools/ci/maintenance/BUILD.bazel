@@ -1,6 +1,7 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "starlark_library")
+load("//core:platform_key.bzl", "except_on")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:script_shell.bzl", "SCRIPT_SHELL_DATA", "SCRIPT_SHELL_ENV")
@@ -77,6 +78,8 @@ rust_test(
         "DX_ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
     } | SCRIPT_SHELL_ENV,
     shard_count = 4,
+    # Why: GitHub runs these workflow scripts on Linux runners only.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/test_git:dx_test_git",

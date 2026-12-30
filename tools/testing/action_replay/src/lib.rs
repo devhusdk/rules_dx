@@ -693,6 +693,9 @@ fn run_in(
     }
     let argv = with_files_of_trees(root, &text(&action["mnemonic"]), argv)
         .map_err(|err| format!("list the files of the trees: {err}"))?;
+    if text(&action["mnemonic"]) == "Clippy" {
+        experiment(root, action, &argv)?;
+    }
     let (program, rest) = argv.split_first().ok_or("empty argv")?;
     let mut command = program_command(root, program);
     let tmp = root.join("tmp");
@@ -739,6 +742,169 @@ fn run_in(
             .map_err(|err| format!("{out}: {err}"))?;
     }
     Ok(written)
+}
+
+fn say(line: &str) {
+    drop(io::Write::write_all(
+        &mut io::stderr(),
+        format!("EXP {line}\n").as_bytes(),
+    ));
+}
+
+fn sum_of(path: &Path) -> String {
+    fs::read(path).map_or_else(
+        |err| format!("{err}"),
+        |bytes| {
+            let sum = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            });
+            format!("{sum:016x} of {} bytes", bytes.len())
+        },
+    )
+}
+
+fn execroot() -> Option<PathBuf> {
+    let srcdir = PathBuf::from(env::var_os("TEST_SRCDIR")?);
+    let found = srcdir
+        .ancestors()
+        .find(|dir| dir.parent().is_some_and(|up| up.ends_with("execroot")))?;
+    Some(found.to_path_buf())
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Variant {
+    name: &'static str,
+    drop_env: &'static [&'static str],
+    host: bool,
+    out: &'static str,
+}
+
+const VARIANTS: [Variant; 6] = [
+    Variant {
+        name: "same",
+        drop_env: &[],
+        host: true,
+        out: "dxexp",
+    },
+    Variant {
+        name: "again",
+        drop_env: &[],
+        host: true,
+        out: "dxexp",
+    },
+    Variant {
+        name: "other out",
+        drop_env: &[],
+        host: true,
+        out: "dxother/deep",
+    },
+    Variant {
+        name: "no host env",
+        drop_env: &[],
+        host: false,
+        out: "dxexp",
+    },
+    Variant {
+        name: "no manifest dir",
+        drop_env: &["CARGO_MANIFEST_DIR"],
+        host: true,
+        out: "dxexp",
+    },
+    Variant {
+        name: "no conf dir",
+        drop_env: &["CLIPPY_CONF_DIR"],
+        host: true,
+        out: "dxexp",
+    },
+];
+
+fn experiment(root: &Path, action: &Value, argv: &[String]) -> Result<(), String> {
+    let failed = |err: io::Error| err.to_string();
+    let no_vars = Map::new();
+    let vars = action["env"].as_object().unwrap_or(&no_vars);
+    let real = execroot();
+    say(&format!("replay root {} real {real:?}", root.display()));
+    let conf = argv
+        .iter()
+        .find(|arg| arg.ends_with("/.clippy.toml"))
+        .cloned()
+        .unwrap_or_default();
+    let emitted = argv
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--emit=metadata="))
+        .unwrap_or_default()
+        .to_owned();
+    let dir = Path::new(&emitted)
+        .parent()
+        .and_then(Path::to_str)
+        .unwrap_or_default()
+        .to_owned();
+    let bare = Path::new(&emitted)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    for (at, cwd) in [("sandbox", Some(root.to_path_buf())), ("execroot", real)] {
+        let Some(cwd) = cwd else { continue };
+        say(&format!(
+            "{at} canonical cwd {:?} external {:?} conf {:?} lib {:?} bytes {} built {}",
+            fs::canonicalize(&cwd),
+            fs::canonicalize(cwd.join("external")),
+            fs::canonicalize(cwd.join(&conf)),
+            fs::canonicalize(cwd.join("rust/tests/fixtures/clippy_long_type/lib.rs")),
+            sum_of(&cwd.join("rust/tests/fixtures/clippy_long_type/lib.rs")),
+            sum_of(&cwd.join(&emitted)),
+        ));
+        for variant in VARIANTS {
+            let out = cwd.join(variant.out);
+            fs::create_dir_all(out.join("_rustc/diagnostics")).map_err(failed)?;
+            let mut words: Vec<String> = argv
+                .iter()
+                .map(|arg| arg.replace(&dir, variant.out))
+                .collect();
+            words.push(format!("--emit=dep-info={}/lib.d", variant.out));
+            let (program, rest) = words.split_first().ok_or("empty argv")?;
+            let split = rest
+                .iter()
+                .position(|arg| arg == "--")
+                .and_then(|at_dashes| at_dashes.checked_add(2))
+                .ok_or("no dashes")?;
+            let (head, body) = rest.split_at(split);
+            fs::write(cwd.join("dxexp.params"), body.join("\n")).map_err(failed)?;
+            let mut command = program_command(&cwd, program);
+            let _set = command
+                .current_dir(&cwd)
+                .env_clear()
+                .envs(system_env())
+                .envs(["TMPDIR", "TMP", "TEMP"].map(|key| (key, &out)));
+            if variant.host {
+                let _other = command.envs(other_host(&out)?);
+            }
+            let _args = command.args(head).arg("@dxexp.params").envs(
+                vars.iter()
+                    .filter(|(key, _)| !variant.drop_env.contains(&key.as_str()))
+                    .map(|(key, value)| (key, text(value))),
+            );
+            let ran = run_checked(&mut command, dx_test_wait::time_left());
+            say(&format!(
+                "{at} {}: {} {}",
+                variant.name,
+                sum_of(&out.join(&bare)),
+                ran.err().map(|err| err.to_string()).unwrap_or_default(),
+            ));
+            say(&format!(
+                "deps {}",
+                fs::read_to_string(out.join("lib.d"))
+                    .unwrap_or_default()
+                    .lines()
+                    .filter(|line| line.ends_with(':') || line.starts_with('#'))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ));
+            drop(fs::remove_dir_all(&out));
+        }
+    }
+    Ok(())
 }
 
 fn config_stripped(bytes: &[u8]) -> Vec<u8> {

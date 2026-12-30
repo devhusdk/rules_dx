@@ -86,10 +86,11 @@ run("git", "init", "-q")
 run("git", "add", "-A")
 run("git", "-c", "user.name=ci", "-c", "user.email=ci@example.invalid", "commit", "-qm", "base")
 run(dx, "generate", "--apply")
-run(dx, "check", "//...")
+run(dx, "check", "//ts/...")
 rc.write_text(base + "test --build_event_json_file=%s\n" % bep.as_posix())
-run(dx, "check", "//...")
+run(dx, "check", "//ts/...")
 expanded = []
+options = []
 for line in bep.read_text(errors="replace").splitlines():
     event = json.loads(line)
     expanded += event.get("id", {}).get("pattern", {}).get("pattern", [])
@@ -99,16 +100,41 @@ for line in bep.read_text(errors="replace").splitlines():
 patterns = temp / "patterns.txt"
 patterns.write_text("\n".join(expanded) + "\n")
 patterns = ["--target_pattern_file=%s" % patterns.as_posix()]
+secret = re.compile(r"--[^=]*(remote|credential|bes|header|disk_cache|repo_contents|experimental_repository|env)")
+
+
+def shown(chosen):
+    return [a for a in chosen if not secret.match(a)]
+
+
 print("replaying test with %d options, %d patterns" % (len(options), len(expanded)), flush=True)
+print("options: %s" % shown(options), flush=True)
 rc.write_text(base)
-disk("second check")
-replay("check")
-replay("replay")
-step("generate", dx, "generate")
-step("format", dx, "format", "//...")
-step("lint", dx, "lint", "//...")
-step("typecheck", dx, "typecheck", "//...")
-step("check", dx, "check", "//...")
-run("bazel", "shutdown")
-disk("shutdown")
-replay("shutdown")
+
+
+def reruns(label, chosen):
+    explain = temp / "explain.log"
+    for attempt in range(2):
+        explain.unlink(missing_ok=True)
+        done = run("bazel", "test", *chosen, "--explain=%s" % explain.as_posix(), "--verbose_explanations", *patterns, show=False)
+    changed = sum("action changed since cached execution" in line for line in explain.read_text(errors="replace").splitlines())
+    print("== %s: exit %d, %d options, %d changed" % (label, done.returncode, len(chosen), changed), flush=True)
+    return changed > 100
+
+
+if reruns("all", options):
+    if reruns("none", []):
+        print("== reruns without any of the options", flush=True)
+    else:
+        needed = list(options)
+        size = len(needed) // 2
+        while size:
+            index = 0
+            while index < len(needed):
+                rest = needed[:index] + needed[index + size:]
+                if reruns("without %s" % shown(needed[index:index + size]), rest):
+                    needed = rest
+                else:
+                    index += size
+            size //= 2
+        print("== needed to rerun: %s" % shown(needed), flush=True)

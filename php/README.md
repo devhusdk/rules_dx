@@ -300,6 +300,14 @@ dx lint -- --@rules_dx//config:tool_phpcs=//tools:phpcs
 With a root `phpcs.xml`, your rules also decide the layout, so `dx format`
 leaves PHP files alone. Add a `.prettierrc` to format them with prettier anyway.
 
+`phpstan` checks a target against the signatures and PHPDoc of its `deps`, not
+their function bodies. An edit inside a function body rechecks only the targets
+that list the file in `srcs`. Traits, classes that extend `*Migration`, `casts`
+methods, and functions that call `func_get_args`, `define` or `cancelled` keep
+their bodies. A
+`bootstrapFiles` entry or extension that reads another target's source file
+needs that file in `srcs`.
+
 The override takes a `dx_quality_tool`. A root `phpcs.xml` replaces the shipped
 rules; see [configs you copy](../docs/cli/commands/config.md#configs-you-copy)
 and [PHPStan config](../docs/cli/commands/config.md#phpstan-config). The

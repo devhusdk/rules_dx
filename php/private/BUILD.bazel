@@ -13,6 +13,7 @@ exports_files([
     "BUILD.bazel",
     "BenchTest.php",
     "UnreadAnnotations.php",
+    "declarations.php",
     "defs.bzl",
     "fuzz_driver.php",
     "pcov.BUILD.bazel",
@@ -29,12 +30,18 @@ module_srcs(
         "BUILD.bazel",
         "BenchTest.php",
         "UnreadAnnotations.php",
+        "declarations.php",
         "fuzz_driver.php",
         "pcov.BUILD.bazel",
         "phpunit_runner.php",
         "shared_autoload.php",
         "tool.php",
     ],
+)
+
+php_library(
+    name = "declarations",
+    srcs = ["declarations.php"],
 )
 
 php_library(

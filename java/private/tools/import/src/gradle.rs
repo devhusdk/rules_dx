@@ -146,8 +146,9 @@ impl BuildTool for Gradle {
 }
 
 // Why: the Gradle JVMs live for one import, so C2 compilation costs more than it saves.
+// Why: stopping at the first tier shrinks the code cache to 48 MB, which a large build fills.
 fn java_options(set: Option<OsString>) -> OsString {
-    let mut options = OsString::from("-XX:TieredStopAtLevel=1");
+    let mut options = OsString::from("-XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=240m");
     if let Some(set) = set {
         options.push(" ");
         options.push(set);

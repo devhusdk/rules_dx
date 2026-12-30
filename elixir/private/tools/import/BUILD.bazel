@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//elixir/private:kwargs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//elixir/private/tools:driver.bzl", "elixir_driver")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")

@@ -1,7 +1,7 @@
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//d:defs.bzl", "d_library", "d_test")
-load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
+load("//d/private:kwargs.bzl", "D_COMPATIBLE_WITH")
 
 package(default_testonly = True)
 

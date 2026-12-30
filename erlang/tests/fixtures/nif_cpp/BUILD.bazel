@@ -1,7 +1,8 @@
+load("@rules_dx//erlang/private:kwargs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/testing:check_targets.bzl", "check_results_tests")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_nif", "erlang_release", "erlang_test")
-load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
+
 load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_macos_nif_coverage_test", "erlang_release_layout_test")
 
 exports_files(

@@ -8,7 +8,7 @@ load(":erl_libs.bzl", "erl_libs_roots", "path_join")
 load(":launch.bzl", "otp_launch_descriptor")
 load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
-visibility("private")
+visibility(["//erlang"])
 
 _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
 

@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library")
-load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("@rules_dx//elixir/private:kwargs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//elixir/tests/fixtures/negative:negative_tests.bzl", "elixir_compile_test", "elixir_undeclared_dep_test")
 
 elixir_app(

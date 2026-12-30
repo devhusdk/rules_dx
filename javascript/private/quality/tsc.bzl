@@ -76,17 +76,43 @@ _SHIPPED_BASES = "".join([
     if base_path(tool) and base_path(tool).endswith(tuple(["." + extension for extension in _JS_EXTENSIONS]))
 ])
 
-def _launcher(ctx, framework):
-    checker = {
+def _checker(ctx, framework):
+    return helper_target({
         "astro": ctx.attr._astro_tsc,
         "mdx": ctx.attr._mdx_tsc,
         "svelte": ctx.attr._svelte_tsc,
         "vue": ctx.attr._vue_tsc,
-    }.get(framework, ctx.attr._tsc)
-    return helper_target(checker)[DefaultInfo].files_to_run
+    }.get(framework, ctx.attr._tsc))
 
-def _run_tsc(ctx, tool, progress_message, inputs, stdout, status, args):
+_SERVING = [
+    Label("//javascript/private/quality/typescript:tsc_diagnostics"),
+    Label("//javascript/private/quality/typescript:tsc_declaring"),
+    Label("//javascript/private/quality/typescript:tsc_or_source"),
+]
+
+def _run_tsc_worker(ctx, tool, progress_message, inputs, stdout, status, args):
+    capture = ctx.actions.args()
+    capture.add("--stdout", stdout)
+    capture.add("--exit-code-out", status)
+    for flags in [capture, args]:
+        flags.use_param_file("@%s", use_always = True)
+        flags.set_param_file_format("multiline")
+    ctx.actions.run(
+        mnemonic = "TscDiagnostics",
+        progress_message = progress_message,
+        executable = tool,
+        inputs = inputs,
+        outputs = [stdout, status],
+        arguments = ["--bazel-bindir", ctx.bin_dir.path, capture, args],
+        execution_requirements = {"requires-worker-protocol": "json", "supports-workers": "1"},
+        resource_set = dx_node_resources,
+    )
+
+def _run_tsc(ctx, tool_label, tool, progress_message, inputs, stdout, status, args):
     """Runs a js_binary and records its stdout and exit code; the action fails only if the program does not start."""
+    if tool_label in _SERVING:
+        _run_tsc_worker(ctx, tool, progress_message, inputs, stdout, status, args)
+        return
     capture = ctx.actions.args()
     capture.add("--stdout", stdout)
     capture.add("--exit-code-out", status)
@@ -186,7 +212,8 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_info):
     args.add("--pretty", "false")
     _run_tsc(
         ctx,
-        tool = _launcher(ctx, framework),
+        tool_label = _checker(ctx, framework).label,
+        tool = _checker(ctx, framework)[DefaultInfo].files_to_run,
         progress_message = "tsc diagnostics (js) %{label}",
         inputs = _js_inputs(target, base, base_info, [tsconfig, defaults] + extra),
         stdout = stdout,
@@ -293,6 +320,7 @@ def _tsc_impl(target, ctx):
     args.add("--pretty", "false")
     _run_tsc(
         ctx,
+        tool_label = attrs.tsc.label,
         tool = attrs.tsc[DefaultInfo].files_to_run,
         progress_message = "tsc diagnostics %{label}",
         inputs = inputs,

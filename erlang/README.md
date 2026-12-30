@@ -148,7 +148,8 @@ erlang_escript_archive(
 dx run //:kvctl
 ```
 
-It runs `main/1` of the module named like the target. To run another one, set
+`srcs` compile into the archive with warnings as errors, so a small program
+needs no `erlang_app`. It runs `main/1` of the module named like the target. To run another one, set
 `headers = ["shebang", "{emu_args, \"-escript main <module>\"}"]`.
 
 `dx generate` writes this rule from `rebar.config`: `escript_main_app` picks the

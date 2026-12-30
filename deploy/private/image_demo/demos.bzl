@@ -34,6 +34,10 @@ BINARY_RULE_IMAGES = {
     "zig_binary": ("image_zig", "hello from zig"),
 }
 
+PROGRAM_IMAGES = {
+    "erlang_escript_archive": ("image_escript", "hello from escript"),
+}
+
 BINARY_RULES_WITHOUT_IMAGE = {
     "oci_image_from_binary": "It builds the image itself.",
     "rust_wasm_bindgen_binary": "It makes a WebAssembly module for a JavaScript host, not a program to start.",

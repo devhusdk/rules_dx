@@ -42,7 +42,7 @@ pub(crate) struct Descriptor {
     pub env_shell_dir: Vec<(String, String)>,
     pub fail: Option<String>,
     pub items: Vec<Item>,
-    pub multicall: Option<String>,
+    pub multicall: Vec<String>,
     pub path_dir: Option<String>,
     pub program: String,
     pub real_program: bool,
@@ -141,7 +141,10 @@ fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
     } else if let Some(value) = line.strip_prefix("script=") {
         only_key(&mut descriptor.script, line, value)?;
     } else if let Some(value) = line.strip_prefix("multicall=") {
-        only_key(&mut descriptor.multicall, line, value)?;
+        if value.is_empty() {
+            return Err(bad(format!("multicall line has an empty path: {line}")));
+        }
+        descriptor.multicall.push(value.to_owned());
     } else if let Some(value) = line.strip_prefix("path_dir=") {
         only_key(&mut descriptor.path_dir, line, value)?;
     } else if let Some(value) = line.strip_prefix("env=") {
@@ -208,7 +211,7 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
         && descriptor.env_save.is_empty()
         && descriptor.env_shell_dir.is_empty();
     let alone = bare && descriptor.program.is_empty();
-    let valid = match (&descriptor.fail, &descriptor.multicall) {
+    let valid = match (&descriptor.fail, descriptor.multicall.first()) {
         (Some(_), Some(_)) => false,
         (Some(_), None) | (None, Some(_)) => alone,
         (None, None) => !descriptor.program.is_empty() || descriptor.script.is_some(),
@@ -585,8 +588,8 @@ pub(crate) fn run_with(
         stdio::eprint_line(format_args!("{message}"));
         return Ok(2);
     }
-    if let Some(ref program) = descriptor.multicall {
-        return hand_over(|| multicall(exe, program, user_args));
+    if !descriptor.multicall.is_empty() {
+        return hand_over(|| multicall(exe, &descriptor.multicall, user_args));
     }
     let (found, moved) = in_own_tree(resolver?, &descriptor)?;
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
@@ -608,7 +611,7 @@ fn in_own_tree(resolver: Resolver, descriptor: &Descriptor) -> io::Result<Moved>
     Ok(own.map_or((resolver, Vec::new()), |tree| (tree.resolver, tree.env)))
 }
 
-pub(crate) fn multicall(exe: &Path, program: &str, user_args: &[OsString]) -> Command {
+fn beside(exe: &Path, program: &str) -> PathBuf {
     let mut path = exe.parent().map(Path::to_path_buf).unwrap_or_default();
     for part in Path::new(program).components() {
         if part == Component::ParentDir {
@@ -617,7 +620,19 @@ pub(crate) fn multicall(exe: &Path, program: &str, user_args: &[OsString]) -> Co
             path.push(part);
         }
     }
-    let mut command = Command::new(path);
+    path
+}
+
+pub(crate) fn multicall(exe: &Path, programs: &[String], user_args: &[OsString]) -> Command {
+    let paths: Vec<PathBuf> = programs
+        .iter()
+        .map(|program| beside(exe, program))
+        .collect();
+    let chosen = paths
+        .iter()
+        .find(|path| path.is_file())
+        .or_else(|| paths.first());
+    let mut command = Command::new(chosen.cloned().unwrap_or_default());
     let _args: &mut Command = command.arg(dx_path::ARGV0_FLAG).arg(exe).args(user_args);
     command
 }

@@ -1,4 +1,4 @@
-Upstream: held (ansible/ansible-lint)
+Upstream: ansible/ansible-lint#5326, ansible/ansible-lint#5330, held (ansible/ansible-lint)
 Why: A config that is not YAML, or an ignored path without a rule, ended in a traceback.
 --- a/ansiblelint/cli.py
 +++ b/ansiblelint/cli.py

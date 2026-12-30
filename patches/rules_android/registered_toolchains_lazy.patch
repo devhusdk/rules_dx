@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_android)
+Upstream: none (rules_dx only: rules_dx registers the Android toolchains itself, while other users need rules_android to register them; that fetches its archive in every build, so the `go_deps` half would save them nothing)
 Why: rules_android registers its Android and SDK toolchains and `@androidsdk` only as dev dependencies, and its Go requirements are `go_deps.module` tags instead of `go_deps.from_file`, which reads its `go.mod` in every build that evaluates `go_deps`, so a build without Android targets does not fetch the rules_android archive
 
 diff --git a/MODULE.bazel b/MODULE.bazel

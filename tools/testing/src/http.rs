@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::thread;
+use tokio::runtime;
 
 pub type RequestLog = Arc<Mutex<Vec<String>>>;
 
@@ -27,6 +28,22 @@ impl Request {
     #[inline]
     pub fn header(&self, name: &str) -> Option<&str> {
         header_in(&self.headers, name)
+    }
+
+    fn of(request: &http::Request<h2::RecvStream>) -> Self {
+        Self {
+            body: Vec::new(),
+            headers: request
+                .headers()
+                .iter()
+                .map(|(name, value)| {
+                    let value = String::from_utf8_lossy(value.as_bytes());
+                    (name.as_str().to_owned(), value.into_owned())
+                })
+                .collect(),
+            method: request.method().as_str().to_owned(),
+            target: request.uri().path().to_owned(),
+        }
     }
 
     fn read(reader: &mut impl BufRead) -> IoResult<Self> {
@@ -80,20 +97,49 @@ where
     let log: RequestLog = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&log);
     let port = accept(move |connection| {
-        let mut reader = BufReader::new(connection);
-        let Ok(request) = Request::read(&mut reader) else {
+        let Ok(runtime) = runtime::Builder::new_current_thread().enable_io().build() else {
             return;
         };
-        let answer = format!(
-            "HTTP/1.1 {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            head(&request)
-        );
+        runtime.block_on(serve_h2(connection, &head, &seen));
+    })?;
+    Ok((port, log))
+}
+
+async fn serve_h2(
+    connection: TcpStream,
+    head: &(dyn Fn(&Request) -> &'static str + Send + Sync),
+    seen: &Mutex<Vec<String>>,
+) {
+    if connection.set_nonblocking(true).is_err() {
+        return;
+    }
+    let Ok(stream) = tokio::net::TcpStream::from_std(connection) else {
+        return;
+    };
+    let Ok(mut session) = h2::server::handshake(stream).await else {
+        return;
+    };
+    while let Some(Ok((request, mut respond))) = session.accept().await {
+        let request = Request::of(&request);
+        let answer = response_head(head(&request));
         if let Ok(mut entries) = seen.lock() {
             entries.push(request.target);
         }
-        drop(reader.into_inner().write_all(answer.as_bytes()));
-    })?;
-    Ok((port, log))
+        drop(respond.send_response(answer, true));
+    }
+}
+
+fn response_head(head: &str) -> http::Response<()> {
+    let mut lines = head.split("\r\n");
+    let status = lines
+        .next()
+        .and_then(|line| line.split_whitespace().next())
+        .expect("status line");
+    let mut response = http::Response::builder().status(status);
+    for (name, value) in lines.filter_map(|line| line.split_once(':')) {
+        response = response.header(name, value.trim());
+    }
+    response.body(()).expect("response head")
 }
 
 fn answer(connection: TcpStream, respond: &dyn Fn(Request) -> Option<Reply>) {

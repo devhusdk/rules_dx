@@ -66,7 +66,10 @@ directories of a `dub.json` import root import each other, it writes one
 - The `module` line must match the file path (`module app.util;` in
   `app/util.d`). A file with `main` that becomes its own `d_binary` can use any
   name.
-- Files you read with `import("file")` go to `string_srcs`.
+- Files you read with `import("file")` go to `string_srcs`. A file found in a
+  `dub.json` `stringImportPaths` folder (`views` by default) also sets
+  `string_imports`. A folder outside the sources gets a `string_imports`
+  `filegroup`.
 - Next to a `dub.json`, import roots come from `importPaths`, `sourcePaths`,
   `source` or `src`, and `"targetType": "executable"` gives a `d_binary`.
   New targets get its `versions`, and `libs` as `linkopts`. `dx generate` names

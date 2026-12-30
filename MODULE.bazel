@@ -150,10 +150,16 @@ single_version_override(
     version = "0.39.0",
 )
 
-single_version_override(
+archive_override(
     module_name = "libexpat",
+    integrity = "sha256-YedhS2AiAcKKGJ2v7nj1vOruGSu95GqTB1L/Cc9VQvo=",
     patch_strip = 1,
-    patches = ["//patches:libexpat/export_license.patch"],
+    patches = [
+        "//patches:libexpat/module.patch",
+        "//patches:libexpat/security.patch",
+    ],
+    strip_prefix = "expat-2.11.0",
+    urls = ["https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz"],
 )
 
 single_version_override(
@@ -244,6 +250,7 @@ single_version_override(
         "//patches/llvm:msvc_sancov_sections.patch",
         "//patches/llvm:libfuzzer_terminate_process.patch",
         "//patches/llvm:windows_tool_hard_links.patch",
+        "//patches/llvm:prebuilt_runtimes_unpinned.patch",
     ],
     version = "0.8.28",
 )
@@ -341,7 +348,7 @@ single_version_override(
 )
 
 # floor: equals tested; dev only, the aapt2 source build links expat and libpng
-bazel_dep(name = "libexpat", version = "2.9.0", dev_dependency = True)
+bazel_dep(name = "libexpat", version = "2.11.0", dev_dependency = True)
 bazel_dep(name = "libpng", version = "1.6.59.bcr.2", dev_dependency = True)
 
 # floor: equals tested; dev only, the zipalign source build links zopfli

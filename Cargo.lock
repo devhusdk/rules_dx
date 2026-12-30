@@ -2081,13 +2081,18 @@ name = "dx_http"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "bytes",
+ "h2",
  "regex",
  "ring",
  "rustls",
+ "rustls-platform-verifier",
  "rustls-webpki",
  "serde_json",
  "tempfile",
  "thiserror 2.0.20",
+ "tokio",
+ "tokio-rustls",
  "ureq",
 ]
 
@@ -2426,10 +2431,13 @@ dependencies = [
 name = "dx_testing"
 version = "0.0.0"
 dependencies = [
+ "h2",
+ "http",
  "object",
  "serde",
  "serde_json",
  "starlark_syntax",
+ "tokio",
 ]
 
 [[package]]
@@ -2991,6 +2999,25 @@ dependencies = [
  "ff",
  "rand_core 0.6.4",
  "subtle",
+]
+
+[[package]]
+name = "h2"
+version = "0.4.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8"
+dependencies = [
+ "atomic-waker",
+ "bytes",
+ "fnv",
+ "futures-core",
+ "futures-sink",
+ "http",
+ "indexmap",
+ "slab",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -6171,6 +6198,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokio-rustls"
+version = "0.26.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
+dependencies = [
+ "rustls",
+ "tokio",
+]
+
+[[package]]
 name = "tokio-util"
 version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6179,6 +6216,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "libc",
  "pin-project-lite",
  "tokio",
 ]

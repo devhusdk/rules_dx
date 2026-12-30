@@ -71,6 +71,10 @@ swift_test(
 )
 ```
 
+Each file under `Snippets/` beside a `Package.swift` is its own
+`swift_binary`, as in SwiftPM. One with top-level code has
+`features = ["swift.top_level_code"]`.
+
 A test can also start the program. `programs` puts each listed executable in the
 folder of the test executable, where SwiftPM puts it, under its target name:
 

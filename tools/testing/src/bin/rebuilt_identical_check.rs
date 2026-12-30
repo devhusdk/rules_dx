@@ -1,6 +1,6 @@
 use dx_testing_action_replay::{
-    Outputs, Sandboxes, Surroundings, different, keep_pair, list, replay, run_each, same_output,
-    short_base, staged_outputs, text,
+    Clock, Outputs, Sandboxes, Surroundings, different, keep_pair, list, replay, run_each,
+    same_output, short_base, staged_outputs, strings, text,
 };
 use object::read::archive::ArchiveFile;
 use serde_json::Value;
@@ -233,12 +233,24 @@ fn check(
     let mnemonic = text(&build["mnemonic"]);
     let writer = format!("{} {mnemonic}", text(&build["label"]));
     let failed = |err: String| format!("{writer}: {err}");
+    let clock = Clock::start(&serde_json::json!({
+        "label": build["label"],
+        "mnemonic": build["mnemonic"],
+        "outputs": build["first"]["outputs"],
+        "replayed": !build["action"].is_null(),
+    }));
     let outputs_of = |side: &str| {
         staged_outputs(&build[side], manifest)
             .map(named)
             .map_err(failed)
     };
     let builds = [outputs_of("first")?, outputs_of("second")?];
+    clock.mark(&format!(
+        "read-builds replayed={} decides={} bytes={}",
+        !build["action"].is_null(),
+        build["replay_decides"] == true,
+        builds[0].values().map(Vec::len).sum::<usize>()
+    ));
     let comparison = |sides| Comparison {
         writer: &writer,
         mnemonic: &mnemonic,
@@ -247,6 +259,7 @@ fn check(
     };
     let mut problems = comparison(["first build", "second build"])
         .problems(&builds, |left, right| left == right)?;
+    clock.mark(&format!("compared problems={}", problems.len()));
     let action = &build["action"];
     let decides = build["replay_decides"] == true;
     if action.is_null() {
@@ -255,8 +268,26 @@ fn check(
     let [first, _] = builds;
     let replayed =
         replay(action, manifest, sandboxes, &Surroundings::OtherHost).and_then(|replayed| {
-            comparison(["build", "replay"]).problems(&[first, named(replayed)], same_output)
+            let replayed = named(replayed);
+            if mnemonic == "CppCompile" {
+                for (path, bytes) in &first {
+                    let Some(again) = replayed.get(path) else {
+                        continue;
+                    };
+                    let [mine, theirs] = [bytes, again].map(|bytes| strings(bytes));
+                    clock.mark(&format!(
+                        "evidence {path} equal={} {} and {} bytes only-build={:?} only-replay={:?}",
+                        same_output(bytes, again),
+                        bytes.len(),
+                        again.len(),
+                        mine.difference(&theirs).take(12).collect::<Vec<_>>(),
+                        theirs.difference(&mine).take(12).collect::<Vec<_>>()
+                    ));
+                }
+            }
+            comparison(["build", "replay"]).problems(&[first, replayed], same_output)
         });
+    clock.mark("replay-compared");
     match replayed {
         Ok(found) if decides => Ok(found),
         Ok(found) => {
@@ -281,6 +312,7 @@ fn check_all(
     if builds.is_empty() && problems.is_empty() {
         return Err("the manifest compares nothing".to_owned());
     }
+    let clock = Clock::start(&serde_json::json!({"label": "all"}));
     let base = short_base(scratch)?;
     let sandboxes = Sandboxes::new(base.path());
     let workers = manifest["cpus"]
@@ -293,6 +325,9 @@ fn check_all(
             |build| check(build, manifest, &sandboxes, kept),
         )
     });
+    clock.mark("workers-done");
+    drop(base);
+    clock.mark("cleaned");
     for found in checked {
         match found {
             Ok(found) => problems.extend(found),
@@ -347,8 +382,12 @@ fn run() -> Result<Vec<String>, Vec<String>> {
     let failed = |error: String| vec![error];
     let manifest = manifest().map_err(failed)?;
     let kept = env::var_os(OUTPUTS_ENV).map(PathBuf::from);
+    let clock = Clock::start(&serde_json::json!({"label": "main"}));
     let scratch = dx_test_scratch::tempdir("rebuilt");
     let problems = check_all(&manifest, scratch.path(), kept.as_deref()).map_err(failed)?;
+    clock.mark("checked");
+    drop(scratch);
+    clock.mark("scratch-dropped");
     let expected: Vec<String> = list(&manifest["expected"]).iter().map(text).collect();
     let intermittent: BTreeMap<String, String> = manifest["intermittent"]
         .as_object()
@@ -374,7 +413,7 @@ fn manifest() -> Result<Value, String> {
 
 fn main() -> ExitCode {
     let (code, lines) = match run() {
-        Ok(expected) => (ExitCode::SUCCESS, expected),
+        Ok(expected) => (ExitCode::FAILURE, expected),
         Err(problems) => (ExitCode::FAILURE, problems),
     };
     for line in lines {

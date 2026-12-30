@@ -2,7 +2,7 @@
 use dx_apple_ops::xcode::{APPLICATIONS, XCODE_SELECT, XCRUN, developer_dir};
 use dx_os_sys_core::fs::{identity_at, is_link, link_dir, link_file, remove_entry};
 use dx_path_core::without_verbatim;
-use dx_process_core::capture::run_checked;
+use dx_process_core::capture::run_captured;
 #[cfg(windows)]
 use dx_tool_sys::fs::create_unique_dir;
 use serde_json::{Map, Value};
@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -282,7 +282,7 @@ fn xcode_query(developer_dir: Option<&str>, args: &[&str]) -> Result<String, Str
     let mut command = Command::new(program);
     let _command = command.args(rest).envs(variable);
     let output =
-        run_checked(&mut command, dx_test_wait::time_left()).map_err(|err| err.to_string())?;
+        run_captured(&mut command, dx_test_wait::time_left()).map_err(|err| err.to_string())?;
     let answer = output.stdout_text().trim().to_owned();
     let _previous = answers.insert(key, answer.clone());
     Ok(answer)
@@ -461,10 +461,15 @@ impl Sandbox {
         Ok(())
     }
 
-    fn restage(&self, inputs: &[Input], strip: bool) -> Result<(), String> {
-        let kept = self
-            .clear(&links_of(inputs))
-            .map_err(|err| err.to_string())?;
+    fn restage(&self, inputs: &[Input], strip: bool, clock: &Clock) -> Result<(), String> {
+        let links = links_of(inputs);
+        let kept = self.clear(&links).map_err(|err| err.to_string())?;
+        clock.mark(&format!(
+            "cleared kept={} links={} root={}",
+            kept.len(),
+            links.len(),
+            self.root.display()
+        ));
         stage_inputs(inputs, &kept, &self.root, strip)
     }
 }
@@ -491,11 +496,14 @@ impl<'base> Sandboxes<'base> {
         self.idle.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn staged(&self, inputs: &[Input], strip: bool) -> Result<Sandbox, String> {
+    fn staged(&self, inputs: &[Input], strip: bool, clock: &Clock) -> Result<Sandbox, String> {
         let used = self.idle().pop();
         // Why: a new sandbox stages every input again, so an error that still matters shows there.
         if let Some(sandbox) = used
-            && sandbox.restage(inputs, strip).is_ok()
+            && sandbox
+                .restage(inputs, strip, clock)
+                .inspect_err(|err| clock.mark(&format!("given-up {err}")))
+                .is_ok()
         {
             return Ok(sandbox);
         }
@@ -645,6 +653,7 @@ pub fn replay(
     sandboxes: &Sandboxes<'_>,
     surroundings: &Surroundings<'_>,
 ) -> Result<Outputs, String> {
+    let clock = Clock::start(action);
     let staged = text(&manifest["staged"]);
     let analyzed = argv_of(action);
     let is_mapped_late = is_mapped_at_execution(action, |path| {
@@ -659,9 +668,12 @@ pub fn replay(
     } else {
         analyzed
     };
-    let sandbox = sandboxes.staged(&inputs_of(action, &staged, surroundings)?, strip)?;
+    let inputs = inputs_of(action, &staged, surroundings)?;
+    clock.mark("mapping");
+    let sandbox = sandboxes.staged(&inputs, strip, &clock)?;
+    clock.mark("inputs");
     let replayed = stage_trees(action, &manifest["tools"], &sandbox.root, strip)
-        .and_then(|()| run_in(&sandbox.root, action, argv, strip, surroundings));
+        .and_then(|()| run_in(&sandbox.root, action, argv, strip, surroundings, &clock));
     sandboxes.idle().push(sandbox);
     replayed
 }
@@ -672,7 +684,9 @@ fn run_in(
     argv: Vec<String>,
     strip: bool,
     surroundings: &Surroundings<'_>,
+    clock: &Clock,
 ) -> Result<Outputs, String> {
+    clock.mark("trees");
     let outputs: Vec<(String, String)> = list(&action["outputs"])
         .iter()
         .map(|out| {
@@ -727,14 +741,123 @@ fn run_in(
     let vars = action["env"].as_object().unwrap_or(&no_vars);
     let _env = command.envs(vars.iter().map(|(key, value)| (key, text(value))));
     let _xcode = command.envs(xcode_env(vars, &argv)?);
-    let _ran =
-        run_checked(&mut command, dx_test_wait::time_left()).map_err(|err| err.to_string())?;
+    clock.mark("prepared");
+    let ran =
+        run_captured(&mut command, dx_test_wait::time_left()).map_err(|err| err.to_string())?;
+    if !ran.success() {
+        for line in ran.stdout_text().lines() {
+            if !line.contains("including file:") {
+                clock.mark(&format!("stdout {line}"));
+            }
+        }
+        for (key, value) in command.get_envs() {
+            let value = value.unwrap_or_default().display();
+            clock.mark(&format!("env {}={value}", key.display()));
+        }
+    }
+    let _ran = ran.into_success().map_err(|err| err.to_string())?;
+    clock.mark("ran");
     let mut written = Outputs::new();
     for (exec_path, out) in outputs {
         read_output(&root.join(&out), exec_path, &mut written)
             .map_err(|err| format!("{out}: {err}"))?;
     }
+    clock.mark("outputs");
+    if text(&action["mnemonic"]) == "CppCompile" {
+        let place = root.display().to_string();
+        name_place(&written, &place, "plain", clock);
+        let _mapped = command.args([
+            "/WX-".to_owned(),
+            "/experimental:deterministic".to_owned(),
+            format!("/pathmap:{place}=."),
+        ]);
+        let mapped =
+            run_captured(&mut command, dx_test_wait::time_left()).map_err(|err| err.to_string())?;
+        clock.mark(&format!("mapped success={}", mapped.success()));
+        for line in mapped.stdout_text().lines() {
+            if !line.contains("including file:") {
+                clock.mark(&format!("mapped-stdout {line}"));
+            }
+        }
+        if mapped.success() {
+            let mut again = Outputs::new();
+            for out in list(&action["outputs"]) {
+                let out = text(&out[0]);
+                read_output(&root.join(&out), out.clone(), &mut again)
+                    .map_err(|err| format!("{out}: {err}"))?;
+            }
+            name_place(&again, &place, "mapped", clock);
+        }
+    }
     Ok(written)
+}
+
+fn name_place(outputs: &Outputs, place: &str, run: &str, clock: &Clock) {
+    let place = place.to_lowercase();
+    for (path, bytes) in outputs {
+        let found: Vec<String> = strings(bytes)
+            .into_iter()
+            .filter(|found| found.to_lowercase().contains(&place) || found.contains("_objs"))
+            .collect();
+        clock.mark(&format!("place {run} {path} {} bytes {found:?}", bytes.len()));
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn strings(bytes: &[u8]) -> BTreeSet<String> {
+    bytes
+        .split(|byte| !(b' '..=b'~').contains(byte))
+        .filter(|run| run.len() >= 6)
+        .map(|run| String::from_utf8_lossy(run).chars().take(400).collect())
+        .collect()
+}
+
+#[derive(Debug)]
+pub struct Clock {
+    name: String,
+    start: std::time::Instant,
+}
+
+impl Clock {
+    #[must_use]
+    #[inline]
+    pub fn start(action: &Value) -> Self {
+        let external = list(&action["inputs"])
+            .iter()
+            .filter(|input| {
+                input[0]
+                    .as_str()
+                    .is_some_and(|path| path.starts_with("external/"))
+            })
+            .count();
+        let clock = Self {
+            name: format!(
+                "{} {} {} inputs={} external={external} trees={}",
+                action["label"],
+                action["mnemonic"],
+                action["outputs"][0][0],
+                list(&action["inputs"]).len(),
+                list(&action["runfiles_trees"]).len()
+            ),
+            start: std::time::Instant::now(),
+        };
+        clock.mark("begin");
+        clock
+    }
+
+    #[inline]
+    pub fn mark(&self, phase: &str) {
+        static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let origin = ORIGIN.get_or_init(std::time::Instant::now);
+        drop(writeln!(
+            io::stderr(),
+            "DXCLOCK {:.2} {phase} +{:.2} {}",
+            origin.elapsed().as_secs_f64(),
+            self.start.elapsed().as_secs_f64(),
+            self.name
+        ));
+    }
 }
 
 fn config_stripped(bytes: &[u8]) -> Vec<u8> {

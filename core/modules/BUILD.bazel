@@ -36,6 +36,34 @@ rust_library(
     srcs = ["generated/platforms.rs"],
 )
 
+rust_binary(
+    name = "module_deps",
+    srcs = ["module_deps.rs"],
+    visibility = ["//visibility:private"],
+    deps = ["//cli/module_bazel:dx_module_bazel"],
+)
+
+rust_test(
+    name = "module_deps_test",
+    crate = ":module_deps",
+)
+
+run_binary(
+    name = "module_deps_rs",
+    srcs = ["@dx_module_file//:module_file.txt"],
+    outs = ["generated/module_deps.rs"],
+    args = [
+        "$(execpath @dx_module_file//:module_file.txt)",
+        "$(execpath generated/module_deps.rs)",
+    ],
+    tool = ":module_deps",
+)
+
+rust_library(
+    name = "dx_module_deps",
+    srcs = ["generated/module_deps.rs"],
+)
+
 write_file(
     name = "platform_names_rs",
     out = "generated/platform_names.rs",

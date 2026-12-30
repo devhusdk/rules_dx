@@ -26,6 +26,8 @@ def run(where, name, change, copy=True):
     for i, a in enumerate(args):
         if a.startswith("--out-dir="):
             a = "--out-dir=probe_out"
+        if a.startswith("--emit=metadata="):
+            a = "--emit=metadata=probe_out/" + os.path.basename(a)
         if i and args[i-1] in ("--output-file", "--touch-file"):
             a = "probe_out/" + os.path.basename(a)
         fixed.append(a)

@@ -42,7 +42,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## Remote cache
 
-- `remote.bazelrc` holds `--remote_cache` and `--credential_helper`. setup-bazel writes it in CI, and `dx` on your Linux or macOS machine. `dx` leaves it without a remote cache when the cache rejects the key, and when only an environment variable or your own rc holds the key, because a test sees neither.
+- `remote.bazelrc` holds `--remote_cache` and `--credential_helper`. `dx` is its only writer, in CI and on every machine. When your rc names a credential helper, `dx` runs it without your environment, as a nested test does, and writes it only if it still answers a key. Without such a helper, a key in an environment variable or in your rc gives nested tests no remote cache. The same holds when the cache rejects the key.
 - The harness rc comes after it, so a nested build only reads the remote cache and builds locally when the cache fails. Only the `e2e` consumer tests in `//tools/ci` upload, which build the real consumer, and only in CI, where `remote.bazelrc` also holds `--remote_upload_local_results`.
 - `remote.bazelrc` is no input of the test, so CI and local runs share test cache keys.
 - The credential helper reads the key from a file. No key reaches the rc, the test environment, the logs or the build events.

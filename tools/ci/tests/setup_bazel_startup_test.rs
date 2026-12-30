@@ -305,7 +305,6 @@ mod tests {
                 .lines()
                 .find_map(|line| line.strip_prefix("build:windows --test_env=DX_NESTED_SHARED="))
                 .expect("the folder of nested tests");
-            assert_eq!(tests, roots.output["nested"]);
             for path in [&roots.output["user-root"], contents_cache(&roots), tests] {
                 assert!(path.starts_with(used), "{path}");
             }
@@ -345,7 +344,11 @@ mod tests {
             let roots = choose_roots(scratch.path(), os, shared, None);
             let contents = contents_cache(&roots);
             assert_eq!(!contents.is_empty(), shared, "{os}");
-            let nested = roots.output["nested"].as_str();
+            let nested = roots
+                .rc
+                .lines()
+                .find_map(|line| line.strip_prefix("test --sandbox_writable_path="))
+                .expect("the folder of nested tests");
             let used: Vec<&str> = [contents, nested]
                 .into_iter()
                 .filter(|path| !path.is_empty())

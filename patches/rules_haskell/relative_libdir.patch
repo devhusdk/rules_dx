@@ -44,8 +44,8 @@ diff -ru a/haskell/private/cabal_wrapper.py b/haskell/private/cabal_wrapper.py
          [ "--hsc2hs-option=-c" + cc,
            "--hsc2hs-option=-l" + cc,
 diff -ru a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
---- a/haskell/private/cc_wrapper.py.tpl	2026-12-30 09:54:30.012477994 +0000
-+++ b/haskell/private/cc_wrapper.py.tpl	2026-12-30 09:54:30.027850713 +0000
+--- a/haskell/private/cc_wrapper.py.tpl	2026-12-30 10:36:15.926237720 +0000
++++ b/haskell/private/cc_wrapper.py.tpl	2026-12-30 10:36:15.927074347 +0000
 @@ -628,8 +628,12 @@
          install_name_tool = create_runfiles().Rlocation(INSTALL_NAME_TOOL)
      else:
@@ -76,7 +76,12 @@ diff -ru a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
  
      GHC names its libdir by the place its links resolve to, such as an entry of
      Bazel's repository contents cache. That path differs between machines and
-@@ -742,18 +751,18 @@
+@@ -738,22 +747,27 @@
+ 
+     Returns:
+       One rpath for the layout of the execroot and one for that of a runfiles
+-      tree, or the given rpath if it is not in GHC's libdir.
++      tree, or the given rpath if it is not in the repository of GHC's libdir.
  
      """
      libdir = os.environ.get("RULES_HASKELL_LIBDIR_PATH")
@@ -90,10 +95,18 @@ diff -ru a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
      # A sandbox links each file, so resolve a file rather than the directory.
      resolved = os.path.dirname(os.path.realpath(os.path.join(libdir, "settings")))
 -    rpath = os.path.normpath(rpath)
-     if os.path.commonpath([rpath, resolved]) == resolved:
-         rpath = os.path.normpath(os.path.join(libdir, os.path.relpath(rpath, resolved)))
-     if os.path.commonpath([rpath, libdir]) != libdir:
+-    if os.path.commonpath([rpath, resolved]) == resolved:
+-        rpath = os.path.normpath(os.path.join(libdir, os.path.relpath(rpath, resolved)))
+-    if os.path.commonpath([rpath, libdir]) != libdir:
 -        return [rpath]
++    # GHC also links libraries beside its libdir, such as the closure of a static toolchain.
++    repository = os.path.dirname(os.path.normpath(libdir))
++    resolved_repository = os.path.dirname(resolved)
++    if os.path.commonpath([rpath, resolved_repository]) == resolved_repository:
++        rpath = os.path.normpath(os.path.join(repository, os.path.relpath(rpath, resolved_repository)))
++    # A libdir outside the execroot belongs to a system installation, whose neighbors are not GHC's.
++    owned = repository if os.path.commonpath([repository, execroot]) == execroot else libdir
++    if os.path.commonpath([rpath, owned]) != owned:
 +        return [given]
      directory, outdir = [
          os.path.relpath(path, execroot)

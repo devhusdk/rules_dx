@@ -116,7 +116,7 @@ func generateTypesProject(args language.GenerateArgs, project common.TypesProjec
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{project.Step.Package, "@types/node"} {
+	for _, name := range append([]string{project.Step.Package, "@types/node"}, project.Step.TSConfigPackages...) {
 		if l, found := common.NpmLabelFor(c, args.Rel, name); found {
 			if dep := l.Rel(c.RepoName, args.Rel).String(); !slices.Contains(deps, dep) {
 				deps = append(deps, dep)

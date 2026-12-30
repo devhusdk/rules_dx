@@ -1,0 +1,220 @@
+Upstream: llvm/llvm-project#247877
+Why: On Windows `_Exit` runs DLL detach callbacks after killing the other threads, so a fuzz target that crashes or times out can hang after its report. No input of the runtimes key, as the archives hold no libFuzzer.
+--- /dev/null
++++ b/3rd_party/llvm-project/x.x/patches/libfuzzer-terminate-process.patch
+@@ -0,0 +1,197 @@
++diff --git a/compiler-rt/lib/fuzzer/FuzzerLoop.cpp b/compiler-rt/lib/fuzzer/FuzzerLoop.cpp
++--- a/compiler-rt/lib/fuzzer/FuzzerLoop.cpp
+++++ b/compiler-rt/lib/fuzzer/FuzzerLoop.cpp
++@@ -15,6 +15,7 @@
++ #include "FuzzerPlatform.h"
++ #include "FuzzerRandom.h"
++ #include "FuzzerTracePC.h"
+++#include "FuzzerUtil.h"
++ #include <algorithm>
++ #include <cstring>
++ #include <memory>
++@@ -132,7 +133,7 @@
++   DumpCurrentUnit("oom-");
++   Printf("SUMMARY: libFuzzer: out-of-memory\n");
++   PrintFinalStats();
++-  _Exit(Options.OOMExitCode); // Stop right now.
+++  ExitImmediately(Options.OOMExitCode); // Stop right now.
++ }
++ 
++ Fuzzer::Fuzzer(UserCallback CB, InputCorpus &Corpus, MutationDispatcher &MD,
++@@ -235,7 +236,7 @@
++   Printf("SUMMARY: libFuzzer: deadly signal\n");
++   DumpCurrentUnit("crash-");
++   PrintFinalStats();
++-  _Exit(Options.ErrorExitCode); // Stop right now.
+++  ExitImmediately(Options.ErrorExitCode); // Stop right now.
++ }
++ 
++ void Fuzzer::ExitCallback() {
++@@ -249,7 +250,7 @@
++   Printf("SUMMARY: libFuzzer: fuzz target exited\n");
++   DumpCurrentUnit("crash-");
++   PrintFinalStats();
++-  _Exit(Options.ErrorExitCode);
+++  ExitImmediately(Options.ErrorExitCode);
++ }
++ 
++ void Fuzzer::MaybeExitGracefully() {
++@@ -257,7 +258,7 @@
++   Printf("==%lu== INFO: libFuzzer: exiting as requested\n", GetPid());
++   RmDirRecursive(TempPath("FuzzWithFork", ".dir"));
++   F->PrintFinalStats();
++-  _Exit(0);
+++  ExitImmediately(0);
++ }
++ 
++ int Fuzzer::InterruptExitCode() {
++@@ -271,7 +272,7 @@
++   ScopedDisableMsanInterceptorChecks S; // RmDirRecursive may call opendir().
++   RmDirRecursive(TempPath("FuzzWithFork", ".dir"));
++   // Stop right now, don't perform any at-exit actions.
++-  _Exit(Options.InterruptExitCode);
+++  ExitImmediately(Options.InterruptExitCode);
++ }
++ 
++ NO_SANITIZE_MEMORY
++@@ -304,7 +305,7 @@
++     PrintStackTrace();
++     Printf("SUMMARY: libFuzzer: timeout\n");
++     PrintFinalStats();
++-    _Exit(Options.TimeoutExitCode); // Stop right now.
+++    ExitImmediately(Options.TimeoutExitCode); // Stop right now.
++   }
++ }
++ 
++@@ -319,7 +320,7 @@
++   DumpCurrentUnit("oom-");
++   Printf("SUMMARY: libFuzzer: out-of-memory\n");
++   PrintFinalStats();
++-  _Exit(Options.OOMExitCode); // Stop right now.
+++  ExitImmediately(Options.OOMExitCode); // Stop right now.
++ }
++ 
++ void Fuzzer::PrintStats(const char *Where, const char *End, size_t Units,
++@@ -398,7 +399,7 @@
++       if (Descr.find(Options.ExitOnSrcPos) != std::string::npos) {
++         Printf("INFO: found line matching '%s', exiting.\n",
++                Options.ExitOnSrcPos.c_str());
++-        _Exit(0);
+++        ExitImmediately(0);
++       }
++     };
++     TPC.ForEachObservedPC(HandlePC);
++@@ -407,7 +408,7 @@
++     if (Corpus.HasUnit(Options.ExitOnItem)) {
++       Printf("INFO: found item with checksum '%s', exiting.\n",
++              Options.ExitOnItem.c_str());
++-      _Exit(0);
+++      ExitImmediately(0);
++     }
++   }
++ }
++@@ -573,7 +574,7 @@
++   Printf("SUMMARY: libFuzzer: overwrites-const-input\n");
++   DumpCurrentUnit("crash-");
++   PrintFinalStats();
++-  _Exit(Options.ErrorExitCode); // Stop right now.
+++  ExitImmediately(Options.ErrorExitCode); // Stop right now.
++ }
++ 
++ // Compare two arrays, but not all bytes if the arrays are large.
++@@ -716,7 +717,8 @@
++     CurrentUnitSize = Size;
++     DumpCurrentUnit("leak-");
++     PrintFinalStats();
++-    _Exit(Options.ErrorExitCode); // not exit() to disable lsan further on.
+++    // Use ExitImmediately() rather than exit() to disable lsan further on.
+++    ExitImmediately(Options.ErrorExitCode);
++   }
++ }
++ 
++diff --git a/compiler-rt/lib/fuzzer/FuzzerUtil.h b/compiler-rt/lib/fuzzer/FuzzerUtil.h
++--- a/compiler-rt/lib/fuzzer/FuzzerUtil.h
+++++ b/compiler-rt/lib/fuzzer/FuzzerUtil.h
++@@ -50,6 +50,10 @@
++ // Platform specific functions.
++ void SetSignalHandler(const FuzzingOptions& Options);
++ 
+++// Terminates the process immediately with ExitCode without running atexit
+++// handlers or DLL_PROCESS_DETACH callbacks.
+++[[noreturn]] void ExitImmediately(int ExitCode);
+++
++ void SleepSeconds(int Seconds);
++ 
++ unsigned long GetPid();
++diff --git a/compiler-rt/lib/fuzzer/FuzzerUtilFuchsia.cpp b/compiler-rt/lib/fuzzer/FuzzerUtilFuchsia.cpp
++--- a/compiler-rt/lib/fuzzer/FuzzerUtilFuchsia.cpp
+++++ b/compiler-rt/lib/fuzzer/FuzzerUtilFuchsia.cpp
++@@ -17,6 +17,7 @@
++ #include <cerrno>
++ #include <cinttypes>
++ #include <cstdint>
+++#include <cstdlib>
++ #include <fcntl.h>
++ #include <lib/fdio/fdio.h>
++ #include <lib/fdio/spawn.h>
++@@ -668,6 +669,8 @@
++            zx_status_get_string(s));
++ }
++ 
+++[[noreturn]] void ExitImmediately(int ExitCode) { std::_Exit(ExitCode); }
+++
++ } // namespace fuzzer
++ 
++ #endif // LIBFUZZER_FUCHSIA
++diff --git a/compiler-rt/lib/fuzzer/FuzzerUtilPosix.cpp b/compiler-rt/lib/fuzzer/FuzzerUtilPosix.cpp
++--- a/compiler-rt/lib/fuzzer/FuzzerUtilPosix.cpp
+++++ b/compiler-rt/lib/fuzzer/FuzzerUtilPosix.cpp
++@@ -12,8 +12,10 @@
++ #include "FuzzerIO.h"
++ #include "FuzzerInternal.h"
++ #include "FuzzerTracePC.h"
+++#include "FuzzerUtil.h"
++ #include <cassert>
++ #include <chrono>
+++#include <cstdlib>
++ #include <cstring>
++ #include <errno.h>
++ #include <iomanip>
++@@ -190,6 +192,8 @@
++   return PageSizeCached;
++ }
++ 
+++[[noreturn]] void ExitImmediately(int ExitCode) { std::_Exit(ExitCode); }
+++
++ }  // namespace fuzzer
++ 
++ #endif // LIBFUZZER_POSIX
++diff --git a/compiler-rt/lib/fuzzer/FuzzerUtilWindows.cpp b/compiler-rt/lib/fuzzer/FuzzerUtilWindows.cpp
++--- a/compiler-rt/lib/fuzzer/FuzzerUtilWindows.cpp
+++++ b/compiler-rt/lib/fuzzer/FuzzerUtilWindows.cpp
++@@ -12,8 +12,10 @@
++ #include "FuzzerCommand.h"
++ #include "FuzzerIO.h"
++ #include "FuzzerInternal.h"
+++#include "FuzzerUtil.h"
++ #include <cassert>
++ #include <chrono>
+++#include <cstdlib>
++ #include <cstring>
++ #include <errno.h>
++ #include <io.h>
++@@ -152,6 +154,14 @@
++ 
++ void SleepSeconds(int Seconds) { Sleep(Seconds * 1000); }
++ 
+++[[noreturn]] void ExitImmediately(int ExitCode) {
+++  // _Exit() on Windows calls ExitProcess(), which runs
+++  // DllMain(DLL_PROCESS_DETACH) after terminating other threads and can
+++  // deadlock when invoked from a timer, RSS, or signal/exception thread.
+++  TerminateProcess(GetCurrentProcess(), static_cast<UINT>(ExitCode));
+++  std::_Exit(ExitCode);
+++}
+++
++ unsigned long GetPid() { return GetCurrentProcessId(); }
++ 
++ size_t GetPeakRSSMb() {
+--- a/extensions/llvm.bzl
++++ b/extensions/llvm.bzl
+@@ -23,6 +23,7 @@
+     "//3rd_party/llvm-project/x.x/patches:clang-modules-codegen-exclude-from-explicit-instantiation.patch",
+     # Upstream as llvm/llvm-project#251337.
+     "//3rd_party/llvm-project/x.x/patches:llvm-enable-threads-flag.patch",
++    "//3rd_party/llvm-project/x.x/patches:libfuzzer-terminate-process.patch",
+ ]
+ 
+ _BEFORE_23_SOURCE_PATCHES = [
+@@ -126,6 +127,7 @@
+             "//3rd_party/llvm-project/23.x/patches:dwarflinker-inlined-function-statics.patch",
+             "//3rd_party/llvm-project/23.x/patches:dwarflinker-str-offsets-recloned-unit.patch",
+             "//3rd_party/llvm-project/23.x/patches:acceltable-colliding-hash-order.patch",
++            "//3rd_party/llvm-project/x.x/patches:libfuzzer-terminate-process.patch",
+         )
+     ],
+ }

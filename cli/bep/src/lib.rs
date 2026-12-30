@@ -186,7 +186,7 @@ pub struct TargetOutput {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BepError {
     #[error("unsupported artifact URI: {0}")]
-    BadFileUri(dx_path::UriError),
+    BadFileUri(dx_uri::UriError),
     #[error("frame length at byte {offset} is not a varint")]
     BadFrameLength { offset: usize },
     #[error("empty output group: want a non-empty output group name")]
@@ -677,7 +677,7 @@ pub(crate) fn is_plain_relative(value: &str) -> bool {
 }
 
 pub(crate) fn file_uri_to_path(uri: &str) -> Result<PathBuf, BepError> {
-    dx_path::uri_to_path(uri).map_err(BepError::BadFileUri)
+    dx_uri::uri_to_path(uri).map_err(BepError::BadFileUri)
 }
 
 #[must_use]

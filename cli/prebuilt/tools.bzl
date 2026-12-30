@@ -154,7 +154,7 @@ TOOLS = {
     "ldoc_main": _tool("ldoc_main", "@rules_dx//tools/docs/lua:ldoc_main", licenses = ["//lua/private:lua_LICENSE.txt", "@dx_luafilesystem//:LICENSE"]),
     "quality_exec": _tool("quality_exec", "@rules_dx//core/quality/exec:quality_exec", notice = True),
     "buf_diff": _tool("buf_diff", "@rules_dx//core/quality/tools/diff:buf_diff", notice = True),
-    "quality_schema_check": _tool("quality_schema_check", "@rules_dx//core/quality/schema_check:quality_schema_check", notice = True),
+    "quality_schema_check": _tool("quality_schema_check", "@rules_dx//core/quality/schema_check:quality_schema_check", notice = True, licenses = ["@dx_file_schemas//:compose-spec/LICENSE", "@dx_file_schemas//:compose-spec/NOTICE", "@dx_file_schemas//:schemastore/LICENSE", "@dx_file_schemas//:schemastore/NOTICE"]),
     "quality_markdown": _tool("quality_markdown", "@rules_dx//core/quality/markdown:quality_markdown", notice = True),
     "quality_notebook": _tool("quality_notebook", "@rules_dx//core/quality/notebook:quality_notebook", notice = True),
     "quality_xml": _tool("quality_xml", "@rules_dx//core/quality/tools/xml:quality_xml", notice = True),

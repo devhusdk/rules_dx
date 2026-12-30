@@ -194,7 +194,7 @@ fn project(name: &str, options: &str, source: &str) -> (TempDir, PathBuf) {
 }
 
 fn file_uri(path: &Path) -> String {
-    dx_path::uri(path).expect("uri")
+    dx_uri::uri(path).expect("uri")
 }
 
 fn analyzer_lints() -> Set {

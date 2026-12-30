@@ -94,6 +94,7 @@ starlark_library(
         "package_metadata.bzl",
         "packaging.bzl",
         "pinned_archive.bzl",
+        "pinned_files.bzl",
         "pins.bzl",
         "plan_shard.bzl",
         "platform.bzl",

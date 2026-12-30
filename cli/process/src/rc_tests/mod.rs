@@ -13,6 +13,7 @@ mod repository_cache;
 mod sandbox;
 mod slot_resources;
 
+const NESTED_RC: &str = "common --enable_platform_specific_config\nbuild:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:macos --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:windows --test_env=DX_NESTED_SHARED=D:/dx-nested\n";
 const SYSTEM_RC: &str = if cfg!(windows) {
     "/programdata\\bazel.bazelrc"
 } else {

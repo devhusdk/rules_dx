@@ -10,6 +10,7 @@ SWIFT_WINDOWS = {
 _SWIFT_WINDOWS_STUB_TOOLS = [
     "llvm-cov",
     "llvm-profdata",
+    "swift",
     "swift-format",
     "swift-symbolgraph-extract",
     "swiftc",
@@ -62,6 +63,8 @@ def swift_windows_stub_build(cpu, version):
     """Returns the BUILD file that stands in for rules_swift's Windows toolchain repository on any other host."""
     files = [".swift-version"] + ["usr/bin/{}.exe".format(tool) for tool in _SWIFT_WINDOWS_STUB_TOOLS] + [
         "usr/lib/clang/21/lib/{}/clang_rt.profile.lib".format(SWIFT_WINDOWS[cpu].triple),
+        "Platforms/Windows.platform/Developer/SDKs/Windows.sdk/SDKSettings.json",
+        "Runtimes/usr/bin/swiftCore.dll",
     ]
     return _SWIFT_WINDOWS_STUB_BUILD.format(
         cpu = cpu,

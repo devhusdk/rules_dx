@@ -9,7 +9,7 @@ python_test(
         "//core/quality/configs/sqlfluff:config.cfg",
         "//core/quality/configs/sqlfluff:excluded.txt",
     ],
-    dep_group = "dx-sqlfluff",
+    dep_group = "dx-python-tools",
     env = {
         "SQLFLUFF_CONFIG": "$(rootpath //core/quality/configs/sqlfluff:config.cfg)",
         "SQLFLUFF_EXCLUDED": "$(rootpath //core/quality/configs/sqlfluff:excluded.txt)",

@@ -50,6 +50,13 @@ pub fn helper_has_key(workspace: &Path, helper: &str, host: &str) -> bool {
         })
 }
 
+#[must_use]
+#[inline]
+pub fn helper_with_own_key(workspace: &Path, helper: &str, host: &str) -> Option<PathBuf> {
+    let url = format!("https://{host}");
+    dx_http::credential_helper::program_with_own_key(helper, workspace, &url, HELPER_TIMEOUT)
+}
+
 #[inline]
 pub fn warn_if_off(
     invocation: &Invocation,
@@ -201,6 +208,51 @@ mod tests {
             }
         }
         assert!(helper_has_key(root, "/no/such/helper", "cache.example"));
+    }
+
+    #[test]
+    fn only_a_helper_that_needs_no_environment_and_has_a_path_is_kept() {
+        let _fork = dx_testing::forking();
+        let scratch = dx_test_scratch::tempdir("dx-notices-own-key-");
+        let root = scratch.path();
+        let answer = |value: &str| format!(r#"{{"headers":{{"x-key":["{value}"]}}}}"#);
+        for (name, value, exit, kept) in [
+            ("own", "k3y", 0i32, true),
+            ("empty", "", 0, false),
+            ("failed", "k3y", 1, false),
+            (
+                "env",
+                if cfg!(windows) {
+                    "%CARGO_PKG_NAME%"
+                } else {
+                    "$TEST_TMPDIR"
+                },
+                0,
+                false,
+            ),
+        ] {
+            let text = answer(value);
+            let (file, script) = if cfg!(windows) {
+                (
+                    format!("{name}.bat"),
+                    format!("@echo off\r\necho {text}\r\nexit /b {exit}\r\n"),
+                )
+            } else {
+                (
+                    format!("{name}.sh"),
+                    format!("#!/bin/sh\ncat > /dev/null\ncat <<EOF\n{text}\nEOF\nexit {exit}\n"),
+                )
+            };
+            let path = root.join(&file);
+            std::fs::write(&path, script).unwrap();
+            dx_os_sys_core::fs::set_executable(&path).unwrap();
+            assert_eq!(
+                helper_with_own_key(root, &format!("%workspace%/{file}"), "cache.example"),
+                kept.then_some(path),
+                "{name}"
+            );
+        }
+        assert_eq!(helper_with_own_key(root, "bare", "cache.example"), None);
     }
 
     #[test]

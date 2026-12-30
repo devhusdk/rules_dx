@@ -109,8 +109,23 @@ rust_binary(
 The Swift runtime links statically on Linux. On Windows, list the Swift DLLs in
 `runtime_dlls`.
 
-On Linux, a library that imports `Foundation` needs glibc 2.29 or newer: build
-for a platform with the `@llvm//constraints/libc:gnu.2.35` constraint.
+Rust and C++ targets link against glibc 2.28. On Linux, a `swift_library` that
+imports `Foundation` needs glibc 2.29 or newer, or the link fails with
+`undefined symbol: posix_spawn_file_actions_addchdir_np`. Build for your machine
+with glibc 2.35:
+
+```starlark
+cc_test(
+    name = "tool_test",
+    srcs = ["test.cc"],
+    platforms = ["@rules_dx//swift:linux_host"],
+    deps = [":add"],
+)
+```
+
+`rust_binary`, `rust_test` and `cc_binary` take the same `platforms`. To build
+everything this way, add `--platforms=@rules_dx//swift:linux_host` to your
+`.bazelrc` on Linux.
 
 ### Resources
 

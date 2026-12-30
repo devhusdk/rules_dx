@@ -1,0 +1,52 @@
+Upstream: held (bazelbuild/rules_android)
+Why: aapt2 on Windows names nested asset entries with backslashes (https://issuetracker.google.com/issues/120436372), so an app cannot open them
+
+--- a/src/tools/java/com/google/devtools/build/android/aapt2/ResourceLinker.java	2026-12-30 10:07:50.678790917 +0000
++++ b/src/tools/java/com/google/devtools/build/android/aapt2/ResourceLinker.java	2026-12-30 10:07:50.695486055 +0000
+@@ -550,9 +550,44 @@
+     profiler.recordEndOf("fulllink");
+     if (!optimizeThroughput) {
+       Path optimized = optimize(compiled, linked, asProto);
+-      return asProto ? optimized : copyAndFixCompression(optimized, workingDirectory);
++      return withZipSeparators(
++          asProto ? optimized : copyAndFixCompression(optimized, workingDirectory));
+     }
+-    return linked;
++    return withZipSeparators(linked);
++  }
++
++  private Path withZipSeparators(Path apk) throws IOException {
++    try (FileChannel inChannel = FileChannel.open(apk, StandardOpenOption.READ)) {
++      if (new ZipIn(inChannel, apk.toString())
++          .centralDirectory().list().stream()
++              .noneMatch(entry -> entry.getFilename().indexOf('\\') >= 0)) {
++        return apk;
++      }
++    }
++    final Path outApk = workingDirectory.resolve("separated-" + apk.getFileName());
++    try (FileChannel inChannel = FileChannel.open(apk, StandardOpenOption.READ);
++        FileChannel outChannel =
++            FileChannel.open(outApk, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
++      final ZipIn zipIn = new ZipIn(inChannel, apk.toString());
++      final ZipOut zipOut = new ZipOut(outChannel, outApk.toString());
++      zipIn.scanEntries(
++          (in, header, dirEntry, data) -> {
++            String filename = dirEntry.getFilename().replace('\\', '/');
++            byte[] extra = dirEntry.getExtraData();
++            zipOut.nextEntry(dirEntry.clone(filename, extra, dirEntry.getComment()));
++            zipOut.write(header.clone(filename, extra));
++            zipOut.write(data);
++            if ((header.get(LOCFLG) & LocalFileHeader.SIZE_MASKED_FLAG) != 0) {
++              zipOut.write(
++                  DataDescriptor.allocate()
++                      .set(EXTCRC, dirEntry.get(CENCRC))
++                      .set(EXTSIZ, dirEntry.get(CENSIZ))
++                      .set(EXTLEN, dirEntry.get(CENLEN)));
++            }
++          });
++      zipOut.close();
++    }
++    return outApk;
+   }
+ 
+   /** Modes for overriding compression of a given file. */

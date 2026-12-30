@@ -225,6 +225,13 @@ x.lock(name = "cpan", lock = "//perl:cpan.lock.json")"#,
         ["cpan", "rules_dx++cpan+cpan", "@cpan//:Moo"],
     ),
     hub(
+        Ecosystem::Deno,
+        r#"x = use_extension("@rules_dx//javascript:extensions.bzl", "deno")
+x.lock(name = "deno", lock = "//web:deno.lock")"#,
+        "deno",
+        ["deno", "rules_dx++deno+deno", "@deno//:zod"],
+    ),
+    hub(
         Ecosystem::Dub,
         r#"x = use_extension("@rules_dx//d:extensions.bzl", "dub")
 x.lock(name = "dub_deps", lock = "//d:dub.lock.json")"#,

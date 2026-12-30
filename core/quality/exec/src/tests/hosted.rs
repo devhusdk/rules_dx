@@ -1,7 +1,7 @@
 use super::{plan, running, stage, step, temp};
 use crate::engine::execute;
 use crate::host::{Call, Host, Piped};
-use crate::schema::{Capture, FILES, SCRATCH};
+use crate::schema::{Capture, FILES, SCRATCH, SCRATCH_PARENT};
 use crate::spawn::Output;
 use core::cell::RefCell;
 use core::time::Duration;
@@ -180,6 +180,37 @@ fn the_host_runs_what_it_answers_and_the_rest_is_spawned() {
         Path::new(&hosted_argv[2]).parent(),
         Some(hosted_cwd.as_path())
     );
+}
+
+struct Probing {
+    lock: PathBuf,
+    held: RefCell<Vec<bool>>,
+}
+
+impl Host for Probing {
+    fn call(&self, _call: &Call<'_>) -> io::Result<Option<Output>> {
+        let other = fs::File::open(&self.lock)?;
+        self.held.borrow_mut().push(other.try_lock().is_err());
+        Ok(None)
+    }
+}
+
+#[test]
+fn a_locked_command_holds_its_lock_beside_the_scratch_while_it_runs() {
+    let root = temp("locked");
+    let mut locked = stage(&["a.toml"], None);
+    locked.checks[0].command.lock = format!("{SCRATCH_PARENT}/held.lock");
+    let planned = plan(&root, &[("a.toml", "A")], vec![locked]);
+    let scratch = root.join("scratch");
+    fs::create_dir_all(&scratch).expect("scratch parent");
+    let host = Probing {
+        lock: scratch.join("held.lock"),
+        held: RefCell::new(Vec::new()),
+    };
+    let _capture = execute(&planned, &root, &scratch, time_left(), Some(&host)).expect("execute");
+    assert_eq!(*host.held.borrow(), [true]);
+    let after = fs::File::open(&host.lock).expect("lock file");
+    after.try_lock().expect("the lock is released");
 }
 
 #[test]

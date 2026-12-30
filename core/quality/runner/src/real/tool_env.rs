@@ -421,6 +421,13 @@ pub(super) fn globs(tool_id: &str) -> Globs {
     }
 }
 
+pub(super) fn lock(tool_id: &str, os: Os) -> String {
+    match (tool_id, os) {
+        ("latexindent", Os::Windows) => format!("{SCRATCH_PARENT}/dx-latexindent-par.lock"),
+        _ => String::new(),
+    }
+}
+
 pub(super) fn sort_json(tool_id: &str) -> bool {
     matches!(tool_id, "luals" | "lychee" | "terraform")
 }

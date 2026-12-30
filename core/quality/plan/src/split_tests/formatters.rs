@@ -6,6 +6,7 @@ use super::fixtures::{
 };
 use super::shard::{env_value, made_file};
 use super::tool_case::arguments;
+use super::tools::FORTITUDE;
 use quality_exec::schema::{EXECROOT, Run, SCRATCH};
 use quality_result::proto::{Diagnostic, Severity};
 use serde_json::json;
@@ -19,11 +20,6 @@ const ERLFMT: Tool = Tool {
     class: "erlang",
     file: "a.erl",
     id: "erlfmt",
-};
-const FORTITUDE: Tool = Tool {
-    class: "fortran",
-    file: "a.f90",
-    id: "fortitude",
 };
 const HLINT: Tool = Tool {
     class: "haskell",

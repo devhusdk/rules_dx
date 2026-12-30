@@ -2,7 +2,7 @@ use super::fixtures::{
     Request, Tool, batched_request, check_argv, edited, parsed, plan, plan_fixture, planned_from,
     scratch_path, stable, stage_tool_files, step_run, tool_request,
 };
-use super::tools::TAPLO;
+use super::tools::{FORTITUDE, TAPLO};
 use quality_exec::schema::{Capture, Plan, Run, SCRATCH, SCRATCH_JSON};
 use quality_result::proto::{Convergence, Diagnostic, FileEdits, QualityResult};
 use serde_json::json;
@@ -738,6 +738,34 @@ fn buildifier_runs_from_the_directory_of_its_config() {
     });
     let (_path, planned) = planned_from(&root, &request);
     assert_eq!(planned.stages[0].checks[0].command.cwd, "cfg");
+}
+
+#[test]
+fn path_patterns_start_at_a_nested_config_and_else_at_the_workspace_root() {
+    for (tool, capability) in [(FORTITUDE, "lint"), (TAPLO, "format"), (TAPLO, "lint")] {
+        for (owner, wanted) in [("stages", "sub"), ("tools", "")] {
+            let (_dir, root, request) = tool_request(&tool, capability, "");
+            stage_tool_files(&root, &request, tool.id, &[("sub/config.toml", "")]);
+            edited(&request, |doc| {
+                let entry = if owner == "stages" {
+                    &mut doc["stages"][0]
+                } else {
+                    &mut doc["tools"][tool.id]
+                };
+                entry["config"] = json!("sub/config.toml");
+            });
+            let (_path, planned) = planned_from(&root, &request);
+            let stage = &planned.stages[0];
+            let commands = stage
+                .checks
+                .iter()
+                .map(|check| &check.command)
+                .chain(stage.fix.iter().map(|fix| &fix.command));
+            for command in commands {
+                assert_eq!(command.cwd, wanted, "{} {capability} {owner}", tool.id);
+            }
+        }
+    }
 }
 
 #[test]

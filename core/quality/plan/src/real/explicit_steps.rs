@@ -527,6 +527,7 @@ fn fortitude(input: &CheckInput<'_>, files: &[String]) -> Explicit {
             &input.tool.binary,
             &refs,
             input.config,
+            &input.tool.nested_dir(),
         )],
         ..Explicit::default()
     }

@@ -70,6 +70,7 @@ pub(crate) struct RealTool {
     pub dll_dirs: Vec<PathBuf>,
     pub edition: Option<String>,
     pub extra_env: Vec<(String, String)>,
+    pub nested: bool,
     pub path_tools: Vec<PathTool>,
     pub search_paths: Vec<PathBuf>,
     pub tool_files: Vec<(String, Vec<u8>)>,
@@ -83,6 +84,14 @@ impl RealTool {
             .iter()
             .find(|entry| entry.0 == rel)
             .map(|entry| entry.1.as_slice())
+    }
+
+    fn nested_dir(&self) -> String {
+        self.config_rel
+            .as_deref()
+            .filter(|_| self.nested)
+            .map(parent_rel)
+            .unwrap_or_default()
     }
 }
 

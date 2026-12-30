@@ -1,3 +1,9 @@
 [formatting]
 array_auto_collapse = false
+indent_string = "  "
+
+[[rule]]
+include = ["below/*.toml", "dirty.toml"]
+
+[rule.formatting]
 indent_string = "    "

@@ -63,6 +63,7 @@ pub(crate) fn split_tool(
                 }
             })
             .collect(),
+        nested: false,
         path_tools: entry.path_tools.clone(),
         search_paths: listed_search_paths(entry)
             .into_iter()
@@ -84,11 +85,15 @@ fn stage_backend(
     stage: &StageSpec,
     sources: &SourcePaths<'_>,
 ) -> Result<RealBackend, RunnerError> {
+    let requested = requested_tool(request, stage)?;
     let entry = RequestTool {
         config_rel: stage.config.clone(),
-        ..requested_tool(request, stage)?.clone()
+        ..requested.clone()
     };
-    let tool = split_tool(&stage.tool_id, &entry, sources)?;
+    let tool = RealTool {
+        nested: stage.config != requested.config_rel,
+        ..split_tool(&stage.tool_id, &entry, sources)?
+    };
     let tools = BTreeMap::from([(stage.tool_id.clone(), tool)]);
     let scratch_parent = request
         .scratch_parent

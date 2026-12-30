@@ -53,7 +53,7 @@ function Assert-FormatterSetting {
         $named = @($rules.Keys | Where-Object { $FormatterRules -contains [string]$_ })
     }
     if ($named.Count -eq 0) {
-        throw "$Settings configures no formatter rule; add one of $($FormatterRules -join ', ') under Rules with Enable = `$true, or unbind its dx_tool_config to format with the CodeFormatting preset"
+        throw "$Settings configures no formatter rule; add one of $($FormatterRules -join ', ') under Rules with Enable = `$true, or remove the file, or the dx_tool_config that names it, to format with the config dx uses without it"
     }
 }
 
@@ -163,7 +163,7 @@ function Get-LintPass {
     $include = @($table['IncludeRules'] | Where-Object { $_ })
     $exclude = @($table['ExcludeRules'] | Where-Object { $_ })
     $shared = $table.Clone()
-    $shared['ExcludeRules'] = $exclude + $ParameterMetadataRules
+    $shared['ExcludeRules'] = [string[]]($exclude + $ParameterMetadataRules)
     $passes = [System.Collections.Generic.List[hashtable]]::new()
     $passes.Add($shared)
     foreach ($rule in $ParameterMetadataRules) {

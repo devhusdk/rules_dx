@@ -339,6 +339,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part5() {
             Path::new(BIN),
             &[Path::new("/scratch/a.f90"), Path::new("/scratch/b.F90")],
             None,
+            "",
         ),
         &["check", "--isolated", "--no-respect-gitignore"],
         &[("--output-format", "json")],
@@ -348,6 +349,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part5() {
             Path::new(BIN),
             &[Path::new("/scratch/a.f90")],
             Some(Path::new("/scratch/cfg/fortitude.toml")),
+            "cfg",
         ),
         &["check", "--no-respect-gitignore"],
         &[

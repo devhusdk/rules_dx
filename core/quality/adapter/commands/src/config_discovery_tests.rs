@@ -85,7 +85,7 @@ fn table_head() -> Vec<(&'static str, How)> {
         ("eslint", Staged),
         (
             "fortitude",
-            Arg(|binary, file, config| fortitude_check(binary, &[file], Some(config))),
+            Arg(|binary, file, config| fortitude_check(binary, &[file], Some(config), "")),
         ),
         ("fsharplint", Staged),
         (
@@ -246,7 +246,7 @@ fn table_last() -> Vec<(&'static str, How)> {
         (
             "taplo",
             NoAutoConfig(
-                |binary, file| taplo_lint(binary, &[file], None, Path::new("/s")),
+                |binary, file| taplo_lint(binary, &[file], None, Path::new("/s"), ""),
                 "--no-auto-config",
             ),
         ),

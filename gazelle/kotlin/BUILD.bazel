@@ -30,10 +30,12 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/kotlin",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//v2/rule",
     ],
 )
 
@@ -137,10 +139,7 @@ go_test(
         allow_empty = True,
     ),
     embed = [":kotlin"],
-    deps = [
-        "//gazelle/common/fixture",
-        "@gazelle//v2/rule",
-    ],
+    deps = ["//gazelle/common/fixture"],
 )
 
 module_srcs(name = "module_srcs")

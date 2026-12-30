@@ -194,10 +194,48 @@ func keepLibrarySettings(args language.GenerateArgs, test *rule.Rule, libraryKin
 		if old.Kind() != libraryKind || old.Name() != test.Name() {
 			continue
 		}
-		for _, attr := range old.AttrKeys() {
-			if !slices.Contains([]string{"name", "srcs", "deps", "internals_visible_to", "visibility"}, attr) {
-				test.SetAttr(attr, old.Attr(attr))
-			}
+		carrySettings(old, test, old.AttrKeys())
+	}
+}
+
+func carrySettings(from, to *rule.Rule, attrs []string) {
+	for _, attr := range attrs {
+		if !slices.Contains([]string{"name", "srcs", "deps", "internals_visible_to", "visibility"}, attr) {
+			to.SetAttr(attr, from.Attr(attr))
+		}
+	}
+}
+
+var testOnlyAttrs = []string{"args", "env", "env_inherit", "flaky", "local", "runner", "shard_count", "size", "timeout"}
+
+type replacedTest struct {
+	old      *rule.Rule
+	settings []string
+}
+
+func lostProjectTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, kind, name string) *replacedTest {
+	old := ExistingRule(args.File, kind, name)
+	if old == nil || old.ShouldKeep() || HasComputedSources(old) {
+		return nil
+	}
+	if !slices.ContainsFunc(LocalSources(args.File, old, "srcs"), func(src string) bool { return !sourceOnDisk(args.Dir, src) }) {
+		return nil
+	}
+	settings := NewEntries(args, kinds).EditedAttrs(old)
+	if slices.ContainsFunc(settings, func(attr string) bool { return slices.Contains(testOnlyAttrs, attr) }) {
+		return nil
+	}
+	return &replacedTest{old: old, settings: settings}
+}
+
+func (t *replacedTest) into(result *language.GenerateResult, libraryKind string) {
+	if t == nil {
+		return
+	}
+	for _, r := range result.Gen {
+		if r.Kind() == libraryKind && r.Name() == t.old.Name() {
+			carrySettings(t.old, r, t.settings)
+			result.Empty = append(result.Empty, rule.NewRule(t.old.Kind(), t.old.Name()))
 		}
 	}
 }

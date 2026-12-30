@@ -36,6 +36,9 @@ SHARD_SPECS = {
 def _phpstan_scan_line(f):
     return "dx-phpstan/scan/" + external_path(f.short_path) + "\t" + f.path
 
+def _phpstan_decl_line(f):
+    return "dx-phpstan/decl/" + external_path(f.short_path).split(".decls/", 1)[-1] + "\t" + f.path
+
 def _phpstan_pkg_line(f):
     if not f.is_directory and not f.path.endswith(".php"):
         return None
@@ -59,7 +62,8 @@ def _phpstan_hook(target, ctx, resolved, _capability, _what, _shared):
         tool_files = tool_files,
         inputs = inputs,
         dep_lists = [
-            (depset(transitive = [info.transitive_srcs, info.autoload_files]), _phpstan_scan_line),
+            (info.typecheck_srcs, _phpstan_scan_line),
+            (info.typecheck_deps, _phpstan_decl_line),
             (info.package_files, _phpstan_pkg_line),
         ],
     )

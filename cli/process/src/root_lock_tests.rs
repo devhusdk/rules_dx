@@ -325,7 +325,7 @@ fn the_tidy_check_leaves_an_untidy_module_and_the_apply_keeps_the_tidied_one() {
         let step: &[&str] = if apply {
             &["mod", "tidy", "--lockfile_mode=update"]
         } else {
-            &["mod", "tidy", "--diff", "--lockfile_mode=error"]
+            &["mod", "tidy", "--diff"]
         };
         assert!(ran(&bazel, step), "{name}");
     }

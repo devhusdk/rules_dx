@@ -48,6 +48,13 @@ swift_test(
     deps = [":greet"],
 )
 
+swift_test(
+    name = "spawn",
+    srcs = ["spawn_xctest.swift"],
+    programs = [":hello"],
+    tags = ["row:apple"],
+)
+
 swift_apple_compiler_tests(
     name = "apple_compiler_tests",
     library = ":greet_upstream",

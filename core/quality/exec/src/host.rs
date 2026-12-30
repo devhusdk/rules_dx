@@ -1,6 +1,6 @@
 use crate::server::Servers;
 use crate::spawn::{self, Output};
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use core::time::Duration;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -10,6 +10,7 @@ use std::sync::mpsc;
 use std::thread;
 
 type Answer = io::Result<Option<Output>>;
+type Reply = io::Result<(Option<Output>, u16)>;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Call<'call> {
@@ -40,7 +41,8 @@ impl Host for Backends<'_> {
 }
 
 pub(crate) struct Piped<W> {
-    answers: mpsc::Receiver<Answer>,
+    answers: mpsc::Receiver<Reply>,
+    held: Cell<u16>,
     requests: RefCell<W>,
 }
 
@@ -58,8 +60,13 @@ impl<W: Write> Piped<W> {
         });
         Self {
             answers,
+            held: Cell::new(0),
             requests: RefCell::new(writer),
         }
+    }
+
+    pub(crate) const fn held(&self) -> u16 {
+        self.held.get()
     }
 }
 
@@ -82,24 +89,28 @@ impl<W: Write> Host for Piped<W> {
         serde_json::to_writer(&mut *writer, &request)?;
         writer.write_all(b"\n")?;
         writer.flush()?;
-        spawn::within(&self.answers, call.limit)?
+        let (answer, held) = spawn::within(&self.answers, call.limit)??;
+        self.held.set(held);
+        Ok(answer)
     }
 }
 
-fn read_answer(reader: &mut impl BufRead) -> Answer {
+fn read_answer(reader: &mut impl BufRead) -> Reply {
     let mut header = String::new();
     let _read = reader.read_line(&mut header)?;
     let fields: Vec<&str> = header.trim_end_matches('\n').split(' ').collect();
     match fields.as_slice() {
-        ["spawn"] => Ok(None),
-        ["ran", code, out_len, err_len] => {
+        ["spawn"] => Ok((None, 0)),
+        ["ran", code, out_len, err_len, held @ ..] if held.len() <= 1 => {
             let stdout = read_exact(reader, out_len)?;
             let stderr = read_exact(reader, err_len)?;
-            Ok(Some(Output {
+            let output = Output {
                 exit: Ok(number(code)?),
                 stderr,
                 stdout,
-            }))
+            };
+            let held = held.first().map_or(Ok(0), |text| number(text))?;
+            Ok((Some(output), held))
         }
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidData,

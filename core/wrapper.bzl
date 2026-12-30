@@ -190,13 +190,14 @@ def dx_runtime_dlls(ctx):
     return seen.values()
 
 def dx_symlink_with_siblings(ctx, executable, sibling_files):
-    """Links executable under the forwarder's own name, or copies it with sibling_files symlinked next to the copy, and returns it and the siblings."""
+    """Links executable under the forwarder's own name, or copies it with sibling_files, each a File or a (path, File), symlinked next to the copy, and returns it and the siblings."""
     directory = ctx.label.name + ".siblings/" if sibling_files else ""
     link = dx_symlink_executable(ctx, executable, directory)
     siblings = []
     for sibling in sibling_files:
-        copy = ctx.actions.declare_file(directory + sibling.basename)
-        ctx.actions.symlink(output = copy, target_file = sibling)
+        path, file = sibling if type(sibling) == "tuple" else (sibling.basename, sibling)
+        copy = ctx.actions.declare_file(directory + path)
+        ctx.actions.symlink(output = copy, target_file = file)
         siblings.append(copy)
     return link, siblings
 

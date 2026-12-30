@@ -192,7 +192,19 @@ includes as tests and writes `globals = True` on them.
 ### Browser tests
 
 `typescript_playwright_test` runs Playwright in a pinned headless Chromium that
-Bazel downloads. Add `@playwright/test` 1.66.1 to the root `package.json`. Only Chromium is there,
+Bazel downloads. Add `@playwright/test` 1.66.1 to the root `package.json`. To keep
+another version (1.49 or newer), name your pnpm lock in `MODULE.bazel`, and Bazel
+downloads the Chromium that version uses:
+
+```starlark
+playwright = use_extension("@rules_dx//typescript:extensions.bzl", "playwright")
+playwright.from_lock(lock = "//:pnpm-lock.yaml")
+```
+
+The first build downloads that Chromium for every platform and writes its checksums
+to `MODULE.bazel.lock`. Commit that file.
+
+Only Chromium is there,
 so remove the `firefox` and `webkit` projects that `npm init playwright` writes.
 `dx generate` writes a library for `server.ts`, but not these targets:
 

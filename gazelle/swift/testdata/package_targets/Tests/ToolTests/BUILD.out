@@ -5,6 +5,7 @@ swift_test(
     name = "ToolTests",
     srcs = ["ToolTests.swift"],
     language_mode = "5",
+    programs = ["//Examples/greet"],
     deps = ["//Examples/greet"],
 )
 

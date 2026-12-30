@@ -2,7 +2,8 @@ mod runfiles;
 mod tree;
 
 pub use runfiles::{
-    rlocation, rlocation_key, runfile_is_link, runfile_link_target, runfiles_manifest_path,
+    rlocation, rlocation_key, runfile_in_tree, runfile_is_link, runfile_link_target,
+    runfiles_manifest_path,
 };
 pub use tree::{copy_tree, make_writable, symlink};
 

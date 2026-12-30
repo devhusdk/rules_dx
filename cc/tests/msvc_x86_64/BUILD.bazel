@@ -9,6 +9,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_testonly = True)
 
+# Why: MSVC exists for Windows only.
 _WINDOWS_X64 = platform_constraints("windows_x86_64")
 
 cc_binary(

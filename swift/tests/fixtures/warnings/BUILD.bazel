@@ -15,6 +15,7 @@ rust_test(
         "DX_FIXTURE": "$(rlocationpath warn.swift.fixture)",
         "DX_SWIFT": "$(rlocationpath //swift/private/tools:swift)",
     },
+    # Why: the test runs //swift/private/tools:swift, which has no Windows launcher, see #23363.
     target_compatible_with = only_on([
         "@platforms//os:linux",
         "@platforms//os:macos",

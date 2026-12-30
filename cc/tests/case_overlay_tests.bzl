@@ -9,7 +9,6 @@ load("@bazel_skylib//rules/directory:subdirectory.bzl", "subdirectory")
 load("@llvm//:case_insensitive_vfs.bzl", "case_insensitive_vfs_overlay")
 load("//cc/private/toolchain/clang_cl:case_overlay.bzl", "case_overlay", "overlay_root")
 load("//core:failure_test.bzl", "failure_test")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:defs.bzl", "actions_test")
 
 visibility("private")
@@ -131,7 +130,6 @@ def case_overlay_tests(name):
         size = "small",
         file1 = ":" + name + "_generated",
         file2 = ":" + name + "_written",
-        target_compatible_with = platform_constraints("linux_x86_64"),
     )
 
     _tree_artifact(

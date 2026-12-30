@@ -2,7 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_files")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//deploy:defs.bzl", "consumer_archive")
 load("//rust:defs.bzl", "rust_test")
@@ -24,7 +23,8 @@ cc_toolchain_files(
     ],
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_x86_64"],
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_toolchain_binary(
@@ -32,7 +32,8 @@ cc_toolchain_binary(
     binary = ":hello_c",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_x86_64"],
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 consumer_archive(
@@ -41,7 +42,8 @@ consumer_archive(
     min_runtime = "glibc-" + GLIBC_FLOOR,
     notice = "//deploy/tests/fixtures/consumer_archive:consumer_notice_files",
     runtime = ["//cc/private/toolchain:gcc_linux_glibc"],
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_binary(
@@ -56,7 +58,8 @@ cc_toolchain_binary(
     compiler = "gcc",
     extra_features = ["dynamic_libstdcxx"],
     platforms = ["//tools/platforms:linux_x86_64"],
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 consumer_archive(
@@ -68,7 +71,8 @@ consumer_archive(
         "//cc/private/toolchain:gcc_linux_glibc",
         "//cc/private/toolchain:gcc_linux_libstdcxx",
     ],
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 rust_test(
@@ -83,7 +87,8 @@ rust_test(
         "APP": "$(rootpath :hello_cxx_gcc)",
         "ARCHIVER": "$(rootpath @dx_prebuilt//dx:archiver)",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -107,7 +112,8 @@ rust_test(
         "GCC_RUNTIME_EXCEPTION": "$(rootpath @dx_gcc_runtime_notice//:COPYING.RUNTIME)",
         "GLIBC_FLOOR": GLIBC_FLOOR,
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",
@@ -124,7 +130,8 @@ rust_test(
         "GCC_X86_64": "$(rootpaths :gcc_x86_64)",
         "GLIBC_FLOOR": GLIBC_FLOOR,
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    # Why: the pinned GCC toolchains execute on Linux only.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",

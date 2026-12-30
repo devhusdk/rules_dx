@@ -10,6 +10,7 @@ swift_library(
     # Why: the LLVM 21 in Swift writes 64-byte profile records and the LLVM 23 in rustc writes 72-byte ones, and llvm-profdata cannot read a file that holds both, so only the Rust side is instrumented.
     features = ["-swift.coverage"],
     module_name = "Add",
+    # Why: a Rust executable cannot link a swift_library on Linux, see #23373.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -23,6 +24,7 @@ rust_test(
         "//swift/private/platforms:is_windows_aarch64": ["@dx_swift_windows_aarch64//:runtime_dlls"],
         "//swift/private/platforms:is_windows_x86_64": ["@dx_swift_windows_x86_64//:runtime_dlls"],
     }),
+    # Why: a Rust executable cannot link a swift_library on Linux, see #23373.
     target_compatible_with = ["@platforms//os:windows"],
 )
 

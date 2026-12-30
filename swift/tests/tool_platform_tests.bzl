@@ -56,5 +56,4 @@ def swift_tool_platform_test(name, size):
         mode = "analysis",
         subjects = [":" + name + "_default", ":" + name + "_listed"],
         expected_observations = "\n".join(blocks),
-        target_compatible_with = ["@platforms//os:linux"],
     )

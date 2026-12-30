@@ -6,8 +6,6 @@ load(":tidy_logs.bzl", "tidy_logs")
 
 package(default_testonly = True)
 
-_TIDY_LOG_PLATFORMS = ["@platforms//os:linux"]
-
 cc_library(
     name = "clang_tidy",
     testonly = True,
@@ -23,7 +21,6 @@ cc_library(
         "negative-fixture",
         "no-lint",
     ],
-    target_compatible_with = _TIDY_LOG_PLATFORMS,
 )
 
 tidy_logs(
@@ -48,7 +45,6 @@ cc_library(
         "negative-fixture",
         "no-lint",
     ],
-    target_compatible_with = _TIDY_LOG_PLATFORMS,
 )
 
 tidy_logs(
@@ -68,7 +64,6 @@ rust_test(
         "DX_OWN_LOG": "$(rootpath :own_logs)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = _TIDY_LOG_PLATFORMS,
     deps = ["@rules_dx//tools/testing:dx_testing"],
 )
 

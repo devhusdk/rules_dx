@@ -23,7 +23,8 @@ _ZLIB_STATIC = _ZLIB | {"ZLIB_BUILD_SHARED": "OFF"}
 
 _ZLIB_SHARED = _ZLIB | {"ZLIB_BUILD_STATIC": "OFF"}
 
-_LINUX_X86_64 = platform_constraints("linux_x86_64")
+# Why: the pinned GCC toolchains execute on Linux only.
+_LINUX_X86_64 = ["@platforms//os:linux"]
 
 cmake_library(
     name = "zlib_static",
@@ -53,6 +54,7 @@ cmake_library(
     lib_source = "@foreign_cmake_zlib//:all_srcs",
     out_static_libs = ["libz.a"],
     tags = _THIRD_PARTY,
+    # Why: the pinned GCC toolchains execute on Linux only.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -61,6 +63,7 @@ filegroup(
     srcs = [":zlib_arm64"],
     output_group = "CMake_logs",
     tags = _THIRD_PARTY,
+    # Why: the pinned GCC toolchains execute on Linux only.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -119,6 +122,7 @@ filegroup(
     target_compatible_with = _LINUX_X86_64,
 )
 
+# Why: MSVC exists for Windows only.
 _WINDOWS_X86_64 = platform_constraints("windows_x86_64")
 
 cmake_library(

@@ -30,6 +30,7 @@ _CRT_DEFAULT_LIBS = {
             "@dx_msvc//:msvc_com_libraries",
             "@dx_msvc//:msvc_%s_libraries" % crt,
         ],
+        # Why: the inputs are the MSVC and Windows SDK repositories, which keep Windows host files only.
         target_compatible_with = ["@platforms//os:windows"],
     )
     for crt in _CRT_DEFAULT_LIBS
@@ -111,12 +112,14 @@ case_overlay(
         "@dx_msvc//:winsdk_um_include",
         "@dx_msvc//:winsdk_winrt_include",
     ],
+    # Why: the inputs are the MSVC and Windows SDK repositories, which keep Windows host files only.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
 case_overlay(
     name = "msvcstl_header_case_overlay",
     roots = ["@dx_msvc//:msvc_include"],
+    # Why: the inputs are the MSVC and Windows SDK repositories, which keep Windows host files only.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -126,6 +129,7 @@ case_overlay(
         "@dx_msvc//:winsdk_ucrt_lib",
         "@dx_msvc//:winsdk_um_lib",
     ],
+    # Why: the inputs are the MSVC and Windows SDK repositories, which keep Windows host files only.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -149,6 +153,7 @@ cc_args(
     ]],
     data = sorted(_SDK_INCLUDES.values()),
     format = _SDK_INCLUDES,
+    # Why: the inputs are the MSVC and Windows SDK repositories, which keep Windows host files only.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -199,6 +204,7 @@ cc_args(
         ],
         data = [directory],
         format = {"directory": directory},
+        # Why: the inputs are the MSVC and Windows SDK repositories, which keep Windows host files only.
         target_compatible_with = ["@platforms//os:windows"],
     )
     for name, directory in {

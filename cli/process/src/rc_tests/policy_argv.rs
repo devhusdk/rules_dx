@@ -171,36 +171,36 @@ fn the_preset_remote_cache_defaults_yield_to_the_home_rc() {
             .iter()
             .find_map(|line| line.strip_prefix(&prefix).map(str::to_owned))
     };
-    let timeout = preset_value("--remote_timeout").expect("preset remote_timeout");
+    let retries = preset_value("--remote_retries").expect("preset remote_retries");
     let file = dx_preset::PRESET_FILE;
     let cases: [(&str, &[&str], &str, &str); 5] = [
-        ("", &[], timeout.as_str(), "--remote_cache_compression"),
+        ("", &[], retries.as_str(), "--remote_cache_compression"),
         (
             "",
             &["--config=ci"],
-            timeout.as_str(),
+            retries.as_str(),
             "--remote_cache_compression",
         ),
         (
-            "common --remote_timeout=10m\n",
+            "common --remote_retries=9\n",
             &[],
-            "10m",
+            "9",
             "--remote_cache_compression",
         ),
         (
-            "build --remote_timeout=5m\n",
+            "build --remote_retries=4\n",
             &["--config=ci"],
-            "5m",
+            "4",
             "--remote_cache_compression",
         ),
         (
             "common --noremote_cache_compression\n",
             &[],
-            timeout.as_str(),
+            retries.as_str(),
             "--noremote_cache_compression",
         ),
     ];
-    for (home, args, want_timeout, want_compression) in cases {
+    for (home, args, want_retries, want_compression) in cases {
         let machine = Machine::local()
             .file("/ws/.bazelrc", &format!("import %workspace%/{file}\n"))
             .file(&format!("/ws/{file}"), &preset)
@@ -221,8 +221,8 @@ fn the_preset_remote_cache_defaults_yield_to_the_home_rc() {
                 .cloned()
         };
         assert_eq!(
-            last(&["--remote_timeout"]),
-            Some(format!("--remote_timeout={want_timeout}")),
+            last(&["--remote_retries"]),
+            Some(format!("--remote_retries={want_retries}")),
             "{home:?} {args:?}"
         );
         assert_eq!(

@@ -50,6 +50,7 @@ fn run() -> Result<bool, String> {
         out: absolute(&out)?,
         path: env::var_os("PATH").unwrap_or_default(),
         runner_environment: env::var_os("RUNNER_ENVIRONMENT"),
+        android_home: env::var_os("ANDROID_HOME"),
         scratch: scratch.as_deref().map(absolute).transpose()?,
         step_timeout: STEP_TIMEOUT,
         repo_timeout: REPO_TIMEOUT,

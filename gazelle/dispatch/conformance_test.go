@@ -23,6 +23,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 )
 
 type conformanceRow struct {
@@ -579,9 +580,7 @@ func checkAfterError(t *testing.T, row conformanceRow, lang language.Language, t
 		if err := os.Remove(path); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink("gone", path); err != nil {
-			t.Fatal(err)
-		}
+		linktest.Link(t, "gone", path)
 	}
 	generateRow(t, lang, bad, unreadable, nil)
 	result := generateRow(t, lang, row, tree, nil)

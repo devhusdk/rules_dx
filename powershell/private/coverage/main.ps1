@@ -14,6 +14,7 @@ if ($DxTest.HoldsPesterBlocks) {
     return
 }
 
+$DxTestPath = $ExecutionContext.InvokeCommand.GetCommand($DxTest.Path, 'ExternalScript').Path
 $DxTestErrorCount = $Error.Count
 $DxTestArguments = $args
 $DxTestRun = @{ Succeeded = $false }
@@ -23,7 +24,9 @@ $DxTestRun = @{ Succeeded = $false }
 } 2>&1 | & $DxTestErrors.Command -Found $DxTestErrors.Found
 
 if (-not $DxTestRun.Succeeded) {
-    if ($Error.Count -gt $DxTestErrorCount -and $Error[0].Exception -is [System.Management.Automation.ParseException]) {
+    if ($LASTEXITCODE -eq 0 -and $Error.Count -gt $DxTestErrorCount -and
+        "$($Error[0].ScriptStackTrace)".Contains(", ${PSCommandPath}:") -and
+        -not "$($Error[0].ScriptStackTrace)".Contains(", ${DxTestPath}:")) {
         exit 1
     }
     if ($LASTEXITCODE) {

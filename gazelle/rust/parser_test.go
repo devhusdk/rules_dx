@@ -1154,6 +1154,9 @@ func TestCratesThatOnlyMacrosOrCompanionsName(t *testing.T) {
 		"#[wasm_bindgen]\nimpl T { pub async fn f(&self) {} }\n":          "wasm_bindgen_futures",
 		"#[wasm_bindgen::prelude::wasm_bindgen]\npub async fn f() {}\n":   "wasm_bindgen,wasm_bindgen_futures",
 		"#[wasm_bindgen]\npub fn f() {}\nasync fn g() {}\n":               "",
+		"use serde_derive::Deserialize;\n":                                "serde,serde_derive",
+		"#[derive(serde_repr::Serialize_repr)]\nenum E { A }\n":           "serde,serde_repr",
+		"#[cfg(test)]\nuse strum_macros::Display;\n":                      "strum",
 	} {
 		got := importsForEdition(map[string]*FileFacts{"src/lib.rs": mustParse(t, "src/lib.rs", source)}, "2021", "src/lib.rs")
 		all := slices.Concat(got.production, got.pathRefs, got.macroRefs)

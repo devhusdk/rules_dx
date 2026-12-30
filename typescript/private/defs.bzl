@@ -52,9 +52,11 @@ def dx_ts_project(**kwargs):
     for key in ["tsc", "validator"]:
         kwargs.setdefault(key, Label("//javascript/private/quality/typescript:" + key))
     if kwargs["tsc"] in _SERVING_TSC:
-        kwargs.setdefault("tsc_worker", kwargs["tsc"])
         kwargs.setdefault("supports_workers", 1)
         kwargs.setdefault("worker_protocol", "json")
+    elif "tsc_worker" not in kwargs:
+        kwargs["supports_workers"] = 0
+    kwargs.setdefault("tsc_worker", kwargs["tsc"])
     kwargs["args"] = (kwargs.get("args", None) or []) + select({
         Label("//core:coverage_on"): typescript_coverage_args(typescript_source_map(kwargs)),
         "//conditions:default": [],

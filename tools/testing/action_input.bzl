@@ -1,12 +1,9 @@
 """Analysis tests shared by the per-language negative tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility(["//..."])
-
-LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
@@ -23,7 +20,7 @@ _action_input_test = analysistest.make(_impl, attrs = {
     "present": attr.bool(doc = "Whether the input must be present."),
 })
 
-def action_input_test(name, target, mnemonic, file, present, target_compatible_with = LINUX_X86_64):
+def action_input_test(name, target, mnemonic, file, present):
     """Checks whether the one mnemonic action of target reads file."""
     _action_input_test(
         name = name,
@@ -32,5 +29,4 @@ def action_input_test(name, target, mnemonic, file, present, target_compatible_w
         mnemonic = mnemonic,
         file = file,
         present = present,
-        target_compatible_with = target_compatible_with,
     )

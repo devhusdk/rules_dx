@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
-	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -114,31 +112,14 @@ func TestEveryPlatformRestrictionHasAReason(t *testing.T) {
 	if err := json.Unmarshal(read(t, "DX_SOURCES_JSON"), &sources); err != nil {
 		t.Fatal(err)
 	}
-	var baseline map[string]int
-	if err := json.Unmarshal(read(t, "BASELINE"), &baseline); err != nil {
-		t.Fatal(err)
-	}
 
-	found := map[string][]string{}
 	for _, name := range slices.Sorted(maps.Keys(sources)) {
 		lines, err := unexplained(name, sources[name])
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, line := range lines {
-			pkg := path.Dir(name)
-			found[pkg] = append(found[pkg], name+":"+strconv.Itoa(line))
-		}
-	}
-
-	for _, pkg := range slices.Sorted(maps.Keys(found)) {
-		if len(found[pkg]) > baseline[pkg] {
-			t.Errorf("%s has %d restrictions with no reason and may have %d: run the new one on every platform, or say why it cannot in a `# Why:` comment above it: %s", pkg, len(found[pkg]), baseline[pkg], strings.Join(found[pkg], ", "))
-		}
-	}
-	for _, pkg := range slices.Sorted(maps.Keys(baseline)) {
-		if left := len(found[pkg]); left < baseline[pkg] {
-			t.Logf("%s is down to %d restrictions with no reason: tools/ci/restrictions/baseline.json may say %d", pkg, left, left)
+			t.Errorf("%s:%d restricts the platform with no reason: run it on every platform, or say why it cannot in a `# Why:` comment above it", name, line)
 		}
 	}
 }

@@ -9,8 +9,8 @@ mod tests {
         elvis, erlc, erlfmt, fantomas, flang, flatc, fortitude, fsc, fsharplint, gersemi, ghc,
         go_analysis, gofumpt, google_java_format, hadolint, helm, hlint, jsonnet_lint, jsonnetfmt,
         jvm_diagnostics, jvm_unused_deps, keep_sorted, ktfmt, kubeconform, ldc, mbake, mix_format,
-        modfmt, msvc_syntax, nixfmt, nvcc_syntax, ocaml_compile, opa, ormolu, pkl, pkl_lsp, pmd,
-        qmlformat, qmllint, redocly, regal, roslyn, rust, rust_unused_deps, rustfmt, sarif,
+        modfmt, msvc_syntax, nixfmt, nvcc_syntax, ocaml_compile, opa, ormolu, perlc, pkl, pkl_lsp,
+        pmd, qmlformat, qmllint, redocly, regal, roslyn, rust, rust_unused_deps, rustfmt, sarif,
         scalafix, scalafmt, spotbugs, sqlfluff, staticcheck, swift_format, swift_lint, swiftc,
         swiftlint, terraform, terraform_validate, tflint, thrift, topiary, trivy_config,
         trivy_image_config, weeder, zanuda, zig_ast_check, zig_compile, zig_fmt, zizmor,
@@ -376,6 +376,9 @@ mod tests {
         }),
         ("ghc", |input, code, files| {
             ghc::parse_ghc(input, code, files)
+        }),
+        ("perlc", |input, code, files| {
+            perlc::parse_perlc(input, code, files)
         }),
         ("erlc", |input, code, files| {
             erlc::parse_erlc(input, code, files)

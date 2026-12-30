@@ -485,7 +485,8 @@ style:
     active: true
   BracesOnIfStatements:
     active: true
-    multiLine: always
+    # formatter conflict: ktfmt wraps a long one-line `if` and adds no braces
+    multiLine: consistent
     singleLine: never
   BracesOnWhenStatements:
     active: true

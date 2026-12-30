@@ -99,6 +99,12 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "perlc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "roslyn",
         invocation: None,
         per_file_on_failure: |_| false,

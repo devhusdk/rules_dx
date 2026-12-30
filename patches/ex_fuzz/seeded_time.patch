@@ -1,4 +1,4 @@
-Upstream: held (Snehil-Shah/ex_fuzz)
+Upstream: Snehil-Shah/ex_fuzz#22
 Why: calibration fed wall-clock execution times into the power schedule, so a seeded run differed every time and could miss a crash inside its run bound.
 
 --- a/native/engine/src/drivers/libafl/calibration.rs

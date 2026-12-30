@@ -1,4 +1,4 @@
-Upstream: held (miinso/rules_fortran)
+Upstream: miinso/rules_fortran#115
 --- a/fortran/private/compile.bzl
 +++ b/fortran/private/compile.bzl
 @@ -12,9 +12,9 @@

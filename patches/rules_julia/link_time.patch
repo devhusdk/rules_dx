@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#87
 Why: on Windows the linker writes the current time into every package and system image, so two builds of one package differ; `SOURCE_DATE_EPOCH` fixes that time
 --- a/julia/private/julia_common.bzl
 +++ b/julia/private/julia_common.bzl

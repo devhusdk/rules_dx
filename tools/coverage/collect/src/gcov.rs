@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
-use dx_atomic_fs::path_io::if_exists;
 use serde_json::Value;
 use std::fs;
 use std::io;
@@ -53,8 +52,10 @@ pub(crate) fn gcda_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
 
 fn collect_gcda(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let cannot_list = |error: io::Error| format!("cannot list {}: {error}", dir.display());
-    let Some(entries) = if_exists(fs::read_dir(dir)).map_err(cannot_list)? else {
-        return Ok(());
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(cannot_list(error)),
     };
     for entry in entries {
         let path = entry.map_err(cannot_list)?.path();

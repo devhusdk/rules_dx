@@ -75,7 +75,13 @@ _LINKED = ["deps", "implementation_deps", "private_deps", "upstream"]
 
 def swift_module_name(name):
     """Returns the module name of a swift_library called name that sets no module_name."""
-    module = derive_swift_module_name("", name)
+    return _unreserved(derive_swift_module_name("", name))
+
+def swift_program_module_name(name):
+    """Returns the module name of a swift_binary or swift_test called name that sets no module_name."""
+    return _unreserved(derive_swift_module_name(native.package_name(), name))
+
+def _unreserved(module):
     return "_" + module if module in SWIFT_RESERVED_NAMES else module
 
 def _swift_infos(target):

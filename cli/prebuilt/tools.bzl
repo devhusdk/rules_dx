@@ -193,9 +193,15 @@ TOOLS = {
     "zanuda": _tool("zanuda", "@rules_dx//ocaml/private/quality:zanuda_source", platforms = _OCAML, fallbacks = {}, prebuilt = True),
     "ldc2": _tool("ldc2", "@rules_dx//d/private/toolchain:ldc2_source", platforms = _LDC, prebuilt = True),
     "kcov": _tool("kcov", "@rules_dx//tools/coverage/kcov:kcov", role = "target", platforms = ["linux_arm64", "linux_x86_64"], fallbacks = {}, prebuilt = True),
+    "aapt2": _tool("aapt2", "@rules_dx//android/private/aosp:aapt2", platforms = ["linux_arm64"], fallbacks = {}, prebuilt = True),
+    "zipalign": _tool("zipalign", "@rules_dx//android/private/aosp:zipalign", platforms = ["linux_arm64"], fallbacks = {}, prebuilt = True),
 } | {name: _python(name, tool) for name, tool in PYTHON_BUNDLE_TOOLS.items()}
 
-DEV_SOURCE_FALLBACK = {"kcov": "@rules_dx//tools/coverage/kcov:none"}
+DEV_SOURCE_FALLBACK = {
+    "aapt2": "@rules_dx//android/private/aosp:none",
+    "kcov": "@rules_dx//tools/coverage/kcov:none",
+    "zipalign": "@rules_dx//android/private/aosp:none",
+}
 
 NATIVE_TOOLS = sorted([name for name, entry in TOOLS.items() if entry.job != "jars" and name not in PYTHON_BUNDLE_TOOLS and name not in ["dx", "gazelle", "go"]])
 

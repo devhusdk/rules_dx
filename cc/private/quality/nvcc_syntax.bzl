@@ -5,7 +5,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
 
-visibility(["//cc/..."])
+visibility(["//cc/...", "//cuda/tests"])
 
 NvccSyntaxInfo = provider(
     doc = "Front-end-only replays of the CudaCompile actions of one CUDA target.",
@@ -26,8 +26,14 @@ _OUTPUT = ["-o", "--output-file"]
 _DROP = ["-MD", "-MMD", "-keep", "--keep", "-save-temps", "--save-temps", "--generate-dependencies-with-compile", "--generate-nonsystem-dependencies-with-compile"]
 _DROP_WITH_VALUE = ["-MF", "-MT", "-keep-dir", "--keep-dir", "--dependency-output"]
 
+def nvcc_argv(argv):
+    """Returns the nvcc command line of a CUDA action, without the launcher that runs it for cl.exe."""
+    argv = list(argv)
+    return argv[argv.index("--") + 1:] if "--" in argv else argv
+
 def nvcc_syntax_argv(argv, src):
     """Rewrites an nvcc compile command line so it stops after the front end (-cuda)."""
+    argv = nvcc_argv(argv)
     if len(argv) == 0:
         return struct(argv = [], error = "the compile action has an empty command line")
     program = argv[0].replace("\\", "/").rpartition("/")[2]
@@ -143,7 +149,7 @@ def _nvcc_syntax_impl(target, ctx):
             mnemonic = "NvccSyntax",
             progress_message = "CUDA front-end check %{label}: " + src,
             executable = helper_target(ctx.attr._capture).files_to_run,
-            arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--relativize", "--"] + rewritten.argv,
+            arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--expand-bazel", "--relativize", "--"] + rewritten.argv,
             inputs = all_inputs,
             outputs = [log, status],
             env = action.env,

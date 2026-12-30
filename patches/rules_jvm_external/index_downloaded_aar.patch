@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_jvm_external)
+Upstream: bazel-contrib/rules_jvm_external#1679
 Why: `IndexJar` picks the AAR layout by the `.aar` suffix, so a downloaded AAR whose temporary file has none is locked without `packages`
 
 --- a/private/tools/java/com/github/bazelbuild/rules_jvm_external/resolver/remote/HttpDownloader.java	2026-12-29 14:30:05.569508884 +0000

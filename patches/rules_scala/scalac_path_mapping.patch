@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#1664, held (bazel-contrib/rules_scala)
 Why: Scalac writes the paths of its jars to the `.sdeps` file, so two configurations of one target had different outputs and shared no cache entry. All paths in its arguments are `File`s, except those in compiler options, where the target root of SemanticDB is one.
 --- a/scala/private/rule_impls.bzl
 +++ b/scala/private/rule_impls.bzl

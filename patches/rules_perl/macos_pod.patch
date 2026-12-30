@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_perl)
+Upstream: bazel-contrib/portable-perl#20, held (bazel-contrib/rules_perl)
 Why: portable-perl's macOS archives have an empty Pod directory, so core modules such as Pod::Usage are missing; the runtime gets them from the Linux archive of the same build
 diff --git a/perl/deps.bzl b/perl/deps.bzl
 --- a/perl/deps.bzl

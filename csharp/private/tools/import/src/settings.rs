@@ -6,7 +6,7 @@ use dx_import::{Attribute, AttributeValue, Attributes, Rules};
 use dx_lock::Error;
 
 use crate::evaluate::Evaluation;
-use crate::files::{Embedded, RESX, copied, embedded, usings};
+use crate::files::{Embedded, RESX, copied, embedded, removed, usings};
 use crate::xml::Element;
 use crate::{folder, joined, key, read_if_there};
 
@@ -16,6 +16,7 @@ const KINDS: [&str; 4] = ["test", "binary", "library", "bench"];
 const NAMED_KINDS: usize = 3;
 const NUNIT: &str = "nunit";
 const SHOWN: usize = 3;
+const BUILD_FILES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 const FRIEND_ATTRIBUTE: &str = "System.Runtime.CompilerServices.InternalsVisibleToAttribute";
 const USING_FILES: [&str; 2] = ["GlobalUsings.cs", "ImplicitUsings.cs"];
 const XUNIT: [(&str, &str); 2] = [("xunit.v3", "xunit"), ("xunit", "xunit_v2")];
@@ -27,6 +28,7 @@ pub(crate) const MSTEST: [&str; 2] = ["mstest", "mstest.testframework"];
 pub(crate) struct Settings {
     attributes: BTreeMap<String, Vec<(String, Vec<Attribute>)>>,
     manual: BTreeMap<(String, &'static str), Vec<String>>,
+    removed: BTreeMap<String, Vec<String>>,
     usings: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -205,6 +207,10 @@ fn some(files: &[String]) -> String {
     }
 }
 
+fn is_compile_remove(element: &Element) -> bool {
+    element.path == "project/itemgroup/compile" && !element.attribute("remove").is_empty()
+}
+
 struct Usings<'lines> {
     free: Option<String>,
     missing: Vec<&'lines str>,
@@ -250,9 +256,9 @@ impl Settings {
         framework: &str,
         all: &[Evaluation],
         elements: &[Element],
-    ) {
+    ) -> Result<(), Error> {
         let Some(chosen) = chosen(framework, all) else {
-            return;
+            return Ok(());
         };
         let is_csharp = is_csharp(file);
         let dir = folder(file);
@@ -296,17 +302,53 @@ impl Settings {
         for element in elements {
             self.element(file, element);
         }
+        if is_csharp && elements.iter().any(is_compile_remove) {
+            self.removed
+                .entry(dir.to_owned())
+                .or_default()
+                .extend(removed(&project, &chosen.items)?);
+        }
+        Ok(())
+    }
+
+    fn exclude(&mut self, root: &Path, extra: &mut BTreeMap<String, String>) -> Result<(), Error> {
+        for (dir, files) in core::mem::take(&mut self.removed) {
+            let mut build = None;
+            for name in BUILD_FILES {
+                let file = joined(&dir, name);
+                if let Some(text) = read_if_there(root, &file)? {
+                    build = Some((file, text));
+                    break;
+                }
+            }
+            let mut lines: Vec<String> = files
+                .iter()
+                .map(|file| format!("# gazelle:exclude {file}"))
+                .collect();
+            if let Some((file, text)) = build {
+                lines.retain(|line| !text.lines().any(|written| written.trim() == line));
+                if !lines.is_empty() {
+                    self.manual(
+                        &file,
+                        &format!(
+                            "`{}`, for files that the project does not compile",
+                            lines.join("`, `")
+                        ),
+                        "add these lines to this file and take the files out of `srcs`",
+                    );
+                }
+            } else if !lines.is_empty() {
+                lines.push(String::new());
+                let _new = extra.insert(joined(&dir, BUILD_FILES[0]), lines.join("\n"));
+            }
+        }
+        Ok(())
     }
 
     fn element(&mut self, file: &str, element: &Element) {
         let kind = element.path.strip_prefix("project/itemgroup/");
-        let (included, removed) = (element.attribute("include"), element.attribute("remove"));
+        let included = element.attribute("include");
         match kind {
-            Some("compile") if !removed.is_empty() => self.manual(
-                file,
-                &format!("the files that <Compile Remove=\"{removed}\"> leaves out"),
-                "take them out of `srcs` of the BUILD target",
-            ),
             Some("compile") if included.starts_with("..") => self.manual(
                 file,
                 &format!(
@@ -343,6 +385,7 @@ impl Settings {
             }
         }
         let mut extra = BTreeMap::new();
+        self.exclude(root, &mut extra)?;
         for (dir, lines) in core::mem::take(&mut self.usings) {
             let Usings { free, mut missing } = using_file(root, &dir, &lines)?;
             if missing.is_empty() {

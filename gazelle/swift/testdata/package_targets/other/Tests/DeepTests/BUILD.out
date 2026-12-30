@@ -3,8 +3,10 @@ load("@rules_dx//swift:defs.bzl", "swift_test")
 
 swift_test(
     name = "DeepTests",
+    package_name = "other",
     srcs = ["OnlyTests.swift"],
     language_mode = "5",
+    module_name = "DeepTests",
     deps = ["//other/Sources/Alpha"],
 )
 

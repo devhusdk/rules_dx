@@ -18,7 +18,7 @@ load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//swift/private:library.bzl", _swift_source_library = "swift_source_library")
-load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_module_name", "swift_modules_aspect")
+load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_module_name", "swift_modules_aspect", "swift_program_module_name")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private:resources.bzl", "swift_resource_kwargs")
 load("//swift/private:source_specs.bzl", "SWIFT_AND_C_SOURCE_SPECS", "SWIFT_SOURCE_SPECS")
@@ -296,6 +296,7 @@ def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None
 def _declare_binary(name, forward_rule, srcs, visibility, kwargs):
     written = srcs or []
     srcs, kwargs = swift_resource_kwargs(name, srcs, swift_kwargs(kwargs))
+    kwargs["module_name"] = kwargs.get("module_name") or swift_program_module_name(name)
     upstream_kwargs = _swift_coverage_kwargs(kwargs) | {"swift_platforms": []}
     kwargs.pop("language_mode", None)
     dx_wrap_binary(name, _swift_binary, forward_rule, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = written, extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
@@ -343,6 +344,7 @@ def swift_test(name, *, srcs = None, visibility = None, programs = None, **kwarg
     """Wraps swift_test and builds it with the pinned Swift."""
     written = srcs or []
     srcs, kwargs = swift_resource_kwargs(name, srcs, swift_kwargs(kwargs))
+    kwargs["module_name"] = kwargs.get("module_name") or swift_program_module_name(name)
     upstream_kwargs = _swift_coverage_kwargs(kwargs)
     kwargs.pop("language_mode", None)
     forward_kwargs = _swift_runtime_kwargs(kwargs)

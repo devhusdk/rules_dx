@@ -275,7 +275,6 @@ fn check(
     let mut problems = comparison(["first build", "second build"])
         .problems(&builds, |left, right| left == right)?;
     let action = &build["action"];
-    let decides = build["replay_decides"] == true;
     if action.is_null() {
         return Ok(problems);
     }
@@ -285,17 +284,10 @@ fn check(
             comparison(["build", "replay"]).problems(&[first, named(replayed)], same_output)
         });
     match replayed {
-        Ok(found) if decides => Ok(found),
-        Ok(found) => {
-            problems.extend(found);
-            Ok(problems)
-        }
-        Err(_) if decides && problems.is_empty() => Ok(problems),
-        Err(err) => {
-            problems.push(Problem::error(failed(err)));
-            Ok(problems)
-        }
+        Ok(found) => problems.extend(found),
+        Err(err) => problems.push(Problem::error(failed(err))),
     }
+    Ok(problems)
 }
 
 fn check_all(
@@ -653,30 +645,6 @@ mod tests {
         assert_eq!(found.len(), 1);
         let _unexpected =
             verdict("#1", &["Make:out".to_owned()], &BTreeMap::new(), found).unwrap_err();
-    }
-
-    #[test]
-    fn a_replay_that_cannot_run_matters_only_when_the_builds_differ() {
-        for (second, expected, errors) in [("a", vec![], 0), ("b", vec!["Make:out".to_owned()], 1)]
-        {
-            let scratch = tempdir("rebuilt-decides");
-            write_file(scratch.path(), FIRST, "a");
-            write_file(scratch.path(), SECOND, second);
-            let build = json!({
-                "label": "//pkg:it",
-                "mnemonic": "Make",
-                "first": {"outputs": [[FIRST, false]]},
-                "second": {"outputs": [[SECOND, false]]},
-                "replay_decides": true,
-                "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "mnemonic": "Make", "outputs": [[FIRST, false]]},
-            });
-            let manifest = json!({"builds": [build], "staged": scratch.path(), "cpus": 1});
-            let found = check_all(&manifest, &scratch.path().join("runs"), None).unwrap();
-            let failures = verdict("#1", &expected, &BTreeMap::new(), found)
-                .err()
-                .unwrap_or_default();
-            assert_eq!(failures.len(), errors, "{second}: {failures:?}");
-        }
     }
 
     #[test]

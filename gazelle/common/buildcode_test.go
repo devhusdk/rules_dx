@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 )
 
 func TestBuildCode(t *testing.T) {
@@ -48,9 +50,7 @@ func TestBuildCode(t *testing.T) {
 
 func TestBuildCodeUnreadable(t *testing.T) {
 	c := buildCodeRepo(t, nil)
-	if err := os.Symlink("build.gradle", filepath.Join(c.RepoRoot, "build.gradle")); err != nil {
-		t.Fatal(err)
-	}
+	linktest.Link(t, "build.gradle", filepath.Join(c.RepoRoot, "build.gradle"))
 	if buildCode(c, "src/main/java").err == nil {
 		t.Error("buildCode() hides a build file that it cannot read")
 	}

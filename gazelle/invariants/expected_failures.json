@@ -1,0 +1,633 @@
+{
+	"refusals": [
+		{
+			"reason": "the change removes the only tsconfig.json over these sources",
+			"says": "no tsconfig.json here or above",
+			"steps": {
+				"astro/alias_imports": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"astro/relative_imports": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"cc/node_addon": ["deleting tsconfig.json", "renaming tsconfig.json"],
+				"mdx/alias_imports": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"mdx/relative_imports": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"svelte/alias_imports": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"svelte/relative_imports": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/compiled_manifest": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/declarations": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/editor_extension": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/entries": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/global_declarations": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/imported_files": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/jsx_runtime": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/node_test": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/package_named_like_folder": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/proto_import": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/qt_translations": [
+					"deleting mixed/tsconfig.json",
+					"renaming mixed/tsconfig.json"
+				],
+				"typescript/root_dev_dependency": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/source_only": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/subpath_imports": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/test_config": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/tests_folder": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/tsconfig_paths": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/tsconfig_solution": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"vue/alias_imports": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"vue/relative_imports": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				]
+			}
+		},
+		{
+			"reason": "another tsconfig extends the removed file",
+			"says": "\": file not found",
+			"steps": {
+				"typescript/astro_types": [
+					"deleting plain/tsconfig.json",
+					"renaming plain/tsconfig.json"
+				],
+				"typescript/config_from_package": [
+					"deleting tsconfig.base.json",
+					"deleting tsconfig.json",
+					"renaming tsconfig.base.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/declared_types": [
+					"deleting tsconfig.json",
+					"renaming tsconfig.json"
+				],
+				"typescript/imported_files": [
+					"deleting tsconfig.base.json",
+					"renaming tsconfig.base.json"
+				],
+				"typescript/jsx_runtime": [
+					"deleting tsconfig.base.json",
+					"renaming tsconfig.base.json"
+				],
+				"typescript/tsconfig_paths": [
+					"deleting tsconfig.base.json",
+					"renaming tsconfig.base.json"
+				]
+			}
+		},
+		{
+			"reason": "a mod declaration still names the file",
+			"says": "orphan module",
+			"steps": {
+				"rust/cargo": [
+					"deleting crates/roots/src/bin/serve/routes.rs",
+					"deleting crates/roots/src/bin/shared/mod.rs",
+					"deleting crates/roots/tests/api/client.rs",
+					"deleting crates/tool/tests/common/mod.rs",
+					"renaming crates/roots/src/bin/serve/routes.rs",
+					"renaming crates/roots/src/bin/shared/mod.rs",
+					"renaming crates/roots/tests/api/client.rs",
+					"renaming crates/tool/tests/common/mod.rs"
+				],
+				"rust/cargo_gating": [
+					"deleting unix.rs",
+					"deleting windows.rs",
+					"renaming unix.rs",
+					"renaming windows.rs"
+				],
+				"rust/merge": [
+					"deleting crates/hub_labels/src/tests.rs",
+					"deleting crates/hub_settled/src/tests.rs",
+					"deleting crates/mapped_coverage/src/tests.rs",
+					"deleting crates/no_crate_root/src/run.rs",
+					"deleting crates/no_crate_root/src/run_tests.rs",
+					"deleting crates/unit_shape/src/tests.rs",
+					"renaming crates/hub_labels/src/tests.rs",
+					"renaming crates/hub_settled/src/tests.rs",
+					"renaming crates/mapped_coverage/src/tests.rs",
+					"renaming crates/no_crate_root/src/run.rs",
+					"renaming crates/no_crate_root/src/run_tests.rs",
+					"renaming crates/unit_shape/src/tests.rs"
+				],
+				"rust/package_tests": [
+					"deleting tests/checks/module_test.rs",
+					"deleting tests/fresh/helper/deep_test.rs",
+					"deleting tests/fresh/helper/mod.rs",
+					"renaming tests/checks/module_test.rs",
+					"renaming tests/fresh/helper/deep_test.rs",
+					"renaming tests/fresh/helper/mod.rs"
+				],
+				"rust/platform_select": [
+					"deleting app/src/unix.rs",
+					"deleting app/src/windows.rs",
+					"renaming app/src/unix.rs",
+					"renaming app/src/windows.rs"
+				],
+				"rust/source_only": [
+					"deleting crates/demo/src/model.rs",
+					"deleting crates/demo/src/tests.rs",
+					"deleting crates/shared_tests/tests/common/mod.rs",
+					"deleting crates/tools/src/bin/serve/routes.rs",
+					"renaming crates/demo/src/model.rs",
+					"renaming crates/demo/src/tests.rs",
+					"renaming crates/shared_tests/tests/common/mod.rs",
+					"renaming crates/tools/src/bin/serve/routes.rs"
+				]
+			}
+		},
+		{
+			"reason": "a Zig import or embed still names the file",
+			"says": "which is missing from this directory",
+			"steps": {
+				"d/d_app": [
+					"deleting source/base/banner.txt",
+					"renaming source/base/banner.txt"
+				],
+				"d/modules": [
+					"deleting strings/greeting.txt",
+					"renaming strings/greeting.txt"
+				],
+				"zig/binaries": [
+					"deleting pkg/embedded/config.zon",
+					"deleting pkg/embedded/text.txt",
+					"deleting pkg/embedded/util.zig",
+					"deleting pkg/rooted/flags.zig",
+					"deleting pkg/rooted/util.zig",
+					"deleting pkg/siblings/deep.zig",
+					"deleting pkg/siblings/util.zig",
+					"renaming pkg/embedded/config.zon",
+					"renaming pkg/embedded/text.txt",
+					"renaming pkg/embedded/util.zig",
+					"renaming pkg/rooted/flags.zig",
+					"renaming pkg/rooted/util.zig"
+				],
+				"zig/main_root": ["deleting src/twice.zig", "renaming src/twice.zig"],
+				"zig/module_folders": [
+					"deleting clap/args.zig",
+					"deleting clap/streaming.zig",
+					"renaming clap.zig",
+					"renaming clap/args.zig",
+					"renaming clap/streaming.zig"
+				],
+				"zig/modules": [
+					"deleting pkg/greet/data.zon",
+					"deleting pkg/greet/greeting.txt",
+					"deleting pkg/greet/util.zig",
+					"renaming pkg/greet/data.zon",
+					"renaming pkg/greet/greeting.txt",
+					"renaming pkg/greet/util.zig"
+				],
+				"zig/root": ["deleting util.zig", "renaming util.zig"],
+				"zig/test_imports": [
+					"deleting library/deep.zig",
+					"deleting program/names.txt",
+					"deleting program/names.zig",
+					"renaming library/deep.zig",
+					"renaming program/names.txt",
+					"renaming program/names.zig"
+				]
+			}
+		},
+		{
+			"reason": "the Zig module reads a file that the change moves out of its directory",
+			"says": "outside this directory",
+			"steps": {
+				"zig/module_folders": [
+					"deleting clap/parsers/default.zig",
+					"renaming clap/parsers/default.zig"
+				],
+				"zig/test_imports": [
+					"deleting folders/parts/part.zig",
+					"renaming folders/parts/part.zig"
+				]
+			}
+		},
+		{
+			"reason": "no file left is named as a Zig module root",
+			"says": "no module root among",
+			"steps": {
+				"zig/binaries": [
+					"deleting pkg/rooted/root.zig",
+					"renaming pkg/rooted/root.zig",
+					"renaming pkg/siblings/deep.zig",
+					"renaming pkg/siblings/util.zig"
+				],
+				"zig/main_root": ["renaming src/main.zig"],
+				"zig/module_folders": ["deleting clap.zig"],
+				"zig/modules": ["renaming pkg/greet/greet.zig"],
+				"zig/root": ["renaming demo.zig"],
+				"zig/test_imports": [
+					"renaming library/library.zig",
+					"renaming program/names_test.zig"
+				]
+			}
+		},
+		{
+			"reason": "a Zig test imports a file whose new name generation leaves out",
+			"says": "which generation leaves out of srcs",
+			"steps": {
+				"zig/test_imports": ["renaming suite/suite_test.zig"]
+			}
+		},
+		{
+			"reason": "a D module declaration keeps the old file name",
+			"says": "does not match its path",
+			"steps": {
+				"d/d_app": [
+					"renaming source/app.d",
+					"renaming source/base/banner.d",
+					"renaming source/base/greeting.d",
+					"renaming source/cli/options.d"
+				],
+				"d/dub_project": [
+					"renaming source/app.d",
+					"renaming source/mylib/util.d"
+				],
+				"d/modules": [
+					"renaming app/greet.d",
+					"renaming lib/shapes/circle.d",
+					"renaming lib/shapes/package.d",
+					"renaming src/app/cli/cli.d",
+					"renaming src/app/core/text.d",
+					"renaming src/keep/keep.d",
+					"renaming tested/sum.d"
+				],
+				"ownership/leftover_owners": ["renaming published/app.d"]
+			}
+		},
+		{
+			"reason": "a Julia Project.toml needs src/<name>.jl",
+			"says": "needs as its entry file",
+			"steps": {
+				"julia/packages": [
+					"deleting pkg/Stats/src/Stats.jl",
+					"renaming nested/src/Outer.jl",
+					"renaming nested/src/sub/src/Inner.jl",
+					"renaming pkg/App/src/App.jl",
+					"renaming pkg/Stats/src/Stats.jl",
+					"renaming stale/src/Stale.jl",
+					"renaming starter/src/Starter.jl"
+				],
+				"julia/root": ["renaming src/Demo.jl"]
+			}
+		},
+		{
+			"reason": "without its Project.toml the folder can not belong to the outer Julia package",
+			"says": "has its own BUILD file",
+			"steps": {
+				"julia/packages": [
+					"deleting nested/src/sub/Project.toml",
+					"renaming nested/src/sub/Project.toml"
+				]
+			}
+		},
+		{
+			"reason": "an F# signature file needs the implementation of the same name",
+			"says": "has no implementation",
+			"steps": {
+				"fsharp/signature": [
+					"deleting pkg/demo/Greeting.fs",
+					"renaming pkg/demo/Greeting.fs",
+					"renaming pkg/demo/Greeting.fsi"
+				]
+			}
+		},
+		{
+			"reason": "the removed file held the only import a dx_ignore_import directive ignores",
+			"says": "stale # gazelle:dx_ignore_import",
+			"steps": {
+				"erlang/include_lib": ["deleting kv_user/src/kv_user.erl"],
+				"lua/ignored_busted": [
+					"deleting spec/sum_spec.lua",
+					"renaming spec/sum_spec.lua"
+				],
+				"powershell/modules": [
+					"deleting pkg/greet/Greet.Tests.ps1",
+					"renaming pkg/greet/Greet.Tests.ps1"
+				],
+				"python/parent_packages": ["deleting tests/unit/test_ready.py"],
+				"python/pytest_plugins": ["deleting pkg/demo/tests/test_plugin.py"],
+				"typescript/test_config": [
+					"deleting pkg/demo/vitest.config.ts",
+					"renaming pkg/demo/vitest.config.ts"
+				]
+			}
+		},
+		{
+			"reason": "the change gives a new rule the name of an existing rule of another kind",
+			"says": "is claimed by generated",
+			"steps": {
+				"cc/qt_kinds": ["renaming pkg/window/window.h"],
+				"php/keep_split": [
+					"renaming pkg/src/Split/Format/Upper.php",
+					"renaming pkg/src/Split/Greeter.php"
+				],
+				"python/extension_sources": [
+					"renaming stubs/plain.cc",
+					"renaming stubs/quick.cc"
+				]
+			}
+		},
+		{
+			"reason": "a Dart import or export still names the file",
+			"says": "\" does not exist",
+			"steps": {
+				"dart/helpers_by_import": [
+					"deleting bin/src/run.dart",
+					"deleting test/shared.dart",
+					"deleting test/support/names.dart",
+					"renaming bin/src/run.dart",
+					"renaming test/shared.dart",
+					"renaming test/support/names.dart"
+				],
+				"dart/pub_layout": [
+					"deleting lib/src/util.dart",
+					"deleting test/helpers.dart",
+					"renaming lib/src/util.dart",
+					"renaming test/helpers.dart"
+				]
+			}
+		},
+		{
+			"reason": "the change leaves tests in a file or folder that is not named for tests",
+			"says": "holds tests, and test files are",
+			"steps": {
+				"csharp/test_projects": ["deleting Fuzz/Fuzz.csproj"],
+				"java/keep_handwritten_library": [
+					"deleting pkg/demo/Lib.java",
+					"renaming pkg/demo/Lib.java"
+				],
+				"javascript/tests_folder": [
+					"renaming lib/__tests__/currency.test.js",
+					"renaming lib/__tests__/mine.test.js",
+					"renaming lib/__tests__/nested/total.test.js",
+					"renaming lib/__tests__/price.test.js"
+				],
+				"typescript/tests_folder": [
+					"renaming lib/__tests__/currency.test.ts",
+					"renaming lib/__tests__/mine.test.ts",
+					"renaming lib/__tests__/nested/total.test.ts",
+					"renaming lib/__tests__/price.test.ts"
+				]
+			}
+		},
+		{
+			"reason": "the renamed Java file is outside src/<set>/java",
+			"says": "is not in a source set",
+			"steps": {
+				"java/keep_handwritten_library": ["renaming pkg/demo/DemoTest.java"],
+				"java/main_tests": ["renaming written/LoadTest.java"]
+			}
+		},
+		{
+			"reason": "renaming the test file drops the suffix that separates its package",
+			"says": "mixed packages",
+			"steps": {
+				"go/importpath": ["renaming lib/impl_test.go"],
+				"go/merge": ["renaming pkg/demo/demo_test.go"],
+				"go/source_only": ["renaming pkg/demo/demo_test.go"],
+				"java/shared_package": ["renaming src/test/java/own/lib/ThingTest.java"]
+			}
+		},
+		{
+			"reason": "a manifest or lock that another file reads is removed",
+			"says": "which does not exist",
+			"steps": {
+				"go/external_gomod_tag": [
+					"deleting third_party/go/go.mod",
+					"renaming third_party/go/go.mod"
+				],
+				"rust/cargo_workspace": [
+					"deleting crates/app/Cargo.toml",
+					"renaming crates/app/Cargo.toml"
+				]
+			}
+		},
+		{
+			"reason": "Cargo.toml still names the removed file",
+			"says": "does not exist",
+			"steps": {
+				"python/maturin": ["deleting src/lib.rs", "renaming src/lib.rs"],
+				"python/maturin_package_name": [
+					"deleting src/lib.rs",
+					"renaming src/lib.rs"
+				],
+				"rust/cargo": [
+					"deleting crates/app/source/core.rs",
+					"deleting crates/app/source/main.rs",
+					"deleting crates/app/spec/tests/acceptance.rs",
+					"deleting crates/cdylib/source/cdylib.rs",
+					"deleting crates/proc_macro/source/derive.rs",
+					"deleting crates/scripted/build/script.rs",
+					"deleting crates/scripted/source/lib.rs",
+					"deleting crates/scripted/source/main.rs",
+					"deleting crates/shapes/benches/criterion.rs",
+					"deleting crates/shapes/examples/demo.rs",
+					"deleting crates/shapes/examples/plain.rs",
+					"deleting crates/shapes/source/lib.rs",
+					"deleting crates/staticlib/source/staticlib.rs",
+					"renaming crates/app/source/core.rs",
+					"renaming crates/app/source/main.rs",
+					"renaming crates/app/spec/tests/acceptance.rs",
+					"renaming crates/cdylib/source/cdylib.rs",
+					"renaming crates/proc_macro/source/derive.rs",
+					"renaming crates/scripted/build/script.rs",
+					"renaming crates/scripted/source/lib.rs",
+					"renaming crates/scripted/source/main.rs",
+					"renaming crates/shapes/benches/criterion.rs",
+					"renaming crates/shapes/examples/demo.rs",
+					"renaming crates/shapes/examples/plain.rs",
+					"renaming crates/shapes/source/lib.rs",
+					"renaming crates/staticlib/source/staticlib.rs"
+				],
+				"rust/cargo_gating": ["deleting main.rs", "renaming main.rs"],
+				"rust/cargo_hub": ["deleting sub/main.rs", "renaming sub/main.rs"],
+				"rust/cargo_lib_name": ["deleting main.rs", "renaming main.rs"],
+				"rust/cargo_new_package": [
+					"deleting tok/src/lib.rs",
+					"renaming tok/src/lib.rs"
+				],
+				"rust/merge": [
+					"deleting crates/cargo_trim/src/lib.rs",
+					"deleting crates/edition_bump/build.rs",
+					"deleting crates/excluded_src/src/lib.rs",
+					"deleting crates/handwritten_targets/src/lib.rs",
+					"deleting crates/nested_src/outer.rs",
+					"deleting crates/nested_src/src/lib.rs",
+					"deleting crates/shared_dev/tests/json_test.rs",
+					"deleting crates/shared_dev/tests/toml_test.rs",
+					"renaming crates/cargo_trim/src/lib.rs",
+					"renaming crates/edition_bump/build.rs",
+					"renaming crates/excluded_src/src/lib.rs",
+					"renaming crates/handwritten_targets/src/lib.rs",
+					"renaming crates/nested_src/outer.rs",
+					"renaming crates/nested_src/src/lib.rs",
+					"renaming crates/shared_dev/tests/json_test.rs",
+					"renaming crates/shared_dev/tests/toml_test.rs"
+				]
+			}
+		},
+		{
+			"reason": "a member crate inherits from the removed workspace manifest",
+			"says": "no parent Cargo.toml declares [workspace]",
+			"steps": {
+				"rust/cargo_outside_path": [
+					"deleting Cargo.toml",
+					"renaming Cargo.toml"
+				],
+				"rust/cargo_workspace": ["deleting Cargo.toml", "renaming Cargo.toml"]
+			}
+		},
+		{
+			"reason": "a path dependency still points at the removed manifest",
+			"says": "without a readable Cargo.toml",
+			"steps": {
+				"rust/cargo_workspace": [
+					"deleting crates/api/Cargo.toml",
+					"renaming crates/api/Cargo.toml"
+				]
+			}
+		},
+		{
+			"reason": "without the root manifest the member is a workspace with no lock",
+			"says": "has no cli/Cargo.lock",
+			"steps": {
+				"rust/crate_hubs": ["deleting Cargo.toml", "renaming Cargo.toml"]
+			}
+		},
+		{
+			"reason": "without Cargo.toml the root crate has no name",
+			"says": "crate at the workspace root has no usable name",
+			"steps": {
+				"python/maturin": ["deleting Cargo.toml", "renaming Cargo.toml"],
+				"python/maturin_package_name": [
+					"deleting Cargo.toml",
+					"renaming Cargo.toml"
+				],
+				"rust/cargo_implicit_deps": [
+					"deleting Cargo.toml",
+					"renaming Cargo.toml"
+				],
+				"rust/cargo_macro_deps": ["deleting Cargo.toml", "renaming Cargo.toml"],
+				"rust/cargo_tests_folder": [
+					"deleting Cargo.toml",
+					"renaming Cargo.toml"
+				]
+			}
+		},
+		{
+			"reason": "without Cargo.toml the crate hub deps have no known crate",
+			"says": "no import needs dep",
+			"steps": {
+				"rust/merge": [
+					"deleting crates/hub_labels/Cargo.toml",
+					"deleting crates/hub_settled/Cargo.toml",
+					"renaming crates/hub_labels/Cargo.toml",
+					"renaming crates/hub_settled/Cargo.toml"
+				]
+			}
+		},
+		{
+			"reason": "Gazelle cannot turn its own csharp_test back into a library (#23296)",
+			"says": "is claimed by generated",
+			"steps": {
+				"csharp/test_projects": ["deleting tests/suite/nested/ApiTests.cs"]
+			}
+		}
+	],
+	"stale": [
+		{
+			"issue": 23293,
+			"steps": {
+				"kotlin/multiplatform": [
+					"deleting clock/src/jvmMain/kotlin/clock/JvmClock.kt"
+				]
+			}
+		},
+		{
+			"issue": 23294,
+			"listed": true,
+			"steps": {
+				"cc/textual_headers": [
+					"deleting pkg/test/more.inc",
+					"renaming pkg/test/more.inc"
+				]
+			}
+		},
+		{
+			"issue": 23295,
+			"listed": true,
+			"steps": {
+				"d/dub_project": ["deleting source/mylib/util.d"]
+			}
+		}
+	]
+}

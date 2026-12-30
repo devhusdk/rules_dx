@@ -54,7 +54,14 @@ fn a_spawn_answer_leaves_the_tool_to_be_spawned() {
 
 #[test]
 fn a_bad_or_short_answer_is_an_error() {
-    for answer in [&b"what\n"[..], b"ran x 0 0\n", b"ran 0 4 0\nab", b""] {
+    for answer in [
+        &b"what\n"[..],
+        b"ran x 0 0\n",
+        b"ran 0 0 0 x\n",
+        b"ran 0 0 0 1 1\n",
+        b"ran 0 4 0\nab",
+        b"",
+    ] {
         let err = Piped::new(Cursor::new(answer.to_vec()), io::sink())
             .call(&call(&args(&["/bin/tool"])))
             .expect_err("bad answer");

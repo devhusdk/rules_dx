@@ -50,7 +50,7 @@ const REPOSITORY_CACHE_GC_MAX_SIZE_FLAG: &str = "--experimental_repository_cache
 const SHM_DIR: &str = "/dev/shm";
 const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
 const WORKER_LIMIT_FLAG: &str = "--experimental_total_worker_memory_limit_mb";
-const PRESET_WORKER_LIMIT_MB: &str = "4096";
+const PRESET_WORKER_LIMIT: &str = "HOST_RAM*.5";
 const PROFILE_FLAG: &str = "--profile";
 const EXECUTION_LOG_FLAG: &str = "--execution_log_compact_file";
 const EXECUTION_LOG_FLAGS: [&str; 3] = [
@@ -723,7 +723,7 @@ impl BazelRcPolicy {
         }
         if let Some(limit) = self.slot_worker_mb
             && !user_sets_flag(WORKER_LIMIT_FLAG)
-            && worker_limit_mb(&self.rc_lines, bazel_command, user_options).is_none()
+            && !sets_worker_limit(&self.rc_lines, bazel_command, user_options)
         {
             options.push(format!("{WORKER_LIMIT_FLAG}={limit}"));
         }
@@ -1578,7 +1578,7 @@ fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace:
     import_path(&expanded.to_string_lossy(), workspace)
 }
 
-fn worker_limit_mb(lines: &[dx_rc::Line], command: &str, options: &[String]) -> Option<u64> {
+fn sets_worker_limit(lines: &[dx_rc::Line], command: &str, options: &[String]) -> bool {
     let effective = dx_rc::effective_options(lines, command, options);
     let mut last = None;
     for (index, token) in effective.iter().enumerate() {
@@ -1587,8 +1587,7 @@ fn worker_limit_mb(lines: &[dx_rc::Line], command: &str, options: &[String]) -> 
             last = Some(unquote(value));
         }
     }
-    let value = last.filter(|value| *value != PRESET_WORKER_LIMIT_MB)?;
-    value.parse().ok()
+    last.is_some_and(|value| value != PRESET_WORKER_LIMIT)
 }
 
 fn rc_sets_disk_cache_gc(lines: &[dx_rc::Line]) -> bool {

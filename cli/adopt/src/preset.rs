@@ -55,10 +55,10 @@ impl PresetState {
                     import_line()
                 ));
             } else if !self.collisions.is_empty() {
-                let collision = PresetError::OwnedCollision {
+                let repeated = PresetError::OwnedCollision {
                     lines: self.collisions.join(", "),
                 };
-                notes.push(format!("{collision}; preset import not added"));
+                notes.push(repeated.to_string());
             }
         }
         notes
@@ -67,7 +67,7 @@ impl PresetState {
     #[must_use]
     #[inline]
     pub fn will_import(&self) -> bool {
-        self.import == ImportState::Absent && !self.rc_symlink && self.collisions.is_empty()
+        self.import == ImportState::Absent && !self.rc_symlink
     }
 }
 
@@ -555,7 +555,7 @@ mod tests {
     }
 
     #[test]
-    fn collision_and_symlinked_rc_add_no_import() {
+    fn a_repeated_line_keeps_the_import_and_a_symlinked_rc_adds_none() {
         let scratch = tempdir("dx-preset-collide-");
         let root = scratch.path();
         fs::write(
@@ -564,14 +564,16 @@ mod tests {
         )
         .expect("rc");
         let (first_wrote, first_notes) = apply(root);
-        assert_eq!(first_wrote, [GITIGNORE.to_owned()]);
+        assert_eq!(first_wrote, [BAZELRC.to_owned(), GITIGNORE.to_owned()]);
         assert!(
-            first_notes[0].contains("duplicates preset lines"),
+            first_notes[0].contains("repeats preset lines"),
             "{first_notes:?}"
         );
-        assert_eq!(
-            fs::read_to_string(root.join(".bazelrc")).expect("read"),
-            "test --test_verbose_timeout_warnings\n"
+        let rc = fs::read_to_string(root.join(".bazelrc")).expect("read");
+        assert_eq!(import_state(&rc), ImportState::Active);
+        assert!(
+            rc.find(&import_line()) < rc.find("test --test_verbose_timeout_warnings\n"),
+            "{rc}"
         );
         #[cfg(unix)]
         {

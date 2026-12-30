@@ -585,6 +585,12 @@ def dx_generated_policy(name, **_kwargs):
             ("tflint", ".tflint.hcl"),
             ("tflint", ".tflint.json"),
             ("ty", "ty.toml"),
+            ("typos", "_typos.toml"),
+            ("yamlfmt", ".yamlfmt"),
+            ("yamlfmt", ".yamlfmt.yaml"),
+            ("yamlfmt", ".yamlfmt.yml"),
+            ("yamlfmt", "yamlfmt.yaml"),
+            ("yamlfmt", "yamlfmt.yml"),
             ("yamllint", ".yamllint.yaml"),
             ("yamllint", ".yamllint.yml"),
         ] {

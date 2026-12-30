@@ -136,7 +136,7 @@ For the tools with `yes` under "Works in a subfolder" in the [config table](http
 
 After you add or remove one, run `dx sync` and commit `.dx/bazelrc` with it. Until then `dx check` fails.
 
-A config replaces the one above it, so copy the rules you want to keep. For ruff and biome, extend the root file instead:
+A config replaces the one above it, so copy the rules you want to keep. A `.clang-format` with `BasedOnStyle: InheritParentConfig` keeps the settings of the one above it. For ruff and biome, extend the root file instead:
 
 ```toml
 extend = "../ruff.toml"

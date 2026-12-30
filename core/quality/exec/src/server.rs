@@ -13,6 +13,7 @@ const SERVE: &str = "--dx-serve";
 const REQUEST_ENV: &str = "DX_";
 const CALLS_PER_SERVER: u32 = 64;
 const MOST_IDLE: usize = 4;
+const MOST_HELD_PER_MILLE: u32 = 500;
 
 static IDLE: Mutex<Vec<Server>> = Mutex::new(Vec::new());
 
@@ -51,6 +52,28 @@ impl Server {
     }
 }
 
+fn keep(servers: &mut Vec<Server>, server: Server) {
+    let most = thread::available_parallelism().map_or(1, |cpus| cpus.get().min(MOST_IDLE));
+    servers.push(server);
+    while servers.len() > most {
+        drop(servers.remove(0));
+    }
+    while servers.len() > 1
+        && servers
+            .iter()
+            .map(|idle| u32::from(idle.pipes.held()))
+            .sum::<u32>()
+            > MOST_HELD_PER_MILLE
+    {
+        let largest = servers
+            .iter()
+            .enumerate()
+            .max_by_key(|entry| entry.1.pipes.held())
+            .map_or(0, |entry| entry.0);
+        drop(servers.remove(largest));
+    }
+}
+
 fn idle() -> MutexGuard<'static, Vec<Server>> {
     IDLE.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -72,7 +95,7 @@ impl<'request> Servers<'request> {
             servers
                 .iter()
                 .position(|server| server.launch == launch)
-                .map(|index| servers.swap_remove(index))
+                .map(|index| servers.remove(index))
         };
         found.map_or_else(|| Server::start(launch), Ok)
     }
@@ -107,10 +130,8 @@ impl Host for Servers<'_> {
                 .map(|(path, digest)| (path.clone(), digest.clone())),
         );
         server.calls = server.calls.saturating_add(1);
-        let most = thread::available_parallelism().map_or(1, |cpus| cpus.get().min(MOST_IDLE));
-        let mut servers = idle();
-        if answer.is_some() && server.calls < CALLS_PER_SERVER && servers.len() < most {
-            servers.push(server);
+        if answer.is_some() && server.calls < CALLS_PER_SERVER {
+            keep(&mut idle(), server);
         }
         Ok(answer)
     }

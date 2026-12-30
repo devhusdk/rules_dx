@@ -24,7 +24,7 @@ load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executab
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
-load(":warning_copts.bzl", "WARNING_COPTS", "warning_copts")
+load(":warning_copts.bzl", "WARNING_COPTS", "sets_copts", "warning_copts")
 
 visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//fortran/private", "//javascript/private", "//ocaml/private", "//python/private", "//qt/private"])
 
@@ -314,7 +314,7 @@ def _werror(kwargs):
 def _cc_compile_kwargs(name, kwargs, testonly):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
     repeated = []
-    if rest.get("copts") or rest.get("conlyopts") or rest.get("cxxopts"):
+    if sets_copts(rest):
         # Why: rules_cc puts cxxopts and conlyopts after copts, so the warnings dx adds for one language would undo the copts of the user.
         repeated = [WARNING_COPTS]
         rest = warning_copts(name, rest, testonly)
@@ -363,6 +363,8 @@ def cc_shared_library(name, *, visibility = None, exports_filter = None, shared_
 def declare_cc_objc_library(name, checks = None, outputs = None, **kwargs):
     """Declares a cc_objc_library, with check targets when checks maps each kind to its check rule and the targets of outputs."""
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    if sets_copts(rest):
+        rest = warning_copts(name, rest, kwargs.get("testonly"), always_splits = True)
     dx_declare_library(_objc_library, name = name, checks = checks, outputs = outputs, **dx_append_flags(rest, "features", flag))
 
 def cc_objc_library(name, visibility = None, **kwargs):

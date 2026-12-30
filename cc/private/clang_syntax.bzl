@@ -376,8 +376,7 @@ def _literal_copts(rule, features):
         return []
     literals = [opt for opt in copts if type(opt) == "string" and "$" not in opt]
 
-    # Why: only the rules of rules_cc have conlyopts, and only they split copts like a shell. Zig and CUDA rules pass each one as it is.
-    # An objc_library splits them even with no_copts_tokenization.
+    # Why: only the rules of rules_cc have conlyopts and split copts like a shell, and objc_library does so even with no_copts_tokenization.
     if not hasattr(rule.attr, "conlyopts") or ("no_copts_tokenization" in features and rule.kind != "objc_library"):
         return literals
     tokens = []

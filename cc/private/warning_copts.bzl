@@ -17,8 +17,10 @@ CcTargetWarningsInfo = provider(
     },
 )
 
-_WARNING_PREFIXES = ("-W", "/clang:-W")
-_FORWARDING_PREFIXES = ("-Wa,", "-Wl,", "-Wp,", "/clang:-Wa,", "/clang:-Wl,", "/clang:-Wp,")
+_FORWARDING_PREFIXES = ("-Wa,", "-Wl,", "-Wp,")
+_VALUE_FLAGS = ["-D", "-I", "-U", "-external:I", "-imsvc", "-include", "-iquote", "-isystem", "-winsysroot", "/D", "/FI", "/I", "/U", "/external:I", "/imsvc", "/winsysroot"]
+_CL_COMPILERS = ["clang-cl", "msvc-cl"]
+_CL_WARNING_LEVELS = ["W0", "W1", "W2", "W3", "W4", "WX", "WX-", "Wall", "w"]
 _NO_TOKENIZATION = "no_copts_tokenization"
 _UNKNOWN = "\0"
 _MAX_NESTING = 10
@@ -59,7 +61,15 @@ def _closes_quotes(text):
             quote = c
     return not quote and not escaped
 
-def _warning_flags(copts, variables, tokenize):
+def _is_warning(flag, cl):
+    """Returns whether flag sets warnings, where cl says that the compiler takes the flags of cl.exe, such as /wd4996."""
+    if cl:
+        if flag[:1] in ["-", "/"] and (flag[1:] in _CL_WARNING_LEVELS or (flag[1:2] == "w" and flag[2:].lstrip("deo").isdigit())):
+            return True
+        flag = flag.removeprefix("/clang:")
+    return flag == "-w" or (flag.startswith("-W") and not flag.startswith(_FORWARDING_PREFIXES))
+
+def _warning_flags(copts, variables, tokenize, cl):
     """Returns the warning flags among copts. It skips what it can't read, because the cc rule itself reports a mistake in its copts."""
     flags = []
     for copt in copts:
@@ -71,13 +81,12 @@ def _warning_flags(copts, variables, tokenize):
     return [
         flag
         for previous, flag in zip([""] + flags, flags)
-        if flag.startswith(_WARNING_PREFIXES) and not flag.startswith(_FORWARDING_PREFIXES) and
-           _UNKNOWN not in flag and not _forwards_next(previous)
+        if _is_warning(flag, cl) and _UNKNOWN not in flag and not _takes_next(previous)
     ]
 
-def _forwards_next(flag):
-    """Returns whether flag, such as -Xclang, hands the flag after it to another tool."""
-    return flag.startswith("-X") and "=" not in flag
+def _takes_next(flag):
+    """Returns whether the argument after flag is its value, such as the path of -I or the flag that -Xclang hands to another tool."""
+    return flag in _VALUE_FLAGS or (flag.startswith("-X") and "=" not in flag)
 
 def _warning_copts_impl(ctx):
     cc_toolchain = find_cc_toolchain(ctx)
@@ -88,9 +97,10 @@ def _warning_copts_impl(ctx):
         unsupported_features = ctx.disabled_features,
     )
     variables = ctx.var | cc_helper.get_toolchain_global_make_variables(cc_toolchain, features) | cc_helper.get_cc_flags_make_variable(ctx, features, cc_toolchain)
-    tokenize = _NO_TOKENIZATION not in ctx.features and not cc_common.is_enabled(feature_configuration = features, feature_name = _NO_TOKENIZATION)
+    tokenize = ctx.attr.always_splits or _NO_TOKENIZATION not in ctx.features and not cc_common.is_enabled(feature_configuration = features, feature_name = _NO_TOKENIZATION)
+    cl = cc_toolchain.compiler in _CL_COMPILERS
     copts, conlyopts, cxxopts = [
-        _warning_flags(flags, variables, tokenize)
+        _warning_flags(flags, variables, tokenize, cl)
         for flags in [ctx.attr.copts, ctx.attr.conlyopts, ctx.attr.cxxopts]
     ]
     return [
@@ -102,6 +112,7 @@ _warning_copts = rule(
     implementation = _warning_copts_impl,
     doc = "Supplies the warning flags of copts as the make variable DX_WARNING_COPTS, and those of all three attributes as CcTargetWarningsInfo. A rule sees which branch of a select() applies.",
     attrs = CC_TOOLCHAIN_ATTRS | {
+        "always_splits": attr.bool(doc = "Whether the rule splits its copts like a shell even with no_copts_tokenization."),
         "conlyopts": attr.string_list(doc = "The conlyopts of the target."),
         "copts": attr.string_list(doc = "The copts of the target."),
         "cxxopts": attr.string_list(doc = "The cxxopts of the target."),
@@ -110,12 +121,17 @@ _warning_copts = rule(
     toolchains = use_cc_toolchain(),
 )
 
-def warning_copts(name, kwargs, testonly):
-    """Declares the target that supplies WARNING_COPTS for the cc rule kwargs and returns kwargs that use it."""
+def sets_copts(kwargs):
+    """Returns whether the cc rule kwargs set compiler flags, so that they need warning_copts."""
+    return bool(kwargs.get("copts") or kwargs.get("conlyopts") or kwargs.get("cxxopts"))
+
+def warning_copts(name, kwargs, testonly, always_splits = False):
+    """Declares the target that supplies WARNING_COPTS and CcTargetWarningsInfo for the cc rule kwargs and returns kwargs that use it."""
     target = name + "_upstream_warning_copts"
     toolchains = kwargs.get("toolchains") or []
     _warning_copts(
         name = target,
+        always_splits = always_splits,
         conlyopts = kwargs.get("conlyopts"),
         copts = kwargs.get("copts"),
         cxxopts = kwargs.get("cxxopts"),

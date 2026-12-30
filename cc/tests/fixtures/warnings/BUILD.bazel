@@ -4,6 +4,7 @@ package(default_testonly = True)
 
 exports_files([
     "cast.cc",
+    "deprecated.hpp",
     "once.c",
     "once.cc",
     "once.h",
@@ -20,6 +21,7 @@ filegroup(
     testonly = True,
     srcs = [
         "cast.cc",
+        "deprecated.hpp",
         "narrow.h",
         "once.c",
         "once.cc",

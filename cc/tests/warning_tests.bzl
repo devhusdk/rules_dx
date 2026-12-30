@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//cc:defs.bzl", "cc_library")
+load("//cc:defs.bzl", "cc_library", "cc_objc_library")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files", "toolchain_transition")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
@@ -18,6 +18,8 @@ _NO_CAST = ["-Wno-old-style-cast"]
 _NO_PROTOTYPE = ["-Wno-missing-declarations", "-Wno-missing-prototypes"]
 _NO_CONVERSION = ["-Wno-conversion", "-Wno-float-conversion"]
 _UNRELATED = ["-DDX_UNRELATED"]
+_FAIL_UNUSED = ["-Werror=unused-variable"]
+_FAIL_DEPRECATED = ["-Werror=deprecated-declarations"]
 _ONCE = _SOURCES + "once.h"
 _INCLUDE_ONCE = select({
     "@rules_cc//cc/compiler:clang-cl": ["/FI", "$(execpath %s)" % _ONCE],
@@ -56,9 +58,26 @@ _HEADERS = {
     "c_conlyopts": ("narrow.h", {"conlyopts": _NO_CONVERSION}, 0),
     "c_copts": ("narrow.h", {"copts": _NO_CONVERSION}, 0),
     "c_one_string": ("narrow.h", {"copts": [" ".join(_NO_CONVERSION)]}, 0),
-    "cpp": ("unused.hpp", {"copts": ["-Werror=unused-variable"]}, 1),
-    "cpp_cxxopts": ("unused.hpp", {"copts": ["-Werror=unused-variable"], "cxxopts": ["-Wno-unused-variable"]}, 0),
+    "cpp": ("unused.hpp", {"copts": _FAIL_UNUSED}, 1),
+    "cpp_cxxopts": ("unused.hpp", {"copts": _FAIL_UNUSED, "cxxopts": ["-Wno-unused-variable"]}, 0),
+    "cpp_deprecated": ("deprecated.hpp", {"copts": _FAIL_DEPRECATED}, 1),
+    "cpp_deprecated_off": ("deprecated.hpp", {"copts": _FAIL_DEPRECATED + select({"@rules_cc//cc/compiler:clang-cl": ["/wd4996"], "//conditions:default": ["-Wno-deprecated-declarations"]})}, 0),
+    "cpp_lookalike": ("unused.hpp", {"copts": _FAIL_UNUSED + select({"@rules_cc//cc/compiler:clang-cl": ["-I", "/w"], "//conditions:default": ["-Wl,-w"]})}, 1),
+    "cpp_no_warnings": ("unused.hpp", {"copts": _FAIL_UNUSED + ["-w"]}, 0),
+    "cpp_no_warnings_cl": ("unused.hpp", {"copts": _FAIL_UNUSED + select({"@rules_cc//cc/compiler:clang-cl": ["/w"], "//conditions:default": ["-w"]})}, 0),
 }
+
+_OBJC_HEADERS = {
+    "objc": ("unused.hpp", {"copts": _FAIL_UNUSED}, 1),
+    "objc_copts": ("unused.hpp", {"copts": _FAIL_UNUSED + ["-Wno-unused-variable"]}, 0),
+    "objc_raw": ("unused.hpp", {"copts": [" ".join(_UNRELATED + _FAIL_UNUSED)], "features": ["no_copts_tokenization"]}, 1),
+}
+
+_OBJC_COMPATIBLE_WITH = select({
+    "@rules_cc//cc/compiler:clang": [],
+    # Why: rules_cc rejects an objc_library with any other compiler.
+    "//conditions:default": ["@platforms//:incompatible"],
+})
 
 _FIXTURE_HEADERS = {
     "raw_package": "//cc/tests/fixtures/raw_copts",
@@ -92,7 +111,7 @@ _header_status = rule(
 )
 
 def cc_warning_tests(name):
-    """Builds each source of _BUILDING, checks the message of each of _FAILING and the exit code of the typecheck of each of _HEADERS and _FIXTURE_HEADERS, with every compiler of _COMPILERS."""
+    """Builds each source of _BUILDING, checks the message of each of _FAILING and the exit code of the typecheck of each of _HEADERS, _OBJC_HEADERS and _FIXTURE_HEADERS, with every compiler of _COMPILERS."""
     _relax(name = name + "_relax")
     for case, (src, flags, _) in _FAILING.items():
         cc_library(name = "%s_%s" % (name, case), srcs = [_SOURCES + src], tags = _TAGS, **flags)
@@ -100,7 +119,9 @@ def cc_warning_tests(name):
         cc_library(name = "%s_%s" % (name, case), tags = _TAGS, **(flags | {"srcs": [_SOURCES + src] + flags.get("srcs", [])}))
     for case, (hdr, flags, _) in _HEADERS.items():
         cc_library(name = "%s_header_%s" % (name, case), hdrs = [_SOURCES + hdr], tags = _TAGS, **flags)
-    headers = {case: ("%s_header_%s" % (name, case), code) for case, (_, _, code) in _HEADERS.items()}
+    for case, (hdr, flags, _) in _OBJC_HEADERS.items():
+        cc_objc_library(name = "%s_header_%s" % (name, case), hdrs = [_SOURCES + hdr], tags = _TAGS, target_compatible_with = _OBJC_COMPATIBLE_WITH, **flags)
+    headers = {case: ("%s_header_%s" % (name, case), code) for case, (_, _, code) in (_HEADERS | _OBJC_HEADERS).items()}
     headers |= {case: (library, 0) for case, library in _FIXTURE_HEADERS.items()}
     for code in [0, 1]:
         write_file(name = "%s_exit_%d" % (name, code), out = "%s_exit_%d.txt" % (name, code), content = [str(code), ""], newline = "unix")

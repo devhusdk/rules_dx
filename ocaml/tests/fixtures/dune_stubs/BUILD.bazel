@@ -19,18 +19,17 @@ ocaml_dune_library(
     deps = ["//ocaml/tests/fixtures/stubs:doubled"],
 )
 
-ocaml_module(
-    name = "relay_module",
-    testonly = True,
-    src = "src/relay.ml",
-    module_name = "relay",
-)
-
 ocaml_test(
     name = "relay_test",
     main = "relay_test.ml",
     target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
     deps = [":relay"],
+)
+
+ocaml_module(
+    name = "relay_module",
+    src = "src/relay.ml",
+    module_name = "relay",
 )
 
 starlark_library(

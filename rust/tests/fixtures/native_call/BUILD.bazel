@@ -10,7 +10,7 @@ load("@rules_dx//core:failure_test.bzl", "failure_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_shared_library", "rust_static_library", "rust_test")
 load("@rules_dx//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//core:platform_key.bzl", "except_on", "platform_constraints")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//rust/tests:member_crates.bzl", "member_crate")
 load("//rust/tests:path_mapping_tests.bzl", "build_script_flag_files", "path_mapping_build_script_exec_pair_test", "path_mapping_build_script_generated_cc_tool_test", "path_mapping_build_script_test", "path_mapping_build_script_unmapped_test")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_linker_inputs_test")
@@ -118,7 +118,6 @@ rebuilt_identical_test(
         "cc",
         "rust",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
     targets = [":native_cc_build_script"],
 )
 
@@ -159,14 +158,12 @@ path_mapping_build_script_test(
 path_mapping_build_script_generated_cc_tool_test(
     name = "native_cc_build_script_generated_cc_tool_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":native_cc_build_script",
 )
 
 path_mapping_build_script_exec_pair_test(
     name = "native_cc_build_script_exec_test",
     build_script = ":native_cc_build_script",
-    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 build_script_tool_inputs_test(
@@ -178,7 +175,6 @@ build_script_tool_inputs_test(
 build_script_generated_tool_inputs_test(
     name = "native_cc_build_script_generated_tool_inputs_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":native_cc_build_script",
 )
 
@@ -295,6 +291,7 @@ cc_toolchain_test(
     name = "gcc_native_cc_test",
     size = "small",
     compiler = "gcc",
+    # Why: asserts the x86_64 pinned GCC; arm64 has its own case or is not covered.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = ":native_cc_test",
 )
@@ -303,6 +300,7 @@ cc_toolchain_test(
     name = "gcc_arm64_native_cc_test",
     size = "small",
     compiler = "gcc",
+    # Why: asserts the arm64 pinned GCC; x86_64 has its own case.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = ":native_cc_test",
 )
@@ -311,6 +309,7 @@ cc_toolchain_test(
     name = "msvc_native_cc_test",
     size = "small",
     compiler = "msvc",
+    # Why: asserts the x64 MSVC tools, /MACHINE:X64 and the x64 SDK libraries.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":native_cc_test",
 )
@@ -398,6 +397,7 @@ cc_toolchain_test(
     name = "gcc_native_call_test",
     size = "small",
     compiler = "gcc",
+    # Why: asserts the x86_64 pinned GCC; arm64 has its own case or is not covered.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = ":native_call_test",
 )
@@ -406,6 +406,7 @@ cc_toolchain_test(
     name = "gcc_arm64_native_call_test",
     size = "small",
     compiler = "gcc",
+    # Why: asserts the arm64 pinned GCC; x86_64 has its own case.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = ":native_call_test",
 )
@@ -414,6 +415,7 @@ cc_toolchain_test(
     name = "msvc_native_call_test",
     size = "small",
     compiler = "msvc",
+    # Why: asserts the x64 MSVC tools, /MACHINE:X64 and the x64 SDK libraries.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":native_call_test",
 )

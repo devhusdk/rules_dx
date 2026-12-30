@@ -7,7 +7,7 @@ load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_jest//jest/private:jest_test.bzl", _jest_test_rule = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", _js_library = "js_library")
 load("@aspect_rules_js//js/private:js_binary.bzl", _js_binary = "js_binary", _js_test = "js_test")
-load("@aspect_rules_ts//ts:defs.bzl", _ts_project = "ts_project")
+load("@aspect_rules_ts//ts:defs.bzl", _ts_project = "ts_project", _ts_project_rule = "ts_project_rule")
 load("@protobuf//bazel/private:proto_library_rule.bzl", _proto_library = "proto_library")
 load("@rules_android//rules/android_library:rule.bzl", _android_library = "android_library")
 load("@rules_apple//apple:ios.bzl", _ios_unit_test = "ios_unit_test")
@@ -113,6 +113,7 @@ swift_binary = _swift_binary
 swift_library = _swift_library
 swift_test = _swift_test
 ts_project = _ts_project
+ts_project_rule = _ts_project_rule
 zig_binary = _zig_binary
 zig_library = _zig_library
 zig_test = _zig_test

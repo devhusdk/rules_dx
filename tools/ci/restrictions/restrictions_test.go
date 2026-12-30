@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
-	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -24,7 +22,7 @@ func namesAnOS(value string) bool {
 	case strings.HasPrefix(value, "@platforms//"):
 		return pkg == "os" || name == "incompatible"
 	case pkg == "core/env":
-		return true
+		return !strings.HasPrefix(name, "__")
 	}
 	return false
 }
@@ -114,31 +112,14 @@ func TestEveryPlatformRestrictionHasAReason(t *testing.T) {
 	if err := json.Unmarshal(read(t, "DX_SOURCES_JSON"), &sources); err != nil {
 		t.Fatal(err)
 	}
-	var baseline map[string]int
-	if err := json.Unmarshal(read(t, "BASELINE"), &baseline); err != nil {
-		t.Fatal(err)
-	}
 
-	found := map[string][]string{}
 	for _, name := range slices.Sorted(maps.Keys(sources)) {
 		lines, err := unexplained(name, sources[name])
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, line := range lines {
-			pkg := path.Dir(name)
-			found[pkg] = append(found[pkg], name+":"+strconv.Itoa(line))
-		}
-	}
-
-	for _, pkg := range slices.Sorted(maps.Keys(found)) {
-		if len(found[pkg]) > baseline[pkg] {
-			t.Errorf("%s has %d restrictions with no reason and may have %d: run the new one on every platform, or say why it cannot in a `# Why:` comment above it: %s", pkg, len(found[pkg]), baseline[pkg], strings.Join(found[pkg], ", "))
-		}
-	}
-	for _, pkg := range slices.Sorted(maps.Keys(baseline)) {
-		if left := len(found[pkg]); left < baseline[pkg] {
-			t.Logf("%s is down to %d restrictions with no reason: tools/ci/restrictions/baseline.json may say %d", pkg, left, left)
+			t.Errorf("%s:%d restricts the platform with no reason: run it on every platform, or say why it cannot in a `# Why:` comment above it", name, line)
 		}
 	}
 }
@@ -152,6 +133,7 @@ func TestUnexplained(t *testing.T) {
 		{"label", `x(target_compatible_with = ["@platforms//os:linux"])`, []int{1}},
 		{"incompatible", `x(target_compatible_with = select({"//a:b": [], "//conditions:default": ["@platforms//:incompatible"]}))`, []int{1}},
 		{"env", `x(target_compatible_with = only_on(["//core/env:linux_x86_64"]))`, []int{1}},
+		{"visibility", `_VIS = ["//core/env:__subpackages__", "//core/env:__pkg__"]`, nil},
 		{"helper", `x(target_compatible_with = platform_constraints("linux_x86_64"))`, []int{1}},
 		{"toolchain", `toolchain(target_compatible_with = platform_constraints("linux_x86_64"))`, nil},
 		{"native toolchain", `native.toolchain(target_compatible_with = ["@platforms//os:linux"])`, nil},

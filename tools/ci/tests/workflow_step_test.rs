@@ -1,9 +1,7 @@
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
-    use std::process::{Command, Output};
+    use std::process::Output;
 
     fn script(workflow: &str, job: &str, name: &str) -> String {
         ci_workflow::steps(workflow, job)
@@ -18,14 +16,11 @@ mod tests {
     fn run_step(script: &str, scratch: &Path, bazel: &str, env: &[(&str, &str)]) -> Output {
         let bin = scratch.join("bin");
         let fake = bin.join("bazel");
-        dx_testing::write(&fake, format!("#!/bin/sh\n{bazel}\n"));
-        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).expect("executable");
-        Command::new("/bin/bash")
+        dx_testing::shell_script(&fake, &format!("{bazel}\n"));
+        dx_testing::script_command(&bin)
             .args(["--noprofile", "--norc", "-eo", "pipefail", "-c"])
             .arg(script)
             .current_dir(scratch)
-            .env_clear()
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .env("RULES_DX_REPO", "dx")
             .env("RUNNER_TEMP", scratch.join("runner_temp"))
             .envs(env.iter().copied())

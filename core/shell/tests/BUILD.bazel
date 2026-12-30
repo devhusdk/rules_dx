@@ -40,6 +40,7 @@ shell_test(
     size = "small",
     srcs = ["real_path_test.sh"],
     data = ["greeting.txt"],
+    # Why: real_path finds files outside data on Windows (#23343).
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [":expect"],
 )

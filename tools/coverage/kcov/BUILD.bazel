@@ -61,6 +61,7 @@ cc_binary(
     copts = ["-g"],
     features = ["-strip_debug_symbols"],
     linkstatic = True,
+    # Why: rules_dx builds and pins kcov for Linux only.
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -82,6 +83,7 @@ rust_test(
         "DX_KCOV": "$(rootpath :kcov)",
         "DX_KCOV_SMOKE": "$(rootpath :smoke)",
     },
+    # Why: rules_dx builds and pins kcov for Linux only.
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -101,6 +103,7 @@ rust_test(
         "DX_KCOV": "$(rootpath @dx_prebuilt//:kcov)",
         "DX_KCOV_SMOKE": "$(rootpath :smoke)",
     },
+    # Why: rules_dx builds and pins kcov for Linux only.
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -126,6 +129,7 @@ rust_test(
         "DX_RUNFILE_LIB": "$(rootpath //tools/coverage/lib:runfile.sh)",
         "DX_RUNTIME": "$(rootpath //cli/runtime:dx_runtime)",
     },
+    # Why: rules_dx builds and pins kcov for Linux only.
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/lcov:dx_lcov",

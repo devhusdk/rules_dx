@@ -242,13 +242,13 @@ def _dependency_reads_impl(env, target):
             for shard in env.ctx.attr.shards:
                 if f.basename.startswith("%s-real-lint-%s" % (target.label.name, shard)):
                     readers.setdefault(shard, {}).setdefault(action.mnemonic, {})[reads] = True
-    wanted = {shard: {"DxQualityParse": [True], "DxQualityPlan": [True], "DxRealQualityLint": [shard in env.ctx.attr.readers]} for shard in env.ctx.attr.shards}
+    wanted = {shard: {step: [shard in env.ctx.attr.readers] for step in _QUALITY_STEPS} for shard in env.ctx.attr.shards}
     asserts.equals(env, wanted, {shard: {step: sorted(steps[step]) for step in sorted(steps)} for shard, steps in sorted(readers.items())}, "which steps of each shard take files of the dependency")
 
 _DEPENDENCY_READS = {
     "attrs": {
         "dependency": attr.label(doc = "A dependency of the target under test, which makes the files its dependents read."),
-        "readers": attr.string_list(doc = "The shards whose exec takes files that the dependency makes; the plan and the parse are shared by all shards."),
+        "readers": attr.string_list(doc = "The shards that read a classpath, whose steps take files that the dependency makes."),
         "shards": attr.string_list(doc = "All shards of the bundle that run on the target."),
     },
     "extra_target_under_test_aspects": [_DEPENDENCY_BUNDLE],
@@ -383,17 +383,17 @@ def bundle_analysis_tests(name):
     _one_producer_test(name = name + "_one_producer_zig", size = "small", target_under_test = "//zig/tests/fixtures/hello:greet")
     _one_producer_test(name = name + "_one_producer_mixed", size = "small", target_under_test = target, exec_batched = True)
     dependency_reads = []
-    for case, test, readers in [
-        ("source_tool", _dependency_reads_test, ["jvm"]),
-        ("built_tool", _built_tool_dependency_reads_test, ["jvm", "text"]),
+    for case, test in [
+        ("source_tool", _dependency_reads_test),
+        ("built_tool", _built_tool_dependency_reads_test),
     ]:
         dependency_reads.append(name + "_dependency_reads_" + case)
         test(
             name = dependency_reads[-1],
             size = "small",
             dependency = "//core/quality/tests/testdata/spotbugs_owned:dep",
-            readers = readers,
-            shards = ["jvm", "text"],
+            readers = ["bytecode"],
+            shards = ["bytecode", "jvm", "text"],
             target_under_test = "//core/quality/tests/testdata/spotbugs_owned:app",
         )
     _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)

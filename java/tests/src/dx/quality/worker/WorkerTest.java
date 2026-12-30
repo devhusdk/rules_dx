@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,12 +19,19 @@ public final class WorkerTest {
   /** The response field of the exit code. */
   private static final String EXIT_CODE = "exitCode";
 
+  /** The system property that names the operating system. */
+  private static final String OS = "os.name";
+
+  /** The name of the tool under test. */
+  private static final String NAME = "worker_test";
+
   private WorkerTest() {}
 
   /** Runs the program. */
   public static void main(final String[] args) throws IOException {
     final Path dir = Files.createTempDirectory("worker_test");
     closeFailureDropsTheCachedLoader(dir);
+    runWithoutWorkerCopiesOnWindows(dir);
     final Path first = dir.resolve("first.json");
     final Path second = dir.resolve("second.json");
     final Path crashed = dir.resolve("crashed.json");
@@ -42,7 +50,7 @@ public final class WorkerTest {
             + "\"],\"requestId\":3}\n";
     final ByteArrayOutputStream out = new ByteArrayOutputStream();
     Worker.serve(
-        "worker_test",
+        NAME,
         new ByteArrayInputStream(requests.getBytes(StandardCharsets.UTF_8)),
         out,
         JarCopies.none(),
@@ -86,12 +94,34 @@ public final class WorkerTest {
     spentJobStopsTheWorker();
   }
 
+  private static void runWithoutWorkerCopiesOnWindows(final Path dir) throws IOException {
+    final Path jar = Files.write(dir.resolve("tool.jar"), new byte[] {1});
+    final Path params = Files.writeString(dir.resolve("tool.params"), "");
+    final List<String> opened = new ArrayList<>();
+    final String host = System.getProperty(OS);
+    try {
+      for (final String name : List.of("Windows Server 2025", "Linux")) {
+        System.setProperty(OS, name);
+        final int exit =
+            Worker.runJob(
+                NAME,
+                List.of("@" + params),
+                (lines, jars) -> opened.add(jars.classpath(jar.toString(), dir)));
+        expect(exit == 0, "a run without a worker succeeds on " + name, String.valueOf(exit));
+      }
+    } finally {
+      System.setProperty(OS, host);
+    }
+    expect(!opened.get(0).equals(jar.toString()), "Windows opens a copy", opened.get(0));
+    expect(opened.get(1).equals(jar.toString()), "Linux opens the jar itself", opened.get(1));
+  }
+
   private static void spentJobStopsTheWorker() {
     final ByteArrayOutputStream out = new ByteArrayOutputStream();
     String stopped = "";
     try {
       Worker.serve(
-          "worker_test",
+          NAME,
           new ByteArrayInputStream(
               "{\"arguments\":[\"output=x\"]}\n".repeat(2).getBytes(StandardCharsets.UTF_8)),
           out,

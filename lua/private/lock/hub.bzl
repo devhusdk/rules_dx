@@ -8,6 +8,8 @@ _LUA_DEFS = str(Label("//lua:defs.bzl"))
 _CC_LIBRARY = str(Label("@rules_cc//cc:cc_library.bzl"))
 _LIBLUA = str(Label("@lua//:liblua"))
 _COPY_FILE = str(Label("@bazel_skylib//rules:copy_file.bzl"))
+
+# Why: maps a rock's platform to the constraint its select uses; it limits no check.
 _SYSTEM_LABELS = {
     "linux": str(Label("@platforms//os:linux")),
     "macos": str(Label("@platforms//os:macos")),

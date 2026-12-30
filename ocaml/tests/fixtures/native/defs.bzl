@@ -8,10 +8,12 @@ visibility([
     "//ocaml/tests/fixtures/dune_lib",
     "//ocaml/tests/fixtures/dune_site",
     "//ocaml/tests/fixtures/dune_stubs",
+    "//ocaml/tests/fixtures/negative",
     "//ocaml/tests/fixtures/stubs",
     "//ocaml/tests/fixtures/stubs/doubled",
 ])
 
+# Why: Windows bytecode cannot load the C stubs of cc_deps.
 CC_DEPS_COMPATIBLE_WITH = select({
     "//ocaml/private/toolchain:windows_sys": [],
     "@platforms//os:windows": ["@platforms//:incompatible"],

@@ -13,6 +13,7 @@ _OWN_PLATFORM = str(Label("//tools/platforms:linux_riscv64"))
 
 _MIN_OS = {"ios": "99.0"}
 
+# Why: lists platforms as data and restricts no target.
 _PARITY_KWARGS = {
     "aspect_hints": ["//core/quality:hint"],
     "tags": ["cpu:4"],

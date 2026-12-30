@@ -4,10 +4,7 @@ load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library"
 javascript_binary(
     name = "registry",
     srcs = ["main.js"],
-    data = [
-        "//data:imported_files",
-        "//data:packages_json",
-    ],
+    data = ["//data:imported_files"],
     main = "main.js",
 )
 
@@ -16,7 +13,6 @@ javascript_library(
     srcs = ["main.js"],
     data = ["//data:imported_files"],
     visibility = ["//visibility:public"],
-    deps = ["//data:packages_json"],
 )
 
 starlark_library(

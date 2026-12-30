@@ -887,6 +887,7 @@ single_version_override(
         "//patches/rules_jvm_external:compile_jar_jvm_flags.patch",
         "//patches/rules_jvm_external:break_dependency_cycles.patch",
         "//patches/rules_jvm_external:index_downloaded_aar.patch",
+        "//patches/rules_jvm_external:pom_url_separators.patch",
     ],
     version = "7.2",
 )
@@ -2515,6 +2516,7 @@ dx_pins.archive(
         "//patches:rules_ruby/gem_install_platform.patch",
         "//patches:rules_ruby/cross_compile_native_gems.patch",
         "//patches:rules_ruby/windows_arm64_pkg_config.patch",
+        "//patches:rules_ruby/ruby_file_of_the_archive.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -5299,6 +5301,10 @@ use_repo(
     "dx_playwright_chromium_linux_x86_64",
     "dx_playwright_chromium_macos_arm64",
     "dx_playwright_chromium_windows_x86_64",
+    "dx_playwright_firefox",
+    "dx_playwright_firefox_linux_arm64",
+    "dx_playwright_firefox_linux_x86_64",
+    "dx_playwright_firefox_windows_x86_64",
 )
 
 _hub_fixture_repo = use_repo_rule("//core/quality/artifacts/tests/hub:repos.bzl", "hub_fixture_repo")

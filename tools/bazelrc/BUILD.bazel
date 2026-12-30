@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//python:defs.bzl", "python_library")
+load("//core:platform_key.bzl", "except_on")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
@@ -146,11 +147,8 @@ nested_bazel_test(
         "//tools/testing/consumer:guard_placeholder",
     ],
     env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
-    target_compatible_with = select({
-        "@platforms//os:linux": [],
-        "@platforms//os:macos": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    # Why: the named Windows platform does not share the host configuration (#23342).
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing/consumer:consumer_network",

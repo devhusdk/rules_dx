@@ -231,6 +231,7 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
     """Wrapper over py_pytest_test, or py_test for the plain runner, which fails when main defines tests that it never runs. Either runner points tempfile at TEST_TMPDIR. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
     _python_test(name, kind = "python_test", srcs = srcs, main = main, runner = runner, visibility = visibility, **kwargs)
 
+# Why: the platforms of python_fuzz in python/lang.json, which holds the reason (Atheris).
 FUZZ_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for platform in LIMITS["python_fuzz"]["platforms"]], "python_fuzz"))
 
 def _python_fuzz_binary(name, *, srcs, main, visibility = None, **kwargs):

@@ -4,7 +4,6 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::path::PathBuf;
-    use std::process::Command;
 
     fn script() -> PathBuf {
         dx_testing::env_file("DX_SETUP_WINDOWS_SH")
@@ -32,11 +31,9 @@ mod tests {
             fs::write(git.join("git.exe"), "").expect("git.exe");
             let bin = work.join("bin");
             fake_cygpath(&bin);
-            let done = Command::new("bash")
+            let done = dx_testing::script_command(&bin)
                 .arg(script())
                 .current_dir(work)
-                .env_clear()
-                .env("PATH", dx_testing::path_with_system_tools(&bin))
                 .env("BAZEL_SH", shell)
                 .env("SYSTEMROOT", system)
                 .env("DX_WINDOWS_MOUNTS", &mounts)

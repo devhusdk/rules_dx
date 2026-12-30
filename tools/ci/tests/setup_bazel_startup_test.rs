@@ -87,12 +87,10 @@ mod tests {
     ) -> Output {
         let bin = work.join("bin");
         fake_cygpath(&bin);
-        let mut command = Command::new("bash");
+        let mut command = dx_testing::script_command(&bin);
         let _: &mut Command = command
             .args(["-euo", "pipefail", "-c", script])
             .current_dir(work)
-            .env_clear()
-            .env("PATH", dx_testing::path_with_system_tools(&bin))
             .envs(envs.iter().copied())
             .envs(vars.iter().copied());
         command.run_output().expect("run bash")

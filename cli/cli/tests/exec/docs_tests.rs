@@ -9,6 +9,7 @@ use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
 use dx_process::{ChildStatus, Runner};
 use dx_testing::cli::{graph_rule_from, plan_summaries, stderr_diagnostics, strings};
+use dx_testing::env_rlocation;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -193,6 +194,79 @@ fn docs_reads_the_book_of_its_scope() {
     );
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
+}
+
+#[test]
+fn docs_builds_its_own_book_next_to_a_site_only_when_the_book_has_pages() {
+    for (site, pages, builds) in [
+        (false, false, true),
+        (false, true, true),
+        (true, false, false),
+        (true, true, true),
+    ] {
+        let mut harness = Harness::new("docs-own-book");
+        harness.write_source("docs/book.toml", "[book]\n");
+        if pages {
+            harness.write_source("docs/src/SUMMARY.md", "# Summary\n");
+        }
+        if site {
+            script_site_tree(&mut harness, "bazel-bin/a/site");
+        } else {
+            harness.raw_bep = Some(Vec::new());
+        }
+        let (code, out, err) = harness.run(&["docs", "--output=text"]);
+        assert_eq!(code, i32::from(builds), "{site} {pages}: {out}{err}");
+        let refusal = (
+            "docs_site_failed",
+            "the docs build did not report the mdbook tool",
+        );
+        let expected: &[_] = if builds { &[refusal] } else { &[] };
+        assert_eq!(stderr_diagnostics(&err), expected, "{site} {pages}");
+    }
+}
+
+fn rendering_harness(page: &str) -> Harness {
+    let mut harness = Harness::new("docs-render");
+    harness.write_source("docs/book.toml", "[book]\ntitle = \"t\"\n");
+    harness.write_source("docs/src/SUMMARY.md", "# Summary\n\n[Home](README.md)\n");
+    harness.write_source("docs/src/README.md", page);
+    harness.write_source(
+        "bazel-bin/tools.dx_docs_tools",
+        &format!("mdbook\t{}\n", env_rlocation("DX_MDBOOK").display()),
+    );
+    harness.raw_bep = Some(group_bep(
+        &harness,
+        &[("dx_docs_tools", &["bazel-bin/tools.dx_docs_tools"])],
+    ));
+    harness
+}
+
+#[test]
+fn docs_names_the_rendered_site_unless_quiet() {
+    let harness = rendering_harness("# Home\n");
+    let page = harness.workspace.join(".cache/dx/docs/site/index.html");
+    for (words, printed) in [
+        (&["docs", "--output=text"][..], true),
+        (&["docs", "--output=text", "--quiet"][..], false),
+        (&["docs", "--output=json"][..], false),
+    ] {
+        let (code, out, err) = harness.run(words);
+        assert_eq!(code, 0i32, "{words:?}: {out}{err}");
+        assert!(page.is_file(), "{words:?}");
+        let line = format!("Docs site: {}", page.display());
+        assert_eq!(out.lines().any(|found| found == line), printed, "{out}");
+    }
+}
+
+#[test]
+fn docs_refuses_a_site_with_a_broken_link() {
+    let harness = rendering_harness("# Home\n\n[gone](missing.html)\n");
+    let message = site_failure(&harness, &["docs", "--output=text"]);
+    assert!(
+        message.starts_with("site_check: ") && message.contains("missing.html"),
+        "{message}"
+    );
+    assert!(!harness.workspace.join(".cache/dx/docs/site").exists());
 }
 
 #[test]

@@ -1,0 +1,54 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+rust_library(
+    name = "mid_lib",
+    srcs = ["src/lib.rs"],
+    crate_name = "mid",
+    version = "0.1.0",
+    visibility = ["//visibility:public"],
+    deps = ["//crates/base"],
+)
+
+rust_binary(
+    name = "mid",
+    srcs = ["src/main.rs"],
+    version = "0.1.0",
+    deps = [
+        ":mid_lib",
+        "//crates/base",
+    ],
+)
+
+rust_test(
+    name = "mid_bin_test",
+    srcs = ["src/main.rs"],
+    crate_name = "mid",
+    version = "0.1.0",
+    deps = [
+        ":mid_lib_dev_features",
+        "//crates/base:base_dev_features",
+    ],
+)
+
+rust_library(
+    name = "mid_lib_dev_features",
+    testonly = True,
+    srcs = ["src/lib.rs"],
+    crate_name = "mid",
+    version = "0.1.0",
+    visibility = ["//visibility:public"],
+    deps = ["//crates/base:base_dev_features"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

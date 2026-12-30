@@ -189,6 +189,19 @@ def dx_runtime_dlls(ctx):
         seen[dll.basename] = dll
     return seen.values()
 
+def dx_upstream_dlls(ctx):
+    """Returns the DLLs rules_cc put next to an upstream executable built in another configuration, for the forwarder to link next to its copy."""
+    upstream = dx_upstream(ctx)
+    executable = upstream[DefaultInfo].files_to_run.executable
+    directory = "/".join([part for part in [ctx.bin_dir.path, ctx.label.workspace_root, ctx.label.package] if part])
+    if executable.dirname == directory:
+        return []
+    return [
+        file
+        for file in upstream[DefaultInfo].default_runfiles.files.to_list()
+        if file.extension == "dll" and file.dirname == executable.dirname
+    ]
+
 def dx_symlink_with_siblings(ctx, executable, sibling_files):
     """Links executable under the forwarder's own name, or copies it with sibling_files, each a File or a (path, File), symlinked next to the copy, and returns it and the siblings."""
     directory = ctx.label.name + ".siblings/" if sibling_files else ""

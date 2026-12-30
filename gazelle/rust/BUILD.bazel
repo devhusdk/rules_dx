@@ -33,6 +33,7 @@ go_library(
         "cargo_lock.go",
         "cargo_toml.go",
         "crate_hubs.go",
+        "dev_variants.go",
         "doc.go",
         "factcache.go",
         "includes.go",

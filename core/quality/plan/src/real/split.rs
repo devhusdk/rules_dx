@@ -374,6 +374,7 @@ fn rewritten_configs(
     tool_id: &str,
     tool: &RealTool,
     context: &BTreeMap<String, String>,
+    tool_files: &[(String, String)],
 ) -> Result<Vec<(String, String)>, RunnerError> {
     let root = Path::new(SCRATCH_JSON);
     let mut written: Vec<(String, Vec<u8>)> = staging::written_config(tool_id, tool, root)
@@ -381,7 +382,15 @@ fn rewritten_configs(
         .map(|(rel, bytes)| (rel.to_owned(), bytes))
         .collect();
     if tool_id == "bicep" {
-        written.extend(staging::context_bicep_configs(context, root)?);
+        let beside = tool_files
+            .iter()
+            .filter(|pair| tool.config_rel.as_ref() != Some(&pair.0))
+            .map(|pair| (&pair.0, &pair.1));
+        for found in staging::staged_bicep_configs(context.iter().chain(beside), root)? {
+            if written.iter().all(|have| have.0 != found.0) {
+                written.push(found);
+            }
+        }
     }
     let mut configs = Vec::with_capacity(written.len());
     for (rel, bytes) in written {
@@ -464,7 +473,7 @@ fn split_stage_in(
         stdout_to: captures,
         tools,
     } = planned_steps;
-    let rewritten = rewritten_configs(tool_id, tool, around.context)?;
+    let rewritten = rewritten_configs(tool_id, tool, around.context, &tool_files)?;
     let made_configs: Vec<(String, String)> = rewritten
         .iter()
         .map(|written| {

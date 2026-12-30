@@ -334,12 +334,11 @@ fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-pub(super) fn context_bicep_configs(
-    context: &BTreeMap<String, String>,
+pub(super) fn staged_bicep_configs<'a>(
+    staged: impl Iterator<Item = (&'a String, &'a String)>,
     root: &Path,
 ) -> Result<Vec<(String, Vec<u8>)>, RunnerError> {
-    context
-        .iter()
+    staged
         .filter(|entry| Path::new(entry.0).ends_with(BICEP_CONFIG_REL))
         .map(|(rel, exec)| {
             let bytes =

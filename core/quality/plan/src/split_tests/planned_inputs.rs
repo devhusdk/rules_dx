@@ -223,6 +223,7 @@ fn selene_reads_the_shipped_std_unless_the_user_ships_one() {
 fn bicep_reads_the_bound_config_with_its_cache_and_modules_in_the_scratch_home() {
     const MODULE: &str = "dx-bicep/home/.bicep/br/example/m$/main.json";
     const NEARER: &str = "infra/bicepconfig.json";
+    const BESIDE: &str = "app/bicepconfig.json";
     for (capability, steps) in [("format", 2usize), ("lint", 1usize)] {
         let planned = Shard {
             capability,
@@ -230,7 +231,7 @@ fn bicep_reads_the_bound_config_with_its_cache_and_modules_in_the_scratch_home()
             config: Some(("bicepconfig.json", "{\"bound-marker\":1}")),
             files: &[("infra/a.bicep", "param name string\n")],
             id: "bicep",
-            tool_files: &[(MODULE, "{}")],
+            tool_files: &[(MODULE, "{}"), (BESIDE, "{\"beside-marker\":1}")],
         }
         .planned_with(|root, doc| {
             let path = root.join("nearer.json");
@@ -253,6 +254,11 @@ fn bicep_reads_the_bound_config_with_its_cache_and_modules_in_the_scratch_home()
                     .unwrap();
             assert_eq!(nearer["near-marker"], 1i32);
             assert_eq!(nearer["cacheRootDirectory"], config["cacheRootDirectory"]);
+            let beside: Value =
+                serde_json::from_str(made_file(command, &format!("${{scratch}}/{BESIDE}")))
+                    .unwrap();
+            assert_eq!(beside["beside-marker"], 1i32);
+            assert_eq!(beside["cacheRootDirectory"], config["cacheRootDirectory"]);
         }
         assert_eq!(planned.tool_files(), [MODULE], "{capability}");
     }

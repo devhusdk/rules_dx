@@ -1,840 +1,939 @@
 [
-	{
-		"url": "https://github.com/antirez/kilo",
-		"commit": "323d93b29bd89a2cb446de90c4ed4fea1764176e",
-		"languages": ["cc", "make"],
-		"expect_findings": {
-			"tools": ["checkmake", "clang_syntax", "clang_tidy", "typos"],
-			"reason": "problems in kilo.c and the Makefile"
-		},
-		"allow_warnings": "kilo.c has compiler warnings, and the Makefile of kilo allows them"
-	},
-	{
-		"url": "https://github.com/apple/swift-argument-parser",
-		"commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
-		"languages": ["swift"],
-		"expect_findings": {
-			"tools": [
-				"actionlint",
-				"ast_grep",
-				"biome",
-				"buildifier",
-				"lychee",
-				"markdown_check",
-				"shellcheck",
-				"swiftc",
-				"swiftlint",
-				"typos",
-				"vale",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "problems in the Swift code, the scripts, the workflows and the documents, and lint suppressions without a reason"
-		},
-		"allow_warnings": "ToolInfo.swift has public types that do not say whether they are Sendable, and Package.swift allows the warnings"
-	},
-	{
-		"url": "https://github.com/axios/axios",
-		"commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
-		"languages": ["javascript", "typescript"],
-		"expect_failed_builds": [
-			{
-				"target": "//docs/.vitepress:search_upstream",
-				"reason": "axios never type-checks docs/.vitepress, and search.mts imports tokenizeSearchText.js, which its strict root tsconfig.json refuses without allowJs"
-			},
-			{
-				"target": "//docs/.vitepress/theme:index_upstream",
-				"reason": "axios never type-checks its VitePress theme, which imports .vue files, a stylesheet and VitePress data modules that plain tsc cannot read"
-			},
-			{
-				"target": "//tests/module/cjs/tests/helpers:cjs_added_types_upstream",
-				"reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
-			},
-			{
-				"target": "//tests/module/cjs/tests/helpers:cjs_fetch_types_upstream",
-				"reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
-			},
-			{
-				"target": "//tests/module/cjs/tests/helpers:cjs_is_cancel_typing_upstream",
-				"reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
-			},
-			{
-				"target": "//tests/module/esm/tests/helpers:declaration_consumer_upstream",
-				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
-			},
-			{
-				"target": "//tests/module/esm/tests/helpers:declaration_emit_upstream",
-				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
-			},
-			{
-				"target": "//tests/module/esm/tests/helpers:esm_added_types_upstream",
-				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
-			},
-			{
-				"target": "//tests/module/esm/tests/helpers:esm_fetch_types_upstream",
-				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
-			}
-		],
-		"expect_findings": {
-			"tools": [
-				"actionlint",
-				"ast_grep",
-				"biome",
-				"eslint",
-				"lychee",
-				"markdown_check",
-				"stylelint",
-				"tsc",
-				"typos",
-				"vale",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "axios lints with ESLint and Prettier only and type-checks its declaration files, not docs or tests"
-		},
-		"user_steps": [
-			{
-				"path": "tests/module/cjs/tests/helpers/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import typescript axios",
-				"reason": "the CI of axios installs the packed axios into tests/module/cjs, and its package.json does not declare it"
-			},
-			{
-				"path": "tests/module/esm/tests/helpers/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import typescript axios",
-				"reason": "the CI of axios installs the packed axios into tests/module/esm, and its package.json does not declare it"
-			},
-			{
-				"path": "tests/module/esm/tests/helpers/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import typescript tests/module/esm/tests/helpers/declarations/index",
-				"reason": "a test compiles declaration-emit.ts to declarations/index.d.ts, so the file is not in the repository"
-			},
-			{
-				"path": "tests/smoke/esm/tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript axios",
-				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
-			},
-			{
-				"path": "tests/smoke/esm/tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript axios/unsafe/core/settle.js",
-				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
-			}
-		]
-	},
-	{
-		"url": "https://github.com/elixir-plug/plug",
-		"commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
-		"languages": ["elixir"],
-		"expect_findings": {
-			"tools": [
-				"credo",
-				"dialyzer",
-				"elvis",
-				"markdown_check",
-				"typos",
-				"vale",
-				"zizmor"
-			],
-			"reason": "problems in the Elixir and Erlang code, the workflow and the documents, and a call that Dialyzer cannot resolve"
-		}
-	},
-	{
-		"url": "https://github.com/felangel/equatable",
-		"commit": "832990678125b10103b26500ce8ce7188d775925",
-		"languages": ["dart"],
-		"expect_findings": {
-			"tools": ["dart", "lychee", "markdown_check", "yamllint", "zizmor"],
-			"reason": "problems in the workflow, the issue and pull request templates, the documents and the tests"
-		}
-	},
-	{
-		"url": "https://github.com/google/gson",
-		"commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
-		"languages": ["java"],
-		"allow_warnings": "the Maven build of gson lets the warnings of javac and Error Prone pass",
-		"expect_failed_tests": [
-			{
-				"target": "//gson/src/test/java/com/google/gson/functional:enum_with_obfuscated_test",
-				"case": "testEnumClassWithObfuscated",
-				"reason": "the test loads a class that ProGuard obfuscates in the Maven build"
-			},
-			{
-				"target": "//gson/src/test/java/com/google/gson/functional:gson_version_diagnostics_test",
-				"case": "testAssertionErrorInDeserializationPrintsVersion",
-				"reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
-			},
-			{
-				"target": "//gson/src/test/java/com/google/gson/functional:gson_version_diagnostics_test",
-				"case": "testAssertionErrorInSerializationPrintsVersion",
-				"reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
-			},
-			{
-				"target": "//gson/src/test/java/com/google/gson/internal:gson_build_config_test",
-				"case": "testEnsureGsonBuildConfigGetsUpdatedToMavenVersion",
-				"reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
-			},
-			{
-				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:exported_packages_test",
-				"case": "testInaccessiblePackage",
-				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
-			},
-			{
-				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:exported_packages_test",
-				"case": "testReflectionInternalField",
-				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
-			},
-			{
-				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:module_test",
-				"case": "testGsonModule",
-				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
-			},
-			{
-				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:module_test",
-				"case": "testOwnModule",
-				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
-			},
-			{
-				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:reflection_inaccessible_test",
-				"case": "testDeserialization",
-				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
-			},
-			{
-				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:reflection_inaccessible_test",
-				"case": "testSerialization",
-				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
-			}
-		],
-		"expect_findings": {
-			"tools": [
-				"actionlint",
-				"ast_grep",
-				"buf",
-				"javac",
-				"lychee",
-				"markdown_check",
-				"pmd",
-				"spotbugs",
-				"typos",
-				"vale",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "problems in the Java code, the .proto files, the workflows and the documents"
-		}
-	},
-	{
-		"url": "https://github.com/GoogleCloudPlatform/microservices-demo",
-		"commit": "ec1477ca5256d2c49224ed1ff8636a38abf51c7a",
-		"languages": [
-			"csharp",
-			"dockerfile",
-			"go",
-			"helm",
-			"java",
-			"javascript",
-			"kubernetes",
-			"python",
-			"terraform"
-		],
-		"user_steps": [
-			{
-				"path": "src/currencyservice/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript grpc",
-				"reason": "client.js requires grpc, which its package.json does not declare"
-			},
-			{
-				"path": "src/currencyservice/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
-				"reason": "server.js requires it, and its package.json gets it only through other packages"
-			},
-			{
-				"path": "src/paymentservice/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
-				"reason": "index.js requires it, and its package.json gets it only through other packages"
-			}
-		]
-	},
-	{
-		"url": "https://github.com/Hejsil/zig-clap",
-		"commit": "dd42665b94763d5b50c0e59fd7818a31ee365b7c",
-		"languages": ["zig"],
-		"expect_findings": {
-			"tools": ["markdown_check", "typos", "zig_ast_check", "zizmor"],
-			"reason": "problems in the workflows, README.md and a comment in clap/streaming.zig, and casts without a SAFETY comment, catch unreachable and std.debug.print in the Zig files"
-		}
-	},
-	{
-		"url": "https://github.com/huggingface/tokenizers",
-		"commit": "4237463b697d294d7dccabf58f8c52ef3e0896a5",
-		"languages": ["javascript", "python", "rust", "typescript"],
-		"user_steps": [
-			{
-				"path": "bindings/wasm/js/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript bindings/wasm/js/tokenizers_wasm",
-				"reason": "wasm-pack writes tokenizers_wasm when it builds the bindings, so the file is not in the repository"
-			}
-		]
-	},
-	{
-		"url": "https://github.com/jaspervdj/patat",
-		"commit": "867b2ac535d4402acb3b5fb48f9b061fb76b4c5c",
-		"languages": ["haskell"],
-		"expect_findings": {
-			"tools": ["ghc", "hlint", "lychee", "typos", "vale"],
-			"reason": "GHC warnings and HLint hints in the project's own modules, and broken links and wording in its Markdown"
-		},
-		"allow_warnings": "patat.cabal asks for -Wall and allows the warnings, and the warning set of rules_dx also asks for import lists and deriving strategies"
-	},
-	{
-		"url": "https://github.com/JuliaLang/Example.jl",
-		"commit": "82d1224c32990c0105898fa44009864f5648e98d",
-		"languages": ["julia"],
-		"expect_findings": {
-			"tools": ["julialint", "markdown_check", "yamllint", "zizmor"],
-			"reason": "problems in the workflows, the issue templates and the tests"
-		}
-	},
-	{
-		"url": "https://github.com/kikito/middleclass",
-		"commit": "359f0e2742f51ca77801b513ec91eb9029de8de4",
-		"languages": ["lua"],
-		"expect_findings": {
-			"tools": ["luals", "markdown_check", "selene", "typos"],
-			"reason": "problems in the Lua code, the specs and the documents"
-		},
-		"user_steps": [
-			{
-				"path": "spec/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import lua busted",
-				"reason": "the tests use busted, which no rockspec of middleclass declares"
-			}
-		],
-		"expect_failed_tests": [
-			{
-				"target": "//spec:class_spec",
-				"case": "spec/class_spec",
-				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
-			},
-			{
-				"target": "//spec:classes_spec",
-				"case": "spec/classes_spec",
-				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
-			},
-			{
-				"target": "//spec:default_methods_spec",
-				"case": "spec/default_methods_spec",
-				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
-			},
-			{
-				"target": "//spec:instances_spec",
-				"case": "spec/instances_spec",
-				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
-			},
-			{
-				"target": "//spec:metamethods_spec",
-				"case": "spec/metamethods_spec",
-				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
-			},
-			{
-				"target": "//spec:mixins_spec",
-				"case": "spec/mixins_spec",
-				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
-			}
-		]
-	},
-	{
-		"url": "https://github.com/mirage/alcotest",
-		"commit": "304577a7fb3df5fc17b2d44d695fd9d874ca3203",
-		"languages": ["ocaml"],
-		"allow_warnings": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning",
-		"expect_findings": {
-			"tools": [
-				"actionlint",
-				"ast_grep",
-				"biome",
-				"clang_syntax",
-				"clang_tidy",
-				"markdown_check",
-				"ocaml",
-				"shellcheck",
-				"vale",
-				"zanuda",
-				"zizmor"
-			],
-			"reason": "problems in the OCaml code, the C stubs, the JavaScript stubs, the workflow, a shell script and the documents"
-		}
-	},
-	{
-		"url": "https://github.com/mojolicious/mojo",
-		"commit": "ab41dfb71c97b9157b86060c85cd7f04d109125e",
-		"languages": ["perl"],
-		"user_steps": [
-			{
-				"path": "BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import perl EV",
-				"reason": "lib/Mojo/Reactor/EV.pm uses the optional module EV, which Makefile.PL does not declare"
-			},
-			{
-				"path": "BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import perl Role::Tiny",
-				"reason": "t/mojo/roles.t is skipped without the optional module Role::Tiny, which Makefile.PL does not declare"
-			},
-			{
-				"path": "BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import perl Test::Future::AsyncAwait::Awaitable",
-				"reason": "t/mojo/promise_async_await.t is skipped without the optional module Test::Future::AsyncAwait::Awaitable, which Makefile.PL does not declare"
-			}
-		],
-		"expect_findings": {
-			"tools": [
-				"actionlint",
-				"biome",
-				"eslint",
-				"markdown_check",
-				"perlcritic",
-				"perltidy",
-				"stylelint",
-				"typos",
-				"vale",
-				"yamlfmt",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "two templates in t/mojolicious are not valid JSON and YAML, three test helpers are broken on purpose, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
-		}
-	},
-	{
-		"url": "https://github.com/ninenines/cowboy",
-		"commit": "58363252df392d3b24fd680c01fd2994828a599f",
-		"languages": ["erlang"],
-		"expect_findings": {
-			"tools": [
-				"asciidoctor",
-				"checkmake",
-				"dialyzer",
-				"elvis",
-				"erlc",
-				"lychee",
-				"prettier",
-				"typos",
-				"zizmor"
-			],
-			"reason": "problems in the Erlang code, the Makefiles, the workflow, the documents and an HTML example, and eunit tests that Cowboy compiles without eunit"
-		},
-		"allow_warnings": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning",
-		"user_steps": [
-			{
-				"path": "BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import erlang horse",
-				"reason": "the benchmarks under ifdef use horse, which the Makefile does not declare as a dependency"
-			}
-		]
-	},
-	{
-		"url": "https://github.com/pallets/flask",
-		"commit": "49943b5a94413a530761350f04e896f76e8d620e",
-		"languages": ["python"],
-		"expect_failed_tests": [
-			{
-				"target": "//tests:test_cli",
-				"case": "test_prepare_import[value9-path9-cliapp.message.txt]",
-				"reason": "the test compares a path in the runfiles folder, a link, with the resolved path"
-			}
-		],
-		"user_steps": [
-			{
-				"path": "tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import python config_module_app",
-				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
-			},
-			{
-				"path": "tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import python config_package_app",
-				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
-			},
-			{
-				"path": "tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import python installed_package",
-				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
-			},
-			{
-				"path": "tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import python namespace",
-				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
-			},
-			{
-				"path": "tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import python site_app",
-				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
-			},
-			{
-				"path": "tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import python site_package",
-				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
-			}
-		],
-		"expect_findings": {
-			"tools": [
-				"actionlint",
-				"ast_grep",
-				"djlint",
-				"docstrfmt",
-				"markdown_check",
-				"ruff",
-				"sqlfluff",
-				"stylelint",
-				"ty",
-				"typos",
-				"vale",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "problems in the Python code and its tests, the templates, styles and SQL of the examples, the workflows and the documents"
-		}
-	},
-	{
-		"url": "https://github.com/satnaing/astro-paper",
-		"commit": "217c4e3362aa481951a6e1cc8ebde4a468f1074c",
-		"languages": ["astro", "mdx", "typescript"],
-		"expect_findings": {
-			"tools": [
-				"ast_grep",
-				"biome",
-				"eslint",
-				"hadolint",
-				"lychee",
-				"markdown_check",
-				"stylelint",
-				"trivy_config",
-				"vale",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "problems in the source, the Dockerfile, the workflow and the documents"
-		}
-	},
-	{
-		"url": "https://github.com/scopt/scopt",
-		"commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
-		"languages": ["scala"],
-		"allow_warnings": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them",
-		"expect_failed_tests": [
-			{
-				"target": "//:my_project_test",
-				"case": "scopttest.ImmutableParserSpecJVM",
-				"reason": "reads test.txt relative to the sbt working directory"
-			}
-		]
-	},
-	{
-		"url": "https://github.com/sharkdp/fd",
-		"commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
-		"languages": ["rust"],
-		"expect_findings": {
-			"tools": [
-				"actionlint",
-				"checkmake",
-				"clippy",
-				"markdown_check",
-				"rustc",
-				"shellcheck",
-				"typos",
-				"vale",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "problems in the Rust code, the workflow, the issue template, the shell scripts, the Makefile and the documents"
-		}
-	},
-	{
-		"url": "https://github.com/sinatra/sinatra",
-		"commit": "2e3f79139154b8bfdaad7ad516f35dcb0e70446a",
-		"languages": ["ruby"],
-		"expect_failed_tests": [
-			{
-				"target": "//sinatra-contrib/spec:quiet_logger_spec",
-				"case": "sinatra-contrib/spec/quiet_logger_spec.sh",
-				"reason": "the spec registers QuietLogger twice in one process, which redefines a constant, and ruby_test fails on warnings"
-			},
-			{
-				"target": "//test:integration_start_test",
-				"case": "test/integration_start_test.sh",
-				"reason": "the test hides rackup with BUNDLE_GEMFILE, and a ruby_test takes its gems from deps, not from Bundler"
-			},
-			{
-				"target": "//test:markdown_test",
-				"case": "test/markdown_test.sh",
-				"reason": "the host has no pandoc, and the locked commonmarker renders headings without the anchors the test expects"
-			},
-			{
-				"target": "//test:rabl_test",
-				"case": "test/rabl_test.sh",
-				"reason": "the test builds OpenStruct objects, which warns, and ruby_test fails on warnings"
-			},
-			{
-				"target": "//test:static_test",
-				"case": "test/static_test.sh",
-				"reason": "the test reads test/helpers_test.rb, and test_data does not hold other tests"
-			}
-		],
-		"expect_findings": {
-			"tools": [
-				"actionlint",
-				"markdown_check",
-				"rubocop",
-				"typos",
-				"vale",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "problems in the Ruby code, the workflows, the YAML files and the documents"
-		}
-	},
-	{
-		"url": "https://github.com/slimphp/Slim",
-		"commit": "ac00f5b242be32668e39e11c72cf301b97bec331",
-		"languages": ["php"],
-		"expect_failed_tests": [
-			{
-				"target": "//:dispatcher_test",
-				"case": "testRouteCacheFileCanBeDispatched",
-				"reason": "the test writes a cache file next to its own source, and Bazel keeps sources read-only"
-			},
-			{
-				"target": "//:route_collector_test",
-				"case": "testCacheFileExistsAndIsNotReadable",
-				"reason": "the test writes a cache file next to its own source, and Bazel keeps sources read-only"
-			}
-		],
-		"expect_findings": {
-			"tools": [
-				"ast_grep",
-				"markdown_check",
-				"phpcs",
-				"phpstan",
-				"typos",
-				"vale",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "problems in the PHP code and its tests, the workflow, the YAML files and the documents"
-		}
-	},
-	{
-		"url": "https://github.com/spf13/cobra",
-		"commit": "7e347144575b042e329f09a3d14110197f6d293a",
-		"languages": ["go"],
-		"expect_failed_tests": [
-			{
-				"target": "//:cobra_test",
-				"case": "TestDeadcodeElimination",
-				"reason": "the test runs go build on a program that it writes next to its own source, which needs the go command and downloaded modules"
-			}
-		],
-		"expect_findings": {
-			"tools": [
-				"actionlint",
-				"checkmake",
-				"errcheck",
-				"govet",
-				"markdown_check",
-				"staticcheck",
-				"typos",
-				"vale",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "problems in the Go code, the workflows, the YAML files, the Makefile and the documents"
-		}
-	},
-	{
-		"url": "https://github.com/square/okio",
-		"commit": "7cea8c87d5cbc27d682b7aff1066647935cd381c",
-		"languages": ["java", "kotlin"],
-		"accept_licenses": ["android-sdk-license"],
-		"expect_findings": {
-			"tools": [
-				"ast_grep",
-				"clang_tidy",
-				"detekt",
-				"javac",
-				"kotlinc",
-				"markdown_check",
-				"pmd",
-				"shellcheck",
-				"spotbugs",
-				"typos",
-				"yamllint",
-				"zizmor"
-			],
-			"reason": "problems in the Kotlin, Java and C sources, the documents, the workflow and gradlew"
-		},
-		"allow_warnings": "okio's own Gradle build compiles these Kotlin sources with warnings, among them deprecated members it keeps for compatibility"
-	},
-	{
-		"url": "https://github.com/sveltejs/realworld",
-		"commit": "df796708040f5200ec572b28ab7f88ecee5794dd",
-		"languages": ["javascript", "svelte"]
-	},
-	{
-		"url": "https://github.com/vuejs/create-vue",
-		"commit": "857c0d15b0ad76a662cd5105e87742494f106735",
-		"languages": ["typescript", "vue"],
-		"expect_failed_tests": [
-			{
-				"target": "//template/config/vitest/src/components/__tests__:HelloWorld_test",
-				"case": "src/components/__tests__/HelloWorld.test.js",
-				"reason": "create-vue copies this test beside HelloWorld.vue of its default template, and here it has no component to import"
-			}
-		],
-		"expect_failed_builds": [
-			{
-				"target": "//template/code/typescript-router/src/router:index_upstream",
-				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so this template cannot type-check where it is"
-			},
-			{
-				"target": "//template/config/cypress-ct/cypress/support:component_upstream",
-				"reason": "create-vue copies this file beside the commands and stylesheet of its other templates, so this template cannot type-check where it is"
-			}
-		],
-		"expect_findings": {
-			"tools": [
-				"ast_grep",
-				"biome",
-				"eslint",
-				"lychee",
-				"markdown_check",
-				"schema_check",
-				"stylelint",
-				"tsc",
-				"typos",
-				"vale",
-				"zizmor"
-			],
-			"reason": "an eslint-disable comment and problems in the templates, documents and workflows, where templates name files and packages that only a generated project has"
-		},
-		"user_moves": [
-			{
-				"from": "__test__/getCommand.spec.ts",
-				"to": "__test__/getCommand.test.ts",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			},
-			{
-				"from": "__test__/locale.spec.ts",
-				"to": "__test__/locale.test.ts",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			},
-			{
-				"from": "__test__/releaseVersion.spec.ts",
-				"to": "__test__/releaseVersion.test.ts",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			},
-			{
-				"from": "__test__/resolveFeatures.spec.ts",
-				"to": "__test__/resolveFeatures.test.ts",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			},
-			{
-				"from": "__test__/runWithoutWarnings.spec.ts",
-				"to": "__test__/runWithoutWarnings.test.ts",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			},
-			{
-				"from": "__test__/sortDependencies.spec.ts",
-				"to": "__test__/sortDependencies.test.ts",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			},
-			{
-				"from": "template/bare/vitest/src/__tests__/App.spec.js",
-				"to": "template/bare/vitest/src/__tests__/App.test.js",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			},
-			{
-				"from": "template/config/playwright/e2e/vue.spec.ts",
-				"to": "template/config/playwright/e2e/vue.test.ts",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			},
-			{
-				"from": "template/config/playwright/e2e/vue.spec.js",
-				"to": "template/config/playwright/e2e/vue.test.js",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			},
-			{
-				"from": "template/config/vitest/src/components/__tests__/HelloWorld.spec.js",
-				"to": "template/config/vitest/src/components/__tests__/HelloWorld.test.js",
-				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
-			}
-		],
-		"user_steps": [
-			{
-				"path": "template/code/router/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import vue vue-router",
-				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			},
-			{
-				"path": "template/code/router/src/router/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript vue-router",
-				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			},
-			{
-				"path": "template/code/typescript-router/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import vue vue-router",
-				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			},
-			{
-				"path": "template/code/typescript-router/src/router/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import typescript vue-router",
-				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			},
-			{
-				"path": "template/config/cypress-ct/cypress/support/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import typescript @/assets/main.css",
-				"reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
-			},
-			{
-				"path": "template/config/cypress-ct/cypress/support/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import typescript template/config/cypress-ct/cypress/support/commands",
-				"reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
-			},
-			{
-				"path": "template/entry/default/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript vue",
-				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			},
-			{
-				"path": "template/entry/pinia/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript pinia",
-				"reason": "create-vue merges pinia into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			},
-			{
-				"path": "template/entry/pinia/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript vue",
-				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			},
-			{
-				"path": "template/entry/router-and-pinia/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript pinia",
-				"reason": "create-vue merges pinia into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			},
-			{
-				"path": "template/entry/router-and-pinia/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript template/entry/router-and-pinia/src/router",
-				"reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
-			},
-			{
-				"path": "template/entry/router-and-pinia/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript vue",
-				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			},
-			{
-				"path": "template/entry/router/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript template/entry/router/src/router",
-				"reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
-			},
-			{
-				"path": "template/entry/router/src/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import javascript vue",
-				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
-			}
-		]
-	}
+  {
+    "url": "https://github.com/antirez/kilo",
+    "commit": "323d93b29bd89a2cb446de90c4ed4fea1764176e",
+    "languages": [
+      "cc",
+      "make"
+    ],
+    "expect_findings": {
+      "tools": [
+        "checkmake",
+        "clang_syntax",
+        "clang_tidy",
+        "typos"
+      ],
+      "reason": "problems in kilo.c and the Makefile"
+    },
+    "allow_warnings": "kilo.c has compiler warnings, and the Makefile of kilo allows them"
+  },
+  {
+    "url": "https://github.com/apple/swift-argument-parser",
+    "commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
+    "languages": [
+      "swift"
+    ],
+    "expect_findings": {
+      "tools": [
+        "actionlint",
+        "ast_grep",
+        "biome",
+        "buildifier",
+        "lychee",
+        "markdown_check",
+        "shellcheck",
+        "swiftc",
+        "swiftlint",
+        "typos",
+        "vale",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the Swift code, the scripts, the workflows and the documents, and lint suppressions without a reason"
+    },
+    "allow_warnings": "ToolInfo.swift has public types that do not say whether they are Sendable, and Package.swift allows the warnings"
+  },
+  {
+    "url": "https://github.com/axios/axios",
+    "commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
+    "languages": [
+      "javascript",
+      "typescript"
+    ],
+    "expect_failed_builds": [
+      {
+        "target": "//docs/.vitepress:search_upstream",
+        "reason": "axios never type-checks docs/.vitepress, and search.mts imports tokenizeSearchText.js, which its strict root tsconfig.json refuses without allowJs"
+      },
+      {
+        "target": "//docs/.vitepress/theme:index_upstream",
+        "reason": "axios never type-checks its VitePress theme, which imports .vue files, a stylesheet and VitePress data modules that plain tsc cannot read"
+      },
+      {
+        "target": "//tests/module/cjs/tests/helpers:cjs_added_types_upstream",
+        "reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+      },
+      {
+        "target": "//tests/module/cjs/tests/helpers:cjs_fetch_types_upstream",
+        "reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+      },
+      {
+        "target": "//tests/module/cjs/tests/helpers:cjs_is_cancel_typing_upstream",
+        "reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+      },
+      {
+        "target": "//tests/module/esm/tests/helpers:declaration_consumer_upstream",
+        "reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+      },
+      {
+        "target": "//tests/module/esm/tests/helpers:declaration_emit_upstream",
+        "reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+      },
+      {
+        "target": "//tests/module/esm/tests/helpers:esm_added_types_upstream",
+        "reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+      },
+      {
+        "target": "//tests/module/esm/tests/helpers:esm_fetch_types_upstream",
+        "reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+      }
+    ],
+    "expect_findings": {
+      "tools": [
+        "actionlint",
+        "ast_grep",
+        "biome",
+        "eslint",
+        "lychee",
+        "markdown_check",
+        "stylelint",
+        "tsc",
+        "typos",
+        "vale",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "axios lints with ESLint and Prettier only and type-checks its declaration files, not docs or tests"
+    },
+    "user_steps": [
+      {
+        "path": "tests/module/cjs/tests/helpers/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import typescript axios",
+        "reason": "the CI of axios installs the packed axios into tests/module/cjs, and its package.json does not declare it"
+      },
+      {
+        "path": "tests/module/esm/tests/helpers/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import typescript axios",
+        "reason": "the CI of axios installs the packed axios into tests/module/esm, and its package.json does not declare it"
+      },
+      {
+        "path": "tests/module/esm/tests/helpers/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import typescript tests/module/esm/tests/helpers/declarations/index",
+        "reason": "a test compiles declaration-emit.ts to declarations/index.d.ts, so the file is not in the repository"
+      },
+      {
+        "path": "tests/smoke/esm/tests/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript axios",
+        "reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+      },
+      {
+        "path": "tests/smoke/esm/tests/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript axios/unsafe/core/settle.js",
+        "reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+      }
+    ]
+  },
+  {
+    "url": "https://github.com/elixir-plug/plug",
+    "commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
+    "languages": [
+      "elixir"
+    ],
+    "expect_findings": {
+      "tools": [
+        "credo",
+        "dialyzer",
+        "elvis",
+        "markdown_check",
+        "typos",
+        "vale",
+        "zizmor"
+      ],
+      "reason": "problems in the Elixir and Erlang code, the workflow and the documents, and a call that Dialyzer cannot resolve"
+    }
+  },
+  {
+    "url": "https://github.com/felangel/equatable",
+    "commit": "832990678125b10103b26500ce8ce7188d775925",
+    "languages": [
+      "dart"
+    ],
+    "expect_findings": {
+      "tools": [
+        "dart",
+        "lychee",
+        "markdown_check",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the workflow, the issue and pull request templates, the documents and the tests"
+    }
+  },
+  {
+    "url": "https://github.com/google/gson",
+    "commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+    "languages": [
+      "java"
+    ],
+    "allow_warnings": "the Maven build of gson lets the warnings of javac and Error Prone pass",
+    "expect_failed_tests": [
+      {
+        "target": "//gson/src/test/java/com/google/gson/functional:enum_with_obfuscated_test",
+        "case": "testEnumClassWithObfuscated",
+        "reason": "the test loads a class that ProGuard obfuscates in the Maven build"
+      },
+      {
+        "target": "//gson/src/test/java/com/google/gson/functional:gson_version_diagnostics_test",
+        "case": "testAssertionErrorInDeserializationPrintsVersion",
+        "reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
+      },
+      {
+        "target": "//gson/src/test/java/com/google/gson/functional:gson_version_diagnostics_test",
+        "case": "testAssertionErrorInSerializationPrintsVersion",
+        "reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
+      },
+      {
+        "target": "//gson/src/test/java/com/google/gson/internal:gson_build_config_test",
+        "case": "testEnsureGsonBuildConfigGetsUpdatedToMavenVersion",
+        "reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
+      },
+      {
+        "target": "//test-jpms/src/test/java/com/google/gson/jpms_test:exported_packages_test",
+        "case": "testInaccessiblePackage",
+        "reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+      },
+      {
+        "target": "//test-jpms/src/test/java/com/google/gson/jpms_test:exported_packages_test",
+        "case": "testReflectionInternalField",
+        "reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+      },
+      {
+        "target": "//test-jpms/src/test/java/com/google/gson/jpms_test:module_test",
+        "case": "testGsonModule",
+        "reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+      },
+      {
+        "target": "//test-jpms/src/test/java/com/google/gson/jpms_test:module_test",
+        "case": "testOwnModule",
+        "reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+      },
+      {
+        "target": "//test-jpms/src/test/java/com/google/gson/jpms_test:reflection_inaccessible_test",
+        "case": "testDeserialization",
+        "reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+      },
+      {
+        "target": "//test-jpms/src/test/java/com/google/gson/jpms_test:reflection_inaccessible_test",
+        "case": "testSerialization",
+        "reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+      }
+    ],
+    "expect_findings": {
+      "tools": [
+        "actionlint",
+        "ast_grep",
+        "buf",
+        "javac",
+        "lychee",
+        "markdown_check",
+        "pmd",
+        "spotbugs",
+        "typos",
+        "vale",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the Java code, the .proto files, the workflows and the documents"
+    }
+  },
+  {
+    "url": "https://github.com/GoogleCloudPlatform/microservices-demo",
+    "commit": "ec1477ca5256d2c49224ed1ff8636a38abf51c7a",
+    "languages": [
+      "csharp",
+      "dockerfile",
+      "go",
+      "helm",
+      "java",
+      "javascript",
+      "kubernetes",
+      "python",
+      "terraform"
+    ],
+    "user_steps": [
+      {
+        "path": "src/currencyservice/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript grpc",
+        "reason": "client.js requires grpc, which its package.json does not declare"
+      },
+      {
+        "path": "src/currencyservice/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
+        "reason": "server.js requires it, and its package.json gets it only through other packages"
+      },
+      {
+        "path": "src/paymentservice/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
+        "reason": "index.js requires it, and its package.json gets it only through other packages"
+      }
+    ]
+  },
+  {
+    "url": "https://github.com/Hejsil/zig-clap",
+    "commit": "dd42665b94763d5b50c0e59fd7818a31ee365b7c",
+    "languages": [
+      "zig"
+    ],
+    "expect_findings": {
+      "tools": [
+        "markdown_check",
+        "typos",
+        "zig_ast_check",
+        "zizmor"
+      ],
+      "reason": "problems in the workflows, README.md and a comment in clap/streaming.zig, and casts without a SAFETY comment, catch unreachable and std.debug.print in the Zig files"
+    }
+  },
+  {
+    "url": "https://github.com/huggingface/tokenizers",
+    "commit": "4237463b697d294d7dccabf58f8c52ef3e0896a5",
+    "languages": [
+      "javascript",
+      "python",
+      "rust",
+      "typescript"
+    ],
+    "user_steps": [
+      {
+        "path": "bindings/wasm/js/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript bindings/wasm/js/tokenizers_wasm",
+        "reason": "wasm-pack writes tokenizers_wasm when it builds the bindings, so the file is not in the repository"
+      }
+    ]
+  },
+  {
+    "url": "https://github.com/jaspervdj/patat",
+    "commit": "867b2ac535d4402acb3b5fb48f9b061fb76b4c5c",
+    "languages": [
+      "haskell"
+    ],
+    "expect_findings": {
+      "tools": [
+        "ghc",
+        "hlint",
+        "lychee",
+        "typos",
+        "vale"
+      ],
+      "reason": "GHC warnings and HLint hints in the project's own modules, and broken links and wording in its Markdown"
+    },
+    "allow_warnings": "patat.cabal asks for -Wall and allows the warnings, and the warning set of rules_dx also asks for import lists and deriving strategies"
+  },
+  {
+    "url": "https://github.com/JuliaLang/Example.jl",
+    "commit": "82d1224c32990c0105898fa44009864f5648e98d",
+    "languages": [
+      "julia"
+    ],
+    "expect_findings": {
+      "tools": [
+        "julialint",
+        "markdown_check",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the workflows, the issue templates and the tests"
+    }
+  },
+  {
+    "url": "https://github.com/kikito/middleclass",
+    "commit": "359f0e2742f51ca77801b513ec91eb9029de8de4",
+    "languages": [
+      "lua"
+    ],
+    "expect_findings": {
+      "tools": [
+        "luals",
+        "markdown_check",
+        "selene",
+        "typos"
+      ],
+      "reason": "problems in the Lua code, the specs and the documents"
+    },
+    "user_steps": [
+      {
+        "path": "spec/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import lua busted",
+        "reason": "the tests use busted, which no rockspec of middleclass declares"
+      }
+    ],
+    "expect_failed_tests": [
+      {
+        "target": "//spec:class_spec",
+        "case": "spec/class_spec",
+        "reason": "the spec tests need busted, which no rockspec of middleclass declares"
+      },
+      {
+        "target": "//spec:classes_spec",
+        "case": "spec/classes_spec",
+        "reason": "the spec tests need busted, which no rockspec of middleclass declares"
+      },
+      {
+        "target": "//spec:default_methods_spec",
+        "case": "spec/default_methods_spec",
+        "reason": "the spec tests need busted, which no rockspec of middleclass declares"
+      },
+      {
+        "target": "//spec:instances_spec",
+        "case": "spec/instances_spec",
+        "reason": "the spec tests need busted, which no rockspec of middleclass declares"
+      },
+      {
+        "target": "//spec:metamethods_spec",
+        "case": "spec/metamethods_spec",
+        "reason": "the spec tests need busted, which no rockspec of middleclass declares"
+      },
+      {
+        "target": "//spec:mixins_spec",
+        "case": "spec/mixins_spec",
+        "reason": "the spec tests need busted, which no rockspec of middleclass declares"
+      }
+    ]
+  },
+  {
+    "url": "https://github.com/mirage/alcotest",
+    "commit": "304577a7fb3df5fc17b2d44d695fd9d874ca3203",
+    "languages": [
+      "ocaml"
+    ],
+    "allow_warnings": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning",
+    "expect_findings": {
+      "tools": [
+        "actionlint",
+        "ast_grep",
+        "biome",
+        "clang_syntax",
+        "clang_tidy",
+        "markdown_check",
+        "ocaml",
+        "shellcheck",
+        "vale",
+        "zanuda",
+        "zizmor"
+      ],
+      "reason": "problems in the OCaml code, the C stubs, the JavaScript stubs, the workflow, a shell script and the documents"
+    }
+  },
+  {
+    "url": "https://github.com/mojolicious/mojo",
+    "commit": "ab41dfb71c97b9157b86060c85cd7f04d109125e",
+    "languages": [
+      "perl"
+    ],
+    "user_steps": [
+      {
+        "path": "BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import perl EV",
+        "reason": "lib/Mojo/Reactor/EV.pm uses the optional module EV, which Makefile.PL does not declare"
+      },
+      {
+        "path": "BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import perl Role::Tiny",
+        "reason": "t/mojo/roles.t is skipped without the optional module Role::Tiny, which Makefile.PL does not declare"
+      },
+      {
+        "path": "BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import perl Test::Future::AsyncAwait::Awaitable",
+        "reason": "t/mojo/promise_async_await.t is skipped without the optional module Test::Future::AsyncAwait::Awaitable, which Makefile.PL does not declare"
+      }
+    ],
+    "expect_findings": {
+      "tools": [
+        "actionlint",
+        "biome",
+        "eslint",
+        "markdown_check",
+        "perlcritic",
+        "perltidy",
+        "stylelint",
+        "typos",
+        "vale",
+        "yamlfmt",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "two templates in t/mojolicious are not valid JSON and YAML, three test helpers are broken on purpose, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
+    }
+  },
+  {
+    "url": "https://github.com/ninenines/cowboy",
+    "commit": "58363252df392d3b24fd680c01fd2994828a599f",
+    "languages": [
+      "erlang"
+    ],
+    "expect_findings": {
+      "tools": [
+        "asciidoctor",
+        "checkmake",
+        "dialyzer",
+        "elvis",
+        "erlc",
+        "lychee",
+        "prettier",
+        "typos",
+        "zizmor"
+      ],
+      "reason": "problems in the Erlang code, the Makefiles, the workflow, the documents and an HTML example, and eunit tests that Cowboy compiles without eunit"
+    },
+    "allow_warnings": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning",
+    "user_steps": [
+      {
+        "path": "BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import erlang horse",
+        "reason": "the benchmarks under ifdef use horse, which the Makefile does not declare as a dependency"
+      }
+    ]
+  },
+  {
+    "url": "https://github.com/pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "languages": [
+      "python"
+    ],
+    "expect_failed_tests": [
+      {
+        "target": "//tests:test_cli",
+        "case": "test_prepare_import[value9-path9-cliapp.message.txt]",
+        "reason": "the test compares a path in the runfiles folder, a link, with the resolved path"
+      }
+    ],
+    "user_steps": [
+      {
+        "path": "tests/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import python config_module_app",
+        "reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+      },
+      {
+        "path": "tests/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import python config_package_app",
+        "reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+      },
+      {
+        "path": "tests/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import python installed_package",
+        "reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+      },
+      {
+        "path": "tests/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import python namespace",
+        "reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+      },
+      {
+        "path": "tests/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import python site_app",
+        "reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+      },
+      {
+        "path": "tests/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import python site_package",
+        "reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+      }
+    ],
+    "expect_findings": {
+      "tools": [
+        "actionlint",
+        "ast_grep",
+        "djlint",
+        "docstrfmt",
+        "markdown_check",
+        "ruff",
+        "sqlfluff",
+        "stylelint",
+        "ty",
+        "typos",
+        "vale",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the Python code and its tests, the templates, styles and SQL of the examples, the workflows and the documents"
+    }
+  },
+  {
+    "url": "https://github.com/satnaing/astro-paper",
+    "commit": "217c4e3362aa481951a6e1cc8ebde4a468f1074c",
+    "languages": [
+      "astro",
+      "mdx",
+      "typescript"
+    ],
+    "expect_findings": {
+      "tools": [
+        "ast_grep",
+        "biome",
+        "eslint",
+        "hadolint",
+        "lychee",
+        "markdown_check",
+        "stylelint",
+        "trivy_config",
+        "vale",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the source, the Dockerfile, the workflow and the documents"
+    }
+  },
+  {
+    "url": "https://github.com/scopt/scopt",
+    "commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
+    "languages": [
+      "scala"
+    ],
+    "allow_warnings": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them",
+    "expect_failed_tests": [
+      {
+        "target": "//:my_project_test",
+        "case": "scopttest.ImmutableParserSpecJVM",
+        "reason": "reads test.txt relative to the sbt working directory"
+      }
+    ]
+  },
+  {
+    "url": "https://github.com/sharkdp/fd",
+    "commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
+    "languages": [
+      "rust"
+    ],
+    "expect_findings": {
+      "tools": [
+        "actionlint",
+        "checkmake",
+        "clippy",
+        "markdown_check",
+        "rustc",
+        "shellcheck",
+        "typos",
+        "vale",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the Rust code, the workflow, the issue template, the shell scripts, the Makefile and the documents"
+    }
+  },
+  {
+    "url": "https://github.com/sinatra/sinatra",
+    "commit": "2e3f79139154b8bfdaad7ad516f35dcb0e70446a",
+    "languages": [
+      "ruby"
+    ],
+    "expect_failed_tests": [
+      {
+        "target": "//sinatra-contrib/spec:quiet_logger_spec",
+        "case": "sinatra-contrib/spec/quiet_logger_spec.sh",
+        "reason": "the spec registers QuietLogger twice in one process, which redefines a constant, and ruby_test fails on warnings"
+      },
+      {
+        "target": "//test:integration_start_test",
+        "case": "test/integration_start_test.sh",
+        "reason": "the test hides rackup with BUNDLE_GEMFILE, and a ruby_test takes its gems from deps, not from Bundler"
+      },
+      {
+        "target": "//test:markdown_test",
+        "case": "test/markdown_test.sh",
+        "reason": "the host has no pandoc, and the locked commonmarker renders headings without the anchors the test expects"
+      },
+      {
+        "target": "//test:rabl_test",
+        "case": "test/rabl_test.sh",
+        "reason": "the test builds OpenStruct objects, which warns, and ruby_test fails on warnings"
+      },
+      {
+        "target": "//test:static_test",
+        "case": "test/static_test.sh",
+        "reason": "the test reads test/helpers_test.rb, and test_data does not hold other tests"
+      }
+    ],
+    "expect_findings": {
+      "tools": [
+        "actionlint",
+        "markdown_check",
+        "rubocop",
+        "typos",
+        "vale",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the Ruby code, the workflows, the YAML files and the documents"
+    }
+  },
+  {
+    "url": "https://github.com/slimphp/Slim",
+    "commit": "ac00f5b242be32668e39e11c72cf301b97bec331",
+    "languages": [
+      "php"
+    ],
+    "expect_failed_tests": [
+      {
+        "target": "//:dispatcher_test",
+        "case": "testRouteCacheFileCanBeDispatched",
+        "reason": "the test writes a cache file next to its own source, and Bazel keeps sources read-only"
+      },
+      {
+        "target": "//:route_collector_test",
+        "case": "testCacheFileExistsAndIsNotReadable",
+        "reason": "the test writes a cache file next to its own source, and Bazel keeps sources read-only"
+      }
+    ],
+    "expect_findings": {
+      "tools": [
+        "ast_grep",
+        "markdown_check",
+        "phpcs",
+        "phpstan",
+        "typos",
+        "vale",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the PHP code and its tests, the workflow, the YAML files and the documents"
+    }
+  },
+  {
+    "url": "https://github.com/spf13/cobra",
+    "commit": "7e347144575b042e329f09a3d14110197f6d293a",
+    "languages": [
+      "go"
+    ],
+    "expect_failed_tests": [
+      {
+        "target": "//:cobra_test",
+        "case": "TestDeadcodeElimination",
+        "reason": "the test runs go build on a program that it writes next to its own source, which needs the go command and downloaded modules"
+      }
+    ],
+    "expect_findings": {
+      "tools": [
+        "actionlint",
+        "checkmake",
+        "errcheck",
+        "govet",
+        "markdown_check",
+        "staticcheck",
+        "typos",
+        "vale",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the Go code, the workflows, the YAML files, the Makefile and the documents"
+    }
+  },
+  {
+    "url": "https://github.com/square/okio",
+    "commit": "7cea8c87d5cbc27d682b7aff1066647935cd381c",
+    "languages": [
+      "java",
+      "kotlin"
+    ],
+    "accept_licenses": [
+      "android-sdk-license"
+    ],
+    "expect_findings": {
+      "tools": [
+        "ast_grep",
+        "clang_tidy",
+        "detekt",
+        "javac",
+        "kotlinc",
+        "markdown_check",
+        "pmd",
+        "shellcheck",
+        "spotbugs",
+        "typos",
+        "yamllint",
+        "zizmor"
+      ],
+      "reason": "problems in the Kotlin, Java and C sources, the documents, the workflow and gradlew"
+    },
+    "allow_warnings": "okio's own Gradle build compiles these Kotlin sources with warnings, among them deprecated members it keeps for compatibility"
+  },
+  {
+    "url": "https://github.com/sveltejs/realworld",
+    "commit": "df796708040f5200ec572b28ab7f88ecee5794dd",
+    "languages": [
+      "javascript",
+      "svelte"
+    ]
+  },
+  {
+    "url": "https://github.com/vuejs/create-vue",
+    "commit": "857c0d15b0ad76a662cd5105e87742494f106735",
+    "languages": [
+      "typescript",
+      "vue"
+    ],
+    "expect_failed_tests": [
+      {
+        "target": "//template/config/vitest/src/components/__tests__:HelloWorld_test",
+        "case": "src/components/__tests__/HelloWorld.test.js",
+        "reason": "create-vue copies this test beside HelloWorld.vue of its default template, and here it has no component to import"
+      }
+    ],
+    "expect_failed_builds": [
+      {
+        "target": "//template/code/typescript-router/src/router:index_upstream",
+        "reason": "create-vue merges vue-router into the package.json of the project that it makes, so this template cannot type-check where it is"
+      },
+      {
+        "target": "//template/config/cypress-ct/cypress/support:component_upstream",
+        "reason": "create-vue copies this file beside the commands and stylesheet of its other templates, so this template cannot type-check where it is"
+      }
+    ],
+    "expect_findings": {
+      "tools": [
+        "ast_grep",
+        "biome",
+        "eslint",
+        "lychee",
+        "markdown_check",
+        "schema_check",
+        "stylelint",
+        "tsc",
+        "typos",
+        "vale",
+        "zizmor"
+      ],
+      "reason": "an eslint-disable comment and problems in the templates, documents and workflows, where templates name files and packages that only a generated project has"
+    },
+    "user_moves": [
+      {
+        "from": "__test__/getCommand.spec.ts",
+        "to": "__test__/getCommand.test.ts",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      },
+      {
+        "from": "__test__/locale.spec.ts",
+        "to": "__test__/locale.test.ts",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      },
+      {
+        "from": "__test__/releaseVersion.spec.ts",
+        "to": "__test__/releaseVersion.test.ts",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      },
+      {
+        "from": "__test__/resolveFeatures.spec.ts",
+        "to": "__test__/resolveFeatures.test.ts",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      },
+      {
+        "from": "__test__/runWithoutWarnings.spec.ts",
+        "to": "__test__/runWithoutWarnings.test.ts",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      },
+      {
+        "from": "__test__/sortDependencies.spec.ts",
+        "to": "__test__/sortDependencies.test.ts",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      },
+      {
+        "from": "template/bare/vitest/src/__tests__/App.spec.js",
+        "to": "template/bare/vitest/src/__tests__/App.test.js",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      },
+      {
+        "from": "template/config/playwright/e2e/vue.spec.ts",
+        "to": "template/config/playwright/e2e/vue.test.ts",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      },
+      {
+        "from": "template/config/playwright/e2e/vue.spec.js",
+        "to": "template/config/playwright/e2e/vue.test.js",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      },
+      {
+        "from": "template/config/vitest/src/components/__tests__/HelloWorld.spec.js",
+        "to": "template/config/vitest/src/components/__tests__/HelloWorld.test.js",
+        "reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+      }
+    ],
+    "user_steps": [
+      {
+        "path": "template/code/router/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import vue vue-router",
+        "reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      },
+      {
+        "path": "template/code/router/src/router/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript vue-router",
+        "reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      },
+      {
+        "path": "template/code/typescript-router/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import vue vue-router",
+        "reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      },
+      {
+        "path": "template/code/typescript-router/src/router/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import typescript vue-router",
+        "reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      },
+      {
+        "path": "template/config/cypress-ct/cypress/support/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import typescript @/assets/main.css",
+        "reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
+      },
+      {
+        "path": "template/config/cypress-ct/cypress/support/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import typescript template/config/cypress-ct/cypress/support/commands",
+        "reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
+      },
+      {
+        "path": "template/entry/default/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript vue",
+        "reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      },
+      {
+        "path": "template/entry/pinia/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript pinia",
+        "reason": "create-vue merges pinia into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      },
+      {
+        "path": "template/entry/pinia/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript vue",
+        "reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      },
+      {
+        "path": "template/entry/router-and-pinia/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript pinia",
+        "reason": "create-vue merges pinia into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      },
+      {
+        "path": "template/entry/router-and-pinia/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript template/entry/router-and-pinia/src/router",
+        "reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
+      },
+      {
+        "path": "template/entry/router-and-pinia/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript vue",
+        "reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      },
+      {
+        "path": "template/entry/router/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript template/entry/router/src/router",
+        "reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
+      },
+      {
+        "path": "template/entry/router/src/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript vue",
+        "reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+      }
+    ]
+  },
+  {
+    "url": "https://github.com/spring-projects/spring-petclinic",
+    "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+    "languages": [
+      "java"
+    ]
+  }
 ]

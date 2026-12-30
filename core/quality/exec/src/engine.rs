@@ -782,6 +782,28 @@ impl Engine<'_> {
                 }
             }
         }
+        if tool == "bicep" {
+            fn walk(dir: &std::path::Path, out: &mut String) {
+                for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+                    let path = entry.path();
+                    out.push_str(&format!(
+                        "  {} {:?}\n",
+                        path.display(),
+                        fs::metadata(&path).map(|m| (m.is_dir(), m.len()))
+                    ));
+                    if path.is_dir() {
+                        walk(&path, out);
+                    }
+                }
+            }
+            let mut dump = format!("argv={os_argv:?}\ncwd={cwd:?}\nenv={env:?}\n");
+            walk(scratch.root(), &mut dump);
+            dump.push_str(
+                &fs::read_to_string(scratch.root().join("bicepconfig.json"))
+                    .unwrap_or_else(|err| err.to_string()),
+            );
+            return Err(failed(tool, dump));
+        }
         let hosted = self
             .host
             .map(|host| {

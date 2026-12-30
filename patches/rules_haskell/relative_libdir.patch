@@ -44,15 +44,22 @@ diff -ru a/haskell/private/cabal_wrapper.py b/haskell/private/cabal_wrapper.py
          [ "--hsc2hs-option=-c" + cc,
            "--hsc2hs-option=-l" + cc,
 diff -ru a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
---- a/haskell/private/cc_wrapper.py.tpl	2026-12-30 10:36:15.926237720 +0000
-+++ b/haskell/private/cc_wrapper.py.tpl	2026-12-30 10:36:15.927074347 +0000
-@@ -628,8 +628,12 @@
+--- a/haskell/private/cc_wrapper.py.tpl
++++ b/haskell/private/cc_wrapper.py.tpl
+@@ -627,9 +627,18 @@
+         # Look it up before the runfiles variables are removed below.
          install_name_tool = create_runfiles().Rlocation(INSTALL_NAME_TOOL)
      else:
-         rpaths = shorten_rpaths(rpaths, libraries, output)
+-        rpaths = shorten_rpaths(rpaths, libraries, output)
 -        if "-shared" in args:
 -            rpaths = [entry for rpath in rpaths for entry in libdir_rpaths(rpath, output)]
++        given = rpaths
++        rpaths = shorten_rpaths(given, libraries, output)
 +        shared = "-shared" in args
++        if shared:
++            # The runfiles of a library need not have _solib, so also keep the rpaths that find GHC's own libraries.
++            owned = [rpath for rpath in given if libdir_rpaths(rpath, output) != [rpath]]
++            rpaths = list(dict.fromkeys(rpaths + shorten_rpaths(owned, libraries, output)))
 +        rpaths = [
 +            entry
 +            for rpath in rpaths
@@ -61,7 +68,7 @@ diff -ru a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
          rpaths = [origin_rpath(rpath, output) for rpath in rpaths]
  
      args.extend(rpath_args(rpaths))
-@@ -729,8 +733,13 @@
+@@ -729,8 +738,13 @@
      return os.path.join("$ORIGIN", os.path.relpath(rpath, os.path.dirname(os.path.abspath(output))))
  
  
@@ -76,7 +83,7 @@ diff -ru a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
  
      GHC names its libdir by the place its links resolve to, such as an entry of
      Bazel's repository contents cache. That path differs between machines and
-@@ -738,22 +747,27 @@
+@@ -738,22 +752,27 @@
  
      Returns:
        One rpath for the layout of the execroot and one for that of a runfiles

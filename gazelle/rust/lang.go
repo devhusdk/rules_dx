@@ -806,27 +806,7 @@ func testSubjects(gen []*rule.Rule) map[*rule.Rule]*rule.Rule {
 }
 
 func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
-	if _, mapped := c.KindMap[testKind]; mapped {
-		if file == nil {
-			return
-		}
-		existing := make(map[string]*rule.Rule)
-		for _, r := range file.Rules {
-			if r.Kind() == testKind {
-				existing[r.Name()] = r
-			}
-		}
-		for _, r := range gen {
-			if old, ok := existing[r.Name()]; ok && r.Kind() == testKind {
-				for _, attr := range []string{"coverage_lib", cargoBinariesAttr} {
-					if v := old.Attr(attr); v != nil {
-						r.SetAttr(attr, v)
-					}
-				}
-			}
-		}
-		return
-	}
+	_, mapped := c.KindMap[testKind]
 	libs := make(map[string]bool)
 	for _, r := range gen {
 		if isLibraryKind(r.Kind()) {
@@ -836,6 +816,12 @@ func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 	for _, r := range gen {
 		if of := unitTestOf(r); of != "" && r.Attr("crate") == nil && libs[of] {
 			r.SetAttr("coverage_lib", ":"+of)
+		}
+		if !mapped || file == nil || r.Kind() != testKind {
+			continue
+		}
+		if old := matchingRule(file.Rules, r); old != nil && old.Attr("coverage_lib") != nil {
+			r.SetAttr("coverage_lib", old.Attr("coverage_lib"))
 		}
 	}
 }
@@ -868,9 +854,6 @@ func (u binaryUse) programs(built map[string]string, pkg string) cargoPrograms {
 }
 
 func (l *rustLang) setCargoBinaries(args language.GenerateArgs, gen []*rule.Rule) {
-	if _, mapped := args.Config.KindMap[testKind]; mapped {
-		return
-	}
 	built := make(map[string]string)
 	for _, r := range gen {
 		if name := common.As[string](r.PrivateAttr(cargoNameAttr)); name != "" {

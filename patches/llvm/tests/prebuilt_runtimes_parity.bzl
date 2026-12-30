@@ -7,10 +7,17 @@ visibility("private")
 
 _TAR_TOOLCHAIN_TYPE = "@tar.bzl//tar/toolchain:type"
 
+_CRT_FEATURES = ["dynamic_link_msvcrt", "static_link_msvcrt"]
+
 def _from_source_impl(settings, attr):
+    inherited = [
+        feature
+        for feature in settings["//command_line_option:features"]
+        if feature.removeprefix("-") not in _CRT_FEATURES
+    ]
     return {
         "//command_line_option:compilation_mode": attr.compilation_mode,
-        "//command_line_option:features": settings["//command_line_option:features"] + attr.crt_features,
+        "//command_line_option:features": inherited + attr.crt_features,
         "//command_line_option:force_pic": attr.force_pic,
         "//command_line_option:platforms": str(attr.platform),
         "@llvm//runtimes:prefer_prebuilt": False,

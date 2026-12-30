@@ -38,6 +38,31 @@ JS_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_javascript_biome_test_globals",
+        capability = "lint",
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "javascript",
+        generated = {
+            "matrix/sum.test.js": "describe(\"sum\", () => {\n\tit(\"adds\", () => {\n\t\texpect(1 + 1).toBe(2);\n\t});\n});\n",
+            "matrix/sum_test.js": "describe(\"sum\", () => {\n\tit(\"adds\", () => {\n\t\texpect(1 + 1).toBe(2);\n\t});\n});\n",
+            "matrix/plain.js": "export const value = missingName;\n",
+            "matrix/time.js": "export function describe(millis) {\n\treturn String(millis);\n}\n\nexport const text = describe(1);\n",
+        },
+        toolfile_tools = ["biome", "biome"],
+        toolfile_srcs = [
+            ":biome_profiles/profile.json",
+            "//core/quality/configs/biome:config.json",
+        ],
+        toolfile_rels = [
+            "core/quality/testdata/biome_profiles/biome.json",
+            "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
+        ],
+        config_tools = ["biome"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
+    ),
+    matrix_case(
         name = "matrix_javascript_biome_hinted",
         capability = "lint",
         tool = "biome",

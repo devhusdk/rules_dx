@@ -18,7 +18,7 @@ final class SpawnXCTest: XCTestCase {
     program.waitUntilExit()
     XCTAssertEqual(program.terminationStatus, 0)
     XCTAssertEqual(
-      String(decoding: printed, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
+      String(bytes: printed, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
       "Hello, swift!")
   }
 }

@@ -2,8 +2,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $letter = 'V'
+$maximum = [math]::Floor((Get-Volume -DriveLetter D).SizeRemaining * 0.8 / 1MB)
 @(
-    'create vdisk file=D:\dx-copies.vhdx maximum=1048576 type=expandable'
+    "create vdisk file=D:\dx-copies.vhdx maximum=$maximum type=expandable"
     'attach vdisk'
     'convert gpt'
     'create partition primary'

@@ -8,26 +8,26 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
-const optInAttr = "opt_in"
+const OptInAttr = "opt_in"
 
 func addOptIns(args language.GenerateArgs, r *rule.Rule, markers []string) {
 	if len(markers) == 0 {
 		return
 	}
 	old := writtenRule(args, r)
-	if old == nil || old.Attr(optInAttr) == nil {
-		r.SetAttr(optInAttr, markers)
+	if old == nil || old.Attr(OptInAttr) == nil {
+		r.SetAttr(OptInAttr, markers)
 		return
 	}
-	list, literal := old.Attr(optInAttr).(*build.ListExpr)
-	if !literal || old.ShouldKeep() || KeptAttr(old, optInAttr) {
+	list, literal := old.Attr(OptInAttr).(*build.ListExpr)
+	if !literal || old.ShouldKeep() || KeptAttr(old, OptInAttr) {
 		return
 	}
-	written := old.AttrStrings(optInAttr)
+	written := old.AttrStrings(OptInAttr)
 	for _, marker := range markers {
 		if !slices.Contains(written, marker) {
 			list.List = append(list.List, rule.ExprFromValue(marker))
 		}
 	}
-	old.SetAttr(optInAttr, list)
+	old.SetAttr(OptInAttr, list)
 }

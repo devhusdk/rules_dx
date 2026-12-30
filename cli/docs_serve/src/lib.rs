@@ -6,7 +6,7 @@ use core::time::Duration;
 use dx_portable_name::is_reserved_device;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read as _, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -15,6 +15,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const ACCEPT_POLL: Duration = Duration::from_millis(50);
 const MAX_LINE: u64 = 8192;
 const MAX_HEADERS: usize = 100;
+const MAX_DRAIN: u64 = 16 << 20;
 
 #[derive(Debug)]
 pub struct Site {
@@ -136,32 +137,32 @@ fn serve(mut stream: TcpStream, root: &Path, prefix: &str) -> io::Result<()> {
     stream.set_read_timeout(Some(READ_TIMEOUT))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let Some(line) = read_head_line(&mut reader)? else {
-        return reply(&mut stream, 400, "text/plain", b"Bad Request", true);
+        return refuse(stream, reader, 400, b"Bad Request");
     };
     if line.is_empty() {
         return Ok(());
     }
     let Ok(request_line) = String::from_utf8(line) else {
-        return reply(&mut stream, 400, "text/plain", b"Bad Request", true);
+        return refuse(stream, reader, 400, b"Bad Request");
     };
     let mut headers = 0;
     loop {
         let Some(header) = read_head_line(&mut reader)? else {
-            return reply(&mut stream, 400, "text/plain", b"Bad Request", true);
+            return refuse(stream, reader, 400, b"Bad Request");
         };
         if header.trim_ascii().is_empty() {
             break;
         }
         headers += 1;
         if headers > MAX_HEADERS {
-            return reply(&mut stream, 400, "text/plain", b"Bad Request", true);
+            return refuse(stream, reader, 400, b"Bad Request");
         }
     }
     let mut parts = request_line.split_whitespace();
     let method = parts.next().unwrap_or_default();
     let target = parts.next().unwrap_or_default();
     if method != "GET" && method != "HEAD" {
-        return reply(&mut stream, 405, "text/plain", b"Method Not Allowed", true);
+        return refuse(stream, reader, 405, b"Method Not Allowed");
     }
     let with_body = method == "GET";
     let target = target.split('#').next().unwrap_or_default();
@@ -186,6 +187,18 @@ fn serve(mut stream: TcpStream, root: &Path, prefix: &str) -> io::Result<()> {
         return reply(&mut stream, 404, "text/plain", b"Not Found", with_body);
     };
     reply(&mut stream, 200, content_type(&candidate), &body, with_body)
+}
+
+fn refuse(
+    mut stream: TcpStream,
+    reader: BufReader<TcpStream>,
+    status: u16,
+    body: &[u8],
+) -> io::Result<()> {
+    reply(&mut stream, status, "text/plain", body, true)?;
+    stream.shutdown(Shutdown::Write)?;
+    let _drained = io::copy(&mut reader.take(MAX_DRAIN), &mut io::sink())?;
+    Ok(())
 }
 
 fn read_head_line(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {

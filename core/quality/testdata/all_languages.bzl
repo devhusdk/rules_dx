@@ -35,7 +35,7 @@ load("//flatbuffers/private/quality:flatbuffers.bzl", _FLATBUFFERS_MEMBER = "MEM
 load("//fortran/private/quality:fortran.bzl", _FORTRAN_MEMBER = "MEMBER", _real_fortran_lint_aspect = "real_fortran_lint_aspect", _real_fortran_typecheck_aspect = "real_fortran_typecheck_aspect")
 load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER", _GO_RECOGNIZER = "RECOGNIZER", _real_go_format_aspect = "real_go_format_aspect", _real_go_lint_aspect = "real_go_lint_aspect", _real_go_typecheck_aspect = "real_go_typecheck_aspect")
 load("//haskell/private/quality:haskell.bzl", _HASKELL_MEMBER = "MEMBER", _real_haskell_format_aspect = "real_haskell_format_aspect", _real_haskell_lint_aspect = "real_haskell_lint_aspect", _real_haskell_typecheck_aspect = "real_haskell_typecheck_aspect")
-load("//java/private/quality:jvm.bzl", _JVM_MEMBER = "MEMBER", _JVM_RECOGNIZER = "RECOGNIZER", _real_jvm_format_aspect = "real_jvm_format_aspect", _real_jvm_lint_aspect = "real_jvm_lint_aspect", _real_jvm_typecheck_aspect = "real_jvm_typecheck_aspect")
+load("//java/private/quality:jvm.bzl", _JVM_MEMBER = "MEMBER", _JVM_RECOGNIZER = "RECOGNIZER", _real_bytecode_lint_aspect = "real_bytecode_lint_aspect", _real_jvm_format_aspect = "real_jvm_format_aspect", _real_jvm_lint_aspect = "real_jvm_lint_aspect", _real_jvm_typecheck_aspect = "real_jvm_typecheck_aspect")
 load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER", _JS_RECOGNIZER = "RECOGNIZER", _real_js_eslint_lint_aspect = "real_js_eslint_lint_aspect", _real_js_graphql_eslint_lint_aspect = "real_js_graphql_eslint_lint_aspect", _real_js_graphql_eslint_typecheck_aspect = "real_js_graphql_eslint_typecheck_aspect", _real_js_prettier_format_aspect = "real_js_prettier_format_aspect", _real_js_redocly_lint_aspect = "real_js_redocly_lint_aspect", _real_js_remark_format_aspect = "real_js_remark_format_aspect", _real_js_stylelint_lint_aspect = "real_js_stylelint_lint_aspect", _real_js_typecheck_aspect = "real_js_typecheck_aspect")
 load("//julia/private/quality:julia.bzl", _JULIA_MEMBER = "MEMBER", _JULIA_RECOGNIZER = "RECOGNIZER", _real_julia_format_aspect = "real_julia_format_aspect", _real_julia_lint_aspect = "real_julia_lint_aspect", _real_julia_typecheck_aspect = "real_julia_typecheck_aspect")
 load("//kotlin/private/quality:kotlin.bzl", _KOTLIN_MEMBER = "MEMBER", _real_kotlin_format_aspect = "real_kotlin_format_aspect", _real_kotlin_lint_aspect = "real_kotlin_lint_aspect", _real_kotlin_typecheck_aspect = "real_kotlin_typecheck_aspect")
@@ -312,6 +312,7 @@ real_haskell_typecheck_aspect = _real_haskell_typecheck_aspect
 real_jvm_format_aspect = _real_jvm_format_aspect
 
 real_jvm_lint_aspect = _real_jvm_lint_aspect
+real_bytecode_lint_aspect = _real_bytecode_lint_aspect
 
 real_jvm_typecheck_aspect = _real_jvm_typecheck_aspect
 
@@ -629,6 +630,7 @@ SHARD_ASPECTS = {
     "real_jupyter_format": _real_jupyter_format_aspect,
     "real_jupyter_lint": _real_jupyter_lint_aspect,
     "real_jupyter_typecheck": _real_jupyter_typecheck_aspect,
+    "real_bytecode_lint": _real_bytecode_lint_aspect,
     "real_jvm_format": _real_jvm_format_aspect,
     "real_jvm_lint": _real_jvm_lint_aspect,
     "real_jvm_typecheck": _real_jvm_typecheck_aspect,

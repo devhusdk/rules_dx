@@ -221,6 +221,7 @@ single_version_override(
         "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:prebuilt_runtimes_fingerprint.patch",
+        "//patches/llvm:prebuilt_runtimes_native_key.patch",
         "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
@@ -882,6 +883,7 @@ single_version_override(
         "//patches/rules_jvm_external:aar_import_on_demand.patch",
         "//patches/rules_jvm_external:stamp_compile_jar.patch",
         "//patches/rules_jvm_external:compile_jar_path_mapping.patch",
+        "//patches/rules_jvm_external:compile_jar_jvm_flags.patch",
         "//patches/rules_jvm_external:break_dependency_cycles.patch",
         "//patches/rules_jvm_external:index_downloaded_aar.patch",
     ],
@@ -5238,7 +5240,7 @@ use_repo(doxygen, "dx_doxygen")
 grpc_java_plugin = use_extension("//java/private/grpc:extensions.bzl", "grpc_java_plugin")
 use_repo(grpc_java_plugin, "dx_grpc_java_plugin")
 
-playwright = use_extension("//typescript/private/playwright:extensions.bzl", "playwright")
+playwright = use_extension("//typescript:extensions.bzl", "playwright")
 use_repo(
     playwright,
     "dx_playwright_chromium",

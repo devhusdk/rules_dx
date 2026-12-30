@@ -129,6 +129,7 @@ rust_test(
         "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda_tool)",
     },
     tags = ["no-coverage"],
+    # Why: reads the ELF dynamic section of the tools, which only Linux binaries have.
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//tools/testing:dx_testing",
@@ -155,6 +156,7 @@ rust_test(
         "ZANUDA_CONFIG": "$(rootpath //core/quality/configs/zanuda:config.txt)",
     },
     tags = ["no-coverage"],
+    # Why: no zanuda prebuilt is published for Windows.
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["//tools/testing:dx_testing"],
 )
@@ -185,7 +187,6 @@ rust_test(
     data = ["//ocaml/tests/fixtures/dune_lib:farewell"],
     env = {"OUTPUTS": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)"},
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -204,7 +205,6 @@ dx_dune_bootstrap(
 
 ocaml_dune_ignores_coverage_test(
     name = "dune_bootstrap_ignores_coverage_test",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":dune_second",
 )
 

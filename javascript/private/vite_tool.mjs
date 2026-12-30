@@ -551,7 +551,27 @@ function buildNuxt({ prefix, tree, out, config }) {
 		...process.env,
 		NODE_ENV: "production",
 	});
-	return { [out]: path.join(root, out) };
+	const outDir = path.join(root, out);
+	keepSourceMapsInCopy(outDir, bin);
+	return { [out]: outDir };
+}
+
+function keepSourceMapsInCopy(outDir, bin) {
+	const maps = fs
+		.readdirSync(outDir, { recursive: true })
+		.filter((file) => file.endsWith(".map"))
+		.map((file) => path.join(outDir, file));
+	for (const map of maps) {
+		const dir = path.dirname(map);
+		const content = JSON.parse(fs.readFileSync(map, "utf8"));
+		const sources = content.sources.map((source) => {
+			const inBin = pathInBin(toPosix(path.resolve(dir, source)));
+			return inBin === undefined
+				? source
+				: toPosix(path.relative(dir, path.join(bin, inBin)));
+		});
+		fs.writeFileSync(map, JSON.stringify({ ...content, sources }));
+	}
 }
 
 async function runNuxt([prefix, bin, config]) {

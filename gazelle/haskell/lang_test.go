@@ -11,6 +11,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -162,9 +163,7 @@ func TestImportsResolveThroughTheLockAndTheBootPackages(t *testing.T) {
 
 func TestGenerateFailsOnACabalFileItCannotRead(t *testing.T) {
 	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/Greet.hs": "module Greet where\n"}, []string{"Greet.hs", "greet.cabal"})
-	if err := os.Symlink("missing", filepath.Join(args.Dir, "greet.cabal")); err != nil {
-		t.Fatal(err)
-	}
+	linktest.Link(t, "missing", filepath.Join(args.Dir, "greet.cabal"))
 	lang := NewLanguage()
 	result := lang.GenerateRules(args)
 	errors := common.MustAs[interface{ Errors() []string }](lang).Errors()
@@ -181,9 +180,7 @@ func TestABrokenHaskellFileElsewhereDoesNotFailThisPackage(t *testing.T) {
 	}, []string{"Greet.hs", "GreetSpec.hs"})
 	other := filepath.Join(args.Config.RepoRoot, "other")
 	for link, target := range map[string]string{".#Foo.hs": "user@host.1", "Gone.hs": "missing", "Loop.hs": "Loop.hs"} {
-		if err := os.Symlink(target, filepath.Join(other, link)); err != nil {
-			t.Fatal(err)
-		}
+		linktest.Link(t, target, filepath.Join(other, link))
 	}
 	lang := NewLanguage()
 	result := lang.GenerateRules(args)

@@ -1,5 +1,6 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "except_on")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_compiler_headers_test", "ocaml_dune_ignores_coverage_test", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
@@ -49,7 +50,6 @@ ocaml_dune_compiler_headers_test(
 
 ocaml_dune_ignores_coverage_test(
     name = "farewell_ignores_coverage_test",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":farewell",
 )
 
@@ -88,7 +88,8 @@ rebuilt_identical_test(
         "cc",
         "coreutils",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
+    # Why: Dune writes different .cma and .cmt bytes on each build on Windows (#23306).
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     targets = [":greet"],
 )
 

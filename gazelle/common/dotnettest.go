@@ -20,10 +20,28 @@ import (
 
 const runnerAttr = "runner"
 
-var runnerPackages = map[string]string{
-	"nunit":    "NUnitLite",
-	"xunit":    "xunit.v3",
-	"xunit_v2": "xunit.runner.utility",
+var runnerPackages = map[string][]string{
+	"nunit":    {"NUnitLite"},
+	"xunit":    {"xunit.v3", "xunit.v3.runner.inproc.console"},
+	"xunit_v2": {"xunit.runner.utility"},
+}
+
+func runnerPackage(c *config.Config, runner string) (string, bool) {
+	packages := runnerPackages[runner]
+	for _, name := range packages {
+		if hasNuGetPackage(c, name) {
+			return name, true
+		}
+	}
+	if len(packages) == 0 {
+		return "", false
+	}
+	return packages[0], false
+}
+
+func hasRunnerPackage(c *config.Config, runner string) bool {
+	_, found := runnerPackage(c, runner)
+	return found
 }
 
 func readParsed(args language.GenerateArgs, files []string, parse func(content []byte) ParsedSource) []ParsedSource {
@@ -331,11 +349,11 @@ func dotnetRunner(c *config.Config, sources []ParsedSource) string {
 	uses := func(framework string) bool {
 		return slices.ContainsFunc(sources, func(src ParsedSource) bool { return src.uses(framework) })
 	}
-	nunit := uses("NUnit") && hasNuGetPackage(c, runnerPackages["nunit"])
+	nunit := uses("NUnit") && hasRunnerPackage(c, "nunit")
 	xunit := ""
 	if uses("Xunit") {
 		for _, runner := range []string{"xunit", "xunit_v2"} {
-			if xunit == "" && hasNuGetPackage(c, runnerPackages[runner]) {
+			if xunit == "" && hasRunnerPackage(c, runner) {
 				xunit = runner
 			}
 		}
@@ -351,14 +369,14 @@ func dotnetRunner(c *config.Config, sources []ParsedSource) string {
 
 func noticeMissingXunitRunner(args language.GenerateArgs, r *rule.Rule, sources []ParsedSource) {
 	runner := r.AttrString(runnerAttr)
-	if runner != "" && runner != "nunit" || hasNuGetPackage(args.Config, runnerPackages["xunit"]) || hasNuGetPackage(args.Config, runnerPackages["xunit_v2"]) {
+	if runner != "" && runner != "nunit" || hasRunnerPackage(args.Config, "xunit") || hasRunnerPackage(args.Config, "xunit_v2") {
 		return
 	}
 	xunit2 := slices.ContainsFunc([]string{"xunit", "xunit.core", "xunit.assert"}, func(name string) bool { return hasNuGetPackage(args.Config, name) })
 	if !xunit2 || !slices.ContainsFunc(sources, func(src ParsedSource) bool { return src.uses("Xunit") }) {
 		return
 	}
-	pkg := runnerPackages["xunit_v2"]
+	pkg, _ := runnerPackage(args.Config, "xunit_v2")
 	NoticeSkippedFile(BuildFilePath(args.Config, args.Rel), fmt.Sprintf("%s %q cannot run its xUnit tests without the %s package: run `dx add --apply nuget:%s`", r.Kind(), r.Name(), pkg, pkg))
 }
 
@@ -376,7 +394,7 @@ func setDotnetRunner(args language.GenerateArgs, r *rule.Rule, imports ImportSet
 		}
 	}
 	noticeMissingXunitRunner(args, r, sources)
-	if pkg := runnerPackages[r.AttrString(runnerAttr)]; pkg != "" {
+	if pkg, _ := runnerPackage(args.Config, r.AttrString(runnerAttr)); pkg != "" {
 		imports.Names = UnionStrings(imports.Names, []string{pkg})
 	}
 	return imports

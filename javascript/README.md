@@ -73,6 +73,11 @@ engines it names. `dx generate` writes `browsers` from the `browser.instances` i
 Vitest config that imports `@vitest/browser-playwright`, and uses `chromium` when
 the config names none.
 
+`@vitest/coverage-v8` works only in Chromium. To collect coverage in Firefox or
+WebKit, add `@vitest/coverage-istanbul` in the same version as `vitest`, set
+`test.coverage.provider` to `"istanbul"` in the Vitest config and run
+`dx generate --apply`.
+
 | Engine     | Linux x86_64, arm64 | Windows x86_64 | Windows arm64 | macOS arm64 |
 | ---------- | ------------------- | -------------- | ------------- | ----------- |
 | `chromium` | yes                 | yes            | x64 browser   | yes         |

@@ -55,6 +55,7 @@ func TestSchemasOfAGeneratedTarget(t *testing.T) {
 		outside       bool
 		foreign       bool
 		target        string
+		refusals      []string
 	}{
 		{
 			name:  "installed package ignored by git",
@@ -69,7 +70,30 @@ func TestSchemasOfAGeneratedTarget(t *testing.T) {
 			schemas: []string{"s.json", "with id.json"},
 		},
 		{name: "remote", files: map[string]string{"a.json": `{"$schema": "https://e.test/s.json"}`}, srcs: []string{"a.json"}},
-		{name: "missing", files: map[string]string{"a.json": `{"$schema": "gone.json"}`}, srcs: []string{"a.json"}},
+		{
+			name: "missing", files: map[string]string{"a.json": `{"$schema": "gone.json"}`}, srcs: []string{"a.json"},
+			refusals: []string{"ownership: pkg/demo/a.json names the schema pkg/demo/gone.json, which does not exist"},
+		},
+		{
+			name: "missing TOML", files: map[string]string{"a.toml": "#:schema gone.json\n"}, srcs: []string{"a.toml"}, target: "toml_files",
+			refusals: []string{"ownership: pkg/demo/a.toml names the schema pkg/demo/gone.json, which does not exist"},
+		},
+		{
+			name: "missing YAML", files: map[string]string{"a.yaml": "# yaml-language-server: $schema=gone.json\nk: 1\n"}, srcs: []string{"a.yaml"}, target: "yaml_files",
+			refusals: []string{"ownership: pkg/demo/a.yaml names the schema pkg/demo/gone.json, which does not exist"},
+		},
+		{
+			name: "missing reference", files: map[string]string{"a.json": `{"$schema": "s.json"}`, "s.json": `{"$ref": "gone.json"}`},
+			srcs: []string{"a.json", "s.json"}, schemas: []string{"s.json"},
+			refusals: []string{"ownership: pkg/demo/s.json names the schema pkg/demo/gone.json, which does not exist"},
+		},
+		{
+			name: "reference resolved against a remote id", files: map[string]string{"a.json": `{"$schema": "s.json"}`, "s.json": `{"$id": "https://e.test/s.json", "$ref": "gone.json"}`},
+			srcs: []string{"a.json", "s.json"}, schemas: []string{"s.json"},
+		},
+		{
+			name: "missing and ignored by git", files: map[string]string{"a.json": `{"$schema": "../../vendor/acme/gone.json"}`}, srcs: []string{"a.json"},
+		},
 		{
 			name:        "other package",
 			files:       map[string]string{"a.json": named, "b.json": "{}"},
@@ -205,7 +229,7 @@ func TestSchemasOfAGeneratedTarget(t *testing.T) {
 				args.Config.Exts = map[string]any{}
 				common.SetRunScope(args.Config, func(rel string) bool { return rel == args.Rel })
 			}
-			file := resolved(t, args, tc.build)
+			file := resolved(t, args, tc.build, tc.refusals...)
 			target := cmp.Or(tc.target, "json_files")
 			var got *rule.Rule
 			for _, r := range file.Rules {

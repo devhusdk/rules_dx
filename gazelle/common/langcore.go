@@ -840,7 +840,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return o.Name != libName()
 		}
 		claimed := func(file string) bool {
-			return !owners.placeable(file) || slices.ContainsFunc(owners.Of(file), elsewhere)
+			return !foreignName(file) && (!owners.placeable(file) || slices.ContainsFunc(owners.Of(file), elsewhere))
 		}
 		maps.DeleteFunc(binaries, func(src string, _ ExistingBinary) bool { return claimed(src) })
 		listed := func(file string) bool {

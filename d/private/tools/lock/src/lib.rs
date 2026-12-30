@@ -26,6 +26,8 @@ const MEMBER_LIMIT: u64 = 8 << 20;
 
 const ROUNDS: usize = 64;
 
+const LEGACY_MANIFEST: &str = "package.json";
+
 const SUB_PACKAGE: char = '.';
 
 type Key = (String, String, BTreeMap<&'static str, String>);
@@ -235,6 +237,8 @@ impl<'input> Dub<'input> {
             self.recipe(base, version, fetched)?
                 .cloned()
                 .ok_or_else(|| failed("the registry has no recipe for its dub.sdl".to_owned()))?
+        } else if let Some(manifest_bytes) = members.files.get(&member_path(LEGACY_MANIFEST)) {
+            parse_manifest(LEGACY_MANIFEST, manifest_bytes).map_err(failed)?
         } else {
             return Err(failed(format!("has no {}", self.manifest)));
         };
@@ -788,7 +792,7 @@ fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {
                 return Ok(());
             }
             let base = name.rsplit('/').next().unwrap_or(name);
-            if name.matches('/').count() <= 1 && base == manifest {
+            if name.matches('/').count() <= 1 && (base == manifest || base == LEGACY_MANIFEST) {
                 let mut contents = Vec::new();
                 let _unused8 = body.read_to_end(&mut contents)?;
                 let _unused9 = members.files.insert(name.to_owned(), contents);

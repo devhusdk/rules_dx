@@ -54,6 +54,9 @@ def node_vitest_upstream_attrs(driver, srcs, node_modules, config, kwargs, packa
         env.update(browser.env)
         data = data + browser.data
         attrs["no_copy_to_bin"] = browser.no_copy
+
+        # Why: each test file starts a bundler and a browser, and many at once outlast the 60 s of a small test.
+        kwargs.setdefault("size", "medium")
         kwargs["target_compatible_with"] = (kwargs.pop("target_compatible_with", None) or []) + browser.target_compatible_with
     chdir = _node_test_chdir(package_json_label, kwargs)
     if chdir != None:

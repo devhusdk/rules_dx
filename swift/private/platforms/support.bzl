@@ -13,6 +13,7 @@ _HOSTS = [
     for os, cpu in sorted(SWIFT_PLATFORMS.values())
 ]
 
+# Why: Swift also builds for iOS, which lang.json does not list because it is a target only.
 PLATFORM_SUPPORT = platform_support([Label("@platforms//os:ios")] + _HOSTS, "swift")
 
 SWIFT_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)

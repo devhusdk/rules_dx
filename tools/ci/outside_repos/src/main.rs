@@ -60,5 +60,7 @@ fn run() -> Result<bool, String> {
 }
 
 fn absolute(path: &str) -> Result<PathBuf, String> {
-    fs::canonicalize(path).map_err(|error| format!("{path}: {error}"))
+    fs::canonicalize(path)
+        .map(|found| dx_path_core::without_verbatim(&found))
+        .map_err(|error| format!("{path}: {error}"))
 }

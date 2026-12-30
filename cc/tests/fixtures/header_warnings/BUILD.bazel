@@ -17,9 +17,9 @@ filegroup(
     name = "sources",
     srcs = [
         "own.cc",
+        "own_warning.h",
         "prefixed.cc",
         "quoted.cc",
-        "warning.h",
     ],
     tags = [
         "negative-fixture",

@@ -890,6 +890,13 @@ func TestUnreadableTextualHeaderIsAnError(t *testing.T) {
 	fixture.WantErrors(t, common.Messages(common.Errors.Take()), "cc: pkg: read table.inc: ")
 }
 
+func TestDirectoryNamedBuildIsNoSubpackage(t *testing.T) {
+	args := fixture.Args(t, "pkg", map[string]string{"pkg/lib.cc": "#include \"sub/table.inc\"\n", "pkg/sub/table.inc": "1,\n", "pkg/sub/BUILD/out.txt": ""}, []string{"lib.cc"})
+	if name, ok := packageFile(args.Dir, args.Rel, "sub/table.inc"); !ok || name != "sub/table.inc" {
+		t.Fatalf("packageFile = %q, %v", name, ok)
+	}
+}
+
 func TestRemovedSourcesLeaveNoStaleTargets(t *testing.T) {
 	const main = "int main() { return 0; }\n"
 	for _, tc := range []struct {

@@ -5,6 +5,7 @@ load("//core:platform_key.bzl", "only_on")
 
 package(default_testonly = True)
 
+# Why: the GCC half of these tests resolves the hermetic GCC toolchain, which ships only for Linux.
 _LINUX = only_on([
     "//core/env:linux_arm64",
     "//core/env:linux_x86_64",

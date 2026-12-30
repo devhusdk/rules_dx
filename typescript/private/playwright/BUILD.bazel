@@ -9,6 +9,7 @@ javascript_library(
     srcs = ["runner.cjs"],
     deps = [
         ":pins",
+        ":runfiles_links",
         "//javascript/private:browser_env",
     ],
 )

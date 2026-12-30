@@ -16,7 +16,6 @@ cc_library(
     aspect_hints = [":parts_hint"],
     linkopts = ["-lz"],
     linkstatic = True,
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["@zlib"],
 )
 
@@ -24,7 +23,6 @@ swift_test(
     name = "link_test",
     size = "small",
     srcs = ["Tests/LinkTests/LinkTests.swift"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [":parts"],
 )
 

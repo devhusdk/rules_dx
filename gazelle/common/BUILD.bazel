@@ -225,6 +225,7 @@ go_library(
         "springscans.go",
         "stale.go",
         "starlarkvalue.go",
+        "testcontent.go",
         "testdata.go",
         "testfolders.go",
         "testgen.go",

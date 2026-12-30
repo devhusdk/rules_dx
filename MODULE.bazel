@@ -3968,6 +3968,7 @@ single_version_override(
         "//patches:aspect_rules_ts/exec_platform_os.patch",
         "//patches:aspect_rules_ts/validator_options_file.patch",
         "//patches:aspect_rules_ts/tsconfig_dict_extends.patch",
+        "//patches:aspect_rules_ts/json_worker.patch",
     ],
     version = "3.10.1",
 )

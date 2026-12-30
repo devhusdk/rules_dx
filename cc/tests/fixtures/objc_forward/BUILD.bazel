@@ -8,6 +8,7 @@ cc_objc_library(
     srcs = ["greeter.m"],
     hdrs = ["greeter.h"],
     non_arc_srcs = ["non_arc.mm"],
+    # Why: needs the Apple toolchain, which only macOS has.
     target_compatible_with = ["@platforms//os:macos"],
 )
 

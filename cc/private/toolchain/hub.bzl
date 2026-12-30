@@ -133,6 +133,7 @@ def _clang_cl():
         _entry(
             name = "clang_cl_%s_%s_to_%s_%s" % (exec_os, exec_cpu, target_os, target_cpu),
             exec_compatible_with = ["@platforms//cpu:" + exec_cpu, "@platforms//os:" + exec_os],
+            # Why: the MSVC ABI exists on Windows only.
             target_compatible_with = ["@platforms//cpu:" + target_cpu, "@platforms//os:" + target_os, _WINDOWS_MSVC_ABI],
             target_settings = [_ON, _STAGE0],
             toolchain = "//cc/private/toolchain/clang_cl:%s_%s_cc_toolchain" % (exec_os, exec_cpu),

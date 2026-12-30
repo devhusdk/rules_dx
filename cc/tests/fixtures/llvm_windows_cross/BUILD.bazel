@@ -1,6 +1,5 @@
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_files")
 load("//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing/conformance:defs.bzl", "dx_cross_case")
 
 package(default_testonly = True)
@@ -12,15 +11,12 @@ _LANGS = [
     "zig",
 ]
 
-_LINUX_X86_64 = platform_constraints("linux_x86_64")
-
 [
     cc_toolchain_files(
         name = lang,
         srcs = ["//%s/tests/conformance:hello" % lang],
         compiler = "llvm",
         platforms = ["//tools/platforms:windows_x86_64"],
-        target_compatible_with = _LINUX_X86_64,
     )
     for lang in _LANGS
 ]
@@ -31,7 +27,6 @@ cc_toolchain_binary(
     compilation_mode = "opt",
     compiler = "llvm",
     platforms = ["//tools/platforms:windows_x86_64"],
-    target_compatible_with = _LINUX_X86_64,
 )
 
 [
@@ -40,7 +35,6 @@ cc_toolchain_binary(
         size = "small",
         platform = "windows_x86_64",
         subject = ":" + lang,
-        target_compatible_with = _LINUX_X86_64,
     )
     for lang in _LANGS + ["rust_opt"]
 ]

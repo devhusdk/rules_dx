@@ -15,6 +15,7 @@ exports_files([
     "shared_test.cc",
 ])
 
+# Why: MSVC exists for Windows only.
 _MSVC_ONLY = ["@platforms//os:windows"]
 
 # Why: these tests #error under clang-cl.

@@ -5,6 +5,7 @@ load("//core:platform_key.bzl", "only_on")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# Why: the tool runs //swift/private/tools:swift, which has no Windows launcher, see #23363.
 _HOSTS = only_on([
     "@platforms//os:linux",
     "@platforms//os:macos",

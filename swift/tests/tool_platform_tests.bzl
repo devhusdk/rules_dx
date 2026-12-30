@@ -1,5 +1,6 @@
 """Analysis test that a swift_binary run as a tool builds for a platform it lists, and else for the Swift one."""
 
+load("//core:platform_key.bzl", "except_on")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//swift:defs.bzl", "swift_binary")
@@ -37,8 +38,7 @@ _subject = rule(
 )
 
 def swift_tool_platform_test(name, size):
-    """Declares a test of the platform of a swift_binary that is run as a tool."""
-    blocks = []
+    """Declares tests of the platform of a swift_binary that is run as a tool."""
     for suffix, platforms, expected in [("default", None, True), ("listed", _PLATFORMS, False)]:
         subject = name + "_" + suffix
         program = subject + "_program"
@@ -49,12 +49,12 @@ def swift_tool_platform_test(name, size):
             testonly = True,
         )
         _subject(name = subject, tool = ":" + program, tags = ["manual"], testonly = True)
-        blocks.append("subject //{}:{}\nfield swift_platform={}".format(native.package_name(), subject, expected))
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "analysis",
-        subjects = [":" + name + "_default", ":" + name + "_listed"],
-        expected_observations = "\n".join(blocks),
-        target_compatible_with = ["@platforms//os:linux"],
-    )
+        starlark_test(
+            name = name if platforms == None else subject + "_test",
+            size = size,
+            mode = "analysis",
+            subjects = [":" + subject],
+            expected_observations = "subject //{}:{}\nfield swift_platform={}".format(native.package_name(), subject, expected),
+            # Why: the listed platforms are Linux ones, and no Swift toolchain on a Windows host targets Linux.
+            target_compatible_with = [] if platforms == None else except_on(["@platforms//os:windows"]),
+        )

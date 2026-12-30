@@ -1,31 +1,29 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:platform_key.bzl", "except_on")
 load("@rules_swift//swift:swift_binary.bzl", upstream_swift_binary = "swift_binary")
 load("@rules_swift//swift:swift_compiler_plugin.bzl", "swift_compiler_plugin")
 load("//swift:defs.bzl", "swift_binary", "swift_library")
 
 package(default_testonly = True)
 
-_LINUX = ["@platforms//os:linux"]
-
 swift_binary(
     name = "program",
     srcs = ["Program.swift"],
-    target_compatible_with = _LINUX,
 )
 
 upstream_swift_binary(
     name = "generator",
     srcs = ["Program.swift"],
     module_name = "Generator",
-    target_compatible_with = _LINUX,
 )
 
 genrule(
     name = "generated",
     outs = ["Generated.swift"],
     cmd = "$(execpath :generator) > $@",
-    target_compatible_with = _LINUX,
+    # Why: rules_swift's swift_binary puts no Swift runtime DLL beside the program, so Windows cannot run it as a tool.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     tools = [":generator"],
 )
 
@@ -33,7 +31,6 @@ swift_compiler_plugin(
     name = "macros",
     srcs = ["Program.swift"],
     module_name = "Macros",
-    target_compatible_with = _LINUX,
 )
 
 swift_library(
@@ -41,18 +38,25 @@ swift_library(
     srcs = [":generated"],
     module_name = "ToolPrograms",
     plugins = [":macros"],
-    target_compatible_with = _LINUX,
+    # Why: compiles the generated source, which Windows cannot generate.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 build_test(
     name = "tool_programs_test",
     size = "small",
-    target_compatible_with = _LINUX,
     targets = [
         ":generator",
-        ":library",
         ":macros",
     ],
+)
+
+build_test(
+    name = "library_test",
+    size = "small",
+    # Why: builds the library, which Windows cannot generate the source of.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    targets = [":library"],
 )
 
 starlark_library(

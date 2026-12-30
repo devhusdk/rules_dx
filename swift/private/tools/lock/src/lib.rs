@@ -218,7 +218,7 @@ impl<'a> Swift<'a> {
         package: &std::path::Path,
         args: &[&str],
     ) -> Result<Value, String> {
-        let mut swift = scratch.command(&self.binary);
+        let mut swift = scratch.msvc_command(&self.binary);
         let stdout = Scratch::run(
             swift
                 .arg("package")

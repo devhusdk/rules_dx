@@ -136,6 +136,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",
         "//cli/sarif:dx_sarif",
+        "//cli/uri:dx_uri",
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/host:dx_host",
         "//core/quality/manifest:quality_manifest_lib",
@@ -163,6 +164,7 @@ rust_test(
     ) + [
         "//cli/path_core:dx_path_core",
         "//cli/sarif:dx_sarif",
+        "//cli/uri:dx_uri",
         "//core/quality/adapter/commands:quality_commands",
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/host:dx_host",

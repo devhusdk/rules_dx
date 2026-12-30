@@ -1,0 +1,15 @@
+[package]
+license = "Apache-2.0"
+name = "dx_uri"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+# Why: idna_adapter 1.2 pulls the 20 ICU4X crates of url into every build of a dx binary.
+idna_adapter = "~1.1"
+thiserror = "2"
+url = "2"
+
+[lib]
+name = "dx_uri"
+path = "src/lib.rs"

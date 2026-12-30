@@ -552,6 +552,7 @@ rust_test(
         "//cli/setup:dx_setup",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
+        "//cli/uri:dx_uri",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
         "@dx_crates//quick-junit",

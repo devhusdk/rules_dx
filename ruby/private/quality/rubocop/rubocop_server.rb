@@ -39,6 +39,10 @@ module DxRubocopServer
     Dir.chdir(home)
   end
 
+  def self.send_all(replies, data)
+    data = data.byteslice(replies.syswrite(data)..) until data.empty?
+  end
+
   def self.serve(requests, replies)
     launched = ENV.to_h
     first = nil
@@ -47,9 +51,9 @@ module DxRubocopServer
       ENV.replace(launched.merge(request.fetch("env", {})))
       code, out, err = answer(request)
       first ||= loaded
-      break replies.write("spawn\n") unless first == loaded
+      break send_all(replies, "spawn\n") unless first == loaded
 
-      replies.write("ran #{code} #{out.bytesize} #{err.bytesize}\n", out, err)
+      send_all(replies, "ran #{code} #{out.bytesize} #{err.bytesize}\n#{out.b}#{err.b}".b)
     end
   end
 
@@ -57,7 +61,6 @@ module DxRubocopServer
     return RuboCop::CLI.new.run(argv) unless argv.first == SERVE
 
     replies = $stdout.dup.binmode
-    replies.sync = true
     $stdout.reopen($stderr)
     serve($stdin, replies)
     0

@@ -4,6 +4,7 @@ load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_libra
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo", "cc_collects_coverage", "cc_coverage_mismatch")
+load("//core:cc_driver.bzl", "CL_PATH_MAP_FEATURE")
 load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
 load("//core:outputs.bzl", "dx_pick_kwargs")
@@ -332,14 +333,14 @@ def _tidy_profile(kwargs, test):
 def _gate(kwargs):
     kwargs["target_compatible_with"] = kwargs.get("target_compatible_with", []) + QT_COMPATIBLE_WITH
 
-def _system_headers(kwargs):
-    kwargs["features"] = kwargs.get("features", []) + ["external_include_paths"]
+def _compile_features(kwargs):
+    kwargs["features"] = kwargs.get("features", []) + ["external_include_paths", CL_PATH_MAP_FEATURE]
 
 def _library(name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True):
     outputs = {"docs": cc_library_docs} if owned else {}
     options, kwargs = dx_split_output_kwargs(outputs, kwargs)
     _gate(kwargs)
-    _system_headers(kwargs)
+    _compile_features(kwargs)
     _tidy_profile(kwargs, "test" in modules)
     effective_deps = _qt_deps(qt, deps, modules, forms)
     tags = kwargs.pop("tags", None)
@@ -457,7 +458,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resource
     tags = kwargs.get("tags", None)
     _generate(name, qt, effective_deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), kwargs.get("includes", []), resources, resource_prefix, translations, [], None, [], "1.0", tags, True if test else kwargs.get("testonly", None), kwargs.get("target_compatible_with", None))
     upstream_kwargs = dict(kwargs)
-    _system_headers(upstream_kwargs)
+    _compile_features(upstream_kwargs)
     upstream_kwargs.setdefault("linkstatic", on_windows(True, False))
     upstream_kwargs["linkopts"] = upstream_kwargs.get("linkopts", []) + _no_object_linkopts()
     if not test:
@@ -565,7 +566,7 @@ def qt_rust_runtime(name, core, **kwargs):
     )
     _output_group(name + "_hdrs", ":" + name + "_files", "qt_rust_hdrs")
     _output_group(name + "_srcs", ":" + name + "_files", "qt_rust_srcs")
-    _system_headers(kwargs)
+    _compile_features(kwargs)
     _cc_library(
         name = name,
         srcs = [":" + name + "_srcs"],

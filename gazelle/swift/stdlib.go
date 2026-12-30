@@ -8,7 +8,7 @@ FoundationInternationalization FoundationNetworking FoundationXML Glibc Observat
 SwiftOnoneSupport Synchronization Testing WinSDK XCTest _Builtin_float _Concurrency _Differentiation
 _FoundationCollections _RegexParser _StringProcessing _TestDiscovery _TestingInterop _Testing_Foundation _Volatile`
 
-const otherPlatformModules = `Android Bionic Musl WASILibc`
+const otherPlatformModules = `Android Bionic Musl WASILibc wasi_pthread`
 
 const toolchainClangModules = `
 CDispatch CoreFoundation CxxShim CxxStdlibShim DispatchIntrospection SwiftBridging SwiftOverlayShims SwiftShims

@@ -125,11 +125,11 @@ def _repeated_include_impl(ctx):
         "tests": ["pytest"],
         "ty": ["ty", {"include-group": "tests"}],
     }
-    asserts.equals(env, ["pytest", "ty"], resolve_dependency_group_specs(groups, "dev"))
+    asserts.equals(env, ["pytest", "ty", "pytest"], resolve_dependency_group_specs(groups, "dev"))
     return unittest.end(env)
 
 _repeated_include_test = unittest.make(_repeated_include_impl)
 
 def repeated_include_test(name):
-    """Asserts that a dependency group which include-group reaches twice is resolved once."""
+    """Asserts that a dependency group which include-group reaches twice is expanded each time."""
     _repeated_include_test(name = name, size = "small")

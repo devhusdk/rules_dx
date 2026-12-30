@@ -43,6 +43,11 @@ def nvcc_syntax_unit_tests(name, size):
                 ["external\\cuda\\bin\\nvcc.exe", "-cuda", "a.cu", "-o", "NUL"],
             ),
             expect_equal(
+                "the launcher that expands the path maps of cl.exe is dropped",
+                _rewrite(["bazel-out/capture.exe", "capture", "--expand-bazel", "--", _NVCC_EXE, "-Xcompiler=/pathmap:__BAZEL_EXECUTION_ROOT__=.", "-c", "a.cu", "-o", "a.obj"]).argv,
+                [_NVCC_EXE, "-Xcompiler=/pathmap:__BAZEL_EXECUTION_ROOT__=.", "-cuda", "a.cu", "-o", "NUL"],
+            ),
+            expect_equal(
                 "gencode, Xcompiler and ccbin stay byte-identical",
                 _rewrite([_NVCC, "-gencode", "arch=compute_80,code=sm_80", "-Xcompiler", "-fPIC,-O2", "-ccbin", "/usr/bin/clang", "-rdc=true", "-c", "a.cu", "-o", "a.o"]).argv,
                 [_NVCC, "-gencode", "arch=compute_80,code=sm_80", "-Xcompiler", "-fPIC,-O2", "-ccbin", "/usr/bin/clang", "-rdc=true", "-cuda", "a.cu", "-o", "/dev/null"],

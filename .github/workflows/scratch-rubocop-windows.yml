@@ -31,10 +31,8 @@ jobs:
       - if: always()
         timeout-minutes: 8
         run: |
-          server="$PWD/$(ls bazel-bin/ruby/private/quality/rubocop/rubocop_server.{exe,cmd,bat} 2>/dev/null | head -1)"
-          echo "$server"
-          ls bazel-bin/ruby/private/quality/rubocop/
-          cat "${server%.*}.cmd" 2>/dev/null || true
+          server="$PWD/bazel-bin/ruby/private/quality/rubocop/rubocop_server.exe"
+          ls -L bazel-bin/ruby/private/quality/rubocop/
           mkdir -p "$RUNNER_TEMP/probe" && cd "$RUNNER_TEMP/probe"
           printf 'puts 1\n' > a.rb
           echo '--- version'; timeout 90 "$server" --version; echo "exit $?"

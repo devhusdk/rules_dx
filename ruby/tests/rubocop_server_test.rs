@@ -42,7 +42,9 @@ mod tests {
     }
 
     fn fresh(root: &Path, argv: &[&str]) -> (i32, String) {
+        writeln!(std::io::stderr(), "client fresh start").expect("trace");
         let run = run_command(rubocop(root).args(argv)).expect("run rubocop");
+        writeln!(std::io::stderr(), "client fresh done").expect("trace");
         (run.status.code().expect("exit code"), run.stdout)
     }
 
@@ -74,6 +76,7 @@ mod tests {
             writeln!(self.requests, "{request}").expect("send");
             let mut header = String::new();
             let _read = self.answers.read_line(&mut header).expect("header");
+            writeln!(std::io::stderr(), "client header {header:?}").expect("trace");
             let fields: Vec<&str> = header.split_whitespace().collect();
             let ["ran", code, out, err] = fields.as_slice() else {
                 assert_eq!(fields, ["spawn"]);
@@ -81,6 +84,7 @@ mod tests {
             };
             let stdout = self.read(out);
             let _stderr = self.read(err);
+            writeln!(std::io::stderr(), "client body read").expect("trace");
             Some((code.parse().expect("code"), stdout))
         }
 

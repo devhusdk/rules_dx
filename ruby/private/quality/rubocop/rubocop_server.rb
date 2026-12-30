@@ -56,6 +56,7 @@ module DxRubocopServer
       break replies.write("spawn\n") unless first == loaded
 
       replies.write("ran #{code} #{out.bytesize} #{err.bytesize}\n", out, err)
+      STDERR.puts "trace written"
     end
   end
 

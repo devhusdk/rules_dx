@@ -158,13 +158,45 @@ jobs:
           DX_JOB_TIMEOUT_MINUTES: "360"
           SCOPE: --output=json ${{ inputs.targets }}
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
-      - name: TEMP invariants log
+      - name: TEMP fuzz hang
         if: always()
-        run: grep -aE -A25 "invariants_test.go:[0-9]+:|^ *--- FAIL|panic" bazel-testlogs/gazelle/invariants/invariants_test/test.log | grep -avE "^ *(ran|skipped) " | cut -c1-400 | head -6000
-      - name: TEMP coverage
-        if: always()
-        env:
-          DX_VERB: test
-          DX_JOB_TIMEOUT_MINUTES: "360"
-          SCOPE: --output=json --coverage //php/tests/...
-        run: exec tools/ci/check.sh
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+          "cdb: $(Test-Path $cdb)"
+          $env:_NT_SYMBOL_PATH = "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols"
+          function Dump($id) {
+            "=== hung $id"
+            Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq $id -or $_.ParentProcessId -eq $id } | Format-List ProcessId,ParentProcessId,Name,CommandLine
+            & $cdb -pv -p $id -c "~*kb 40;!locks;lm;q" 2>&1 | Select-Object -First 400
+          }
+          $exe = Get-ChildItem -Recurse -Path (Resolve-Path bazel-bin/swift/tests/fixtures/fuzz) -Filter guided_fuzz_noasan.exe | Where-Object { $_.DirectoryName -like '*runfiles*siblings*' } | Select-Object -First 1
+          "exe: $($exe.FullName)"
+          $input1 = "$env:RUNNER_TEMP\crash-in"
+          [IO.File]::WriteAllText($input1, 'dxsw')
+          $end = (Get-Date).AddMinutes(12)
+          $runs = 0; $hung = 0; $live = @()
+          while ((Get-Date) -lt $end -and $hung -lt 3) {
+            while ($live.Count -lt 6) {
+              $runs++
+              $live += Start-Process -FilePath $exe.FullName -ArgumentList $input1 -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\o$runs" -RedirectStandardError "$env:RUNNER_TEMP\e$runs"
+            }
+            Start-Sleep -Milliseconds 200
+            foreach ($p in $live) {
+              if (-not $p.HasExited -and ((Get-Date) - $p.StartTime).TotalSeconds -gt 40) { $hung++; Dump $p.Id; $p.Kill() }
+            }
+            $live = @($live | Where-Object { -not $_.HasExited })
+          }
+          "direct: runs $runs hung $hung"
+          $job = Start-Process -FilePath bazel -ArgumentList 'test','--runs_per_test=60','--test_output=errors','--nocache_test_results','//swift/tests/fixtures/fuzz:guided_fuzz_run_test' -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\bo" -RedirectStandardError "$env:RUNNER_TEMP\be"
+          $end = (Get-Date).AddMinutes(25); $seen = @{}
+          while (-not $job.HasExited -and (Get-Date) -lt $end) {
+            Start-Sleep -Seconds 2
+            foreach ($c in Get-CimInstance Win32_Process -Filter "Name='guided_fuzz_noasan.exe'") {
+              if ($seen.Count -lt 3 -and -not $seen[$c.ProcessId] -and $c.CommandLine -notlike '*-runs=*' -and ((Get-Date) - $c.CreationDate).TotalSeconds -gt 25) { $seen[$c.ProcessId] = 1; Dump $c.ProcessId }
+            }
+          }
+          "through the runner: hung $($seen.Count)"
+          Get-Content "$env:RUNNER_TEMP\be" -Tail 30
+          exit 0

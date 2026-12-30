@@ -249,5 +249,12 @@
 		"hosts": ["linux_x86_64", "linux_arm64", "macos_arm64"],
 		"reason": "Only Windows can be without symlinks.",
 		"stays_off": true
+	},
+	{
+		"off": "hosts",
+		"workflow": ".github/workflows/tested-merge-round.yml",
+		"job": "check",
+		"hosts": ["macos_arm64"],
+		"reason": "macOS is paused by Martin, 30 December."
 	}
 ]

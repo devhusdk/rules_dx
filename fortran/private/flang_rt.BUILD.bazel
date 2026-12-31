@@ -93,7 +93,6 @@ cc_library(
         "-U__FLOAT128__",
         "-U__SIZEOF_FLOAT128__",
     ],
-    # Why: upstream sources, so their warnings are not ours to fix.
     cxxopts = select({
         "@rules_cc//cc/compiler:clang-cl": [
             "-Wno-unused-template",

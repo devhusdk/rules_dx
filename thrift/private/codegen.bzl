@@ -57,7 +57,6 @@ thrift_cc_aspect = schema_cc_aspect(
     generate = _generate_cc,
     attrs = THRIFT_COMPILER_ATTRS,
     runtime = _CC_RUNTIME,
-    # Why: Thrift generates C++ that warns, and nobody can edit it.
     copts = ["-w"],
 )
 

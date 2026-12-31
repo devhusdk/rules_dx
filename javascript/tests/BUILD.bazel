@@ -299,6 +299,18 @@ javascript_test(
 )
 
 javascript_test(
+    name = "svelte_tsc_test",
+    data = [
+        "//javascript/private/quality:node_modules/svelte",
+        "//javascript/private/quality:node_modules/svelte-check",
+        "//javascript/private/quality:node_modules/typescript",
+        "//javascript/private/quality/bin:svelte_tsc_mjs",
+    ],
+    main = "svelte_tsc.test.mjs",
+    runner = "node",
+)
+
+javascript_test(
     name = "stylelint_packages_test",
     data = [
         "//javascript/private/quality/bin:stylelint_mjs",

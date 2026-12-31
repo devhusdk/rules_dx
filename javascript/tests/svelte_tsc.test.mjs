@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import test from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -30,29 +30,35 @@ function check(files, args) {
 		fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
 		fs.writeFileSync(path.join(dir, file), content);
 	}
-	return spawnSync(
-		process.execPath,
-		[tool, "--project", "tsconfig.json", "--pretty", "false", ...args],
-		{ cwd: dir, encoding: "utf8" },
-	);
-}
-
-for (const [name, config, content] of [
-	["vite", "vite.config.mjs", "export default {};\n"],
-	["svelte", "app/svelte.config.js", 'import "not-an-input";\n'],
-	["loadable svelte", "svelte.config.js", MARKUP],
-]) {
-	test(`a ${name} config that is not declared is not read`, () => {
-		const result = check({ [config]: content }, []);
-		assert.equal(result.stdout, "", result.stderr);
-		assert.equal(result.status, 0, result.stderr);
+	return new Promise((resolve) => {
+		execFile(
+			process.execPath,
+			[tool, "--project", "tsconfig.json", "--pretty", "false", ...args],
+			{ cwd: dir },
+			(error, stdout, stderr) =>
+				resolve({ status: error ? error.code : 0, stdout, stderr }),
+		);
 	});
 }
 
-test("a declared config is used", () => {
-	const result = check({ "svelte.config.js": MARKUP }, [
-		"--svelte-config=svelte.config.js",
-	]);
-	assert.match(result.stdout, /^app\/Page\.svelte\(.*element_unclosed/);
-	assert.equal(result.status, 2);
+describe("svelte configs", { concurrency: true }, () => {
+	for (const [name, config, content] of [
+		["vite", "vite.config.mjs", "export default {};\n"],
+		["svelte", "app/svelte.config.js", 'import "not-an-input";\n'],
+		["loadable svelte", "svelte.config.js", MARKUP],
+	]) {
+		test(`a ${name} config that is not declared is not read`, async () => {
+			const result = await check({ [config]: content }, []);
+			assert.equal(result.stdout, "", result.stderr);
+			assert.equal(result.status, 0, result.stderr);
+		});
+	}
+
+	test("a declared config is used", async () => {
+		const result = await check({ "svelte.config.js": MARKUP }, [
+			"--svelte-config=svelte.config.js",
+		]);
+		assert.match(result.stdout, /^app\/Page\.svelte\(.*element_unclosed/);
+		assert.equal(result.status, 2);
+	});
 });

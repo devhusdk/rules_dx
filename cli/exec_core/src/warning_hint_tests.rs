@@ -552,12 +552,12 @@ fn turn_off(settings: &str) -> String {
 
 fn advice_of(mnemonic: &str, kind: &str) -> &'static str {
     warning_rows()
-            .iter()
-            .filter(|row| row.actions.iter().any(|name| *name == mnemonic))
-            .filter(|row| kind.starts_with(&row.rules))
-            .max_by_key(|row| row.rules.len())
-            .and_then(|row| row.advice.as_deref())
-            .expect("advice")
+        .iter()
+        .filter(|row| row.actions.iter().any(|name| *name == mnemonic))
+        .filter(|row| kind.starts_with(&row.rules))
+        .max_by_key(|row| row.rules.len())
+        .and_then(|row| row.advice.as_deref())
+        .expect("advice")
 }
 
 #[test]
@@ -689,7 +689,8 @@ fn every_pattern_of_a_language_compiles() {
             .chain(&row.errors)
             .chain(&row.warning)
             .chain(row.attributes.keys())
-            .chain(row.flags.keys()) {
+            .chain(row.flags.keys())
+        {
             assert!(Regex::new(pattern).is_ok(), "{pattern}");
         }
     }

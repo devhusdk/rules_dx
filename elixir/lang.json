@@ -52,12 +52,8 @@
 	"pins": ["pins.json"],
 	"warnings": [
 		{
-			"actions": [
-				"ELIXIRC"
-			],
-			"signs": [
-				"using the --warnings-as-errors option"
-			],
+			"actions": ["ELIXIRC"],
+			"signs": ["using the --warnings-as-errors option"],
 			"warning": "(?m)^ *warning: ",
 			"attribute": "no_warn_undefined",
 			"flags": {

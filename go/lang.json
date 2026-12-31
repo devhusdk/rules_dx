@@ -57,13 +57,8 @@
 	],
 	"warnings": [
 		{
-			"actions": [
-				"GoCompilePkg",
-				"GoCompilePkgExternal"
-			],
-			"signs": [
-				"\\[-Werror"
-			],
+			"actions": ["GoCompilePkg", "GoCompilePkgExternal"],
+			"signs": ["\\[-Werror"],
 			"warning": "\\[-Werror",
 			"attribute": "copts",
 			"attributes": {

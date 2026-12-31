@@ -80,14 +80,8 @@
 	],
 	"warnings": [
 		{
-			"actions": [
-				"CppCompile",
-				"ObjcCompile"
-			],
-			"signs": [
-				"\\[-Werror",
-				"error C2220"
-			],
+			"actions": ["CppCompile", "ObjcCompile"],
+			"signs": ["\\[-Werror", "error C2220"],
 			"warning": "\\[-Werror|error C2220",
 			"attribute": "cxxopts",
 			"attributes": {

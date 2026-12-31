@@ -25,26 +25,15 @@
 	],
 	"warnings": [
 		{
-			"actions": [
-				"KotlinCompile"
-			],
-			"signs": [
-				"-Werror specified"
-			],
+			"actions": ["KotlinCompile"],
+			"signs": ["-Werror specified"],
 			"advice": "for Kotlin, set `x_warning_level = {\"NAME\": \"disabled\"}` in the `kotlinc_options` target that `kotlinc_opts` names, where NAME is Kotlin's name of the warning, such as DEPRECATION"
 		},
 		{
-			"actions": [
-				"Javac"
-			],
+			"actions": ["Javac"],
 			"rules": "kt_",
-			"signs": [
-				"(?m)^\\S+\\.java:\\d+: error: \\[\\w",
-				"-Werror specified"
-			],
-			"errors": [
-				"(?m)^\\S+\\.java:\\d+: error: [^\\[]"
-			],
+			"signs": ["(?m)^\\S+\\.java:\\d+: error: \\[\\w", "-Werror specified"],
+			"errors": ["(?m)^\\S+\\.java:\\d+: error: [^\\[]"],
 			"advice": "for Java files in a Kotlin target, set `x_lint = [\"all,-processing,-serial,-NAME\"]` in the `kt_javac_options` target that `javac_opts` names, where NAME is the lowercase word in brackets"
 		}
 	],

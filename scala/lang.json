@@ -27,9 +27,7 @@
 	],
 	"warnings": [
 		{
-			"actions": [
-				"Scalac"
-			],
+			"actions": ["Scalac"],
 			"signs": [
 				"No warnings can be incurred under ",
 				"-- \\[E029\\] Pattern Match Exhaustivity Error:",

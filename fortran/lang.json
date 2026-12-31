@@ -59,15 +59,11 @@
 	],
 	"warnings": [
 		{
-			"actions": [
-				"FortranCompile"
-			],
+			"actions": ["FortranCompile"],
 			"signs": [
 				"error: (?:Semantic errors in|Could not (?:parse|scan)) .*\\n(?:.*\\n)*?\\S+:\\d+:\\d+: (?:warning|portability): "
 			],
-			"errors": [
-				"(?m)^\\S+:\\d+:\\d+: error: "
-			],
+			"errors": ["(?m)^\\S+:\\d+:\\d+: error: "],
 			"warning": "(?m)^\\S+:\\d+:\\d+: (?:warning|portability): ",
 			"attribute": "copts",
 			"reason": true,

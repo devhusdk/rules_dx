@@ -29,7 +29,8 @@
 				"dependentRequired": {
 					"attribute": ["flags"],
 					"flags": ["attribute"],
-					"attributes": ["attribute"], "reason": ["attribute"]
+					"attributes": ["attribute"],
+					"reason": ["attribute"]
 				},
 				"properties": {
 					"actions": { "$ref": "#/$defs/strings", "minItems": 1 },

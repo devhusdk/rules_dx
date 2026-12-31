@@ -42,12 +42,8 @@
 	"pins": ["pins.json"],
 	"warnings": [
 		{
-			"actions": [
-				"ERLC"
-			],
-			"signs": [
-				"warnings being treated as errors"
-			],
+			"actions": ["ERLC"],
+			"signs": ["warnings being treated as errors"],
 			"warning": "(?m)^\\S+\\.\\w+:\\d+:\\d+: ",
 			"attribute": "erlc_opts",
 			"flags": {

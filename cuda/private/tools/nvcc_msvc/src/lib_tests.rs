@@ -52,21 +52,25 @@ fn only_headers_found_through_a_system_directory_are_marked() {
         ("a.cu", r".\\cuda/tests/dep.h", false),
     ] {
         for (indent, ending) in [("", "\n"), ("    ", "\r\n"), ("", "")] {
-            let text = format!("#line 1 \"{source}\"\nint a;\n{indent}#line 7 \"{path}\"{ending}");
-            let flag = if system { " 3" } else { "" };
+            let start = format!("#line 1 \"{source}\"\nint a;\n");
+            let text = format!("{start}{indent}#line 7 \"{path}\"{ending}");
+            let marked = format!("{start}# 7 \"{path}\" 3{ending}");
             assert_eq!(
                 String::from_utf8_lossy(&mark_system_headers(text.as_bytes(), &dirs)),
-                format!("# 1 \"{source}\"\nint a;\n# 7 \"{path}\"{flag}{ending}"),
+                if system { marked } else { text },
             );
         }
     }
 }
 
 #[test]
-fn lines_that_name_no_file_stay_as_they_are() {
-    let text = "#line 5\n#pragma message(\"a\")\nint line = 1; \"b\"\n";
+fn every_other_line_stays_as_it_is() {
+    let text = "#line 1 \"app\\\\a.cu\"\r\n#line 5\n#pragma message(\"a\")\nint line = 1; \"b\"\nconst char *kernel = R\"(\n  #line 1 \"kernel.cu\"\n)\";\n";
     assert_eq!(
-        String::from_utf8_lossy(&mark_system_headers(text.as_bytes(), &[])),
+        String::from_utf8_lossy(&mark_system_headers(
+            text.as_bytes(),
+            &[PathBuf::from("sys")]
+        )),
         text
     );
 }

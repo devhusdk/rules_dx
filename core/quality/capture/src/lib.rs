@@ -82,11 +82,17 @@ pub fn parse(arguments: Vec<String>) -> Result<Request, String> {
     Ok(request)
 }
 
+#[must_use]
+#[inline]
+pub fn expand_execution_root(arg: &str, root: &str) -> String {
+    arg.replace(EXECUTION_ROOT, root)
+}
+
 #[inline]
 pub fn expand_bazel(args: &[String], values: &Placeholders<'_>) -> Result<Vec<String>, String> {
     let mut out = Vec::with_capacity(args.len());
     for original in args {
-        let mut arg = original.replace(EXECUTION_ROOT, values.execution_root);
+        let mut arg = expand_execution_root(original, values.execution_root);
         if arg.contains(XCODE_PREFIX) {
             let (Some(developer_dir), Some(sdkroot)) = (values.developer_dir, values.sdkroot)
             else {

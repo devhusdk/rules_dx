@@ -44,7 +44,7 @@ mod tests {
             assert_exit_code(&output, 3);
             assert_eq!(
                 read(&input),
-                "# 1 \"a.cu\"\n# 1 \"sys\\\\vector\" 3\nint a;\n",
+                "#line 1 \"a.cu\"\n# 1 \"sys\\\\vector\" 3\nint a;\n",
                 "{name}"
             );
             assert_eq!(

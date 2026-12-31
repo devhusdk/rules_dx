@@ -6,6 +6,7 @@ rust_library(
     name = "nvcc_msvc",
     srcs = ["src/lib.rs"],
     visibility = ["//cli/cli:__pkg__"],
+    deps = ["//core/quality/capture:capture_lib"],
 )
 
 rust_binary(
@@ -23,6 +24,7 @@ rust_test(
     ],
     coverage_lib = ":nvcc_msvc",
     crate_name = "nvcc_msvc",
+    deps = ["//core/quality/capture:capture_lib"],
 )
 
 rust_test(

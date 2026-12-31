@@ -8,7 +8,6 @@ use std::process::Command;
 #[cfg(test)]
 mod lib_tests;
 
-const EXECUTION_ROOT: &str = "__BAZEL_EXECUTION_ROOT__";
 const CICC_PATH: &str = "CICC_PATH";
 const CICC: &str = "DX_NVCC_CICC";
 const CUDAFE: &str = "DX_NVCC_CUDAFE";
@@ -69,21 +68,23 @@ fn is_system(path: &[u8], source: &[u8], system_dirs: &[PathBuf]) -> bool {
     system > depth(path, parent(source))
 }
 
+// Why: a raw string in user code can hold a line that looks like a directive, so only the lines that need the flag change
 fn mark_system_headers(text: &[u8], system_dirs: &[PathBuf]) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
     let mut source = None;
     for line in text.split_inclusive(|byte| *byte == b'\n') {
-        let Some(path) = line_path(line) else {
+        let system = line_path(line).is_some_and(|path| {
+            let source = source.get_or_insert_with(|| path.clone());
+            is_system(&path, source, system_dirs)
+        });
+        if !system {
             out.extend_from_slice(line);
             continue;
-        };
-        let source = source.get_or_insert_with(|| path.clone());
+        }
         let directive = line.trim_ascii();
         out.extend_from_slice(b"# ");
         out.extend_from_slice(directive.strip_prefix(b"#line ").unwrap_or(directive));
-        if is_system(&path, source, system_dirs) {
-            out.extend_from_slice(b" 3");
-        }
+        out.extend_from_slice(b" 3");
         out.extend(line.iter().skip(line.trim_ascii_end().len()));
     }
     out
@@ -138,7 +139,7 @@ fn launch(args: Vec<OsString>, host: &Host<'_>) -> Result<Plan, String> {
     }
     let args = args
         .map(|arg| match arg.to_str() {
-            Some(text) => OsString::from(text.replace(EXECUTION_ROOT, root)),
+            Some(text) => OsString::from(capture::expand_execution_root(text, root)),
             None => arg,
         })
         .collect::<Vec<_>>();

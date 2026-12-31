@@ -55,6 +55,27 @@ const EVENT_STARTS: [&str; 32] = [
     "Server requested exec() but did not pass a binary to execute",
 ];
 
+#[inline]
+#[must_use]
+pub fn event_text(line: &str) -> String {
+    let line = strip_ansi(line);
+    let line = line.trim_start_matches('\r');
+    after_timestamp(line).unwrap_or(line).to_owned()
+}
+
+fn after_timestamp(line: &str) -> Option<&str> {
+    let (time, event) = line.strip_prefix('(')?.split_once(") ")?;
+    let two_digits = |part: &str| part.len() == 2 && part.chars().all(|ch| ch.is_ascii_digit());
+    (time.len() == "HH:mm:ss".len() && time.split(':').all(two_digits)).then_some(event)
+}
+
+#[inline]
+#[must_use]
+pub fn starts_entry(line: &str) -> bool {
+    let line = event_text(line);
+    starts_with_any(&line, &["ERROR: ", INFO, PRINT]) || starts_event(&line)
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Line {
     ActionOutput,

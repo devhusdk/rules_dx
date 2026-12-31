@@ -790,7 +790,7 @@
       }
     },
     "hadolint": {
-      "version": "2.15.1",
+      "version": "2.17.0",
       "release_page": "https://github.com/hadolint/hadolint/releases/tag/v{version}",
       "licenses": [
         {

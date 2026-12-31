@@ -80,7 +80,7 @@ TOOL_DEFAULTS = {
     "tool_redocly": "//javascript/private/quality/bin:redocly",
     "tool_regal": "@dx_tools//:regal",
     "tool_remark": "//javascript/private/quality/bin:remark",
-    "tool_rubocop": "//ruby/private/quality/rubocop:rubocop_server",
+    "tool_rubocop": "//ruby/private:rubocop_server",
     "tool_ruff": "@dx_tools//:ruff",
     "tool_scalafix": "@dx_scala_toolchains//:scalafix_impl",
     "tool_scalafmt": "@dx_tools//:scalafmt",

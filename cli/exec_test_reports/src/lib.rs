@@ -690,7 +690,7 @@ fn coverage_gates(
     Ok((threshold_ok, sources_ok, changed_ok))
 }
 
-const PYTHON_WARNING_NEXT: &str = "fix the failed tests listed above and run the command again. A Python warning fails a test: to allow it, add it to `filterwarnings` under `[tool.pytest.ini_options]` in pyproject.toml and run `dx generate --apply`, or set `warnings_as_errors = False` on the test target in its BUILD file.";
+const PYTHON_WARNING_NEXT: &str = "fix the failed tests listed above and run the command again. A Python warning fails a test: to allow it, add it to `filterwarnings` under `[tool.pytest.ini_options]` in pyproject.toml and run `dx generate --apply`, or set `interpreter_options`, such as `[\"-Wdefault::DeprecationWarning\"]`, on the test target in its BUILD file.";
 
 fn failed_on_python_warning(reported: &[TestOutcome]) -> bool {
     reported

@@ -78,6 +78,23 @@
 		"@rules_cc//cc/private/rules_impl:cc_test.bzl",
 		"@rules_cc//cc/private/rules_impl:objc_library.bzl"
 	],
+	"warnings": [
+		{
+			"actions": ["CppCompile", "CppDepsScanning", "ObjcCompile"],
+			"signs": ["\\[-Werror", "error C2220"],
+			"warning": "\\[-Werror|error C2220",
+			"attribute": "copts",
+			"attributes": {
+				"\\.c$": "conlyopts",
+				"\\.(?:C|cc|cpp|cxx|cu|h|hh|hpp|hxx|inc|inl|ipp|mm)$": "cxxopts"
+			},
+			"flags": {
+				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
+				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"
+			},
+			"advice": "a GCC or Clang warning marked only `[-Werror]` has no flag; MSVC takes the number of a warning in `copts`, such as `copts = [\"/wd4101\"]`"
+		}
+	],
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
 		"classes": ["c", "cpp"],

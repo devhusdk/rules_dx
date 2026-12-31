@@ -57,6 +57,21 @@
 		"@rules_fortran//fortran/private:fortran_library.bzl",
 		"@rules_fortran//fortran/private:fortran_test.bzl"
 	],
+	"warnings": [
+		{
+			"actions": ["FortranCompile", "FortranModules"],
+			"signs": [
+				"error: (?:Semantic errors in|Could not (?:parse|scan)) .*\\n(?:.*\\n)*?\\S+:\\d+:\\d+: (?:warning|portability): "
+			],
+			"errors": ["(?m)^\\S+:\\d+:\\d+: error: "],
+			"warning": "(?m)^\\S+:\\d+:\\d+: (?:warning|portability): ",
+			"attribute": "copts",
+			"flags": {
+				"(?:warning|portability): .*\\[-W([^\\],=\\s]+)\\]": "-Wno-$1"
+			},
+			"advice": "a Flang warning with no name in brackets has no flag; until you can fix the code, set `warnings_as_errors = False` on the target"
+		}
+	],
 	"quality": {
 		"bzl": "fortran/private/quality:fortran.bzl",
 		"file_extensions": [".f", ".f03", ".f08", ".f90", ".f95", ".for", ".fpp"]

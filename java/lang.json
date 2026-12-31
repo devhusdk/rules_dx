@@ -50,6 +50,22 @@
 		"@rules_java//java/bazel/rules:bazel_java_test.bzl"
 	],
 	"shared_rule_files": ["@rules_android//rules/android_library:rule.bzl"],
+	"warnings": [
+		{
+			"actions": ["Javac"],
+			"signs": [
+				"(?m)^\\S+\\.java:\\d+: error: \\[[A-Z]\\w*\\] .*\\n.*\\n(?:[ \\t^].*\\n)*?[ \\t]+\\(see https://(?:errorprone\\.info/bugpattern|google\\.github\\.io/styleguide)/",
+				"(?m)^(?:\\S+ )?error: \\[(?:auxiliaryclass|cast|classfile|dangling-doc-comments|dep-ann|deprecation|divzero|empty|exports|fallthrough|finally|identity|incubating|lossy-conversions|missing-explicit-ctor|module|opens|options|output-file-clash|overloads|overrides|path|preview|processing|rawtypes|removal|requires-automatic|requires-transitive-automatic|restricted|serial|static|strictfp|synchronization|text-blocks|this-escape|try|unchecked|varargs)\\]",
+				"-Werror specified"
+			],
+			"attribute": "javacopts",
+			"flags": {
+				"(?m)^\\S+\\.java:\\d+: error: \\[([A-Z]\\w*)\\] .*\\n.*\\n(?:[ \\t^].*\\n)*?[ \\t]+\\(see https://(?:errorprone\\.info/bugpattern|google\\.github\\.io/styleguide)/": "-Xep:$1:OFF",
+				"(?m)^(?:\\S+ )?error: \\[(auxiliaryclass|cast|classfile|dangling-doc-comments|dep-ann|deprecation|divzero|empty|exports|fallthrough|finally|identity|incubating|lossy-conversions|missing-explicit-ctor|module|opens|options|output-file-clash|overloads|overrides|path|preview|processing|rawtypes|removal|requires-automatic|requires-transitive-automatic|restricted|serial|static|strictfp|synchronization|text-blocks|this-escape|try|unchecked|varargs)\\]": "-Xlint:-$1"
+			},
+			"advice": "until you can fix the code, set `warnings_as_errors = False` on the target"
+		}
+	],
 	"quality": {
 		"bzl": "java/private/quality:jvm.bzl",
 		"file_extensions": [".java"]

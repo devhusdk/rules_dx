@@ -1,3 +1,4 @@
+use crate::warning_hint::warnings_as_errors;
 use dx_bep::{FailureEvidence, LoadError, SourcePlace};
 use dx_error::code::ErrorCode;
 use dx_error::{Location, docs_url};
@@ -23,7 +24,7 @@ pub struct Hint {
 }
 
 impl Hint {
-    const fn new(code: ErrorCode, location: Option<Location>, next: String) -> Self {
+    pub(crate) const fn new(code: ErrorCode, location: Option<Location>, next: String) -> Self {
         Self {
             code,
             location,
@@ -110,7 +111,12 @@ fn classify(stderr: &str, evidence: &FailureEvidence, workspace: &Path) -> Optio
         stderr,
         workspace,
     };
-    let built = format!("{}{stderr}", evidence.action_output);
+    let built = evidence
+        .actions
+        .iter()
+        .map(|action| action.output.as_str())
+        .chain([stderr])
+        .collect::<String>();
     shm_full(printed)
         .or_else(|| path_too_long(printed))
         .or_else(|| bazel_not_downloaded(printed))
@@ -121,8 +127,7 @@ fn classify(stderr: &str, evidence: &FailureEvidence, workspace: &Path) -> Optio
         .or_else(|| no_toolchain(printed, evidence))
         .or_else(|| unknown_label(&errors))
         .or_else(|| stale_generated(printed, &errors, &built))
-        .or_else(|| swift_strict(&built))
-        .or_else(|| warnings_as_errors(&built))
+        .or_else(|| warnings_as_errors(stderr, &evidence.actions))
         .or_else(|| fetch_failed(printed))
 }
 
@@ -468,73 +473,6 @@ fn path_too_long(printed: &Printed<'_>) -> Option<Hint> {
     ))
 }
 
-fn swift_strict(stderr: &str) -> Option<Hint> {
-    const SIGNS: &[&str] = &[
-        "[#DeprecatedDeclaration]: <",
-        "[#ExistentialAny]: <",
-        "[#ExplicitSendable]: <",
-        "[#MutableGlobalVariable]: <",
-        "[#NoUsage]: <",
-        "[#SendingClosureRisksDataRace]: <",
-        "[#SendingRisksDataRace]: <",
-        "[#StrictMemorySafety]: <",
-        "[#VariableNeverMutated]: <",
-        "because its parameter uses an internal type",
-        "due to missing import of defining module",
-    ];
-    let stderr = strip_ansi(stderr);
-    has_any(&stderr, SIGNS).then(|| Hint::new(
-        ErrorCode::WarningsAsErrors,
-        None,
-        "next: fix the Swift errors above; to accept one warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target; then run the command again.".to_owned(),
-    ))
-}
-
-fn warnings_as_errors(stderr: &str) -> Option<Hint> {
-    const SIGNS: &[&str] = &[
-        "[-Werror",
-        ", Werror=",
-        ", -Werror=",
-        "-Werror specified",
-        "error C2220",
-        "implied by `-D warnings`",
-        "Error (warning ",
-        "incurred under -Werror",
-        "using the --warnings-as-errors option",
-        "compile: warnings being treated as errors",
-    ];
-    let stderr = strip_ansi(stderr);
-    let check = error_prone_check(&stderr);
-    if check.is_none() && !has_any(&stderr, SIGNS) {
-        return None;
-    }
-    let one_check = check.map_or_else(String::new, |name| {
-        format!(" turn off one check of a target with `javacopts = [\"-Xep:{name}:OFF\"]`; or")
-    });
-    Some(Hint::new(
-        ErrorCode::WarningsAsErrors,
-        None,
-        format!(
-            "next: fix the compiler warnings above; or{one_check} allow warnings for one target with `warnings_as_errors = False` in its BUILD file; then run the command again."
-        ),
-    ))
-}
-
-fn error_prone_check(stderr: &str) -> Option<&str> {
-    stderr.lines().find_map(|line| {
-        let name = line
-            .split_once(".java:")?
-            .1
-            .split_once(": error: [")?
-            .1
-            .split_once(']')?
-            .0;
-        stderr
-            .contains(&format!("errorprone.info/bugpattern/{name})"))
-            .then_some(name)
-    })
-}
-
 fn is_warning(line: &str) -> bool {
     event_text(line).starts_with("WARNING: ")
 }
@@ -613,6 +551,7 @@ fn first_url(line: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_bep::FailedAction;
     use dx_module_bazel::ModuleFile;
 
     fn printed(stderr: &str) -> Option<Hint> {
@@ -653,71 +592,6 @@ mod tests {
                 "next: Bazel could not fetch {named}; check the network and proxy settings (HTTPS_PROXY) and the URL, or point at a populated cache with `--repository_cache`, then run the command again."
             ),
         )
-    }
-
-    #[test]
-    fn a_warning_that_stops_the_build_names_both_switches() {
-        for output in [
-            "kilo.c:168:5: error: discards qualifiers [-Werror,-Wincompatible-pointer-types-discards-qualifiers]",
-            "\u{1b}[1mkilo.c:168:5: \u{1b}[31merror: \u{1b}[0munused variable [\u{1b}[1m-Werror=unused-variable\u{1b}[0m]",
-            "a.c(3): error C2220: the following warning is treated as an error",
-            "A.hs:3:1: error: [GHC-66111] [-Wunused-imports, Werror=unused-imports]",
-            "A.hs:22:55: error: [GHC-63394] [-Wx-partial, -Werror=x-partial]",
-            "error: warnings found and -Werror specified",
-            "  = note: `-D unused-imports` implied by `-D warnings`",
-            "Error (warning 32 [unused-value-declaration]): unused value x.",
-            "Compilation failed due to warnings while using the --warnings-as-errors option",
-            "error: No warnings can be incurred under -Werror.",
-            "compile: warnings being treated as errors",
-        ] {
-            let stderr = format!(
-                "ERROR: /w/BUILD.bazel:3:10: Compiling a failed: (Exit 1): compiler failed\n{output}\n"
-            );
-            assert_eq!(
-                printed(&stderr),
-                hint(
-                    ErrorCode::WarningsAsErrors,
-                    "next: fix the compiler warnings above; or allow warnings for one target with `warnings_as_errors = False` in its BUILD file; then run the command again.",
-                ),
-                "{output}"
-            );
-        }
-        let error_prone = "A.java:7: error: [JavaUtilDate] Date has a bad API.\n    (see https://errorprone.info/bugpattern/JavaUtilDate)\n";
-        assert_eq!(
-            printed(error_prone),
-            hint(
-                ErrorCode::WarningsAsErrors,
-                "next: fix the compiler warnings above; or turn off one check of a target with `javacopts = [\"-Xep:JavaUtilDate:OFF\"]`; or allow warnings for one target with `warnings_as_errors = False` in its BUILD file; then run the command again.",
-            )
-        );
-        assert_eq!(printed(&error_prone.replace("error:", "warning:")), None);
-        let strict_command = "ERROR: /w/BUILD.bazel:3:10: Compiling a.c failed: (Exit 1): clang failed: error executing CppCompile command clang -Wall -Werror -c a.c\na.c:1:1: error: unknown type name 'x'\n";
-        assert_eq!(printed(strict_command), None);
-    }
-
-    #[test]
-    fn a_swift_strictness_error_names_the_narrow_ignore() {
-        for output in [
-            "[#StrictMemorySafety]: <https://docs.swift.org/compiler/documentation/diagnostics/strict-memory-safety>",
-            "[#ExistentialAny]: <https://docs.swift.org/compiler/documentation/diagnostics/existential-any>",
-            "b/F.swift:7:13: \u{1b}[31merror: \u{1b}[0mfunction cannot be declared public because its parameter uses an internal type",
-        ] {
-            let stderr = format!(
-                "ERROR: /w/BUILD.bazel:3:10: Compiling Swift module //b:b failed: (Exit 1): worker failed\n{output}\n"
-            );
-            assert_eq!(
-                printed(&stderr),
-                hint(
-                    ErrorCode::WarningsAsErrors,
-                    "next: fix the Swift errors above; to accept one warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target; then run the command again.",
-                ),
-                "{output}"
-            );
-        }
-        assert_eq!(
-            printed("b/F.swift:1:1: error: cannot find 'x' in scope\n"),
-            None
-        );
     }
 
     #[test]
@@ -1136,7 +1010,11 @@ mod tests {
             ..FailureEvidence::default()
         };
         let action = FailureEvidence {
-            action_output: "a.c:1:1: error: unused [-Werror,-Wunused]\n".to_owned(),
+            actions: vec![FailedAction {
+                label: "//a:x".to_owned(),
+                mnemonic: "CppCompile".to_owned(),
+                output: "a.c:1:1: error: unused [-Werror,-Wunused]\n".to_owned(),
+            }],
             ..FailureEvidence::default()
         };
         let toolchain = |name: &str, file: &str, line| FailureEvidence {
@@ -1154,7 +1032,7 @@ mod tests {
         let fail = "ERROR: /w/a/BUILD:7:1: in r rule //a:bad: \nTraceback (most recent call last):\n\tFile \"/w/r.bzl\", line 2, column 9, in _r\n\t\tfail(\"no\")\nError: no\n";
         let broken = "ERROR: /w/a/BUILD:3:1: in r rule //a:broken: failed\n";
         let mac = "WARNING: Target //c:mac is incompatible and cannot be built, but was explicitly requested\n";
-        let compile = "ERROR: /w/b/BUILD:9:1: Compiling b.c failed: (Exit 1): cc failed\n";
+        let compile = "ERROR: /w/b/BUILD:9:1: Compiling b.c failed: (Exit 1): cc failed: error executing CppCompile command (from cc_library rule target //b:b) cc -c b.c\n";
         let unused = "b.c:1:1: error: unused [-Werror,-Wunused]\n";
         let dependency = format!(
             "ERROR: /w/a/BUILD: {missing}\nERROR: /w/d/BUILD:4:1: {missing} and referenced by '//d:d'\n"

@@ -31,6 +31,7 @@ fn sample() -> BTreeMap<String, Value> {
             "quality": {"bzl": "py/private/quality:py.bzl"},
             "docs": {"bzl": "py/private/docs:docs.bzl", "aspects": ["real_py_docs_aspect"]},
             "commands": {"python_interpreter": "@rules_dx//py:python"},
+            "warnings": [{"actions": ["PyCompile"], "signs": ["Werror"]}],
             "setup": {"hubs": [
                 {"ecosystem": "pip", "extension": "@rules_dx//py:extensions.bzl", "tag": "project", "manifest": "req.in", "lock": "req.txt", "hub": "pypi", "imports": "provides", "declares": "req.in", "resolver": "@rules_dx//py/private/tools/lock", "state": null, "sources": ["*.cfg", "*.ini"], "toolchain_inputs": ["@rules_dx//py:interpreter_version"]},
                 {"ecosystem": "nolock", "manifest": "x", "lock": null, "hub": "h", "imports": "provides", "state": null},

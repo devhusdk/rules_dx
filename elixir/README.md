@@ -279,9 +279,11 @@ dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.tools(language = "elixir", lint = ["-credo"])
 ```
 
-Compiler warnings fail the build unless you set `warnings_as_errors = False`. For
-Erlang sources, turn off one with `erlc_opts`, such as
-`erlc_opts = ["+nowarn_unused_vars"]`.
+Compiler warnings fail the build. Allow calls to a module that is missing at build
+time with `no_warn_undefined`, such as `no_warn_undefined = ["Missing"]`. Elixir
+can't turn off other warnings one by one. For Erlang sources, turn off one with
+`erlc_opts`, such as `erlc_opts = ["+nowarn_unused_vars"]`.
+`warnings_as_errors = False` lets a target build until you have fixed them.
 
 ### Formatting
 

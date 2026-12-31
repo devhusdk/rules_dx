@@ -87,7 +87,7 @@ fn command(mode: &str) -> Command {
         path_tools: Vec::new(),
         runfiles: Runfiles::None,
         scrub: Vec::new(),
-        serve: false,
+        serve: None,
         short_tmp: false,
         sort_json: false,
         globs: Globs::Literal,

@@ -9,7 +9,17 @@ use std::io;
 use std::path::Path;
 
 fn ask(root: &Path, digest: &str, env: &[(&str, &str)], word: &str) -> io::Result<String> {
-    let inputs = Inputs::from([("plugin/index.js".to_owned(), digest.to_owned())]);
+    ask_with(root, ("plugin/index.js", digest), &[], env, word)
+}
+
+fn ask_with(
+    root: &Path,
+    (input, digest): (&str, &str),
+    reloads: &[String],
+    env: &[(&str, &str)],
+    word: &str,
+) -> io::Result<String> {
+    let inputs = Inputs::from([(input.to_owned(), digest.to_owned())]);
     let env: Vec<(OsString, OsString)> = env
         .iter()
         .map(|pair| (OsString::from(pair.0), OsString::from(pair.1)))
@@ -20,7 +30,7 @@ fn ask(root: &Path, digest: &str, env: &[(&str, &str)], word: &str) -> io::Resul
         cwd: root,
         env: &env,
         limit: time_left(),
-        serve: true,
+        serve: Some(reloads),
     })?;
     Ok(String::from_utf8(answer.expect("served").stdout).expect("utf8"))
 }
@@ -56,4 +66,21 @@ fn a_server_is_reused_until_it_is_stale_or_the_largest_over_the_memory_budget() 
     assert_eq!(server_of(&first_small), server_of(&kept));
     let retired = ask(&root, "2", &large, "hold:400").expect("large again");
     assert_ne!(server_of(&first_large), server_of(&retired));
+}
+
+#[test]
+fn a_server_outlives_an_edited_source_that_it_reads_again() {
+    let root = temp("servers-reload");
+    let reloads = vec![".js".to_owned()];
+    let server = |path: &str, digest: &str| {
+        let answer = ask_with(&root, (path, digest), &reloads, &[], "one").expect("served");
+        server_of(&answer).to_owned()
+    };
+    let first = server("app/a.js", "1");
+    assert_eq!(first, server("app/a.js", "2"));
+    let _other = server("app/tsconfig.json", "1");
+    let second = server("app/tsconfig.json", "2");
+    assert_ne!(first, second);
+    let _loaded = server("app/node_modules/plugin/index.js", "1");
+    assert_ne!(second, server("app/node_modules/plugin/index.js", "2"));
 }

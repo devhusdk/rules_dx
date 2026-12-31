@@ -7,11 +7,21 @@ import { rebase } from "./eslint_hooks.mjs";
 const require = createRequire(import.meta.url);
 const PERMILLE = 1000;
 const CLEAR_CACHES = /[\\/]typescript-estree[\\/]dist[\\/]clear-caches\.js$/;
+const PACKAGE = /[\\/]node_modules[\\/]/;
 
 const clearTypeScriptPrograms = () => {
 	for (const [path, loaded] of Object.entries(require.cache)) {
 		if (CLEAR_CACHES.test(path)) {
 			loaded.exports.clearCaches();
+		}
+	}
+};
+
+// Why: the quality server stays up when a source outside node_modules changes, so no such module may stay loaded.
+const forgetOwnModules = () => {
+	for (const path of Object.keys(require.cache)) {
+		if (!PACKAGE.test(path)) {
+			delete require.cache[path];
 		}
 	}
 };
@@ -78,6 +88,7 @@ export const serve = async (eslintRoot) => {
 		const stdout = out();
 		const stderr = err();
 		clearTypeScriptPrograms();
+		forgetOwnModules();
 		process.chdir(home);
 		const held = Math.ceil((process.memoryUsage.rss() * PERMILLE) / totalmem());
 		reply(`ran ${code} ${stdout.length} ${stderr.length} ${held}\n`);

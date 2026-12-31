@@ -667,6 +667,21 @@ def dx_generated_policy(name, **_kwargs):
         let alone = nested_files(&case, with_tidy, "clang_tidy", "a config that stands alone");
         assert_eq!(alone, set(&["web/.clang-tidy"]));
 
+        for (path, text) in [
+            ("selene.toml", "std = \"both\"\n"),
+            ("both.toml", ""),
+            ("root.yml", ""),
+            ("web/selene.toml", "std = \"both+root\"\n"),
+            ("web/both.yml", ""),
+        ] {
+            case.write(path, text);
+        }
+        let with_selene = "--repo_env=DX_CONFIGS=selene.toml,web/selene.toml";
+        assert_eq!(
+            nested_files(&case, with_selene, "selene", "libraries at the root"),
+            set(&["root.yml", "web/both.yml", "web/selene.toml"])
+        );
+
         for folder in ["", "web/"] {
             case.write(format!("{folder}redocly.yaml"), "");
             case.write(format!("{folder}.redocly.lint-ignore.yaml"), "");

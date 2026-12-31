@@ -2684,6 +2684,7 @@ toml_library(
         "julialint_cfg/exclude.toml",
         "ruff_exe.toml",
         "ruff_profile/ruff.toml",
+        "selene_cfg/any_acme.toml",
         "selene_cfg/one_lint.toml",
         "selene_cfg/own.toml",
         "selene_cfg/std_files.toml",

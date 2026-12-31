@@ -116,7 +116,7 @@ Some tools read one file that can't extend another, such as `.hadolint.yaml`. St
 - `psscriptanalyzer`: a settings file without formatting rules means no formatting.
 - `qmllint`: also read by `dx typecheck`.
 - `scalafix`: only built-in rules; `include`, remote or `file:` rules and empty `rules` fail.
-- `selene`: library files go next to `selene.toml`; for `roblox`, commit `roblox.yml`; `exclude` has no effect.
+- `selene`: library files go next to `selene.toml` or in the workspace root, and the one next to it wins; for `roblox`, commit `roblox.yml`; `exclude` has no effect.
 - `swift_format` and `swift_lint` share one file; copy it with `dx config override swift_format`.
 - `swiftlint`: `included` and `excluded` have no effect; rules that need SourceKit fail or don't run.
 - `tflint`: only built-in Terraform rules; no `plugin` rulesets; a `varfile` must be in the target's `srcs`.

@@ -1,3 +1,4 @@
+load("@dx_crates//pub_lock:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
@@ -6,11 +7,17 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_library(
     name = "dart_lock_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/path_packages.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "dart_lock",
     visibility = ["//cli/lock_tools:__pkg__"],
-    deps = ["//cli/lock:dx_lock"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/lock:dx_lock",
+    ],
 )
 
 rust_binary(

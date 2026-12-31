@@ -60,7 +60,7 @@ done
     echo "build:windows --test_env=DX_NESTED_SHARED=${nested}"
   fi
 } >>user.bazelrc
-if [[ ${RUNNER_OS} == Linux ]]; then
+if [[ ${RUNNER_OS} != macOS ]]; then
   echo "DX_DISK_WATCH_PATHS=${user_root:-${HOME}/.cache/bazel} ${contents:+${contents} }${nested}" >>"${GITHUB_ENV:?}"
 fi
 if [[ -n ${temp} ]]; then

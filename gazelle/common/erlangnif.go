@@ -4,6 +4,8 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -12,10 +14,25 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
+var erlangMkInclude = regexp.MustCompile(`(?m)^-?include[ \t].*erlang\.mk\b`)
+
+func IncludesErlangMk(makefile []byte) bool { return erlangMkInclude.Match(makefile) }
+
+func IsErlangMkProject(c *config.Config, dir string) bool {
+	makefile := path.Join(dir, "Makefile")
+	if !IsFile(c, makefile) || IsFile(c, path.Join(dir, ManifestName("hex"))) {
+		return false
+	}
+	content, err := ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(makefile)))
+	return err == nil && IncludesErlangMk(content)
+}
+
+func isErlangProject(c *config.Config, dir string) bool {
+	return IsFile(c, path.Join(dir, RebarConfig)) || AppSrcFile(c, dir) != "" || IsErlangMkProject(c, dir)
+}
+
 func IsErlangNifDir(c *config.Config, rel string) bool {
-	return InsideProject(rel, []string{"c_src"}, func(dir string) bool {
-		return IsFile(c, path.Join(dir, RebarConfig)) || AppSrcFile(c, dir) != ""
-	})
+	return InsideProject(rel, []string{"c_src"}, func(dir string) bool { return isErlangProject(c, dir) })
 }
 
 func InsideProject(rel string, subdirs []string, isProject func(dir string) bool) bool {

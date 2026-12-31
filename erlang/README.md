@@ -78,11 +78,12 @@ dx add --apply hex:jsx
 
 ## Generate
 
-`dx generate` writes an `erlang_app` for each directory with a `src/*.app.src`
-or `rebar.config`.
+`dx generate` writes an `erlang_app` for each directory with a `src/*.app.src`,
+a `rebar.config`, or a `Makefile` that includes `erlang.mk`.
 
 - It lists `src/**/*.erl` and `.hrl` in `srcs` and `include/**/*.hrl` in `hdrs`,
-  and reads `vsn`, `description` and `mod` from the `.app.src`.
+  and reads `vsn`, `description` and `mod` from the `.app.src`, or else from
+  the `PROJECT` variables of an `erlang.mk` `Makefile`.
 - Remote calls, behaviours, imports, parse transforms and `-include_lib` resolve
   to your other apps or to packages in `hex.lock.json`. OTP apps go to
   `extra_apps`.

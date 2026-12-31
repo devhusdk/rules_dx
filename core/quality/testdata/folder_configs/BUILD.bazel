@@ -411,7 +411,7 @@ filegroup(
         source
         for file in {row.file: None for row in FOLDER_TOOLS.values()}
         for source in folder_sources(file)
-    ] + ["hints/quotes.py"],
+    ] + list(nested_configs("PSScriptAnalyzerSettings.psd1")) + ["hints/quotes.py"],
     tags = [
         "negative-fixture",
         "no-format",

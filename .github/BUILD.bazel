@@ -66,6 +66,7 @@ yaml_library(
         "actionlint.yaml",
         "actions/assert-clean-tree/action.yml",
         "actions/assert-no-secret/action.yml",
+        "actions/disk-watch/action.yml",
         "actions/free-disk-report/action.yml",
         "actions/ios-simulator/action.yml",
         "actions/linux-runner/action.yml",
@@ -184,4 +185,9 @@ filegroup(
     name = "markdown_linked_files",
     srcs = ["workflows/reusable-consumer.yml"],
     visibility = ["//visibility:public"],
+)
+
+shell_binary(
+    name = "actions_disk_watch_name_watch_bin",
+    srcs = ["actions/disk-watch/name_watch.sh"],
 )

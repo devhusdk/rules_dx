@@ -28,7 +28,7 @@ mod tests {
         for (log, want) in messages {
             let raw = dx_testing::read(&dx_testing::resolve_runfiles(&log));
             let text = gnu_positions(&strip_ansi(&raw));
-            let (first, output) = text.split_once('\n').expect("the log has an exit line");
+            let (first, output) = text.split_once('\n').unwrap_or((&text, ""));
             let code: i32 = first
                 .strip_prefix("exit: ")
                 .and_then(|code| code.parse().ok())

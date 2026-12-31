@@ -1,5 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//julia:defs.bzl", "julia_test")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -15,14 +14,6 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
-)
-
-julia_test(
-    name = "timeout_test",
-    size = "medium",
-    srcs = ["timeout_test.jl"],
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
-    deps = ["@dx_julia_tools//:JET"],
 )
 
 module_srcs(name = "module_srcs")

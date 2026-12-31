@@ -110,6 +110,52 @@ function Get-DxErrorOutput {
     [pscustomobject]@{ Command = $command; Found = @{ UnknownCommand = $false } }
 }
 
+function Watch-DxPesterRun {
+    <#
+    .SYNOPSIS
+        Returns a table that notes, under Path, the files with a failed test or no tests that Pester runs outside Invoke-Pester.
+    .DESCRIPTION
+        Pester runs a file that starts with a block on its own, through its Invoke-Interactively. That ends
+        only the file, so the script that dot-sourced it goes on and never learns the result.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param()
+    $failed = @{ Path = [System.Collections.Generic.List[string]]::new() }
+    $ExecutionContext.InvokeCommand.PostCommandLookupAction = {
+        param($Name, $Lookup)
+        if ($Name -ne 'Invoke-Interactively' -or $Lookup.Command.ModuleName -ne 'Pester') {
+            return
+        }
+        $found = $failed
+        $Lookup.CommandScriptBlock = {
+            param($ScriptName, $SessionState)
+            $run = {
+                Pester\Invoke-Pester -Container (Pester\New-PesterContainer -Path $args[0] -Data $args[1]) -PassThru
+            }
+            $parameters = $SessionState.PSVariable.GetValue('PSBoundParameters')
+            $file = if ($ScriptName) { $ScriptName } else { 'A block outside a file' }
+            # Why: a run can throw, exit or end the process before it returns a result.
+            $found.Path.Add($file)
+            $exitFile = $env:TEST_PREMATURE_EXIT_FILE
+            if ($exitFile) {
+                [System.IO.File]::WriteAllText($exitFile, '')
+            }
+            $result = $SessionState.InvokeCommand.InvokeScript($SessionState, [scriptblock]::Create($run), $ScriptName, $parameters) |
+                Microsoft.PowerShell.Utility\Select-Object -Last 1
+            if ($exitFile) {
+                [System.IO.File]::Delete($exitFile)
+            }
+            if (-not $result -or $result.Result -eq 'Failed' -or $result.TotalCount -eq 0) {
+                exit 1
+            }
+            $null = $found.Path.Remove($file)
+            exit 0
+        }.GetNewClosure()
+    }.GetNewClosure()
+    return $failed
+}
+
 function Test-DxPesterFile {
     param(
         [Parameter(Mandatory)]
@@ -332,4 +378,4 @@ function ConvertTo-DxXmlText {
     return $Text -replace '[^\t\n\r\x20-\uFFFD]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]', [char]0xFFFD
 }
 
-Export-ModuleMember -Function Get-DxErrorOutput, Get-DxTestScript, Invoke-DxPester
+Export-ModuleMember -Function Get-DxErrorOutput, Get-DxTestScript, Invoke-DxPester, Watch-DxPesterRun

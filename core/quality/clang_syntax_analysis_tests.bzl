@@ -71,6 +71,29 @@ _no_tidy_config_test = platform_target_test(
     _no_tidy_config_impl,
 )
 
+def _folder_tidy_impl(env, target):
+    """Checks clang-tidy reads only the closest config above each source, so an edit of one reruns no other folder."""
+    package = "core/quality/testdata/folder_configs/"
+    folders = {}
+    for inputs in target[ClangSyntaxInfo].tidy_inputs:
+        paths = [file.short_path.removeprefix(package) for file in inputs.to_list()]
+        source = [path for path in paths if path.endswith("/dirty.c")][0]
+        folders[source] = [path for path in paths if path.endswith("/.clang-tidy")]
+    asserts.equals(env, {
+        "outside/dirty.c": [],
+        "relaxed/below/dirty.c": ["relaxed/.clang-tidy"],
+        "relaxed/dirty.c": ["relaxed/.clang-tidy"],
+        "relaxed/strict/dirty.c": ["relaxed/strict/.clang-tidy"],
+    }, folders)
+
+_folder_tidy_test = platform_target_test(
+    _folder_tidy_impl,
+    config_settings = {
+        str(Label("//config:workspace")): str(Label("//core/quality/testdata/folder_configs:policy")),
+    },
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
 def _sourceless_compile_impl(ctx):
     """Registers a compile action while holding no source file."""
     tool = ctx.actions.declare_file(ctx.label.name + ".tool")
@@ -300,6 +323,11 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:header_objc",
     )
+    _folder_tidy_test(
+        name = name + "_folder_tidy",
+        size = "small",
+        target_under_test = "//core/quality/testdata/folder_configs:c",
+    )
     _syntax_subject(
         name = name + "_no_tidy_config_subject",
         config = "cc_tidy",
@@ -415,4 +443,4 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:dirty",
     )
-    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_tag", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda", name + "_shared_header_tool", name + "_parsed_c_header_tidy", name + "_cuda_note"])
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_folder_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_tag", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda", name + "_shared_header_tool", name + "_parsed_c_header_tidy", name + "_cuda_note"])

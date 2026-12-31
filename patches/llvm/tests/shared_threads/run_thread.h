@@ -1,3 +1,6 @@
-#pragma once
+#ifndef DX_PATCHES_LLVM_SHARED_THREADS_RUN_THREAD_H
+#define DX_PATCHES_LLVM_SHARED_THREADS_RUN_THREAD_H
 
 int RunThread();
+
+#endif

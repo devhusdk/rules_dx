@@ -96,7 +96,7 @@ const TYPOS: ToolCase = ToolCase {
     dirty: exit(
         2,
         concat!(
-            r#"{"type":"typo","path":"${scratch_json}/notes.txt","line_num":1,"byte_offset":4,"typo":"t"#,
+            r#"{"type":"typo","path":"notes.txt","line_num":1,"byte_offset":4,"typo":"t"#,
             r#"eh","corrections":["the"]}"#
         ),
         "",

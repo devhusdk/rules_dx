@@ -157,7 +157,13 @@ const FIX_SPECS: &[FixSpec] = &[
         let CheckInput {
             config, refs, tool, ..
         } = *fix.check;
-        Ok(commands::taplo_format(&tool.binary, refs, config, false))
+        Ok(commands::taplo_format(
+            &tool.binary,
+            refs,
+            config,
+            false,
+            &tool.nested_dir(),
+        ))
     })
     .crash(TAPLO_CRASH),
     FixSpec::plain("terraform", commands::terraform_fix),

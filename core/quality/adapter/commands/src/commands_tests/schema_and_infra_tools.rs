@@ -997,6 +997,7 @@ fn taplo_lint_schema_url_escapes_a_drive_root_and_parses_to_it() {
         &[Path::new(FILE)],
         None,
         Path::new(r"C:\s#1"),
+        "",
     );
     let schema = lint
         .argv

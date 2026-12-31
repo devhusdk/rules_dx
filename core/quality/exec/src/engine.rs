@@ -1212,18 +1212,24 @@ fn path_text(path: &Path) -> Result<String, ExecError> {
 }
 
 fn file_arg(globs: Globs, file: &str, cwd: &Path) -> String {
-    if globs == Globs::Literal {
-        return file.to_owned();
+    let relative = || {
+        Path::new(file)
+            .strip_prefix(cwd)
+            .ok()
+            .and_then(Path::to_str)
+    };
+    match globs {
+        Globs::Paths => literal_glob(file),
+        Globs::CwdPaths => {
+            let escaped = literal_glob(file);
+            if escaped == file {
+                return escaped;
+            }
+            relative().map_or(escaped, literal_glob)
+        }
+        Globs::Relative => relative().unwrap_or(file).to_owned(),
+        _ => file.to_owned(),
     }
-    let escaped = literal_glob(file);
-    if globs == Globs::Paths || escaped == file {
-        return escaped;
-    }
-    Path::new(file)
-        .strip_prefix(cwd)
-        .ok()
-        .and_then(Path::to_str)
-        .map_or(escaped, literal_glob)
 }
 
 fn join_files(item: &str, files: &[String]) -> Option<String> {

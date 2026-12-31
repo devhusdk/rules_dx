@@ -1,6 +1,6 @@
 use super::{
-    AnsibleLintContext, EMPTY_ARGS, Invocation, OsString, Path, SCALAFMT_EMPTY, assemble, fixed,
-    optional_flag, optional_joined, required_flag,
+    AnsibleLintContext, EMPTY_ARGS, Invocation, OsString, Path, assemble, fixed, optional_flag,
+    optional_joined, required_flag,
 };
 
 const ANSIBLE_LINT_SAFE_FIX: &str = "--fix=yaml,key-order,jinja";
@@ -14,6 +14,8 @@ const BICEP_FORMAT_FIX_ARGS: &[&str] = &["format", "--newline-kind", "LF"];
 const BICEP_BUILD_ARGS: &[&str] = &["build", "--no-restore", "--stdout"];
 
 const BICEP_LINT_ARGS: &[&str] = &["lint", "--no-restore", "--diagnostics-format", "sarif"];
+
+const END_OF_OPTIONS: &[&str] = &["--"];
 
 const YAMLLINT_PREFIX: &[&str] = &["-f", "parsable"];
 
@@ -276,7 +278,7 @@ pub fn yamllint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> 
             YAMLLINT_PREFIX,
             "-c",
             config,
-            SCALAFMT_EMPTY,
+            END_OF_OPTIONS,
             files,
             "",
         ),
@@ -285,7 +287,7 @@ pub fn yamllint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> 
             YAMLLINT_PREFIX,
             "-d",
             Some(Path::new("default")),
-            SCALAFMT_EMPTY,
+            END_OF_OPTIONS,
             files,
             "",
         ),

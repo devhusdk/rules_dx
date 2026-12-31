@@ -100,6 +100,7 @@ TOOLS = [
             ext = "toml",
             comment = "#",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(

@@ -18,7 +18,7 @@ load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "language_helper_admits", "upstream_source_class")
-load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
+load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "is_shipped_base", "nearest_config", "policy_config_targets")
 
 visibility(["//cc/private/quality", "//cc/tests", "//cc/tests/fixtures/clang_tidy", "//core/quality", "//qt/tests"])
 
@@ -32,11 +32,11 @@ ClangSyntaxInfo = provider(
         "inputs": "list of depset of File: the compile action inputs (plus declared headers) per replayed action.",
         "sources": "list of string: source path (execroot relative) per replayed action.",
         "statuses": "list of File: compiler exit code, one per replayed action.",
-        "tidy_config": "string: path of the clang-tidy config the target runs on, empty when none is bound.",
+        "tidy_config": "string: path of the clang-tidy config that sources without a closer one run on, empty when none is bound.",
         "tidy_diagnostics": "list of File: clang-tidy output, one per replayed action.",
         "tidy_inputs": "list of depset of File: the clang-tidy action inputs, one per clang-tidy action.",
         "tidy_sources": "list of string: the source path of each tidy_diagnostics entry.",
-        "tidy_disabled_checks": "list of string: checks turned off on top of the clang-tidy config.",
+        "tidy_disabled_checks": "list of string: checks turned off on top of tidy_config.",
         "tidy_unsupported": "string: why clang-tidy skips the CUDA sources of this target, or \"\".",
         "tidy_error": "string: why clang-tidy cannot run on this target, empty when a clang_tidy config is bound.",
     },
@@ -632,13 +632,20 @@ _SHIPPED_TIDY = Label("//core/quality/configs/clang_tidy:config")
 def _tidy_profile(attrs, policy, tidy_target):
     shipped = tidy_target == policy.bases.get("clang_tidy") or (
         "clang_tidy" not in policy.configs and tidy_target.label == _SHIPPED_TIDY
-    )
+    ) or is_shipped_base(tidy_target[DxNativeConfigInfo].config)
     if not shipped:
         return None
     for hint in getattr(attrs, "aspect_hints", []):
         if DxClangTidyProfileInfo in hint:
             return hint[DxClangTidyProfileInfo]
     return None
+
+def _source_tidy(nested, src, default):
+    """Returns the clang-tidy config, its closure and the disabled checks of one source: those of the closest folder with a config, else the default."""
+    near = nearest_config("clang_tidy", nested, src)
+    if not near:
+        return default
+    return struct(config = near.path, disabled = [], files = depset([near]))
 
 def _syntax_outputs(info):
     """Returns the output groups of a target's replays."""
@@ -678,7 +685,9 @@ def _clang_syntax_impl(target, ctx):
     tidy_error = ""
     tidy_unsupported = ""
     tidy_disabled = []
+    tidy_nested = []
     if tidy_target:
+        tidy_nested = tidy_target[DxNativeConfigInfo].nested
         tidy_config = tidy_target[DxNativeConfigInfo].config.path
         tidy_closure = tidy_target[DxNativeConfigInfo].closure
         profile = _tidy_profile(attrs, policy, tidy_target)
@@ -688,6 +697,7 @@ def _clang_syntax_impl(target, ctx):
             tidy_disabled = profile.disabled_checks
     else:
         tidy_error = "clang_syntax: %s has no clang_tidy config; bind a dx_tool_config(tool = \"clang_tidy\") or a policy with the dx base" % target.label
+    default_tidy = struct(config = tidy_config, disabled = tidy_disabled, files = tidy_closure)
     owned_headers = [
         f.path
         for f in getattr(ctx.rule.files, "hdrs", []) + getattr(ctx.rule.files, "srcs", []) + getattr(ctx.rule.files, "textual_hdrs", [])
@@ -730,7 +740,8 @@ def _clang_syntax_impl(target, ctx):
             if i not in cuda_keep or tidy_error:
                 continue
             src = nvcc_syntax_source(list(argv))
-            tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, tidy_config, cuda_includes, cuda_sdk_version, tidy_disabled, tidy_resources.path, owned_headers)
+            source_tidy = _source_tidy(tidy_nested, src, default_tidy)
+            tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, source_tidy.config, cuda_includes, cuda_sdk_version, source_tidy.disabled, tidy_resources.path, owned_headers)
             if tidy_argv.unsupported:
                 tidy_unsupported = tidy_argv.unsupported
                 continue
@@ -740,7 +751,7 @@ def _clang_syntax_impl(target, ctx):
                 tidy_diagnostics.append(tidy_log)
                 tidy_sources.append(src)
                 continue
-            tidy_action_inputs = depset([tidy], transitive = [action.inputs, headers, cuda_headers, tidy_closure, tidy_resources.transitive_files])
+            tidy_action_inputs = depset([tidy], transitive = [action.inputs, headers, cuda_headers, source_tidy.files, tidy_resources.transitive_files])
             tidy_inputs.append(tidy_action_inputs)
             ctx.actions.run(
                 mnemonic = "ClangTidy",
@@ -785,12 +796,13 @@ def _clang_syntax_impl(target, ctx):
         )
         if not tidy_error and src.rpartition(".")[2] not in _ASSEMBLY_EXTENSIONS:
             tidy_replay = c_headers.get(src, action) if _parses_header(action) else action
-            tidy_argv = clang_tidy_argv(tidy.path, list(tidy_replay.argv), src, identity, tidy_config, base_env, tidy_resources.path, tidy_disabled, owned_headers)
+            source_tidy = _source_tidy(tidy_nested, src, default_tidy)
+            tidy_argv = clang_tidy_argv(tidy.path, list(tidy_replay.argv), src, identity, source_tidy.config, base_env, tidy_resources.path, source_tidy.disabled, owned_headers)
             tidy_log = ctx.actions.declare_file("dx_clang_tidy/%s.log" % stem)
             if tidy_argv.error != "":
                 _failing_tidy(ctx, tidy_log, src, tidy_argv.error)
             else:
-                tidy_action_inputs = depset([tidy], transitive = [tidy_replay.inputs, all_inputs, tidy_closure, tidy_resources.transitive_files])
+                tidy_action_inputs = depset([tidy], transitive = [tidy_replay.inputs, all_inputs, source_tidy.files, tidy_resources.transitive_files])
                 tidy_inputs.append(tidy_action_inputs)
                 ctx.actions.run(
                     mnemonic = "ClangTidy",
@@ -801,10 +813,10 @@ def _clang_syntax_impl(target, ctx):
                         src = src,
                         identity = identity,
                         tidy = tidy.path,
-                        config = tidy_config,
+                        config = source_tidy.config,
                         env = base_env,
                         resource_dir = tidy_resources.path,
-                        disabled_checks = tidy_disabled,
+                        disabled_checks = source_tidy.disabled,
                         headers = owned_headers,
                     ))],
                     inputs = tidy_action_inputs,

@@ -100,7 +100,12 @@ const SWIFT_CONFIG_FLAG: &str = "--configuration";
 const ZIG_FMT_FIX_ARGS: &[&str] = &["fmt", "--color", "off"];
 
 #[must_use]
-pub fn fortitude_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+pub fn fortitude_check(
+    binary: &Path,
+    files: &[&Path],
+    config: Option<&Path>,
+    cwd_rel: &str,
+) -> Invocation {
     let prefix: &[&str] = if config.is_some() {
         &["check"]
     } else {
@@ -113,7 +118,7 @@ pub fn fortitude_check(binary: &Path, files: &[&Path], config: Option<&Path>) ->
         config,
         FORTITUDE_CHECK_TAIL,
         files,
-        "",
+        cwd_rel,
     )
 }
 

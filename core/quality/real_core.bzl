@@ -11,7 +11,7 @@ load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality
 load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "own_source_files", "plain_source_class", "quality_admits", "served_path", "spec_extensions", "spec_source_files", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "format_needs_config", "lists_findings", "native_config_scratch_rel", "policy_config_targets", "preferred_config_rels", "staged_config_rel", "takes_config")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "format_needs_config", "lists_findings", "native_config_scratch_rel", "nearest_stages", "policy_config_targets", "preferred_config_rels", "staged_config_rel", "takes_config")
 
 visibility(["//android/...", "//ansible/...", "//avro/...", "//bicep/...", "//capnproto/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//flatbuffers/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//qt/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//thrift/...", "//zig/..."])
 
@@ -976,8 +976,10 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             stage["classes"],
             stage["sources"],
             check_only = check_only_sources(stage, direct_files, CHECK_ONLY_CLASSES.get(stage["tool"], {}).get(capability, [])),
+            config = stage["config"],
         )
-        for stage in resolved
+        for whole in resolved
+        for stage in nearest_stages(whole, configs_by_tool[whole["tool"]].nested if whole["tool"] in configs_by_tool and whole["tool"] in tool_binaries else [])
     ]
     request_sources = []
     for ws_path in ordered_paths:

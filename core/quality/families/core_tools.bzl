@@ -512,6 +512,7 @@ TOOLS = [
             ext = "qmlformat.ini",
             comment = ";",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(
@@ -608,9 +609,10 @@ TOOLS = [
         },
         config = config(
             suffixes = [".toml"],
-            files = [".taplo.toml"],
+            files = [".taplo.toml", "taplo.toml"],
             ext = "toml",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(
@@ -768,11 +770,12 @@ TOOLS = [
         concerns = {"lint": "spelling"},
         config = config(
             suffixes = [".toml"],
-            files = ["typos.toml"],
+            files = ["typos.toml", "_typos.toml", ".typos.toml"],
             ext = "toml",
             comment = "#",
             ships_config = True,
             lists_findings = True,
+            nearest = True,
         ),
         severity = severity(default = "warning"),
         support = [

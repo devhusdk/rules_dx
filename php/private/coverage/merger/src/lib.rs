@@ -163,6 +163,14 @@ fn run(request: &Request) -> Result<u8, String> {
         run_command_streamed(Command::new(&request.php).args(php_args(request, &sources, &clover)))
             .map_err(|err| format!("cannot run {}: {err}", Path::new(&request.php).display()))?;
     let written = fs::metadata(&clover).is_ok_and(|meta| meta.len() > 0);
+    drop(writeln!(
+        io::stderr(),
+        "PROBE autoload={} tree={} sources={sources:?}\nPROBE args={:?}\nPROBE clover={}",
+        request.autoload.display(),
+        tree.display(),
+        php_args(request, &sources, &clover),
+        fs::read_to_string(&clover).unwrap_or_else(|err| err.to_string())
+    ));
     if let Some(dir) = env::var_os("COVERAGE_DIR").filter(|value| written && !value.is_empty()) {
         let output = Path::new(&dir).join(format!("php.{}.dat", process::id()));
         convert(&clover, &output, &marker(&tree))?;

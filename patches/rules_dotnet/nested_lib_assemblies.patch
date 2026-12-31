@@ -1,0 +1,14 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: NuGet takes only the assemblies directly under lib/<tfm> and ref/<tfm>; Microsoft.TestPlatform.TestHost 16.0.1 ships the native msdia140.dll under lib/netstandard1.5/x64, which the compiler then refused as a reference (CS0009)
+diff -ruN a/dotnet/private/rules/nuget/nuget_archive.bzl b/dotnet/private/rules/nuget/nuget_archive.bzl
+--- a/dotnet/private/rules/nuget/nuget_archive.bzl	2026-12-31 03:16:39.706221536 +0000
++++ b/dotnet/private/rules/nuget/nuget_archive.bzl	2026-12-31 03:16:39.734288861 +0000
+@@ -131,7 +131,7 @@
+         groups["resource_assemblies"].setdefault(tfm, []).append(file)
+         return
+ 
+-    if file.endswith(".dll"):
++    if file.endswith(".dll") and len(parts) == 3:
+         group.append(file)
+ 
+ # A package supports a framework when it brings anything for it, assemblies or

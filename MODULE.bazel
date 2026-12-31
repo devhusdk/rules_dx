@@ -1915,6 +1915,7 @@ dx_pins.archive(
         "//patches:rules_dotnet/package_metadata.patch",
         "//patches:rules_dotnet/web_framework_assets.patch",
         "//patches:rules_dotnet/razor_source_paths.patch",
+        "//patches:rules_dotnet/nested_lib_assemblies.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",

@@ -140,12 +140,15 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 	if args.File == nil || args.File.File == nil || args.Config == nil {
 		return &Owners{}
 	}
-	cache, there := "owners", withFolderKinds(args.Config, args.Rel)
-	if there != args.Config {
+	cache := "owners"
+	there, elsewhere := otherFolderMacros(args.Config, args.Rel)
+	if elsewhere {
 		cache = "owners seen from other folders"
 	}
 	return Cached(args.Config, cache, args.Rel+ownerKindsKey(kinds), func() *Owners {
-		args.Config = there
+		if elsewhere {
+			args.Config = there.apply(args.Config)
+		}
 		f := newOwnerFinder(args, kinds)
 		in := starlarkScope{file: newStarlarkFile(args.Rel, args.File.File), vars: make(map[string]starlarkValue), top: true}
 		f.run(args.File.File.Stmt, in)
@@ -454,13 +457,12 @@ type ownerFinder struct {
 	written  *build.CallExpr
 	scope    starlarkScope
 	named    map[string]bool
-	beside   bool
 }
 
 func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) *ownerFinder {
 	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner), taken: make(map[string]bool), embeds: make(map[string][]Owner), crates: make(map[string][]Owner), others: make(map[label.Label]Owner)}}
 	maps.Copy(f.original, writtenKinds(args.Config, kinds))
-	f.starlarkRunner = &starlarkRunner{starlarkReader{args, kinds}, f.visitCall}
+	f.starlarkRunner = newStarlarkRunner(starlarkReader{args, kinds}, f.visitCall)
 	return f
 }
 
@@ -664,6 +666,9 @@ func (f *ownerFinder) fromRulesDx(from label.Label) bool {
 }
 
 func (f *ownerFinder) visitCall(call *build.CallExpr, in starlarkScope) {
+	if f.certain && in.unsure {
+		return
+	}
 	symbol, name := f.called(call, in)
 	if symbol.class == notOwner {
 		return
@@ -688,9 +693,9 @@ func (f *ownerFinder) visitCall(call *build.CallExpr, in starlarkScope) {
 	}
 	f.own(call, symbol, in)
 	if wrapper, found := f.mappedWrapper(call, in); found {
-		f.beside = true
+		f.certain = true
 		f.follow(call, wrapper, in)
-		f.beside = false
+		f.certain = false
 	}
 }
 
@@ -835,7 +840,9 @@ func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starla
 			passed = passed.without(name)
 		case value != nil && !starred:
 			written = f.eval(value, defaults)
-			if passed.open {
+			if passed.open && f.certain {
+				written = unreadValue
+			} else if passed.open {
 				written = written.unreadable()
 			}
 		default:
@@ -947,10 +954,10 @@ func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
 			f.claimOther(item, owner)
 			continue
 		}
-		if f.beside && f.named[name] || slices.Contains(f.owners.files[name], owner) {
+		if f.certain && f.named[name] || slices.Contains(f.owners.files[name], owner) {
 			continue
 		}
-		if !f.beside {
+		if !f.certain {
 			f.named[name] = true
 		}
 		f.owners.files[name] = append(f.owners.files[name], owner)
@@ -976,11 +983,14 @@ func (f *ownerFinder) claimCrate(value starlarkValue, owner Owner) {
 }
 
 func (f *ownerFinder) nameUnread(call *build.CallExpr, in starlarkScope) {
+	if f.certain {
+		return
+	}
 	owner := f.target
 	owner.class = unreadableCall
 	args := f.dict(call, in)
 	for key, value := range args.keys {
-		if !slices.Contains([]string{"data", "deps", "name"}, key) && (!f.beside || holdsFiles(key)) {
+		if !slices.Contains([]string{"data", "deps", "name"}, key) {
 			f.claim(value, owner)
 		}
 	}

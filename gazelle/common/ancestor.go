@@ -193,10 +193,18 @@ func withFolderKinds(c *config.Config, rel string) *config.Config {
 	if c == nil {
 		return nil
 	}
-	if configured, ok := c.Exts[excludesKey].(excludeConfig); !ok || configured.rel == rel {
-		return c
+	if there, elsewhere := otherFolderMacros(c, rel); elsewhere {
+		return there.apply(c)
 	}
-	return folderMacrosAt(c, rel).apply(c)
+	return c
+}
+
+func otherFolderMacros(c *config.Config, rel string) (there folderMacros, elsewhere bool) {
+	if configured, ok := c.Exts[excludesKey].(excludeConfig); !ok || configured.rel == rel {
+		return folderMacros{}, false
+	}
+	there = folderMacrosAt(c, rel)
+	return there, len(there.kindMaps) > 0 || len(c.KindMap) > 0
 }
 
 func withKindMap(above []map[string]config.MappedKind, file *rule.File) []map[string]config.MappedKind {

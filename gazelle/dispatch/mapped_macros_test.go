@@ -662,6 +662,54 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		}
 		referenced = append(referenced, next)
 	}
+	var fallbacks []step
+	for _, language := range []struct{ name, source, attrs, first, added string }{
+		{"go", "package c\n", "    importpath = \"example.com/top/p/c\",\n", "    srcs = [\"a.go\"],\n", "    srcs = [\n        \"a.go\",\n        \"b.go\",\n    ],\n"},
+		{"python", "A = 1\n", "    imports = [\".\"],\n", "    srcs = [\"a.py\"],\n", ""},
+	} {
+		extension := map[string]string{"go": ".go", "python": ".py"}[language.name]
+		kind := language.name + "_library"
+		written := func(srcs, more string) string {
+			return mapKind(kind, "lax", "//p:defs.bzl") + "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"a\",\n" + srcs + language.attrs + "    visibility = [\"//visibility:public\"],\n)\n" + more
+		}
+		after := written(language.added, "")
+		if language.added == "" {
+			after = written(language.first, "\nlax(\n    name = \"b\",\n    srcs = [\"b.py\"],\n"+language.attrs+"    visibility = [\"//visibility:public\"],\n)\n")
+		}
+		for _, body := range []string{
+			"    srcs = kwargs.pop(\"srcs\", None)\n    if not srcs:\n        srcs = ",
+			"    srcs = kwargs.pop(\"srcs\", [])\n    if len(srcs) == 0:\n        srcs = ",
+			"    srcs = kwargs.pop(\"srcs\")\n    if native.existing_rule(\"all\"):\n        srcs = ",
+		} {
+			fallbacks = append(fallbacks,
+				step{
+					write: files{
+						"BUILD.bazel":       "# gazelle:lang dx_dispatch," + language.name + "\n",
+						"go.mod":            "module example.com/top\n\ngo 1.24\n",
+						"p/defs.bzl":        "load(\"@rules_dx//" + language.name + ":defs.bzl\", \"" + kind + "\")\n\ndef lax(name, **kwargs):\n" + body + "native.glob([\"*" + extension + "\"])\n    " + kind + "(name = name, srcs = srcs, **kwargs)\n",
+						"p/c/a" + extension: language.source,
+						app:                 written(language.first, ""),
+					},
+					want: files{app: written(language.first, "")},
+				},
+				step{write: files{"p/c/b" + extension: language.source}, want: files{app: after}},
+				step{remove: []string{"p/c/b" + extension}},
+			)
+		}
+	}
+	switched := "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/top/p/c\",\n    test = False,\n    visibility = [\"//visibility:public\"],\n)\n"
+	switchedOff := step{
+		write: files{
+			"BUILD.bazel":   "# gazelle:lang dx_dispatch,go\n",
+			"go.mod":        "module example.com/top\n\ngo 1.24\n",
+			"p/BUILD.bazel": mapKind("go_library", "lax", "//p:defs.bzl"),
+			"p/defs.bzl":    "load(\"@rules_dx//go:defs.bzl\", \"go_library\", \"go_test\")\n\ndef lax(name, **kwargs):\n    if kwargs.pop(\"test\", True):\n        go_test(name = name + \"_test\", srcs = [\"a_test.go\"])\n    go_library(name = name, **kwargs)\n",
+			"p/c/a.go":      "package c\n",
+			"p/c/a_test.go": "package c\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+			app:             switched,
+		},
+		want: files{app: "load(\"@rules_dx//go:defs.bzl\", \"go_test\")\n" + switched + "\ngo_test(\n    name = \"c_test\",\n    srcs = [\"a_test.go\"],\n    embed = [\":c\"],\n)\n"},
+	}
 	var wrappers []step
 	for _, language := range []struct{ name, source, test, attrs string }{
 		{"cc", "int a() { return 0; }\n", program, ""},
@@ -708,6 +756,8 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 	}{
 		{name: "targets that a folder visited before or after references", steps: referenced},
 		{name: "a wrapper that creates a test or globs its sources", steps: wrappers},
+		{name: "a new file beside a wrapper that globs only without sources", steps: fallbacks},
+		{name: "a test that its wrapper is told to leave out", steps: []step{switchedOff}},
 		{name: "rules a local or missing file gives the name of a mapped rule become the macro", steps: sameNames},
 		{name: "a test of a kept target whose name a mapping moves", steps: keptNames},
 		{name: "a handwritten test of a kept Julia library", steps: []step{keptJulia}},

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -154,6 +155,57 @@ go_library(name = "x", srcs = [":files"])`, left: both},
 			NoticeUncheckedFiles(args)
 			if unchecked := TakeUncheckedFiles(); !slices.Equal(unchecked, tc.unchecked) {
 				t.Errorf("unchecked = %q, want %q", unchecked, tc.unchecked)
+			}
+		})
+	}
+}
+
+func TestMappedMacrosClaimOnlyWhatTheyCreateForCertain(t *testing.T) {
+	const (
+		glob     = "native.glob([\"*.go\"])"
+		fallback = ":\n        srcs = " + glob + "\n"
+		create   = "    _lib(name = name, srcs = srcs, **kwargs)\n"
+		all      = ":\n        _lib(name = name + \"_all\", srcs = " + glob + ")\n"
+	)
+	written, both := []string{"a.go"}, []string{"a.go", "b.go"}
+	for _, tc := range []struct {
+		name, attrs, body string
+		want              []string
+	}{
+		{"pop returns the value", "", "    srcs = kwargs.pop(\"srcs\", None)\n    if not srcs" + fallback + create, written},
+		{"pop removes the key", "", "    kwargs.pop(\"srcs\")\n    if \"srcs\" not in kwargs" + all, both},
+		{"pop returns the default", "", "    if kwargs.pop(\"all\", True)" + all, both},
+		{"pop of a switch", "all = False", "    if kwargs.pop(\"all\", True)" + all, written},
+		{"pop in the call", "", "    _lib(name = name, srcs = kwargs.pop(\"srcs\", None) or " + glob + ", **kwargs)\n", written},
+		{"length of a list", "", "    srcs = kwargs.pop(\"srcs\")\n    if len(srcs) == 0" + fallback + create, written},
+		{"length of a longer list", "", "    if len(kwargs[\"srcs\"] + [\"c.go\"]) > 1" + all, both},
+		{"length of a dict", "", "    if len(kwargs) < 1" + all, written},
+		{"length of a string", "", "    if len(name) >= 3" + all, both},
+		{"unknown condition", "", "    if native.existing_rule(\"other\")" + all, written},
+		{"unknown value", "", "    srcs = kwargs.pop(\"srcs\") if native.existing_rule(\"other\") else " + glob + "\n" + create, written},
+		{"unknown return", "", "    if native.existing_rule(\"other\"):\n        return\n    if True" + all, written},
+		{"unknown failure", "", "    if native.existing_rule(\"other\"):\n        fail(\"other\")\n    if True" + all, both},
+		{"both branches", "", "    kwargs.pop(\"srcs\")\n    if native.existing_rule(\"other\"):\n        srcs = " + glob + "\n    else:\n        srcs = " + glob + "\n" + create, both},
+		{"unknown condition in a loop", "", "    for src in kwargs[\"srcs\"]:\n        if src.startswith(\"b\")" + strings.ReplaceAll(all, "\n    ", "\n        "), written},
+		{"loop over names", "", "    for src in [\"b\", \"c\"]:\n        _lib(name = src, srcs = [src + \".go\"])\n", both},
+		{"unknown comprehension", "", "    [_lib(name = src, srcs = " + glob + ") for src in kwargs[\"srcs\"] if native.existing_rule(src)]\n", written},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := ownerArgs(t, "# gazelle:map_kind go_library app //pkg:defs.bzl\n\nload(\"//pkg:defs.bzl\", \"app\")\n\napp(name = \"own\", srcs = [\"a.go\"], "+tc.attrs+")\n", map[string]string{
+				"defs.bzl": "load(\"@rules_go//go:def.bzl\", _lib = \"go_library\")\n\ndef app(name, **kwargs):\n" + tc.body,
+			})
+			args.Config.KindMap = map[string]config.MappedKind{"go_library": {FromKind: "go_library", KindName: "app", KindLoad: "//pkg:defs.bzl"}}
+			args.Config.MapsKinds = true
+			FollowMappedMacros(args.Config, args.File)
+			owners := FileOwners(args, ownedKinds)
+			var claimed []string
+			for _, name := range both {
+				if len(owners.files[name]) > 0 {
+					claimed = append(claimed, name)
+				}
+			}
+			if !slices.Equal(claimed, tc.want) {
+				t.Errorf("claimed = %q, want %q", claimed, tc.want)
 			}
 		})
 	}

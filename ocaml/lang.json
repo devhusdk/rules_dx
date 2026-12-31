@@ -95,6 +95,18 @@
 		]
 	},
 	"pins": ["pins.json"],
+	"warnings": [
+		{
+			"actions": ["CompileOCamlModule", "CompileOcamlSignature"],
+			"signs": ["Error \\((?:alert|warning) "],
+			"attribute": "opts",
+			"flags": {
+				"Error \\(alert (\\w+)": "-alert=-$1",
+				"Error \\(warning (\\d+)": "-w=-$1"
+			},
+			"advice": "until you can fix the code, set `warnings_as_errors = False` on the target"
+		}
+	],
 	"quality": {
 		"bzl": "ocaml/private/quality:ocaml.bzl",
 		"file_extensions": [".ml", ".mli"]

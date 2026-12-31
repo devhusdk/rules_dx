@@ -40,6 +40,20 @@
 		]
 	},
 	"pins": ["pins.json"],
+	"warnings": [
+		{
+			"actions": ["ERLC"],
+			"signs": ["warnings being treated as errors"],
+			"warning": "(?m)^\\S+\\.\\w+:\\d+:\\d+: ",
+			"attribute": "erlc_opts",
+			"flags": {
+				"missing specification for function": "+nowarn_missing_spec",
+				"variable '[^']+' is unused": "+nowarn_unused_vars",
+				"function \\S+ is unused": "+nowarn_unused_function"
+			},
+			"advice": "Erlang takes `+nowarn_NAME` in `erlc_opts`; the `compile` page of the Erlang docs lists the names"
+		}
+	],
 	"quality": {
 		"bzl": "erlang/private/quality:beam.bzl",
 		"file_extensions": [".erl", ".hrl"]

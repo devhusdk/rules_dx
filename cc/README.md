@@ -237,20 +237,19 @@ Warnings fail the build: `-Wall -Wextra -Werror` with GCC and Clang, `/W4 /WX`
 with MSVC and clang-cl, plus a strict set such as `-Wpedantic`, `-Wshadow` and
 `-Wconversion`. Headers from other modules don't count.
 
-Turn off one warning on a target with `copts`. Give the reason in a comment on
-the line above, or `dx lint` fails:
+Turn off one warning on a target with `cxxopts` for C++ or `conlyopts` for C. GCC
+rejects a flag of the other language, so `copts` fits only a flag both accept:
 
 ```python
 cc_library(
     name = "legacy",
     srcs = ["legacy.cc"],
-    # Shared with C, which has no static_cast.
-    copts = ["-Wno-old-style-cast"],
+    cxxopts = ["-Wno-old-style-cast"],
 )
 ```
 
 Your flags come after the defaults, so they win. The others still fail the build.
-Set `warnings_as_errors = False` to only print the warnings of a target.
+`warnings_as_errors = False` lets a target build until you have fixed them.
 
 ### Warnings in headers
 

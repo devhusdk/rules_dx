@@ -55,6 +55,20 @@
 		"@rules_go//go/private/rules:library.bzl",
 		"@rules_go//go/private/rules:test.bzl"
 	],
+	"warnings": [
+		{
+			"actions": ["GoCompilePkg"],
+			"signs": ["\\[-Werror"],
+			"warning": "\\[-Werror",
+			"attribute": "copts",
+			"attributes": { "\\.(?:cc|cpp|cxx|mm)$": "cxxopts" },
+			"flags": {
+				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
+				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"
+			},
+			"advice": "a Clang warning marked only `[-Werror]` has no flag; until you can fix the code, set `warnings_as_errors = False` on the target, and remove `-Werror` from its `copts` or `cxxopts` if you set it there"
+		}
+	],
 	"quality": {
 		"bzl": "go/private/quality:go.bzl",
 		"file_extensions": [".go"],

@@ -4,6 +4,7 @@ use quality_exec_schema::scratch::Scratch;
 pub struct StageSpec {
     pub check_only: Vec<String>,
     pub class_ids: Vec<String>,
+    pub config: Option<String>,
     pub source_paths: Vec<String>,
     pub tool_id: String,
 }

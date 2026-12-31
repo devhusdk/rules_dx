@@ -5,7 +5,7 @@ load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect", "rust_common")
 load("@rules_rust//rust/private:clippy.bzl", "nearest_clippy_config")
 load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
 load("//core/quality/testdata:request_args.bzl", "check_unsafe_runs")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "skip_notes_test", "starlark_test", "target_test")
 load("//rust/private/quality:rust.bzl", "real_rust_lint_aspect")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "UNUSED_CRATE_DEPENDENCIES", "dx_clippy_aspect", "test_crate_flags")
 load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "replay_aspect_requiring")
@@ -48,6 +48,8 @@ delegated_clippy_lint_test = target_test(
     _delegated_clippy_lint_test_impl,
     extra_target_under_test_aspects = [real_rust_lint_aspect],
 )
+
+clippy_notes_test = skip_notes_test(real_rust_lint_aspect)
 
 def _clippy_unsafe_code_test_impl(ctx):
     env = analysistest.begin(ctx)

@@ -164,8 +164,9 @@ Those names are reserved.
 
 ### Warnings and unsafe code
 
-Rustc warnings fail the build. Set `warnings_as_errors = False` on a target to
-allow them.
+Rustc warnings fail the build. Turn off one on a target with `rustc_flags`, such
+as `rustc_flags = ["-Aunused_variables"]`. Set `warnings_as_errors = False` to
+allow them all.
 
 `dx lint` denies `unsafe` code. Set `allow_unsafe_code = True` on a target that
 needs it, and put a `// SAFETY:` comment on each `unsafe` block. See

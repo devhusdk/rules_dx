@@ -1,10 +1,8 @@
 package perl
 
 import (
-	"strings"
 	"testing"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -19,23 +17,7 @@ func TestMisplacedTestsAreRefused(t *testing.T) {
 		{"in place", map[string]string{"t/slug.t": "1;\n", "xt/author.t": "1;\n", "slug.pl": "1;\n"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			lang := NewLanguage()
-			args := fixture.Args(t, "pkg/demo", nil, nil)
-			for name, content := range tc.files {
-				fixture.Write(t, args.Dir, name, content)
-				if name != "BUILD.bazel" && !strings.Contains(name, "/") {
-					args.RegularFiles = append(args.RegularFiles, name)
-				}
-			}
-			if build := tc.files["BUILD.bazel"]; build != "" {
-				file, err := rule.LoadData("BUILD.bazel", args.Rel, []byte(build))
-				if err != nil {
-					t.Fatal(err)
-				}
-				args.File = file
-			}
-			lang.GenerateRules(args)
-			fixture.WantRefusals(t, lang, tc.want)
+			fixture.CheckPackageRefusals(t, NewLanguage(), tc.files, false, tc.want)
 		})
 	}
 }

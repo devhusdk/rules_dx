@@ -4,6 +4,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting")
 load("//core:platform.bzl", "package_relative_label")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/quality:pipeline.bzl", "skipped_linters")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
 load(":lint_test.bzl", "crate_on_host", "cross_lint_crates", "cross_lint_test", "lint_hosts", "lint_test", "platform_match")
 
@@ -152,9 +153,9 @@ def with_lint_hosts(name, kwargs):
     return kwargs | {"aspect_hints": (kwargs.get("aspect_hints") or []) + [":" + hint]}
 
 def rust_lint_tests(name, kwargs, compatible_with = None):
-    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_cross_lint_test, which runs it for every other host under --config=clippy_all_hosts, unless the target is tagged no-lint; kwargs are those of the target. Both are manual when the target is. An incompatible test skips analysis of its targets. compatible_with limits <name>_lint_test when the target does not carry the target_compatible_with in kwargs."""
+    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_cross_lint_test, which runs it for every other host under --config=clippy_all_hosts, unless the target is tagged no-lint or no-lint-clippy; kwargs are those of the target. Both are manual when the target is. An incompatible test skips analysis of its targets. compatible_with limits <name>_lint_test when the target does not carry the target_compatible_with in kwargs."""
     tags = kwargs.get("tags") or []
-    if native.repo_name() != _HOME_REPO or "no-lint" in tags:
+    if native.repo_name() != _HOME_REPO or "no-lint" in tags or "clippy" in skipped_linters(tags):
         return
     manual = [tag for tag in tags if tag == "manual"]
     lint_test(

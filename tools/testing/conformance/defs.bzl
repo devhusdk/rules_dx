@@ -580,20 +580,24 @@ def _quality_error_tests(name, lang, quality, not_applicable, size, kwargs):
             kwargs,
         )
 
-def _check_target_error_test(name, lang, kind, mode, target, source, text, size, kwargs):
+def _check_target_test(name, lang, kind, mode, target, source, text, size, kwargs):
     _quality_case(name, lang, kind, mode, target, source, text, config_subject, size, [], kwargs)
 
 def dx_format_error_test(name, lang, target, source, size = "small", **kwargs):
     """Checks that the results of a format check target rewrite source."""
-    _check_target_error_test(name, lang, "format", "format_error", target, source, "", size, kwargs)
+    _check_target_test(name, lang, "format", "format_error", target, source, "", size, kwargs)
 
 def dx_lint_error_test(name, lang, target, source, rule, line, size = "small", **kwargs):
     """Checks that the results of a lint check target report the rule at the line of source."""
-    _check_target_error_test(name, lang, "lint", "lint_error", target, source, _finding_text(rule, line), size, kwargs)
+    _check_target_test(name, lang, "lint", "lint_error", target, source, _finding_text(rule, line), size, kwargs)
 
 def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "small", **kwargs):
     """Checks that the results of a typecheck check target report the rule at the line of source."""
-    _check_target_error_test(name, lang, "typecheck", "lint_error", target, source, _finding_text(rule, line), size, kwargs)
+    _check_target_test(name, lang, "typecheck", "lint_error", target, source, _finding_text(rule, line), size, kwargs)
+
+def dx_typecheck_test(name, lang, target, source, size = "small", **kwargs):
+    """Checks that the results of a typecheck check target report nothing."""
+    _check_target_test(name, lang, "typecheck", "lint", target, source, "", size, kwargs)
 
 def dx_conformance_fail_test(name, subject, text, args = [], cases = {}, env = {}, size = "small", **kwargs):
     """Checks that the test subject, run with args and env, fails and prints text, and that its report maps each `class#name` to the status and message in cases."""

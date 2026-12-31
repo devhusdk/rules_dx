@@ -1,5 +1,6 @@
 """erlc compilation: erlang_bytecode, erlc_opts and the default erlc options."""
 
+load("//core:wrapper.bzl", "dx_append_flags", "dx_prepend_flags")
 load(":erl_libs.bzl", "erl_libs_root", "erl_libs_root_path", "erl_libs_roots", "path_join", "relative_to_package")
 load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
@@ -7,10 +8,12 @@ visibility(["//elixir/...", "//erlang/..."])
 
 _EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 
+_DEBUG_INFO = "+debug_info"
+
 DEFAULT_ERLC_OPTS = [
     "-Werror",
     "+deterministic",
-    "+debug_info",
+    _DEBUG_INFO,
     "+warn_export_vars",
     "+warn_shadow_vars",
     "+warn_obsolete_guard",
@@ -18,12 +21,20 @@ DEFAULT_ERLC_OPTS = [
 
 DEFAULT_TEST_ERLC_OPTS = [
     "+deterministic",
-    "+debug_info",
+    _DEBUG_INFO,
     "+warn_export_vars",
     "+warn_shadow_vars",
     "+warn_obsolete_guard",
     "-DTEST=1",
 ]
+
+def erlc_opts_kwargs(kwargs, defaults):
+    """Returns kwargs with defaults around erlc_opts, without the -Werror that follows warnings_as_errors."""
+
+    # Why: the last warning option wins but the first debug_info does, so +debug_info comes after the options of the user.
+    before = [opt for opt in defaults if opt not in ["-Werror", _DEBUG_INFO]]
+    after = [opt for opt in defaults if opt == _DEBUG_INFO]
+    return dx_append_flags(dx_prepend_flags(kwargs, "erlc_opts", before), "erlc_opts", after)
 
 ErlcOptsInfo = provider(
     doc = "A reusable list of erlc options.",

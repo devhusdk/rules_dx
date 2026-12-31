@@ -6,7 +6,9 @@ visibility(["//core/...", "//deploy/private", "//kubernetes/...", "//ocaml/...",
 
 _SKIP_TAGS = ["no-" + capability for capability in CAPABILITIES]
 
-_UPSTREAM_SKIP_PREFIX = "dx:"
+_SKIP_LINTER_PREFIX = "no-lint-"
+
+UPSTREAM_SKIP_PREFIX = "dx:"
 
 HAS_CHECKS_TAG = "dx-has-checks"
 
@@ -45,13 +47,36 @@ def resolve_pipeline(target_classes, direct_sources, capability, family_selectio
 def aspect_capability_blocked(rule_attr, capability):
     """Reports whether no-<capability> or its upstream marker blocks the aspect."""
     tags = getattr(rule_attr, "tags", [])
-    return ("no-" + capability) in tags or (_UPSTREAM_SKIP_PREFIX + "no-" + capability) in tags
+    return ("no-" + capability) in tags or (UPSTREAM_SKIP_PREFIX + "no-" + capability) in tags
+
+def skipped_linters(tags):
+    """Returns the tool of each no-lint-<tool> tag, and of its upstream marker, in order and once."""
+    written = [tag.removeprefix(UPSTREAM_SKIP_PREFIX) for tag in tags or []]
+    return list({tag.removeprefix(_SKIP_LINTER_PREFIX): True for tag in written if tag.startswith(_SKIP_LINTER_PREFIX)}.keys())
+
+def aspect_skipped_tools(rule_attr, capability):
+    """Returns the tools that the tags of the target turn off for the capability. Only lint has tags for one tool."""
+    return skipped_linters(getattr(rule_attr, "tags", [])) if capability == "lint" else []
+
+def skip_note(tool, paths, reason):
+    """Returns the line dx prints about files a tool skips."""
+    return tool + " on " + " ".join(paths) + ": skipped, " + reason
+
+def without_skipped_tools(resolved, tools):
+    """Returns the stages without those of the tools that a no-lint-<tool> tag turns off, and a note for each one left out."""
+    kept = [stage for stage in resolved if stage["tool"] not in tools]
+    notes = [
+        skip_note(stage["tool"], stage["sources"], "the target is tagged " + _SKIP_LINTER_PREFIX + stage["tool"])
+        for stage in resolved
+        if stage["tool"] in tools
+    ]
+    return kept, notes
 
 def upstream_tags(tags):
-    """Keeps user tags in order and rewrites no-<capability> into upstream markers."""
+    """Keeps user tags in order and rewrites no-<capability> and no-lint-<tool> into upstream markers."""
     if tags == None:
         return []
-    return [_UPSTREAM_SKIP_PREFIX + tag if tag in _SKIP_TAGS else tag for tag in tags]
+    return [UPSTREAM_SKIP_PREFIX + tag if tag in _SKIP_TAGS or tag.startswith(_SKIP_LINTER_PREFIX) else tag for tag in tags]
 
 def aspect_direct_maps_or_error(direct_sources, what):
     """Splits provider sources into class/file/path maps, keeping main-repository files only; returns the error instead of failing."""
@@ -137,9 +162,11 @@ def check_only_sources(stage, direct_files, classes):
     paths = {f.short_path: True for class_id in classes for f in direct_files.get(class_id, [])}
     return [path for path in stage["sources"] if path in paths]
 
-def real_request_stage(tool, classes, sources, check_only = []):
-    """Builds one stage entry of the versioned runner request document; check_only, the sources the tool reports on but never rewrites, is written only when set."""
+def real_request_stage(tool, classes, sources, check_only = [], config = None):
+    """Builds one stage entry of the versioned runner request document; check_only, the sources the tool reports on but never rewrites, and config, the staged config that replaces the tool's own, are written only when set."""
     stage = {"classes": classes, "sources": sources, "tool": tool}
+    if config:
+        stage["config"] = config
     if check_only:
         stage["check_only"] = check_only
     return stage

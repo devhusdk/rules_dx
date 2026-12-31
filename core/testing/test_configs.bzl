@@ -82,6 +82,7 @@ TEST_CONFIGS = {
     "default": _config("//config:default_workspace_policy"),
     "default_gcc": _config("//config:default_workspace_policy", compiler = "gcc"),
     "default_msvc": _config("//config:default_workspace_policy", compiler = "msvc"),
+    "folder_configs": _config("//core/quality/testdata/folder_configs:policy"),
     "foreign_exec_tools": _config(_SHARED, tools = {"//config:" + tool["flag"]: _TESTDATA + name for name, tool in FOREIGN_EXEC_TOOLS.items()}),
     "generated": _config("//core/quality/tests/fixtures/generated_policy:policy"),
     "ruff_alternate": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff_tool"}),
@@ -90,7 +91,7 @@ TEST_CONFIGS = {
     "ruff_raw": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff"}),
     "steady": _config("//core/quality/testdata/steady_sources:policy"),
     "tool_overrides": _config(_SHARED, clippy_flags = CLIPPY_FLAGS, tools = _TOOL_OVERRIDES, breaking_against = "//core/quality/tests/fixtures/buf_breaking:base.binpb"),
-    "workspace": _config("@dx_workspace//:policy", configs = {"//config:config_biome": "@dx_workspace//:biome"}),
+    "workspace": _config("@dx_workspace//:policy", configs = {"//config:config_" + tool: "@dx_workspace//:" + tool for tool in ["biome", "clang_tidy"]}),
 }
 
 TEST_CONFIG_SETTINGS = sorted(TEST_CONFIGS["default"].keys())

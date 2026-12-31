@@ -3,7 +3,6 @@ package dispatch
 import (
 	"testing"
 
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -12,47 +11,6 @@ const (
 	mixProject = "defmodule Shop.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :shop, version: \"1.0.0\"]\n  end\nend\n"
 	otpProject = "defmodule Shop.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :shop, version: \"1.0.0\"]\n  end\n\n  def application do\n    [mod: {A, []}]\n  end\nend\n"
 )
-
-type depCase struct {
-	name, build, kind, target string
-	files                     map[string]string
-	mentioned, computed       bool
-}
-
-func checkWrittenDeps(t *testing.T, lang string, cases []depCase) {
-	t.Helper()
-	const (
-		one = "    deps = [\":core\"],\n"
-		two = "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n"
-	)
-	for _, tc := range cases {
-		notice := []string{tc.kind + ` "` + tc.target + `" in pkg/demo/BUILD.bazel lists :extra in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}
-		for _, step := range []struct {
-			name, deps, want string
-			drop             bool
-			notices          []string
-		}{
-			{name: "missing", want: one},
-			{name: "unneeded", deps: two, want: two, notices: notice},
-			{name: "unneeded, drop", deps: two, want: one, drop: true},
-		} {
-			if step.deps == "" && (tc.mentioned || tc.computed) {
-				continue
-			}
-			if tc.computed {
-				step.want, step.notices = step.deps, nil
-			}
-			t.Run(tc.name+": "+step.name, func(t *testing.T) {
-				if step.drop {
-					t.Setenv(common.EnvDropDeps, "1")
-				}
-				fixture.Rerun(t, composedByName()[lang], tc.build+step.deps+")\n", fixture.Step{
-					Write: tc.files, Resolved: tc.build + step.want + ")\n", Notices: step.notices,
-				})
-			})
-		}
-	}
-}
 
 func TestElixirTargetsWithTheirOwnNames(t *testing.T) {
 	type files = map[string]string
@@ -154,7 +112,9 @@ func TestDepsOfElixirTargetsWithTheirOwnNames(t *testing.T) {
 			depCase{name: "test, " + tc.name, build: build + other + "elixir_test(\n    name = \"unit\",\n    srcs = [\"test/ui_test.exs\"],\n", kind: "elixir_test", target: "unit", files: suite, mentioned: tc.mentioned, computed: tc.computed},
 		)
 	}
-	checkWrittenDeps(t, "elixir", cases)
+	for _, tc := range cases {
+		checkWrittenDeps(t, pkgDemoDeps("elixir"), tc)
+	}
 }
 
 func TestDepsOfAnElixirAppWithTheDefaultSources(t *testing.T) {

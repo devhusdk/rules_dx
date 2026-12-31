@@ -1,7 +1,7 @@
 """Unit tests for pipeline construction."""
 
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
-load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "drop_pipeline_tool", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "upstream_tags")
+load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "aspect_skipped_tools", "drop_pipeline_tool", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "upstream_tags", "without_skipped_tools")
 load(":policy.bzl", "pipeline_tool_error")
 
 visibility(["//core/quality/tests"])
@@ -36,6 +36,14 @@ _DIRECT_SOURCES = {
     "python": ["src/main.py"],
     "rust": ["src/lib.rs", "src/main.rs"],
 }
+
+_SKIPPED_TOOL_CASES = [
+    ("a tag of the user", ["gpu", "no-lint-pmd"], "lint", ["pmd"]),
+    ("the tag of a private target", ["dx:no-lint-pmd"], "lint", ["pmd"]),
+    ("two tools, one in both forms", ["no-lint-pmd", "dx:no-lint-pmd", "no-lint-clang_tidy"], "lint", ["pmd", "clang_tidy"]),
+    ("no-lint alone", ["no-lint", "dx:no-lint"], "lint", []),
+    ("another capability", ["no-lint-pmd"], "typecheck", []),
+]
 
 def pipeline_unit_tests(name):
     starlark_test(
@@ -318,8 +326,8 @@ def pipeline_unit_tests(name):
             ),
             expect_equal(
                 "upstream_tags keeps user tags in order and rewrites skip tags in place",
-                upstream_tags(["cpu:4", "no-format", "no-lint", "block-network", "no-typecheck"]),
-                ["cpu:4", "dx:no-format", "dx:no-lint", "block-network", "dx:no-typecheck"],
+                upstream_tags(["cpu:4", "no-format", "no-lint", "block-network", "no-typecheck", "no-lint-clang_tidy"]),
+                ["cpu:4", "dx:no-format", "dx:no-lint", "block-network", "dx:no-typecheck", "dx:no-lint-clang_tidy"],
             ),
             expect_equal(
                 "upstream_tags leaves no plain no-<capability> tag",
@@ -330,6 +338,20 @@ def pipeline_unit_tests(name):
                 "upstream_tags maps None to an empty list",
                 upstream_tags(None),
                 [],
+            ),
+            expect_equal(
+                "without_skipped_tools drops only the named tool and names its files",
+                without_skipped_tools(
+                    [
+                        {"classes": ["java"], "sources": ["src/A.java", "src/B.java"], "tool": "pmd"},
+                        {"classes": ["java"], "sources": ["src/A.java"], "tool": "checkstyle"},
+                    ],
+                    ["clippy", "pmd"],
+                ),
+                (
+                    [{"classes": ["java"], "sources": ["src/A.java"], "tool": "checkstyle"}],
+                    ["pmd on src/A.java src/B.java: skipped, the target is tagged no-lint-pmd"],
+                ),
             ),
             expect_true(
                 "aspect_capability_blocked honors no-<capability>",
@@ -343,5 +365,8 @@ def pipeline_unit_tests(name):
                 "aspect_capability_blocked keeps other capabilities",
                 aspect_capability_blocked(struct(tags = ["no-format", "dx:no-format"]), "lint"),
             ),
+        ] + [
+            expect_equal("aspect_skipped_tools with " + what, aspect_skipped_tools(struct(tags = tags), capability), want)
+            for what, tags, capability, want in _SKIPPED_TOOL_CASES
         ],
     )

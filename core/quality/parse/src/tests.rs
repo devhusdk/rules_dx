@@ -2416,34 +2416,45 @@ fn a_delegated_stage_without_what_its_tool_needs_is_refused() {
 
 #[test]
 fn a_header_finding_that_two_sources_report_is_one_finding() {
-    let staged = staged();
-    let line =
-        "a.h:2:1: warning: do not use 'else' after 'return' [readability-else-after-return]\n";
-    let reports = ["first", "second"]
-        .iter()
-        .map(|name| {
-            let report = staged.scratch.root().join(format!("{name}.log"));
-            fs::write(&report, line).unwrap();
-            report.to_str().unwrap().to_owned()
-        })
-        .collect();
-    let found = delegated::diagnose(
-        "clang_tidy",
-        "lint",
-        &UpstreamReports {
-            files: Vec::new(),
-            reports,
-        },
-        &texts(&[("a.h", "abcdefghij\nabcdefghij\n")]),
-        &staged.scratch,
-        &ClippyFixes::default(),
-    )
-    .unwrap();
-    let rules: Vec<&str> = found
-        .iter()
-        .map(|diagnostic| diagnostic.rule_id.as_str())
-        .collect();
-    assert_eq!(rules, ["readability-else-after-return"]);
+    const PLAIN: &str =
+        "a.h:2:1: warning: avoid 'pragma once' directive [portability-avoid-pragma-once]\n";
+    const ESCALATED: &str = "a.h:2:1: error: avoid 'pragma once' directive [portability-avoid-pragma-once,-warnings-as-errors]\n";
+    for (first, second, severity) in [
+        (PLAIN, PLAIN, ToolSeverity::Warning),
+        (PLAIN, ESCALATED, ToolSeverity::Error),
+        (ESCALATED, PLAIN, ToolSeverity::Error),
+    ] {
+        let staged = staged();
+        let reports = [("first", first), ("second", second)]
+            .iter()
+            .map(|&(name, line)| {
+                let report = staged.scratch.root().join(format!("{name}.log"));
+                fs::write(&report, line).unwrap();
+                report.to_str().unwrap().to_owned()
+            })
+            .collect();
+        let found = delegated::diagnose(
+            "clang_tidy",
+            "lint",
+            &UpstreamReports {
+                files: Vec::new(),
+                reports,
+            },
+            &texts(&[("a.h", "abcdefghij\nabcdefghij\n")]),
+            &staged.scratch,
+            &ClippyFixes::default(),
+        )
+        .unwrap();
+        let rules: Vec<(&str, i32)> = found
+            .iter()
+            .map(|diagnostic| (diagnostic.rule_id.as_str(), diagnostic.severity))
+            .collect();
+        assert_eq!(
+            rules,
+            [("portability-avoid-pragma-once", severity.proto())],
+            "{first}{second}"
+        );
+    }
 }
 
 #[test]

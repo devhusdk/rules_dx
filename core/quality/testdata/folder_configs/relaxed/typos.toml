@@ -1,0 +1,5 @@
+[files]
+extend-exclude = [
+  "core/quality/testdata/folder_configs/relaxed/below/dirty.txt",
+  "core/quality/testdata/folder_configs/relaxed/dirty.txt",
+]

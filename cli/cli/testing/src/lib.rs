@@ -1728,6 +1728,21 @@ pub fn test_result_identity_line(
     .to_string()
 }
 
+#[must_use]
+pub fn test_attempt_line(attempt: u32, status: &str, cached: Option<bool>, uri: String) -> String {
+    test_result_full_line(&TestResultArgs {
+        attempt,
+        cached,
+        configuration: None,
+        duration_millis: None,
+        entries: &[(String::from("test.xml"), uri)],
+        label: "//a:t",
+        run: 1,
+        shard: 1,
+        status,
+    })
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct TestResultArgs<'a> {
     pub attempt: u32,

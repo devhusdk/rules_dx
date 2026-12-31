@@ -33,7 +33,7 @@ TOOLS = [
             ),
         ]),
         adapters = {"lint": ["fortran"]},
-        config = config(suffixes = [".toml"], files = [".fortitude.toml", "fortitude.toml"], ext = "toml", comment = "#", ships_config = True, pyproject_table = "fortitude"),
+        config = config(suffixes = [".toml"], files = [".fortitude.toml", "fortitude.toml"], ext = "toml", comment = "#", ships_config = True, pyproject_table = "fortitude", nearest = True),
         severity = severity(
             categories = {
                 "C": "error",

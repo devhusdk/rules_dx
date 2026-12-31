@@ -275,6 +275,13 @@ pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
     matches!(tool_id, "fsharplint" | "helm" | "sqlfluff" | "trivy_config")
 }
 
+pub(crate) fn config_names_sources(tool_id: &str) -> bool {
+    matches!(
+        tool_id,
+        "gersemi" | "psscriptanalyzer" | "tflint" | "yamllint"
+    )
+}
+
 pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
     matches!(tool_id, "dialyzer" | "weeder")
 }
@@ -377,16 +384,10 @@ pub(super) fn plan(
         "ast_grep" => {
             let checked = with_python_scripts(tool_id, input, files, around, root, &mut made)?;
             let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
-            let globs = staged_path(input.scratch_root, "dx-ast-grep-globs.yml");
-            made.files.push((
-                tokenized(tool_id, root, globs.as_os_str())?,
-                commands::AST_GREP_GLOBS.to_owned(),
-            ));
             vec![commands::ast_grep_check(
                 binary,
                 &refs,
                 required(tool_id, input)?,
-                &globs,
             )]
         }
         "ty" => ty_steps(input, files, around, root, &mut made)?,
@@ -534,6 +535,7 @@ fn fortitude(input: &CheckInput<'_>, files: &[String]) -> Explicit {
             &input.tool.binary,
             &refs,
             input.config,
+            &input.tool.nested_dir(),
         )],
         ..Explicit::default()
     }

@@ -1,7 +1,7 @@
 load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_build_script", "rust_library")
-load(":defs.bzl", "warning_tests")
+load(":defs.bzl", "printed_warning_test", "relaxed_warning_tests", "warning_tests")
 
 warning_tests(
     name = "warnings",
@@ -12,12 +12,30 @@ warning_tests(
     },
 )
 
+relaxed_warning_tests(name = "relaxed")
+
+printed_warning_test(name = "erlang_printed_warning_test")
+
 filegroup(
     name = "unchecked",
     srcs = [
+        "DeprecatedCall.swift",
+        "EmptyCatch.java",
+        "IgnoredResult.java",
+        "UnusedBinding.swift",
+        "UnusedImport.hs",
+        "UnusedLocal.hs",
+        "cast.cc",
+        "no_spec.erl",
+        "printed_spec.erl",
+        "relaxed_spec.erl",
+        "unreachable.rs",
         "unused.cc",
         "unused.rs",
+        "unused_argument.ml",
+        "unused_open.ml",
         "unused_script.rs",
+        "unused_variable.erl",
     ],
     tags = [
         "negative-fixture",

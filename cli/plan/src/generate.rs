@@ -613,15 +613,7 @@ mod tests {
                 "",
             )],
             ignored_imports: vec![ignored("pkg/a.rs", "rust", "optional")],
-            errors: vec![],
-            ancestor_owned: vec![],
-            names_taken: vec![],
-            missing_mains: vec![],
-            lost_deps: vec![],
-            dep_notices: vec![],
-            skipped_files: vec![],
-            unused_directives: vec![],
-            unchecked_files: vec![],
+            ..Default::default()
         }
     }
 
@@ -705,15 +697,7 @@ mod tests {
                 ),
             ],
             ignored_imports: vec![ignored("pkg/a.rs", "rust", "optional")],
-            errors: vec![],
-            ancestor_owned: vec![],
-            names_taken: vec![],
-            missing_mains: vec![],
-            lost_deps: vec![],
-            dep_notices: vec![],
-            skipped_files: vec![],
-            unused_directives: vec![],
-            unchecked_files: vec![],
+            ..Default::default()
         }
     }
 
@@ -900,16 +884,7 @@ mod tests {
             mode: i32::from(Mode::Default),
             scopes: vec![scope("//...", true)],
             files: vec![create_file("e/BUILD.bazel", b"", WriteOutcome::Applied, "")],
-            ignored_imports: vec![],
-            errors: vec![],
-            ancestor_owned: vec![],
-            names_taken: vec![],
-            missing_mains: vec![],
-            lost_deps: vec![],
-            dep_notices: vec![],
-            skipped_files: vec![],
-            unused_directives: vec![],
-            unchecked_files: vec![],
+            ..Default::default()
         };
         let projected = project(&manifest).unwrap();
         assert_eq!(projected.files[0].candidate, "");
@@ -927,17 +902,7 @@ mod tests {
         let manifest = GenerationManifest {
             mode: i32::from(Mode::Check),
             scopes: vec![scope("//...", true)],
-            files: vec![],
-            ignored_imports: vec![],
-            errors: vec![],
-            ancestor_owned: vec![],
-            names_taken: vec![],
-            missing_mains: vec![],
-            lost_deps: vec![],
-            dep_notices: vec![],
-            skipped_files: vec![],
-            unused_directives: vec![],
-            unchecked_files: vec![],
+            ..Default::default()
         };
         let projected = project(&manifest).unwrap();
         assert_eq!(projected.files, Vec::<ProjectedFile>::new());
@@ -985,16 +950,7 @@ mod tests {
                 WriteOutcome::Applied,
                 "",
             )],
-            ignored_imports: vec![],
-            errors: vec![],
-            ancestor_owned: vec![],
-            names_taken: vec![],
-            missing_mains: vec![],
-            lost_deps: vec![],
-            dep_notices: vec![],
-            skipped_files: vec![],
-            unused_directives: vec![],
-            unchecked_files: vec![],
+            ..Default::default()
         };
         let success = project(&success_manifest).unwrap();
         assert_eq!(success.exit_code(0), 0i32);
@@ -1003,17 +959,7 @@ mod tests {
         let check_empty_manifest = GenerationManifest {
             mode: i32::from(Mode::Check),
             scopes: vec![scope("//...", true)],
-            files: vec![],
-            ignored_imports: vec![],
-            errors: vec![],
-            ancestor_owned: vec![],
-            names_taken: vec![],
-            missing_mains: vec![],
-            lost_deps: vec![],
-            dep_notices: vec![],
-            skipped_files: vec![],
-            unused_directives: vec![],
-            unchecked_files: vec![],
+            ..Default::default()
         };
         let check_empty = project(&check_empty_manifest).unwrap();
         assert_eq!(check_empty.exit_code(0), 0i32);

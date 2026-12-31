@@ -11,7 +11,7 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
-dx.tools(language = "cc", format = [], lint = ["clang_tidy"], typecheck = [])
+dx.tools(language = "cc", format = ["clang_format"], lint = ["clang_tidy"], typecheck = [])
 dx.tools(language = "css", format = [], lint = ["ast_grep", "stylelint"])
 dx.tools(language = "elixir", format = [], lint = ["credo"], typecheck = [])
 dx.tools(language = "fortran", format = [], lint = ["fortitude"], typecheck = [])
@@ -26,10 +26,14 @@ dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
 dx.tools(language = "scala", format = [], lint = ["scalafix"], typecheck = [])
 dx.tools(language = "terraform", format = [], lint = ["tflint"], typecheck = [])
 dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
+dx.tools(language = "yaml", format = [], lint = ["yamllint"], typecheck = [])
 use_repo(dx, "dx_workspace")
 
 local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")
 local_repository(name = "dx_tools_registry", path = "registry")
+
+dx_lang_settings = use_repo_rule("//config:lang_settings.bzl", "dx_lang_settings")
+dx_lang_settings(name = "dx_lang_settings")
 "#;
 
     const EXTENSIONS: &str = r#"load("//core/quality:workspace_extension.bzl", _dx = "dx")
@@ -45,7 +49,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,core,csharp,css,dockerfile,elixir,erlang,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,core,csharp,css,dockerfile,elixir,erlang,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform,yaml";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -555,6 +559,7 @@ def dx_generated_policy(name, **_kwargs):
         for (tool, file) in [
             ("actionlint", ".github/actionlint.yml"),
             ("cfn_lint", ".cfnlintrc.yml"),
+            ("clang_format", "_clang-format"),
             ("clang_tidy", ".clang-tidy"),
             ("credo", ".credo.exs"),
             ("credo", "config/.credo.exs"),
@@ -583,6 +588,14 @@ def dx_generated_policy(name, **_kwargs):
             ("tflint", ".tflint.hcl"),
             ("tflint", ".tflint.json"),
             ("ty", "ty.toml"),
+            ("typos", "_typos.toml"),
+            ("yamlfmt", ".yamlfmt"),
+            ("yamlfmt", ".yamlfmt.yaml"),
+            ("yamlfmt", ".yamlfmt.yml"),
+            ("yamlfmt", "yamlfmt.yaml"),
+            ("yamlfmt", "yamlfmt.yml"),
+            ("yamllint", ".yamllint.yaml"),
+            ("yamllint", ".yamllint.yml"),
         ] {
             case.write(file, "");
             let listing = format!("--repo_env=DX_CONFIGS={file}");
@@ -628,6 +641,31 @@ def dx_generated_policy(name, **_kwargs):
         case.write("web/biome.json", "{\"root\": false}\n");
         let fixed = nested_files(&case, configs, "biome", "a config that is no root");
         assert_eq!(fixed, set(&["web/biome.json"]));
+
+        let with_tidy = "--repo_env=DX_CONFIGS=web/.clang-tidy";
+        case.write(
+            "web/.clang-tidy",
+            "Checks: '-*'\nInheritParentConfig: true\n",
+        );
+        let refused = nested_files(&case, with_tidy, "clang_tidy", "a refused setting");
+        assert_eq!(refused, set(&["clang_tidy_unbound_0", "web/.clang-tidy"]));
+        let inherits = case.bazel(&[
+            "build",
+            FAMILIES,
+            with_tidy,
+            "@dx_workspace//:clang_tidy_unbound_0",
+        ]);
+        assert!(!inherits.status.success(), "a refused setting builds");
+        assert!(
+            inherits
+                .combined()
+                .contains("web/.clang-tidy: remove `InheritParentConfig: true`"),
+            "{}",
+            inherits.combined()
+        );
+        case.write("web/.clang-tidy", "Checks: '-*'\n");
+        let alone = nested_files(&case, with_tidy, "clang_tidy", "a config that stands alone");
+        assert_eq!(alone, set(&["web/.clang-tidy"]));
 
         let links = |folder: &str, package: &str| {
             case.write(

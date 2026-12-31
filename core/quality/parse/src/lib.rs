@@ -605,7 +605,11 @@ fn every_finding(
             names.first().copied().unwrap_or_default(),
         ),
         "ty" => return ty(tool_id, out, batch),
-        "typos" => parse_typos(&out.stdout, out.code, names),
+        "typos" => {
+            return scratch_relative(tool_id, batch, false, |files| {
+                parse_typos(&out.stdout, out.code, files)
+            });
+        }
         "typstyle" => parse_typstyle(&out.stdout, &out.stderr, out.code, names, cwd),
         "vale" => parse_vale(vale_report(out), out.code, names),
         "weeder" => {
@@ -614,8 +618,16 @@ fn every_finding(
             });
         }
         "xml_check" => parse_xml_check(&out.stdout, out.code, names),
-        "yamlfmt" => parse_yamlfmt(&out.stderr, out.code, names),
-        "yamllint" => parse_yamllint(&out.stdout, out.code, names),
+        "yamlfmt" => {
+            return scratch_relative(tool_id, batch, false, |files| {
+                parse_yamlfmt(&out.stderr, out.code, files)
+            });
+        }
+        "yamllint" => {
+            return scratch_relative(tool_id, batch, false, |files| {
+                parse_yamllint(&out.stdout, out.code, files)
+            });
+        }
         "zanuda" => {
             let report = report(tool_id, out, batch, ZANUDA_REPORT_REL)?;
             parse_zanuda(&report, &out.stderr, out.code, names)

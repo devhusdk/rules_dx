@@ -54,7 +54,6 @@ _EXTENSIONS = {
     cc_library(
         name = module + "_cc",
         srcs = ["src/native/" + source for source in sources] + glob(["src/native/*.h"]),
-        # Why: upstream sources, so their warnings are not ours to fix.
         copts = ["-w"],
         local_defines = [
             "ATHERIS_MODULE_NAME=" + module,

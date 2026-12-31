@@ -112,6 +112,7 @@ pub fn taplo_lint(
     files: &[&Path],
     config: Option<&Path>,
     scratch_root: &Path,
+    cwd_rel: &str,
 ) -> Invocation {
     let schema = format!(
         "{}/{TAPLO_LINT_SCHEMA_REL}",
@@ -124,7 +125,7 @@ pub fn taplo_lint(
         config,
         &[TAPLO_SCHEMA_FLAG, &schema],
         files,
-        "",
+        cwd_rel,
     )
 }
 
@@ -133,6 +134,7 @@ pub fn taplo_format(
     files: &[&Path],
     config: Option<&Path>,
     check: bool,
+    cwd_rel: &str,
 ) -> Invocation {
     let mut head = vec![binary.as_os_str().to_owned()];
     head.extend(TAPLO_FORMAT_BASE.iter().map(OsString::from));
@@ -143,7 +145,7 @@ pub fn taplo_format(
         head.push(OsString::from(TAPLO_CONFIG_FLAG));
         head.push(path.as_os_str().to_owned());
     }
-    assemble(binary, head, files, "")
+    assemble(binary, head, files, cwd_rel)
 }
 
 #[must_use]

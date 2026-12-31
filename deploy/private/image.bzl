@@ -8,6 +8,7 @@ load("@rules_pkg//pkg:providers.bzl", "PackageFilegroupInfo", "PackageFilesInfo"
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform.bzl", "platform_labels", "platform_transition")
 load("//core:resources.bzl", "dx_light_resources")
+load("//core:wrapper.bzl", "dx_public_tag")
 load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:providers.bzl", "display_label")
 load(":image_checks.bzl", "oci_image")
@@ -625,7 +626,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
             entrypoint = image_command,
             env = env,
             structure_tests = structure_tests,
-            tags = (tags or []) if single else (tags or []) + ["dx-public-" + name],
+            tags = (tags or []) if single else (tags or []) + [dx_public_tag(name)],
             tars = layers,
             target_compatible_with = target_compatible_with,
             testonly = testonly,

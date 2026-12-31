@@ -82,8 +82,8 @@ load(
     "php_lint_subject",
     "php_typecheck_subject",
     "qml_lint_subject",
-    "qml_sources",
     "qml_subject",
+    "quality_sources",
     "ruby_typecheck_subject",
     "tool_override_subject",
     "tool_override_suite",
@@ -1051,6 +1051,33 @@ failure_test(
 )
 
 dx_tool_config(
+    name = "clang_format_cfg",
+    src = "clang_format_cpp_only_cfg/.clang-format",
+    tool = "clang_format",
+)
+
+dx_cc_library(
+    name = "fixture_real_cc_format_hint",
+    srcs = ["real_clean.c"],
+    aspect_hints = [
+        ":clang_format_cfg",
+        "//core/quality/configs/clang_tidy:config",
+    ],
+    tags = ["manual"],
+)
+
+real_aspect_subject(
+    tags = ["manual"],
+    target = ":fixture_real_cc_format_hint",
+)
+
+failure_test(
+    name = "fixture_real_cc_format_hint_test",
+    expected_failure_substring = "native_config (@@//core/quality/testdata:fixture_real_cc_format_hint): aspect_hints cannot bind a config of the formatter 'clang_format'. Remove @@//core/quality/testdata:clang_format_cfg from aspect_hints, and put its file, under the name the tool looks for, in the folder of the sources or tag the target no-format",
+    target = ":fixture_real_cc_format_hint_subject",
+)
+
+dx_tool_config(
     name = "ruff_cfg_malformed",
     src = "real_clean.py",
     tags = ["manual"],
@@ -1661,32 +1688,37 @@ quality_family(
     typecheck = ["sorbet"],
 )
 
-qml_sources(
+quality_sources(
     name = "qml_clean",
     srcs = ["Clean.qml"],
+    source_class = "qml",
 )
 
-qml_sources(
+quality_sources(
     name = "qml_dirty",
     srcs = ["Dirty.qml"],
+    source_class = "qml",
     tags = ["manual"],
 )
 
-qml_sources(
+quality_sources(
     name = "qml_type_dirty",
     srcs = ["TypeDirty.qml"],
+    source_class = "qml",
     tags = ["manual"],
 )
 
-qml_sources(
+quality_sources(
     name = "qml_void",
     srcs = ["VoidDirty.qml"],
+    source_class = "qml",
     tags = ["manual"],
 )
 
-qml_sources(
+quality_sources(
     name = "qml_unformatted",
     srcs = ["Unformatted.qml"],
+    source_class = "qml",
     tags = ["manual"],
 )
 

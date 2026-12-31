@@ -94,24 +94,6 @@ rule:
       - inside:
           stopBy: {any: [{kind: function_declaration}, {kind: class_declaration}, {kind: object_declaration}]}
           follows: {any: [{kind: line_comment}, {kind: multiline_comment}], stopBy: neighbor}
----
-id: disabled_warning
-language: python
-message: Do not turn off compiler warnings without a reason. Fix the cause, or write the reason in a comment on the line above.
-severity: error
-rule:
-  kind: string
-  regex: "^[\"']-(w|Wno-[^\"']*)[\"']$"
-  inside:
-    stopBy: end
-    kind: keyword_argument
-    has: {field: name, regex: "^(host_)?c(xx|only)?opts$"}
-  not:
-    any:
-      - follows: {kind: comment, stopBy: neighbor}
-      - inside:
-          stopBy: {kind: keyword_argument}
-          follows: {kind: comment, stopBy: neighbor}
 """
 
 def ast_grep_pack(banned):

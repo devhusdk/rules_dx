@@ -424,6 +424,7 @@ pub(super) fn globs(tool_id: &str) -> Globs {
     match tool_id {
         "lychee" | "mix_format" | "taplo" => Globs::Paths,
         "tombi" => Globs::CwdPaths,
+        "typos" | "yamlfmt" | "yamllint" => Globs::Relative,
         _ => Globs::Literal,
     }
 }

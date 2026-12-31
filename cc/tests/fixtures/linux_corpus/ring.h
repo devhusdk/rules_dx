@@ -1,5 +1,6 @@
 // ring-style C/assembly shape stub.
-#pragma once
+#ifndef DX_CC_LINUX_CORPUS_RING_H
+#define DX_CC_LINUX_CORPUS_RING_H
 
 // C plus assembly with target-platform libraries. Build scripts keep
 // execution-platform tools while applications link target libs. This stub
@@ -13,4 +14,6 @@ int dx_ring_asm_add(int lhs, int rhs);
 
 #ifdef __cplusplus
 }
+#endif
+
 #endif

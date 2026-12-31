@@ -9,6 +9,7 @@ visibility([
     "//core",
     "//go/private",
     "//tools/testing",
+    "//tools/testing/hermetic",
     "@rules_dart//dart/private",
     "@rules_go//go/private",
     "@rules_java//java/bazel/rules",

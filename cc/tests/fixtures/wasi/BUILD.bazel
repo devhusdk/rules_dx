@@ -48,6 +48,8 @@ cc_test(
     data = ["input.txt"],
     env = {"DX_WASI_DECLARED": "declared"},
     platforms = ["wasip1_wasm32"],
+    # Why: a wasm32 program has no coverage, and `bazel coverage` rewrites the argument on Windows (#23254).
+    tags = ["no-coverage"],
     deps = [":area"],
 )
 

@@ -57,6 +57,8 @@ GO_CASES = [
     _go_case("govet", "lint", "sqlclosecheck", "//go/tests/fixtures/govet:sqlclosecheck", ["Rows/Stmt/NamedStmt was not closed"], []),
     _go_case("errcheck", "lint", "blank", "//go/tests/fixtures/errcheck:blank", ["unchecked error"], []),
     _go_case("errcheck", "lint", "blank_excluded", "//go/tests/fixtures/errcheck:blank_excluded", ["errcheck"], ["unchecked error"]),
+    _go_case("errcheck", "lint", "both", "//go/tests/fixtures/errcheck:both", ["unchecked error", "staticcheck", "unusedHelper"], []),
+    _go_case("errcheck", "lint", "both_one_skipped", "//go/tests/fixtures/errcheck:both_one_skipped", ["unchecked error"], ["staticcheck", "unusedHelper"]),
     _go_case("errcheck", "lint", "assert", "//go/tests/fixtures/errcheck:assert", ["unchecked error", "assert.go"], []),
     _go_case("golint", "lint", "clean", "//go/tests/fixtures/golint:clean", ["errcheck", "govet", "staticcheck"], ["unchecked error", "non-constant format string", "SA4017"]),
     _go_case("golint", "lint", "dirty", "//go/tests/fixtures/golint:app", ["unchecked error", "non-constant format string", "app.go", "SA4017", "tagged_on.go"], ["gen.go"]),

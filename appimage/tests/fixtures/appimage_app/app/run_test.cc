@@ -174,6 +174,51 @@ bool ends_with(const std::string &text, const std::string &suffix) {
          text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
+struct Unpacked {
+  fs::path identity_path;
+  fs::path root;
+  fs::path image;
+  fs::path tmp;
+};
+
+void check_identity(const Unpacked &unpacked, const std::string &path_env) {
+  const auto &[identity_path, root, image, tmp] = unpacked;
+  const Identity identity = parse_identity(identity_path);
+  if (identity.files.empty()) {
+    fail("identity lists no files");
+  }
+  for (const auto &[path, hash] : identity.files) {
+    if (!fs::is_regular_file(root / path)) {
+      fail("identity names " + path + ", not in the image");
+    }
+    const std::string got = sha256_hex(root / path, tmp, path_env);
+    if (got != hash) {
+      std::string message = path;
+      message.append(" is ")
+          .append(got)
+          .append(", identity says ")
+          .append(hash);
+      fail(message);
+    }
+  }
+  if (identity.files.count("usr/lib/libgreet_shared.so") == 0) {
+    fail("identity lacks usr/lib/libgreet_shared.so");
+  }
+  if (identity.files.count("usr/share/dxappimage/greeting.txt") == 0) {
+    fail("identity lacks the resource");
+  }
+
+  utsname host{};
+  if (uname(&host) != 0) {
+    fail("uname failed");
+  }
+  expect_field(identity, "image_sha256", sha256_hex(image, tmp, path_env));
+  expect_field(identity, "arch",
+               std::string(static_cast<const char *>(host.machine)));
+  expect_field(identity, "name", "dxappimage");
+  expect_field(identity, "version", "1.2.3");
+}
+
 int run_test(const std::vector<std::string> &args) {
   std::string image_key;
   std::string identity_key;
@@ -252,40 +297,7 @@ int run_test(const std::vector<std::string> &args) {
     fail("--appimage-extract made no squashfs-root");
   }
 
-  const Identity identity = parse_identity(identity_path);
-  if (identity.files.empty()) {
-    fail("identity lists no files");
-  }
-  for (const auto &[path, hash] : identity.files) {
-    if (!fs::is_regular_file(root / path)) {
-      fail("identity names " + path + ", not in the image");
-    }
-    const std::string got = sha256_hex(root / path, tmp, path_env);
-    if (got != hash) {
-      std::string message = path;
-      message.append(" is ")
-          .append(got)
-          .append(", identity says ")
-          .append(hash);
-      fail(message);
-    }
-  }
-  if (identity.files.count("usr/lib/libgreet_shared.so") == 0) {
-    fail("identity lacks usr/lib/libgreet_shared.so");
-  }
-  if (identity.files.count("usr/share/dxappimage/greeting.txt") == 0) {
-    fail("identity lacks the resource");
-  }
-
-  utsname host{};
-  if (uname(&host) != 0) {
-    fail("uname failed");
-  }
-  expect_field(identity, "image_sha256", sha256_hex(relocated, tmp, path_env));
-  expect_field(identity, "arch",
-               std::string(static_cast<const char *>(host.machine)));
-  expect_field(identity, "name", "dxappimage");
-  expect_field(identity, "version", "1.2.3");
+  check_identity({identity_path, root, relocated, tmp}, path_env);
   return 0;
 }
 

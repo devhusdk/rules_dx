@@ -3,7 +3,7 @@ use super::fixtures::{
     check_argv, edited, named_without_a_run, parsed, plan, plan_fixture, planned_from, run,
     scratch_path, stable, stage_tool_files, step_run, tool_request,
 };
-use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
+use super::tools::{CUE, FORTITUDE, FSHARPLINT, FSHARPLINT_CONTEXT};
 use quality_exec::schema::{
     Convergence, EXECROOT, FILES, IF_CHANGED, Plan, Run, SCRATCH, SCRATCH_JSON, StdoutTo,
 };
@@ -576,13 +576,8 @@ fn ast_grep_reports_a_notebook_marker_in_the_cell_that_holds_it() {
 
 #[test]
 fn fortitude_checks_free_form_files_and_spawns_nothing_for_fixed_form_ones() {
-    let fortran = Tool {
-        class: "fortran",
-        file: "a.f90",
-        id: "fortitude",
-    };
     let mixed = batched_fixture(
-        &fortran,
+        &FORTITUDE,
         "lint",
         &[
             ("a.f90", "program a\nend program a\n"),
@@ -593,7 +588,7 @@ fn fortitude_checks_free_form_files_and_spawns_nothing_for_fixed_form_ones() {
     let argv = check_argv(&mixed_plan);
     assert!(argv.contains(&scratch_path(SCRATCH, "a.f90")), "{argv:?}");
     assert!(!argv.iter().any(|arg| arg.ends_with("old.f")), "{argv:?}");
-    let fixed_only = batched_fixture(&fortran, "lint", &[("old.f", "      END\n")]);
+    let fixed_only = batched_fixture(&FORTITUDE, "lint", &[("old.f", "      END\n")]);
     let fixed_plan = Plan::from_json(&fs::read(&fixed_only.plan).unwrap()).unwrap();
     assert!(
         fixed_plan.stages[0].checks.is_empty(),

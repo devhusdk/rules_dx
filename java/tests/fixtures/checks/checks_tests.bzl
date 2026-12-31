@@ -13,6 +13,7 @@ def java_checks_tests(name):
     java_library(name = name + "_library", srcs = ["Greet.java"], tags = ["requires-network"])
     java_library(name = name + "_no_lint", srcs = ["Greet.java"], tags = ["negative-fixture", "no-lint"])
     java_library(name = name + "_typecheck_dirty", srcs = ["TypecheckDirty.java"], tags = ["manual"], warnings_as_errors = False)
+    java_library(name = name + "_typecheck_relaxed", srcs = ["TypecheckDirty.java"], javacopts = ["-Xep:StringCaseLocaleUsage:OFF"], tags = ["manual"])
     java_binary(name = name + "_binary", srcs = ["Main.java"], main_class = "checks.Main", deps = deps)
     java_test(name = name + "_unit", srcs = ["GreetTest.java"], test_class = "checks.GreetTest", deps = deps + ["@maven//:junit_junit"])
     java_fuzz_test(name = name + "_fuzz", srcs = ["GreetFuzz.java"], target_class = "checks.GreetFuzz", deps = deps)
@@ -20,5 +21,6 @@ def java_checks_tests(name):
     jvm_checks_tests(
         name = name,
         owners = {suffix: _SHARDS for suffix in ["_library", "_binary", "_unit", "_fuzz_bin", "_bench_bin"]},
+        relaxed = {"_typecheck_relaxed": "TypecheckDirty.java"},
         typecheck_error = {"lang": "java", "line": 9, "rule": "StringCaseLocaleUsage", "source": "TypecheckDirty.java"},
     )

@@ -130,7 +130,9 @@ debug modules, and `OPTIONS_GHC` flags that hide warnings or type errors. To tur
 a warning off in a file, write why above the pragma.
 
 Targets compile with nearly every GHC warning (`-Weverything` minus the noisiest),
-and warnings fail the build. Set `warnings_as_errors = False` to allow them.
+and warnings fail the build. Turn off one on a target with `ghcopts`, such as
+`ghcopts = ["-Wno-unused-imports"]`. Set `warnings_as_errors = False` to allow
+them all.
 Style warnings that `-Wall` leaves out, such as `-Wmissing-import-lists`, are off.
 Add one to `ghcopts` to turn it on.
 

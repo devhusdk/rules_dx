@@ -101,8 +101,11 @@ void BrowserTest::modelExposesEdits() {
   QVERIFY(!model.toggle(5));
   QCOMPARE(model.count(), 2);
   QCOMPARE(model.remaining(), 1);
-  QCOMPARE(model.data(model.index(0), TaskModel::DoneRole).toBool(), true);
-  QCOMPARE(model.roleNames().value(TaskModel::AssetRole), QByteArray("asset"));
+  QCOMPARE(model.data(model.index(0), TaskModel::key(TaskModel::Role::Done))
+               .toBool(),
+           true);
+  QCOMPARE(model.roleNames().value(TaskModel::key(TaskModel::Role::Asset)),
+           QByteArray("asset"));
   QVERIFY(model.remove(0));
   QCOMPARE(model.title(0), QStringLiteral("Mix score"));
 }

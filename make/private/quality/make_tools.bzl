@@ -14,6 +14,7 @@ TOOLS = [
             files = ["checkmake.ini"],
             ext = "ini",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(
@@ -33,6 +34,7 @@ TOOLS = [
             files = [".bake.toml"],
             ext = "toml",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(

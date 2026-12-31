@@ -36,6 +36,7 @@ TOOLS = [
             files = [".swift-format"],
             ext = "json",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(
@@ -57,6 +58,7 @@ TOOLS = [
             files = [".swift-format"],
             ext = "json",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(

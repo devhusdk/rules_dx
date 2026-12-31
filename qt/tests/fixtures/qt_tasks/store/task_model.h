@@ -1,10 +1,13 @@
-#pragma once
+#ifndef DX_QT_QT_TASKS_STORE_TASK_MODEL_H
+#define DX_QT_QT_TASKS_STORE_TASK_MODEL_H
 
 #include <QAbstractListModel>
 #include <QHash>
 #include <QString>
 #include <QVector>
 #include <QtQmlIntegration/qqmlintegration.h>
+
+#include <cstdint>
 
 struct Task {
   QString title;
@@ -20,26 +23,29 @@ class TaskModel : public QAbstractListModel {
   Q_PROPERTY(QString path READ path WRITE setPath NOTIFY pathChanged)
 
 public:
-  enum Role { TitleRole = Qt::UserRole + 1, AssetRole, DoneRole };
+  enum class Role : std::uint16_t { Title = Qt::UserRole + 1, Asset, Done };
   Q_ENUM(Role)
+
+  static constexpr int key(Role role) { return static_cast<int>(role); }
 
   using QAbstractListModel::QAbstractListModel;
 
-  int rowCount(const QModelIndex &parent) const override;
-  QVariant data(const QModelIndex &index, int role) const override;
-  QHash<int, QByteArray> roleNames() const override;
+  [[nodiscard]] int rowCount(const QModelIndex &parent) const override;
+  [[nodiscard]] QVariant data(const QModelIndex &index,
+                              int role) const override;
+  [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
-  int count() const;
-  int remaining() const;
-  QString path() const;
+  [[nodiscard]] int count() const;
+  [[nodiscard]] int remaining() const;
+  [[nodiscard]] QString path() const;
   void setPath(const QString &path);
 
   Q_INVOKABLE void add(const QString &title, const QString &asset);
   Q_INVOKABLE bool toggle(int row);
   Q_INVOKABLE bool remove(int row);
-  Q_INVOKABLE QString title(int row) const;
-  Q_INVOKABLE QString asset(int row) const;
-  Q_INVOKABLE bool isDone(int row) const;
+  [[nodiscard]] Q_INVOKABLE QString title(int row) const;
+  [[nodiscard]] Q_INVOKABLE QString asset(int row) const;
+  [[nodiscard]] Q_INVOKABLE bool isDone(int row) const;
   Q_INVOKABLE bool load();
   Q_INVOKABLE bool save();
 
@@ -50,9 +56,11 @@ signals:
   void failed(const QString &);
 
 private:
-  bool valid(int row) const;
+  [[nodiscard]] bool valid(int row) const;
   void reset(const QVector<Task> &tasks);
 
   QVector<Task> tasks_;
   QString path_;
 };
+
+#endif

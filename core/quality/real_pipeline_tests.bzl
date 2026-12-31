@@ -720,6 +720,11 @@ def real_pipeline_unit_tests(name):
                 {"classes": ["python"], "sources": ["a.py", "b.py"], "tool": "ruff"},
             ),
             expect_equal(
+                "real_request_stage names the config that replaces the tool's own",
+                real_request_stage("yamlfmt", ["yaml"], ["a/b.yaml"], config = "a/.yamlfmt"),
+                {"classes": ["yaml"], "config": "a/.yamlfmt", "sources": ["a/b.yaml"], "tool": "yamlfmt"},
+            ),
+            expect_equal(
                 "check_only_sources keeps the paths of the stage whose class the tool only checks",
                 check_only_sources(
                     {"classes": ["markdown", "php"], "sources": ["a.md", "a.php"], "tool": "typos"},

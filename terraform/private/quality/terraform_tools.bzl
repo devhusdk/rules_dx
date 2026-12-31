@@ -52,7 +52,7 @@ TOOLS = [
             ),
         ]),
         adapters = {"lint": ["terraform"]},
-        config = config(suffixes = [".hcl", ".json"], files = [".tflint.hcl", ".tflint.json"], ext = "hcl", comment = "#", ships_config = True),
+        config = config(suffixes = [".hcl", ".json"], files = [".tflint.hcl", ".tflint.json"], ext = "hcl", comment = "#", ships_config = True, nearest = True),
         severity = severity(default = "warning", categories = {
             "terraform_module_pinned_source": "error",
             "terraform_required_providers": "error",

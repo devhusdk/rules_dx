@@ -8,16 +8,16 @@ visibility("private")
 
 _TYPE = "@rules_swift//toolchains:toolchain_type"
 
-ResolvedInfo = provider(doc = "The Swift archive roots a platform pair resolves to.", fields = {"exec_root": "Root of the tools.", "target_flags": "Link flags of the runtime."})
+ResolvedInfo = provider(doc = "The Swift archive roots a platform pair resolves to.", fields = {"exec_root": "Root of the tools.", "libraries": "Names of the libraries of the dynamic runtime.", "target_flags": "Link flags of the runtime."})
 
 def _resolved_impl(ctx):
     info = ctx.toolchains[_TYPE].swift_toolchain
-    flags = [
-        flag
-        for linker_input in info.dynamic_runtime_cc_info.linking_context.linker_inputs.to_list()
-        for flag in linker_input.user_link_flags
-    ]
-    return [ResolvedInfo(exec_root = info.root_dir, target_flags = flags)]
+    linker_inputs = info.dynamic_runtime_cc_info.linking_context.linker_inputs.to_list()
+    return [ResolvedInfo(
+        exec_root = info.root_dir,
+        libraries = [library.dynamic_library.basename for linker_input in linker_inputs for library in linker_input.libraries if library.dynamic_library],
+        target_flags = [flag for linker_input in linker_inputs for flag in linker_input.user_link_flags],
+    )]
 
 _resolved = rule(
     implementation = _resolved_impl,
@@ -35,6 +35,8 @@ def _test_impl(ctx):
     resolved = analysistest.target_under_test(env)[ResolvedInfo]
     asserts.equals(env, ctx.attr.exec_root + "/usr", resolved.exec_root)
     asserts.true(env, [flag for flag in resolved.target_flags if ctx.attr.target_root in flag], "no target runtime flag: " + str(resolved.target_flags))
+    for name in ["libswiftCore.so", "libcurl.so.4", "libxml2.so.2"]:
+        asserts.equals(env, [name], [library for library in resolved.libraries if library == name], "the dynamic runtime does not hold " + name + " once")
     if ctx.attr.exec_root != ctx.attr.target_root:
         asserts.equals(env, [], [flag for flag in resolved.target_flags if ctx.attr.exec_root in flag], "the runtime links the exec platform")
     return analysistest.end(env)

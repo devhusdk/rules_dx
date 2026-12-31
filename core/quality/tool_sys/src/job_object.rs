@@ -32,6 +32,8 @@ const LIST_ATTEMPTS: usize = 8;
 
 const MESSAGE_WAIT: Duration = Duration::from_secs(1);
 
+const TICKS_PER_MICRO: u64 = 10;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Limit {
@@ -48,6 +50,10 @@ pub struct JobObject {
 impl JobObject {
     #[inline]
     pub fn active_processes(&self) -> io::Result<u32> {
+        Ok(self.accounting()?.ActiveProcesses)
+    }
+
+    fn accounting(&self) -> io::Result<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION> {
         let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
         let size = struct_size::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>()?;
         // SAFETY: info is writable for the size passed and the job handle is live.
@@ -63,7 +69,7 @@ impl JobObject {
         if queried == 0i32 {
             return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
-        Ok(info.ActiveProcesses)
+        Ok(info)
     }
 
     #[inline]
@@ -76,6 +82,14 @@ impl JobObject {
             return Err(io::Error::last_os_error());
         }
         Ok(())
+    }
+
+    #[inline]
+    pub fn cpu_time(&self) -> io::Result<Duration> {
+        let info = self.accounting()?;
+        let ticks = info.TotalUserTime.saturating_add(info.TotalKernelTime);
+        let micros = u64::try_from(ticks).map_err(io::Error::other)? / TICKS_PER_MICRO;
+        Ok(Duration::from_micros(micros))
     }
 
     // Why: the job counts a process out before its files and mapped images are released. Only the process handle is signaled after that.

@@ -2,6 +2,8 @@
 use core::mem;
 #[cfg(target_os = "linux")]
 use core::str;
+#[cfg(unix)]
+use core::time::Duration;
 use rustix::fs::Mode;
 use rustix::io::Errno;
 use rustix::process;
@@ -199,6 +201,59 @@ fn stat_fields(stat: &[u8]) -> Option<impl Iterator<Item = &[u8]>> {
             .split(u8::is_ascii_whitespace)
             .filter(|field| !field.is_empty()),
     )
+}
+
+#[cfg(target_os = "linux")]
+fn stat_cpu_ticks(stat: &[u8]) -> Option<u64> {
+    let times: Vec<u64> = stat_fields(stat)?
+        .skip(11)
+        .take(4)
+        .map(|field| str::from_utf8(field).ok()?.parse().ok())
+        .collect::<Option<_>>()?;
+    (times.len() == 4).then(|| times.iter().copied().fold(0, u64::saturating_add))
+}
+
+#[cfg(target_os = "linux")]
+fn ended(err: &io::Error) -> bool {
+    err.kind() == io::ErrorKind::NotFound || err.raw_os_error() == Some(libc::ESRCH)
+}
+
+#[cfg(target_os = "linux")]
+#[inline]
+pub fn group_cpu_time(pgid: i32) -> io::Result<Duration> {
+    let mut ticks = 0u64;
+    for listed in fs::read_dir("/proc")? {
+        let entry = listed?;
+        let Some(member) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse().ok())
+            .filter(|&member| group_of(member).is_ok_and(|group| group == pgid))
+        else {
+            continue;
+        };
+        let stat = match fs::read(format!("/proc/{member}/stat")) {
+            Err(err) if ended(&err) => continue,
+            read => read?,
+        };
+        let used = stat_cpu_ticks(&stat)
+            .ok_or_else(|| io::Error::other(format!("/proc/{member}/stat has no CPU times")))?;
+        ticks = ticks.saturating_add(used);
+    }
+    // SAFETY: sysconf takes a plain name and has no memory preconditions.
+    let per_second = u64::try_from(unsafe { libc::sysconf(libc::_SC_CLK_TCK) })
+        .ok()
+        .filter(|&rate| rate > 0)
+        .ok_or_else(|| io::Error::other("the clock tick rate is unknown"))?;
+    let millis = ticks.saturating_mul(1000) / per_second;
+    Ok(Duration::from_millis(millis))
+}
+
+// Why: the unit in which macOS counts CPU time is not verified, so no CPU time is reported there.
+#[cfg(all(unix, not(target_os = "linux")))]
+#[inline]
+pub const fn group_cpu_time(_pgid: i32) -> io::Result<Duration> {
+    Ok(Duration::ZERO)
 }
 
 #[cfg(target_os = "linux")]

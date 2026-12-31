@@ -1,5 +1,5 @@
 use crate::server::Servers;
-use crate::spawn::{self, Output};
+use crate::spawn::{self, Output, Service};
 use core::cell::{Cell, RefCell};
 use core::time::Duration;
 use std::collections::BTreeMap;
@@ -44,6 +44,7 @@ pub(crate) struct Piped<W> {
     answers: mpsc::Receiver<Reply>,
     held: Cell<u16>,
     requests: RefCell<W>,
+    process: Option<Service>,
 }
 
 impl<W: Write> Piped<W> {
@@ -62,7 +63,21 @@ impl<W: Write> Piped<W> {
             answers,
             held: Cell::new(0),
             requests: RefCell::new(writer),
+            process: None,
         }
+    }
+
+    pub(crate) fn served_by(self, process: Service) -> Self {
+        Self {
+            process: Some(process),
+            ..self
+        }
+    }
+
+    fn cpu_time(&self) -> io::Result<Duration> {
+        self.process
+            .as_ref()
+            .map_or(Ok(Duration::ZERO), Service::cpu_time)
     }
 
     pub(crate) const fn held(&self) -> u16 {
@@ -89,7 +104,7 @@ impl<W: Write> Host for Piped<W> {
         serde_json::to_writer(&mut *writer, &request)?;
         writer.write_all(b"\n")?;
         writer.flush()?;
-        let (answer, held) = spawn::within(&self.answers, call.limit)??;
+        let (answer, held) = spawn::within(&self.answers, call.limit, &|| self.cpu_time())??;
         self.held.set(held);
         Ok(answer)
     }

@@ -276,16 +276,17 @@ set nothing:
 #include <legacy/legacy.h>
 ```
 
-- This hides the warnings and `clang_tidy` findings in those headers from the
-  targets that include them. GCC still reports a few, such as `array-bounds`, in
-  optimized builds.
+- This hides the warnings in those headers from the targets that include them. GCC
+  still reports a few, such as `array-bounds`, in optimized builds.
 - `dx lint` and `dx typecheck` still check the headers on the library itself. Its
   `copts` relax compiler warnings there; `clang_tidy` checks take
-  [their own config](../docs/cli/commands/quality-tools.md#tool-config-files).
+  [their own config](../docs/cli/commands/config.md#config-in-a-subfolder).
 - An include by full path, such as `"third_party/legacy/include/legacy/legacy.h"`,
   still fails.
-- Don't use it with `includes = ["."]` in the root package: GCC and
-  clang-cl then hide the warnings of every header in the repository.
+- The feature covers the whole include folder. A target that also uses another
+  library with headers there gets no warnings from those either, so give relaxed
+  headers a folder of their own. With `includes = ["."]` in the root
+  package, GCC and clang-cl hide the warnings of every header in the repository.
 
 **One warning, or a header included by full path.** Turn the warning off in the
 header. Give a reason after it, or `dx lint` fails:

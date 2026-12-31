@@ -9,10 +9,10 @@ load("//core:cells.bzl", "compat_cases")
 load("//core:entry.bzl", "dx_rejection", "dx_require_srcs", "dx_srcs_rejection")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
+load("//core:resources.bzl", "dx_test_resources", "dx_without_resource_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
-load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_resources_attr", "dx_test_resources_execution_info", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
@@ -301,7 +301,7 @@ def _rust_wasm_bindgen_browser_test_impl(ctx):
     ]
     if _rust_common.dep_info in crate:
         providers.append(crate[_rust_common.dep_info])
-    return providers + dx_test_cpu_execution_info(ctx)
+    return providers + dx_test_resources_execution_info(ctx)
 
 _rust_wasm_bindgen_browser_test = rule(
     implementation = _rust_wasm_bindgen_browser_test_impl,
@@ -332,7 +332,7 @@ _rust_wasm_bindgen_browser_test = rule(
             providers = [platform_common.ToolchainInfo],
             cfg = _browser_transition,
         ),
-    } | dx_run_env_attrs() | dx_test_cpu_attr(),
+    } | dx_run_env_attrs() | dx_test_resources_attr(),
 )
 
 _FORWARDER_ONLY_KWARGS = ("tags", "timeout", "shard_count", "size", "local", "flaky", "args", "env", "env_inherit", "target_compatible_with")
@@ -346,7 +346,7 @@ def _rust_browser_test(name, wasm, checked, **kwargs):
     rust_wasm_bindgen_test_binary(
         name = name + "_upstream",
         wasm = wasm,
-        tags = dx_upstream_tags(user_tags),
+        tags = dx_upstream_tags(dx_without_resource_tags(user_tags)),
         testonly = True,
         visibility = ["//visibility:private"],
         **{k: v for k, v in upstream.items() if k not in ("testonly", "visibility")},
@@ -367,8 +367,8 @@ def _rust_browser_test(name, wasm, checked, **kwargs):
         crate = wasm,
         browser_crate = name + "_browser_crate",
         wasm_file = name + "_upstream",
-        tags = dx_without_cpu_tags(user_tags),
-        test_cpu = dx_test_cpu(forward["size"], user_tags),
+        tags = dx_without_resource_tags(user_tags),
+        test_resources = dx_test_resources(forward["size"], user_tags),
         visibility = kwargs.get("visibility"),
         **(forward | dx_platform_kwargs(dict(kwargs, target_compatible_with = compatible_with))),
     )
@@ -413,7 +413,7 @@ def rust_wasm_bindgen_test(
             edition,
             ["//visibility:private"],
             None,
-            binary | {"tags": dx_upstream_tags(kwargs.get("tags")), "target_compatible_with": kwargs.get("target_compatible_with"), "testonly": True},
+            binary | {"tags": dx_upstream_tags(dx_without_resource_tags(kwargs.get("tags"))), "target_compatible_with": kwargs.get("target_compatible_with"), "testonly": True},
             test_crate = checked,
         )
         crate = ":" + wasm

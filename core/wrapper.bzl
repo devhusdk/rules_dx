@@ -4,7 +4,7 @@ load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
 load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:outputs.bzl", "DX_CHECK_OWN_TAGS", "DX_UPSTREAM_TAG", "dx_output_tags", "dx_pick_kwargs")
 load("//core:platform.bzl", "LIBRARY_MIN_OS_SUFFIX", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition")
-load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
+load("//core:resources.bzl", "dx_test_execution_info", "dx_test_resources", "dx_without_cpu_tags", "dx_without_resource_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", "dx_test_runner_error")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
@@ -496,13 +496,23 @@ def dx_run_env_attrs():
         "env_inherit": attr.string_list(doc = "Environment variable names passed through from the caller."),
     }
 
-def dx_test_cpu_attr():
-    """Returns the test_cpu attribute: the CPUs the test action alone reserves."""
-    return {"test_cpu": attr.int(doc = "CPUs the test action reserves. Build and quality actions of the target reserve none.")}
+def dx_test_resources_attr():
+    """Returns the test_resources attribute: what the test action alone reserves."""
+    return {"test_resources": attr.string_list(doc = "The resources:<name>:<amount> reservations of the test action. Build and quality actions of the target get none of them.")}
 
-def dx_test_cpu_execution_info(ctx):
-    """Returns the testing.ExecutionInfo for ctx.attr.test_cpu, or no provider."""
-    return dx_test_execution_info(ctx.attr.test_cpu)
+def dx_test_resources_execution_info(ctx):
+    """Returns the testing.ExecutionInfo for ctx.attr.test_resources, or no provider."""
+    return dx_test_execution_info(ctx.attr.test_resources)
+
+def dx_test_resource_kwargs(kwargs):
+    """Returns the kwargs of a test rule with its resource tags moved to the test_resources attribute."""
+    resources = dx_test_resources(kwargs.get("size"), kwargs.get("tags"))
+    out = dict(kwargs)
+    if "tags" in out:
+        out["tags"] = dx_without_resource_tags(out["tags"])
+    if resources:
+        out["test_resources"] = resources
+    return out
 
 def dx_merge_run_environment(upstream_env, upstream_inherited, env, inherited):
     """Returns the run environment: upstream values, then the wrapper's own env and env_inherit."""
@@ -638,14 +648,14 @@ def dx_executable_forward_rule(language, kind, spec):
         providers = _dx_with_run_environment(ctx, providers, composed_env)
         providers = _dx_with_binary_check(ctx, providers, dx_upstream_executable(upstream, what, spec.upstream_allow_files))
         if kind == "test":
-            providers += dx_test_execution_info(ctx.attr.test_cpu, _dx_upstream_requirements(upstream) | (test_runner.requirements if test_runner != None else {}))
+            providers += dx_test_execution_info(ctx.attr.test_resources, _dx_upstream_requirements(upstream) | (test_runner.requirements if test_runner != None else {}))
         return providers
 
     attrs = _dx_forward_rule_attrs(language, spec, PLATFORMS_ATTRS)
     attrs.update(dx_forward_data_attr(spec.upstream_cfg))
     attrs.update(dx_run_env_attrs())
     if kind == "test":
-        attrs.update(dx_test_cpu_attr())
+        attrs.update(dx_test_resources_attr())
     attrs.update(coverage_tool_attrs(spec.coverage_tools))
     initializer = coverage_tools_initializer(spec.coverage_tools)
     toolchains = language.toolchains + spec.toolchains
@@ -773,9 +783,9 @@ def dx_src_path(package, src):
     return package + "/" + src if package else src
 
 def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_env = False):
-    """Returns the private upstream kwargs for one test shape."""
+    """Returns the private upstream kwargs for one test shape, without its resource tags, which Bazel would copy onto every build action."""
     out = dx_without_platform_kwargs(kwargs)
-    out["tags"] = dx_upstream_tags(out.get("tags", None))
+    out["tags"] = dx_upstream_tags(dx_without_resource_tags(out.get("tags", None)))
     out["visibility"] = ["//visibility:private"]
     out.setdefault("size", "small")
     out.pop("shard_count", None)
@@ -807,18 +817,12 @@ def dx_wrap_upstream_kwargs(kwargs, srcs = None):
     return out
 
 def dx_test_forward_kwargs(kwargs, run_env = True):
-    """Returns the forwarder kwargs for one test shape, with cpu tags moved to test_cpu, incompatible when its platforms move it to one no test runner is declared for, without env and env_inherit when run_env is False."""
+    """Returns the forwarder kwargs for one test shape, with resource tags moved to test_resources, incompatible when its platforms move it to one no test runner is declared for, without env and env_inherit when run_env is False."""
     out = dx_forwarded_test_kwargs(kwargs)
     if not run_env:
         _drop_run_env(out)
     out.setdefault("size", "small")
-    tags = dx_without_cpu_tags(kwargs.get("tags", None))
-    if tags or "tags" in out:
-        out["tags"] = tags
-    cpu = dx_test_cpu(kwargs.get("size", None), kwargs.get("tags", None))
-    if cpu:
-        out["test_cpu"] = cpu
-    out = out | dx_pick_kwargs(kwargs, ("aspect_hints",)) | dx_platform_kwargs(kwargs)
+    out = dx_test_resource_kwargs(out) | dx_pick_kwargs(kwargs, ("aspect_hints",)) | dx_platform_kwargs(kwargs)
     if kwargs.get("platforms"):
         out = dx_append_flags(out, "target_compatible_with", TEST_RUNNER_COMPATIBLE_WITH)
     return out

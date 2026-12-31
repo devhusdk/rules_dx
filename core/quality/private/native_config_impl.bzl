@@ -1,7 +1,7 @@
 """Native-config providers and helpers shared by the quality rules."""
 
 load("@dx_lang_settings//:families.bzl", "FAMILIES")
-load("//core/quality:root_config.bzl", "BASES_DIR")
+load("//core/quality:root_config.bzl", "BASES_DIR", "shipped_files")
 load("//core/quality:tool_defs.bzl", "applies_in_folder")
 load("//core/quality:tools.bzl", "TOOLS")
 
@@ -43,6 +43,12 @@ _STAGED_CONFIG_FILES = {tool.id: tool.config.files for tool in TOOLS if tool.con
 _BASE_DIRS = {tool.id: tool.config.config_dir or tool.id for tool in TOOLS if tool.config.binds_base}
 
 _LISTS_FINDINGS = {tool.id: True for tool in TOOLS if tool.config.lists_findings}
+
+_SHIPPED_SOURCES = {path: "core/quality/configs/" + shipped for tool in TOOLS for path, shipped in shipped_files(tool).items()}
+
+def shipped_source_rel(config):
+    """Returns the workspace path of the file that a config File is the @dx_workspace copy of, or None."""
+    return _SHIPPED_SOURCES.get(native_config_scratch_rel(config.short_path))
 
 def lists_findings(tool_id):
     """Returns whether a tool's config quotes the text the tool reports, so the tool must not check its own config."""

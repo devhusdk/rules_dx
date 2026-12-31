@@ -49,10 +49,25 @@ free_kb() {
   df --output=avail -k / ${found[@]+"${found[@]}"} | awk 'NR > 1 && (min == "" || $1 < min) { min = $1 } END { print min }'
 }
 
+list_large() {
+  local kb path root
+  while IFS=$'\t' read -r kb path; do
+    if ((kb >= 1024 * 1024)); then
+      printf '%dG\t%s\n' "$((kb / 1024 / 1024))" "${path}"
+      continue
+    fi
+    for root in "${found[@]}"; do
+      if [[ ${path} == "${root}" ]]; then
+        printf '%dM\t%s\n' "$((kb / 1024))" "${path}"
+      fi
+    done
+  done
+}
+
 sizes() {
   existing
   if [[ ${#found[@]} -gt 0 ]]; then
-    timeout 120 du -xsh "${found[@]}" 2>/dev/null || true
+    { timeout 600 du -xk --max-depth=1 "${found[@]}" 2>/dev/null || true; } | list_large
   fi
 }
 

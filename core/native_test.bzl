@@ -1,4 +1,4 @@
-"""A test that runs a prebuilt executable and carries the dx test_cpu and resource tags."""
+"""A test that runs a prebuilt executable and reserves its resource tags for the test action alone."""
 
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:outputs.bzl", "dx_pick_kwargs")

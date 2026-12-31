@@ -4,6 +4,9 @@ require "json"
 require "rubocop"
 require "stringio"
 
+# Why: rubocop-sorbet requires this autoloaded cop by another path, and a second load prints warnings.
+RuboCop::Cop::Style.const_get(:MutableConstant)
+
 module DxRubocopServer
   SERVE = "--dx-serve"
   PLUGINS = %w[minitest performance rspec sorbet].to_h do |name|

@@ -1,0 +1,11 @@
+---
+name: disk-watch
+description: Name the disk watcher and the folders it measures for a job that keeps Bazel's folders where setup-bazel puts them.
+runs:
+  using: composite
+  steps:
+    - if: ${{ runner.os != 'macOS' }}
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/name_watch.sh"
+      shell: bash

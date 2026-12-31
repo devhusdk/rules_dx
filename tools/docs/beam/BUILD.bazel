@@ -1,34 +1,20 @@
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//kotlin:defs.bzl", "kotlin_library")
+load("//core/testing:source_free_subject.bzl", "source_free_subject")
 load("//tools/docs/beam:scope_tests.bzl", "beam_docs_skip_without_beam_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
-write_file(
-    name = "kotlin_src",
-    testonly = True,
-    out = "NotBeam.kt",
-    content = [
-        "package beam_docs",
-        "class NotBeam",
-    ],
-)
-
-kotlin_library(
+source_free_subject(
     name = "not_beam",
     testonly = True,
-    srcs = ["NotBeam.kt"],
 )
 
 beam_docs_skip_without_beam_test(
-    name = "kotlin_skip_test",
+    name = "not_beam_skip_test",
     size = "small",
     shards = 0,
-    target_compatible_with = cross_tests_compatible_with(),
     target_under_test = ":not_beam",
 )
 

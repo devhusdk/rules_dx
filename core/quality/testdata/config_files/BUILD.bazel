@@ -99,6 +99,24 @@ check_target_result_test(
     target = ":words_file.lint",
 )
 
+check_target_result_test(
+    name = "shipped_toml_typos_test",
+    clean = [
+        {
+            "path": "core/quality/configs/ruff/config.toml",
+            "tool": "typos",
+        },
+    ],
+    config = "workspace",
+    target = ":shipped_toml.lint",
+    unreported = [
+        {
+            "path": "core/quality/configs/typos/config.toml",
+            "tool": "typos",
+        },
+    ],
+)
+
 [check_target_result_test(
     name = "shipped_%s_%s_test" % (language, capability),
     clean = [

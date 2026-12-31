@@ -2,7 +2,7 @@
 
 load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load("//core:outputs.bzl", "DX_UPSTREAM_TAG", "dx_pick_kwargs")
-load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
+load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_execution_info", "dx_test_resources", "dx_without_cpu_tags", "dx_without_resource_tags")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_prepend_flags", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size", "nested_bazel_timeout")
@@ -433,9 +433,9 @@ def wrapper_shape_kwargs_tests(name):
                 {"tags": ["block-network", DX_UPSTREAM_TAG], "size": "small", "visibility": ["//visibility:private"]},
             ),
             expect_equal(
-                "test upstream drops cpu reservations, which would reach every build action",
+                "test upstream drops its reservations, which would reach every build action",
                 dx_test_upstream_kwargs({"tags": ["cpu:4", "resources:cpu:2", "resources:memory:512"]})["tags"],
-                ["resources:memory:512", DX_UPSTREAM_TAG],
+                [DX_UPSTREAM_TAG],
             ),
             expect_equal(
                 "test upstream drops shard_count, the forwarder shards",
@@ -586,9 +586,9 @@ def wrapper_shape_kwargs_tests(name):
                 {"size": "small"},
             ),
             expect_equal(
-                "test forward keeps manual and moves cpu to test_cpu",
+                "test forward keeps manual and moves cpu to test_resources",
                 dx_test_forward_kwargs({"tags": [DX_UPSTREAM_TAG, "cpu:4"]}),
-                {"tags": [DX_UPSTREAM_TAG], "size": "small", "test_cpu": 4},
+                {"tags": [DX_UPSTREAM_TAG], "size": "small", "test_resources": ["resources:cpu:4"]},
             ),
             expect_equal(
                 "test forward keeps manual-only",
@@ -888,23 +888,23 @@ def wrapper_resource_tags_tests(name):
             ),
             expect_equal(
                 "small and unsized tests reserve no cpu",
-                [dx_test_cpu("small", ["a"]), dx_test_cpu(None, None)],
-                [0, 0],
+                [dx_test_resources("small", ["a"]), dx_test_resources(None, None)],
+                [[], []],
             ),
             expect_equal(
                 "large and enormous tests reserve 2 and 4 cpus",
-                [dx_test_cpu("large", None), dx_test_cpu("enormous", [])],
-                [2, 4],
+                [dx_test_resources("large", None), dx_test_resources("enormous", [])],
+                [["resources:cpu:2"], ["resources:cpu:4"]],
             ),
             expect_equal(
                 "an explicit cpu tag wins over the size default, in either spelling",
-                [dx_test_cpu("large", ["resources:cpu:8"]), dx_test_cpu("enormous", ["cpu:1"]), dx_test_cpu("small", ["resources:cpu:3"])],
-                [8, 1, 3],
+                [dx_test_resources("large", ["resources:cpu:8"]), dx_test_resources("enormous", ["cpu:1"]), dx_test_resources("small", ["resources:cpu:3"])],
+                [["resources:cpu:8"], ["resources:cpu:1"], ["resources:cpu:3"]],
             ),
             expect_equal(
                 "a fractional cpu tag reserves the next whole cpu",
-                [dx_test_cpu("small", ["resources:cpu:%s" % amount]) for amount in ["0.5", "2.0", "1.25", ".5"]],
-                [1, 2, 2, 1],
+                [dx_test_resources("small", ["resources:cpu:%s" % amount]) for amount in ["0.5", "2.0", "1.25", ".5"]],
+                [["resources:cpu:1"], ["resources:cpu:2"], ["resources:cpu:2"], ["resources:cpu:1"]],
             ),
             expect_equal(
                 "without_cpu_tags drops both spellings and keeps the rest",
@@ -912,24 +912,29 @@ def wrapper_resource_tags_tests(name):
                 ["a", "resources:memory:1", "@platforms//cpu:x86_64"],
             ),
             expect_equal(
-                "zero cpus returns no execution info",
-                dx_test_execution_info(0),
+                "without_resource_tags drops every reservation and keeps the rest",
+                dx_without_resource_tags(["cpu:4", "a", "resources:cpu:2", "resources:memory:1", "@platforms//cpu:x86_64"]),
+                ["a", "@platforms//cpu:x86_64"],
+            ),
+            expect_equal(
+                "no reservations return no execution info",
+                dx_test_execution_info([]),
                 [],
             ),
             expect_equal(
-                "cpus become a resources:cpu execution requirement of the test action",
-                [info.requirements for info in dx_test_execution_info(2)],
-                [{"resources:cpu:2": ""}],
+                "a reservation of the test replaces that of a requirement for the same resource alone",
+                [info.requirements for info in dx_test_execution_info(["resources:cpu:2", "resources:gpu:2"], {"requires-gpu": "", "resources:gpu:1": "", "resources:gpu_memory:1": ""})],
+                [{"requires-gpu": "", "resources:cpu:2": "", "resources:gpu:2": "", "resources:gpu_memory:1": ""}],
             ),
             expect_equal(
-                "forwarded large tests carry cpu as test_cpu",
+                "forwarded large tests carry cpu as test_resources",
                 dx_test_forward_kwargs({"size": "large", "tags": ["a"]}),
-                {"size": "large", "tags": ["a"], "test_cpu": 2},
+                {"size": "large", "tags": ["a"], "test_resources": ["resources:cpu:2"]},
             ),
             expect_equal(
                 "nested Bazel tests keep 2 cpus and 1408 MB through the test wrapper",
-                [[t for t in dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["tags"] if t.startswith("resources:")], dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["test_cpu"]],
-                [["resources:memory:1408", "resources:nested_bazel:1"], 2],
+                dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["test_resources"],
+                ["resources:cpu:2", "resources:memory:1408", "resources:nested_bazel:1"],
             ),
             expect_equal(
                 "nested Bazel tests default to size large",

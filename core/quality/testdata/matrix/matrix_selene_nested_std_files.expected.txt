@@ -1,0 +1,9 @@
+producer //core/quality/testdata:matrix_selene_nested_std_files
+capability LINT
+stages 1
+stage selene classes=lua sources=matrix/selene_sub/std.lua
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING selene undefined_variable matrix/selene_sub/std.lua 19 26 fixable=false "`missing` is not defined"
+replacements 0

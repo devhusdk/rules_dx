@@ -1,7 +1,7 @@
 use super::fixtures::{
     Fixture, Request, RequestDoc, Tool, Upstream, batch_args, batched_fixture, batched_request,
     capture, check_argv, delegated_request, edited, parsed, plan, plan_fixture, planned_from,
-    request_flags, run, scratch_path, stable, tool_request, tool_staged_args,
+    request_flags, run, scratch_path, stable, stage_tool_files, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
 use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
@@ -232,6 +232,38 @@ fn selene_plans_the_shipped_std_at_the_root_unless_the_user_ships_one() {
     assert_eq!(
         selene_tool_files(Some("cfg/lua54.toml")),
         vec!["cfg/selene.toml", "cfg/lua54.toml"]
+    );
+}
+
+#[test]
+fn a_selene_library_beside_a_nested_config_replaces_the_one_at_the_root() {
+    let (_dir, root, request) = tool_request(&SELENE, "lint", "local x = 1\n");
+    let names = [
+        "cfg/cfg/selene.toml",
+        "cfg/selene.toml",
+        "cfg/std/acme.yml",
+        "own.yml",
+        "selene.toml",
+        "std/acme.toml",
+    ];
+    stage_tool_files(&root, &request, SELENE.id, &names.map(|name| (name, "")));
+    edited(&request, |doc| {
+        doc["stages"][0]["config"] = json!("cfg/selene.toml");
+    });
+    let (_plan, planned) = planned_from(&root, &request);
+    let staged: BTreeSet<&str> = planned.stages[0]
+        .tool_files
+        .iter()
+        .map(|pair| pair.0.as_str())
+        .collect();
+    assert_eq!(
+        staged,
+        BTreeSet::from([
+            "cfg/cfg/selene.toml",
+            "cfg/selene.toml",
+            "cfg/std/acme.yml",
+            "own.yml",
+        ])
     );
 }
 

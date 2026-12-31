@@ -2,6 +2,7 @@ use std::process::ExitCode;
 
 use dx_testing::{contains_bytes, resolve_runfiles};
 use quality_result::decode_validated;
+use quality_result::proto::{Capability, QualityResult};
 use std::collections::BTreeSet;
 use std::env;
 use std::ffi::OsStr;
@@ -153,19 +154,23 @@ fn reported_paths(
     wants: &[String],
     want: &str,
 ) -> Result<Option<BTreeSet<String>>, String> {
-    let (tool_id, _) = want
+    let (scope, _) = want
         .split_once(':')
         .ok_or_else(|| format!("want {want} is not tool:path"))?;
+    let (tool_id, capability) = tool_and_capability(scope);
     let wanted: BTreeSet<&str> = wants
         .iter()
         .filter_map(|other| other.strip_prefix('@')?.split_once(':'))
-        .filter(|&(tool, _)| tool == tool_id)
+        .filter(|&(other, _)| other == scope)
         .map(|(_, path)| path)
         .collect();
     let mut paths = BTreeSet::new();
     for entry in result_files(files) {
         let result =
             decode_validated(&entry.1).map_err(|error| format!("decode {}: {error}", entry.0))?;
+        if !in_scope(&result, capability) {
+            continue;
+        }
         paths.extend(
             result
                 .initial_diagnostics
@@ -182,13 +187,17 @@ fn tools_without_findings(
     files: &[(String, Vec<u8>)],
     want: &str,
 ) -> Result<Option<BTreeSet<String>>, String> {
-    let (tool_id, path) = want
+    let (scope, path) = want
         .split_once(':')
         .ok_or_else(|| format!("want {want} is not tool:path"))?;
+    let (tool_id, capability) = tool_and_capability(scope);
     let mut tools = BTreeSet::new();
     for entry in result_files(files) {
         let result =
             decode_validated(&entry.1).map_err(|error| format!("decode {}: {error}", entry.0))?;
+        if !in_scope(&result, capability) {
+            continue;
+        }
         let found: BTreeSet<&str> = result
             .initial_diagnostics
             .iter()
@@ -209,6 +218,24 @@ fn tools_without_findings(
         );
     }
     Ok((!tools.contains(tool_id)).then_some(tools))
+}
+
+fn tool_and_capability(scope: &str) -> (&str, Option<&str>) {
+    scope
+        .split_once('/')
+        .map_or((scope, None), |(tool_id, capability)| {
+            (tool_id, Some(capability))
+        })
+}
+
+fn in_scope(result: &QualityResult, capability: Option<&str>) -> bool {
+    capability.is_none_or(|wanted| {
+        Capability::try_from(result.capability).is_ok_and(|ran| {
+            ran.as_str_name()
+                .strip_prefix("CAPABILITY_")
+                .is_some_and(|name| name.eq_ignore_ascii_case(wanted))
+        })
+    })
 }
 
 fn result_files(files: &[(String, Vec<u8>)]) -> impl Iterator<Item = &(String, Vec<u8>)> {

@@ -374,16 +374,31 @@ fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
     out
 }
 
+fn selene_config_dir(tool: &RealTool) -> &Path {
+    tool.config_rel
+        .as_deref()
+        .and_then(|rel| Path::new(rel).parent())
+        .unwrap_or_else(|| Path::new(""))
+}
+
+pub(super) fn drop_shadowing_selene_stds(tool: &RealTool, tool_files: &mut Vec<(String, String)>) {
+    let folder = selene_config_dir(tool);
+    let beside: BTreeSet<PathBuf> = tool_files
+        .iter()
+        .filter_map(|pair| Path::new(&pair.0).strip_prefix(folder).ok())
+        .map(|rel| rel.with_extension(""))
+        .collect();
+    tool_files.retain(|pair| {
+        let rel = Path::new(&pair.0);
+        rel.starts_with(folder) || !beside.contains(&rel.with_extension(""))
+    });
+}
+
 pub(crate) fn selene_std_rel<'rel, I>(tool: &RealTool, rels: I) -> Option<&'static str>
 where
     I: IntoIterator<Item = &'rel Path>,
 {
-    let config_dir = tool
-        .config_rel
-        .as_deref()
-        .and_then(|rel| Path::new(rel).parent())
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
+    let config_dir = selene_config_dir(tool);
     let rels: Vec<&Path> = rels
         .into_iter()
         .filter(|rel| *rel != Path::new(SELENE_STD_STAGED))

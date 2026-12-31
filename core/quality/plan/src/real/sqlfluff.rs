@@ -87,12 +87,17 @@ fn plan_configs(
         |bytes| String::from_utf8(bytes.to_vec()).map_err(|err| read_error(&err)),
     )?;
     let dialect = sqlfluff_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
+    let (base, base_rel) = if tool.nested {
+        ("", None)
+    } else {
+        (text.as_str(), tool.config_rel.as_deref())
+    };
     let mut nested = Vec::new();
     for entry in &tool.tool_files {
         let rel = &entry.0;
         let bytes = &entry.1;
         let basename = rel.rsplit(['/', '\\']).next().unwrap_or(rel);
-        if basename != ".sqlfluff" || tool.config_rel.as_deref() == Some(rel.as_str()) {
+        if basename != ".sqlfluff" || base_rel == Some(rel.as_str()) {
             continue;
         }
         let nested_text = String::from_utf8(bytes.clone())
@@ -123,7 +128,7 @@ fn plan_configs(
         let _unused = by_rel.insert(rel.to_string_lossy().replace('\\', "/"), file);
     }
     let rels: Vec<String> = by_rel.keys().cloned().collect();
-    let groups = sqlfluff_config::group(&text, &nested, &rels)
+    let groups = sqlfluff_config::group(base, &nested, &rels)
         .map_err(|err| execution(tool_id, format!("merge nested sqlfluff configs: {err}")))?;
     let dir = scratch.root().join(".dx-sqlfluff");
     fs::create_dir_all(&dir)

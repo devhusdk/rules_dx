@@ -785,11 +785,15 @@ fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
         "{argv:?}"
     );
     assert_eq!(argv.last(), Some(&source));
-    assert_eq!(
-        planned.stages[0].tool_files.len(),
-        2,
-        "exec stages the context and the assembly"
-    );
+    for name in ["dx-fsharplint/context.json", "dx-fsharplint/ref/0-lib.dll"] {
+        assert!(
+            planned.stages[0]
+                .tool_files
+                .iter()
+                .any(|pair| pair.0 == name),
+            "exec stages {name}"
+        );
+    }
     let fixture = Fixture {
         _dir: dir,
         plan: plan_path,

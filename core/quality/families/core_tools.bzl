@@ -272,6 +272,7 @@ TOOLS = [
             files = [".gplintrc"],
             ext = "json",
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(default = "warning"),
         support = [
@@ -340,6 +341,7 @@ TOOLS = [
             ext = "toml",
             comment = "#",
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(default = "warning", categories = {"no-site-root": "info"}),
         support = [
@@ -399,7 +401,9 @@ TOOLS = [
         config = config(
             suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"],
             files = [".prettierrc", ".prettierrc.json", ".prettierrc.yml", ".prettierrc.yaml", ".prettierrc.json5", ".prettierrc.toml"],
+            ext = "json",
             ships_config = True,
+            nearest = True,
             binds_base = False,
             unread = [".prettierrc.js", ".prettierrc.mjs", ".prettierrc.cjs", ".prettierrc.ts", ".prettierrc.mts", ".prettierrc.cts", "prettier.config.js", "prettier.config.mjs", "prettier.config.cjs", "prettier.config.ts", "prettier.config.mts", "prettier.config.cts"],
         ),
@@ -537,6 +541,7 @@ TOOLS = [
             ext = "qmllint.ini",
             comment = ";",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(
@@ -563,6 +568,7 @@ TOOLS = [
             beside = [".redocly.lint-ignore.yaml"],
             ext = "yaml",
             ships_config = True,
+            nearest = True,
             config_source = "redocly spec and an explicit rule list",
         ),
         severity = severity(default = "warning"),

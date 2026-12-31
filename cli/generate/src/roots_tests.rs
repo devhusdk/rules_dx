@@ -201,22 +201,36 @@ fn a_nested_clippy_config_is_listed_while_clippy_runs() {
 #[test]
 fn a_config_in_a_folder_is_listed_while_its_tool_runs() {
     for (language, base) in [
+        ("api_spec", "redocly.yaml"),
         ("bicep", "bicepconfig.json"),
         ("cc", ".clang-format"),
         ("cc", ".clang-tidy"),
         ("cc", "_clang-format"),
+        ("cloudformation", ".cfnlintrc"),
+        ("csharp", ".csharpierrc"),
+        ("css", ".prettierrc"),
+        ("css", ".stylelintrc.json"),
         ("dockerfile", ".hadolint.yaml"),
+        ("fsharp", "fsharplint.json"),
+        ("gherkin", ".gplintrc"),
+        ("lua", "selene.toml"),
         ("lua", "stylua.toml"),
+        ("markdown", "lychee.toml"),
+        ("php", "phpcs.xml"),
+        ("qml", ".qmllint.ini"),
+        ("rust", "rustfmt.toml"),
+        ("shell", ".shellcheckrc"),
+        ("sql", ".sqlfluff"),
         ("terraform", ".tflint.json"),
         ("toml", "taplo.toml"),
         ("yaml", ".yamlfmt"),
         ("yaml", ".yamlfmt.yaml"),
         ("yaml", ".yamlfmt.yml"),
-        ("yaml", "yamlfmt.yaml"),
-        ("yaml", "yamlfmt.yml"),
         ("yaml", ".yamllint"),
         ("yaml", ".yamllint.yaml"),
         ("yaml", ".yamllint.yml"),
+        ("yaml", "yamlfmt.yaml"),
+        ("yaml", "yamlfmt.yml"),
     ] {
         let nested = format!("a/{base}");
         let owned = [base, nested.as_str()];
@@ -377,6 +391,44 @@ fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
         );
         write(root, "MODULE.bazel", MODULE).expect("no tag");
         let unselected = run_for(root, "toml", own);
+        assert_eq!(unselected.warnings, Vec::<String>::new(), "{file}");
+    }
+}
+
+#[test]
+fn a_config_in_a_folder_that_dx_does_not_read_is_named() {
+    for (capability, tool, file, own, other) in [
+        (
+            "format",
+            "prettier",
+            "web/.prettierrc.js",
+            "web/.prettierrc",
+            "web/prettier.config.ts",
+        ),
+        (
+            "lint",
+            "stylelint",
+            "web/app/.stylelintrc.yaml",
+            "web/app/.stylelintrc.json",
+            "web/app/stylelint.config.mjs",
+        ),
+    ] {
+        let dir = workspace(&[]);
+        let root = dir.path();
+        write(root, "MODULE.bazel", &tagged("css", capability, tool)).expect("module");
+        let moved = format!("read {file}; move its rules to {own}");
+        assert_one_warning(&run_for(root, "css", &[file]), &[&moved]);
+        assert_eq!(listed(root), "", "{file}");
+        let both = run_for(root, "css", &[file, other]).warnings;
+        assert_eq!(both.len(), 2, "{both:?}");
+        assert_one_warning(&run_for(root, "css", &[file, "other/README.md"]), &[&moved]);
+        let read = run_for(root, "css", &[file, own]);
+        assert_eq!(read.warnings, Vec::<String>::new(), "{own}");
+        let flag = format!("@rules_dx//config:config_{tool}");
+        let bound = sync_with(root, "css", &[file], &[&flag]).expect("sync");
+        assert_eq!(bound.warnings, Vec::<String>::new(), "{flag}");
+        write(root, "MODULE.bazel", MODULE).expect("no tag");
+        let unselected = run_for(root, "toml", &[file]);
         assert_eq!(unselected.warnings, Vec::<String>::new(), "{file}");
     }
 }
@@ -607,14 +659,14 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "lint",
             "redocly",
             &["redocly.yaml"][..],
-            ["app/redocly.yaml", ".redocly.lint-ignore.yaml"],
+            ["app/.redocly.yaml", ".redocly.lint-ignore.yaml"],
         ),
         (
             "cloudformation",
             "lint",
             "cfn_lint",
             &[".cfnlintrc", ".cfnlintrc.yaml", ".cfnlintrc.yml"][..],
-            ["app/.cfnlintrc", "cfnlintrc.yaml"],
+            ["app/cfnlintrc", "cfnlintrc.yaml"],
         ),
         (
             "csharp",
@@ -626,7 +678,7 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
                 ".csharpierrc.yaml",
                 ".csharpierrc.yml",
             ][..],
-            ["app/.csharpierrc", "csharpierrc.json"],
+            ["app/csharpierrc", "csharpierrc.json"],
         ),
         (
             "css",
@@ -640,7 +692,7 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
                 ".prettierrc.json5",
                 ".prettierrc.toml",
             ][..],
-            ["app/.prettierrc", "prettierrc.json"],
+            ["app/prettierrc", "prettierrc.json"],
         ),
         (
             "dockerfile",
@@ -668,7 +720,7 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "lint",
             "fsharplint",
             &["fsharplint.json"][..],
-            ["app/fsharplint.json", ".fsharplint.json"],
+            ["app/.fsharplint.json", ".fsharplint.json"],
         ),
         (
             "julia",
@@ -689,14 +741,14 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "lint",
             "qmllint",
             &[".qmllint.ini"][..],
-            ["app/.qmllint.ini", "qmllint.ini"],
+            ["app/qmllint.ini", "qmllint.ini"],
         ),
         (
             "gherkin",
             "lint",
             "gplint",
             &[".gplintrc"][..],
-            ["app/.gplintrc", "gplintrc.json"],
+            ["app/gplintrc", "gplintrc.json"],
         ),
         (
             "latex",
@@ -722,7 +774,7 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "lint",
             "selene",
             &["selene.toml"][..],
-            ["app/selene.toml", ".selene.toml"],
+            ["app/.selene.toml", ".selene.toml"],
         ),
         (
             "perl",
@@ -741,7 +793,7 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
                 ".phpcs.xml.dist",
                 "phpcs.xml.dist",
             ][..],
-            ["app/phpcs.xml", "ruleset.xml"],
+            ["app/ruleset.xml", "ruleset.xml"],
         ),
         (
             "swift",

@@ -146,10 +146,18 @@ early, fails.
 | Typecheck | `scalac`                        |
 
 `scalac` runs with strict warnings, and the typecheck includes
-[WartRemover](https://www.wartremover.org), with most warts on. For your own
-formatting or rules, put `.scalafmt.conf` or `.scalafix.conf` at the root
-(`dx config override scalafmt` or `scalafix` gives you a copy of ours; for Scala 3
-change `scala213` to `scala3` in the scalafmt one). See
+[WartRemover](https://www.wartremover.org), with most warts on.
+
+For your own formatting:
+
+1. Copy [our config](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/scalafmt/config.conf) to
+   `.scalafmt.conf` at the root and change it. Keep the `version` line as it is;
+   another version fails.
+2. Remove the `runner.dialect` line. dx then uses the Scala version of each target.
+3. Run `dx sync` and commit `.dx/bazelrc`.
+
+For your own rules, run `dx config override scalafix`. It writes `.scalafix.conf`
+at the root. See
 [configs you copy](../docs/cli/commands/config.md#configs-you-copy) and the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 

@@ -130,7 +130,7 @@ dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.tools(language = "csharp", format = ["-csharpier"])
 ```
 
-- `csharpier` reads a `.csharpierrc` at the workspace root. See
+- `csharpier` reads the nearest `.csharpierrc`. See
   [configs](../docs/cli/commands/config.md#configs-of-csharpier-latexindent-and-prettier).
 - `roslyn` reads a `.globalconfig` bound with `dx_tool_config(tool = "roslyn")`.
   Put it at the root so the C# Dev Kit in your editor reports the same findings.

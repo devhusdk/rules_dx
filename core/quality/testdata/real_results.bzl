@@ -7,7 +7,7 @@ load("//core/quality/testdata:runner_matrix_tests.bzl", "compatible")
 
 visibility("private")
 
-def real_result_test(name, target, file_class, config, contains = [], absent = [], diagnostics = [], reported = [], clean = [], typecheck_subject = False, target_compatible_with = None, **flags):
+def real_result_test(name, target, file_class, config, capability, contains = [], absent = [], diagnostics = [], reported = [], clean = [], typecheck_subject = False, target_compatible_with = None, **flags):
     """Declares a test that greps the real aspect result of target under config."""
     if file_class not in REAL_SUBJECT_BY_CLASS:
         fail("%s: unknown file class %s" % (name, file_class))
@@ -16,6 +16,7 @@ def real_result_test(name, target, file_class, config, contains = [], absent = [
     result_text_test(
         name = name,
         absent = absent,
+        capability = capability,
         clean = clean,
         config = config,
         contains = contains,

@@ -15,6 +15,7 @@ TOOLS = [
             ext = "yaml",
             comment = "#",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(

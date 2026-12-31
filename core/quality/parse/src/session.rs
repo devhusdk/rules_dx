@@ -28,6 +28,7 @@ pub struct StageCall<'call> {
     pub recheck: bool,
     pub resolve: &'call BTreeMap<&'call str, &'call [u8]>,
     pub siblings: &'call BTreeMap<&'call str, &'call [u8]>,
+    pub sources: &'call BTreeMap<String, String>,
     pub stage: &'call StageSpec,
 }
 
@@ -138,6 +139,12 @@ impl<'plan> ParseSession<'plan> {
             .iter()
             .chain(call.resolve)
             .map(|(rel, bytes)| (*rel, *bytes))
+            .chain(
+                call.sources
+                    .iter()
+                    .filter(|(rel, _)| !call.files.contains_key(*rel))
+                    .map(|(rel, text)| (rel.as_str(), text.as_bytes())),
+            )
             .collect();
         let diagnostics = diagnose(stage, runs, call.files, &around, &scratch, execroot).map_err(
             |parse_failed| {
@@ -325,6 +332,7 @@ pub fn run_stages_with(
                 recheck,
                 resolve: &resolve,
                 siblings: &siblings,
+                sources: texts,
                 stage,
             })?);
         }

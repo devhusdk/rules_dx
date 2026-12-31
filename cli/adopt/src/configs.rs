@@ -6,7 +6,7 @@ use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::name_matches;
-use dx_generate::{Detected, SyncError, is_clippy_name, is_listed_name};
+use dx_generate::{Detected, SyncError, is_clippy_name, is_listed_name, is_unread_name};
 use std::fs;
 use std::path::Path;
 
@@ -15,7 +15,11 @@ pub fn detected(tree: &SourceTree) -> Result<Detected, SyncError> {
     let listing = tree.listing()?;
     let mut configs = BTreeSet::new();
     for rel in &listing.files {
-        let Some(name) = rel.rsplit('/').next().filter(|name| is_listed_name(name)) else {
+        let Some(name) = rel
+            .rsplit('/')
+            .next()
+            .filter(|name| is_listed_name(name) || is_unread_name(name))
+        else {
             continue;
         };
         if is_there(&tree.root().join(rel), name)?
@@ -155,12 +159,15 @@ mod tests {
             ("nested/MODULE.bazel", ""),
             ("nested/ruff.toml", ""),
             ("notes.toml", ""),
+            ("pkg/.prettierrc.mjs", ""),
+            ("pkg/.stylelintrc.yaml", ""),
             ("pkg/BUILD.bazel", ""),
             ("pkg/deep/biome.json", "{}"),
             ("pkg/deep/go.mod", "module deep\n"),
             ("pyproject.toml", ""),
             ("ruff.toml", ""),
             ("vendor/BUILD.bazel", "# dx:exclude\n"),
+            ("vendor/deep/.stylelintrc.yaml", ""),
             ("vendor/deep/ruff.toml", ""),
         ] {
             write(root, rel, text).unwrap();
@@ -174,6 +181,8 @@ mod tests {
             [
                 ".config/rubocop/config.yml",
                 ".regal/config.yaml",
+                "pkg/.prettierrc.mjs",
+                "pkg/.stylelintrc.yaml",
                 "pkg/deep/biome.json",
                 "pkg/deep/go.mod",
                 "pyproject.toml",

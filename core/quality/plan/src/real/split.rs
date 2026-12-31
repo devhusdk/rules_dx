@@ -610,6 +610,7 @@ fn split_stage_in(
     stage.placeholders = placeholders;
     tool_id.clone_into(&mut stage.tool);
     if tool_id == "selene" {
+        staging::drop_shadowing_selene_stds(tool, &mut tool_files);
         let target = staging::selene_std_rel(
             tool,
             known

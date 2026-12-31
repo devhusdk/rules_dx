@@ -648,12 +648,13 @@ def _has_sniffs(rctx, folder):
     return sniffs.exists and sniffs.is_dir
 
 def _std_file(rctx, tool, name, folder):
-    """Returns the file of a selene standard library and why there is none: selene takes the first of these files next to its config, and the library it has built in after them."""
+    """Returns the file of a selene standard library, its folder and why there is none: the first of these files next to the config, then in the workspace root, then the library selene has built in."""
     files = [name + ext for ext in _STD_EXTS]
-    for path in files:
-        if _present(rctx, path, folder):
-            return path, ""
-    return name, ("" if name in tool.config.provided else "the workspace has no %s, %s or %s" % tuple(files))
+    for start in [folder, ""]:
+        for path in files:
+            if _present(rctx, path, start):
+                return path, start, ""
+    return name, folder, ("" if name in tool.config.provided else "the workspace has no %s, %s or %s" % tuple(files))
 
 def _binding(rctx, tool, file, given):
     """Returns the tool_binding() of one config: the files it names, through other configs too; given lists files the repo makes itself."""
@@ -691,8 +692,7 @@ def _binding(rctx, tool, file, given):
             start = "" if spec == "phpcs" and not value.startswith(".") else folder
             missing = ""
             if spec.startswith("std:"):
-                start = file.rpartition("/")[0]
-                value, missing = _std_file(rctx, tool, value, start)
+                value, start, missing = _std_file(rctx, tool, value, file.rpartition("/")[0])
             path = normalized(value, start)
             supplied, problem = provided_reference(tool, value, path)
             problem = problem or missing
@@ -737,14 +737,20 @@ def owned_folders(names, owned):
                 folders.setdefault(folder, path)
     return folders
 
-def _beside(rctx, config):
-    """Lists the first file present of those that a tool takes next to its config, and watches the absent ones before it."""
-    for path in config.beside:
+def _beside(rctx, config, folder = ""):
+    """Lists the first file present of those that a tool takes next to its config in a folder, and watches the absent ones before it."""
+    for name in config.beside:
+        path = normalized(name, folder)
         file = rctx.workspace_root.get_child(path)
         rctx.watch(file)
         if file.exists and not file.is_dir:
             return [path]
     return []
+
+def _nested_binding(rctx, tool, folder, file, given):
+    """Returns the tool_binding() of the config of a folder, with the file beside it."""
+    binding = _binding(rctx, tool, file, given)
+    return tool_binding(file, binding.data + _beside(rctx, tool.config, folder), binding.problems, packages = binding.packages)
 
 def _bind(rctx, tool, owned):
     """Returns the tool_binding() of a tool, or None when the user owns no config of it and no file beside one. A tool with a root_key matches paths from the folder of its root config, so it gets the root that dx makes instead of None."""
@@ -755,7 +761,7 @@ def _bind(rctx, tool, owned):
     if not root and not folders and not beside and not tool.config.root_key:
         return None
     given = [] if root else [root_name(tool)]
-    nested = {folder: _binding(rctx, tool, path, given) for folder, path in folders.items()}
+    nested = {folder: _nested_binding(rctx, tool, folder, path, given) for folder, path in folders.items()}
     if root:
         build = _build_text(rctx, "") if tool.config.config_rule else ""
         target = config_target(tool.config.config_rule, root, build) if build else ""

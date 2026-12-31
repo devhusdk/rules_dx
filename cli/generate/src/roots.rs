@@ -78,6 +78,14 @@ pub fn is_listed_name(name: &str) -> bool {
 }
 
 #[inline]
+#[must_use]
+pub fn is_unread_name(name: &str) -> bool {
+    TOOL_CONFIGS
+        .iter()
+        .any(|config| config.nearest && is_unread_by(config, name))
+}
+
+#[inline]
 pub fn made_by_dx(root: &Path) -> Result<BTreeSet<&'static str>, PathIoError> {
     let mut made = BTreeSet::new();
     for config in with_root_text() {
@@ -324,6 +332,24 @@ impl Roots {
                 }
             }
         }
+        for config in selected
+            .iter()
+            .filter(|config| config.nearest && !flags.bind(config))
+        {
+            let Some(own) = own_files(config).next() else {
+                continue;
+            };
+            for path in &self.owned {
+                if let Some((folder, name)) = path.rsplit_once('/')
+                    && is_unread_by(config, name)
+                    && !own_files(config)
+                        .any(|read| self.owned.contains(&format!("{folder}/{read}")))
+                {
+                    self.notes
+                        .push(move_rules(path, &format!("{folder}/{own}")));
+                }
+            }
+        }
         if let Err(problem) = flags.names
             && self.notes.len() > before
         {
@@ -416,14 +442,30 @@ fn move_rules(found: &str, name: &str) -> String {
     format!("dx: warning: dx check does not read {found}; move its rules to {name}")
 }
 
-fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncError> {
+fn unread_patterns(config: &ToolConfig) -> impl Iterator<Item = &'static str> {
     let own: BTreeSet<&str> = own_files(config).collect();
-    let unread: Vec<&str> = config
+    config
         .files
         .iter()
         .copied()
-        .filter(|name| !own.contains(name))
-        .collect();
+        .filter(move |name| !own.contains(name))
+}
+
+fn matches_pattern(pattern: &str, name: &str) -> bool {
+    pattern
+        .strip_suffix('*')
+        .map_or(name == pattern, |prefix| name.starts_with(prefix))
+}
+
+fn is_unread_by(config: &ToolConfig, name: &str) -> bool {
+    own_files(config).all(|own| own != name)
+        && unread_patterns(config)
+            .chain(config.unread.iter().copied())
+            .any(|pattern| matches_pattern(pattern, name))
+}
+
+fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncError> {
+    let unread: Vec<&str> = unread_patterns(config).collect();
     if unread.is_empty() {
         return Ok(None);
     }
@@ -434,11 +476,8 @@ fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncE
     for entry in entries {
         let entry = entry.map_err(io_error(root))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if unread.iter().any(|pattern| {
-            pattern
-                .strip_suffix('*')
-                .map_or(name == **pattern, |prefix| name.starts_with(prefix))
-        }) && found.as_ref().is_none_or(|first| name < *first)
+        if unread.iter().any(|pattern| matches_pattern(pattern, &name))
+            && found.as_ref().is_none_or(|first| name < *first)
             && entry.path().is_file()
         {
             found = Some(name);

@@ -1,0 +1,8 @@
+[selene]
+base = "own"
+
+[acme]
+any = true
+
+[missing]
+any = true

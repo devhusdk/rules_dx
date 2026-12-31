@@ -40,6 +40,8 @@ FOLDER_CASES = [
         "absent": ["AddLines", "Indentation", "LineLength"],
     },
     _case("psscriptanalyzer", "formatted", "powershell", reported = ["outside", "relaxed/strict"], clean = ["relaxed", "relaxed/below"], capability = "format"),
+    _case("qmllint", "typed", "qml", reported = [], clean = ["outside", "relaxed", "relaxed/below", "relaxed/strict"], capability = "typecheck"),
+    _case("sqlfluff", "formatted", "sql", reported = ["outside", "relaxed/strict"], clean = ["relaxed", "relaxed/below"], capability = "format"),
     _case("clang_tidy", "profiled", "profiled_c", reported = ["relaxed/strict"], clean = ["outside"], config = "workspace"),
     _case("clang_tidy", "strict_header", "strict_header_c", reported = ["relaxed"], clean = [], file = "sign.h"),
     _case("clang_tidy", "relaxed_header", "relaxed_header_c", reported = [], clean = ["relaxed"], file = "sign.h"),

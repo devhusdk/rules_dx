@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_cmake_format_defined
+capability FORMAT
+stages 1
+stage gersemi classes=cmake sources=matrix/cmake_defined/CMakeLists.txt,matrix/cmake_defined/macros.cmake
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING gersemi - matrix/cmake_defined/CMakeLists.txt 0 0 fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/cmake_defined/CMakeLists.txt 10 30 "first NAME second"

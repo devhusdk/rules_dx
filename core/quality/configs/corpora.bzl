@@ -13,6 +13,7 @@ CONFIG_JSON = [
     "bicep/config.bicepconfig.json",
     "biome/config.json",
     "buildifier/config.json",
+    "csharpier/config.json",
     "fsharplint/config.json",
     "govet/config.json",
     "gplint/config.json",

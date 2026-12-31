@@ -1,0 +1,3 @@
+[sqlfluff]
+rules = CP01
+max_line_length = 120

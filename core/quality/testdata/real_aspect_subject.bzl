@@ -365,6 +365,7 @@ REAL_SUBJECT_BY_CLASS = {
     "dart": _real_aspect_subject,
     "cpp": real_cc_aspect_subject,
     "cuda": real_cc_aspect_subject,
+    "css": real_js_aspect_subject,
     "cue": _real_aspect_subject,
     "pkl": _real_aspect_subject,
     "flatbuffers": _real_aspect_subject,

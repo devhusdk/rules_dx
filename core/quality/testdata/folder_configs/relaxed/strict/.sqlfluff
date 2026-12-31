@@ -1,0 +1,3 @@
+[sqlfluff]
+rules = AM04
+max_line_length = 80

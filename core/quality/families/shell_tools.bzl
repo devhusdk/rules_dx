@@ -17,7 +17,14 @@ TOOLS = [
             ),
         ]),
         adapters = {"lint": ["shell"]},
-        config = config(suffixes = [".shellcheckrc", "shellcheckrc"], files = [".shellcheckrc"], ships_config = True),
+        config = config(
+            suffixes = [".shellcheckrc", "shellcheckrc"],
+            files = [".shellcheckrc"],
+            ext = "shellcheckrc",
+            comment = "#",
+            ships_config = True,
+            nearest = True,
+        ),
         severity = severity(default = "warning", categories = {"not-a-shell-script": "info"}),
         support = [
             row(

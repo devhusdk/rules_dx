@@ -1,0 +1,1 @@
+SELECT * FROM a_schema_with_a_long_name.a_table_that_makes_this_line_longer_than_eighty;

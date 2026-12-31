@@ -91,6 +91,7 @@ dx.tools(language = "fsharp", format = ["-fantomas"])
 ```
 
 For your own lint rules, put a `fsharplint.json` at the root
+or in the folder it is for
 ([configs you copy](../docs/cli/commands/config.md#configs-you-copy)).
 
 `fsc` reports compiler `FS` diagnostics, plus FS1182 (unused value), FS3390

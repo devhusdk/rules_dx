@@ -10,7 +10,8 @@ a target needs it.
 ## Quality
 
 `dx format` formats QML with `qmlformat`, and `dx check` runs `qmllint`. Put a
-`.qmlformat.ini` or `.qmllint.ini` in the workspace root to change them (see
+`.qmlformat.ini` or `.qmllint.ini` in the workspace root, or in the folder it is
+for, to change them (see
 [configs you copy](../docs/cli/commands/config.md#configs-you-copy)). C++ gets
 strict clang-tidy with a Qt profile; a root `.clang-tidy` replaces both.
 

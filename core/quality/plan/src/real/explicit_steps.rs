@@ -275,10 +275,21 @@ pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
     matches!(tool_id, "fsharplint" | "helm" | "sqlfluff" | "trivy_config")
 }
 
-pub(crate) fn config_names_sources(tool_id: &str) -> bool {
+pub(crate) fn reads_every_source(tool_id: &str) -> bool {
     matches!(
         tool_id,
-        "gersemi" | "psscriptanalyzer" | "tflint" | "yamllint"
+        "cfn_lint"
+            | "fsharplint"
+            | "gersemi"
+            | "hlint"
+            | "lychee"
+            | "prettier"
+            | "psscriptanalyzer"
+            | "qmllint"
+            | "redocly"
+            | "shellcheck"
+            | "tflint"
+            | "yamllint"
     )
 }
 

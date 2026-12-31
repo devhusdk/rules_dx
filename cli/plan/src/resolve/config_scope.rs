@@ -917,13 +917,13 @@ mod tests {
         workspace(root);
         write(root, "pkg/ruff.toml", "").unwrap();
         write(root, "pkg/clippy.toml", "").unwrap();
-        write(root, "pkg/selene.toml", "").unwrap();
+        write(root, "pkg/.swiftlint.yml", "").unwrap();
         assert_eq!(
             bound_config_files(
                 &strings(&[
+                    "pkg/.swiftlint.yml",
                     "pkg/clippy.toml",
                     "pkg/ruff.toml",
-                    "pkg/selene.toml",
                     "ruff.toml"
                 ]),
                 root

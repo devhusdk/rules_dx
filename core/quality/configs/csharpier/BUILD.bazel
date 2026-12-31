@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core/quality/private:shipped_config.bzl", "shipped_config")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+shipped_config(
+    name = "config",
+    src = "config.json",
+    tool = "csharpier",
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

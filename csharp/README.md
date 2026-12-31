@@ -148,7 +148,7 @@ dx.tools(language = "csharp", format = ["-csharpier"])
 
 ## Tests
 
-Put tests in a `tests/` or `test/` folder, or in a project named `*.Tests`:
+Put tests in a `tests/` or `test/` folder, or in a project named `*.Tests` or `*.Test`:
 
 ```text
 greeter/Greeter.csproj

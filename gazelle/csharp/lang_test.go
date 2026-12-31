@@ -435,24 +435,28 @@ func TestResolveUsingRelativeToEnclosingNamespace(t *testing.T) {
 }
 
 func TestResolveProjectTestUsingItsOwnNamesRelatively(t *testing.T) {
-	args := fixture.Args(t, "app.Tests", map[string]string{
-		"app.Tests/App.Tests.csproj": `<Project Sdk="Microsoft.NET.Sdk" />`,
-		"app.Tests/RunnerTests.cs":   "namespace Tool.Tests;\n\nusing Included;\nusing static Helpers;\n\nclass RunnerTests\n{\n    [Fact]\n    void Runs() {}\n}\n",
-		"app.Tests/Helpers.cs":       "namespace Tool.Tests\n{\n    static class Helpers {}\n}\n\nnamespace Tool.Tests.Included\n{\n    class Foo {}\n}\n",
-	}, []string{"App.Tests.csproj", "Helpers.cs", "RunnerTests.cs"})
-	lang := common.MustAs[*common.SingleLang](NewLanguage())
-	lang.Before(context.Background())
-	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
-		return lang
-	})
-	index.Finish()
-	result := lang.GenerateRules(args)
-	if len(result.Gen) != 1 || result.Gen[0].Kind() != TestKind {
-		t.Fatalf("rules = %v, want one %s", result.Gen, TestKind)
-	}
-	lang.Resolve(fixture.ResolverConfig(t, nil), index, nil, result.Gen[0], result.Imports[0], label.New("", "app.Tests", "app.Tests"))
-	if lang.Failed() {
-		t.Fatal(fixture.Refusal(t, lang))
+	for _, dir := range []string{"app.Tests", "app.Test"} {
+		t.Run(dir, func(t *testing.T) {
+			args := fixture.Args(t, dir, map[string]string{
+				dir + "/App.Tests.csproj": `<Project Sdk="Microsoft.NET.Sdk" />`,
+				dir + "/RunnerTests.cs":   "namespace Tool.Tests;\n\nusing Included;\nusing static Helpers;\n\nclass RunnerTests\n{\n    [Fact]\n    void Runs() {}\n}\n",
+				dir + "/Helpers.cs":       "namespace Tool.Tests\n{\n    static class Helpers {}\n}\n\nnamespace Tool.Tests.Included\n{\n    class Foo {}\n}\n",
+			}, []string{"App.Tests.csproj", "Helpers.cs", "RunnerTests.cs"})
+			lang := common.MustAs[*common.SingleLang](NewLanguage())
+			lang.Before(context.Background())
+			index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
+				return lang
+			})
+			index.Finish()
+			result := lang.GenerateRules(args)
+			if len(result.Gen) != 1 || result.Gen[0].Kind() != TestKind {
+				t.Fatalf("rules = %v, want one %s", result.Gen, TestKind)
+			}
+			lang.Resolve(fixture.ResolverConfig(t, nil), index, nil, result.Gen[0], result.Imports[0], label.New("", dir, dir))
+			if lang.Failed() {
+				t.Fatal(fixture.Refusal(t, lang))
+			}
+		})
 	}
 }
 

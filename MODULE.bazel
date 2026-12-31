@@ -1,6 +1,6 @@
 module(
     name = "rules_dx",
-    version = "0.0.3",
+    version = "0.0.1",
     bazel_compatibility = [">=10.0.0"],
 )
 
@@ -1916,6 +1916,7 @@ dx_pins.archive(
         "//patches:rules_dotnet/package_metadata.patch",
         "//patches:rules_dotnet/web_framework_assets.patch",
         "//patches:rules_dotnet/razor_source_paths.patch",
+        "//patches:rules_dotnet/nested_lib_assemblies.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",

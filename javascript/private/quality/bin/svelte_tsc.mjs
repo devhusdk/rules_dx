@@ -7,6 +7,7 @@ import {
 	fromTypeScript,
 	projectArg,
 	reportAndExit,
+	shownPath,
 } from "./tsc_common.mjs";
 
 const MAX_OUTPUT_BYTES = 268_435_456;
@@ -81,7 +82,7 @@ for (const row of run.stdout.split(/\r?\n/)) {
 	if (fromTypeScript(entry) && !(entry.code > 0)) {
 		continue;
 	}
-	lines.push(errorLine("svelte", path, entry.start, entry));
+	lines.push(errorLine("svelte", shownPath(path), entry.start, entry));
 }
 
 if (!completed) {

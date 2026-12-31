@@ -44,11 +44,13 @@ type starlarkValue struct {
 	unread bool
 	keys   map[string]starlarkValue
 	open   bool
-	loose  bool
-	number *bounds
+	number *int
 }
 
-var unreadValue = starlarkValue{unread: true, open: true}
+var (
+	unreadValue = starlarkValue{unread: true, open: true}
+	variedValue = starlarkValue{unread: true, open: true, varies: true}
+)
 
 func starlarkString(items ...string) starlarkValue { return starlarkValue{items: items} }
 
@@ -79,14 +81,11 @@ func (v starlarkValue) join(other starlarkValue) starlarkValue {
 		varies: v.varies || other.varies,
 		unread: v.unread || other.unread,
 		open:   v.open || other.open,
-		loose:  v.loose || other.loose,
 	}
 	for _, item := range other.items {
-		if slices.Contains(joined.items, item) {
-			joined.loose = true
-			continue
+		if !slices.Contains(joined.items, item) {
+			joined.items = append(joined.items, item)
 		}
-		joined.items = append(joined.items, item)
 	}
 	if v.keys != nil || other.keys != nil {
 		joined.keys = maps.Clone(v.keys)
@@ -183,11 +182,10 @@ func concat(x, y starlarkValue) starlarkValue {
 }
 
 type starlarkScope struct {
-	file   *starlarkFile
-	vars   map[string]starlarkValue
-	top    bool
-	depth  int
-	unsure bool
+	file  *starlarkFile
+	vars  map[string]starlarkValue
+	top   bool
+	depth int
 }
 
 func (s starlarkScope) child() starlarkScope {
@@ -204,32 +202,23 @@ func (s starlarkScope) join(other starlarkScope) {
 	}
 }
 
-type ending int
-
-const (
-	runsOn ending = iota
-	mayEnd
-	ends
-	fails
-)
-
-func (e ending) done() bool { return e == ends || e == fails }
-
 type starlarkRunner struct {
 	starlarkReader
 	onCall  func(call *build.CallExpr, in starlarkScope)
 	certain bool
-	reads   map[*build.CallExpr]starlarkValue
+	values  map[build.Expr]starlarkValue
+	claims  []certainClaim
 }
 
 func newStarlarkRunner(reader starlarkReader, onCall func(*build.CallExpr, starlarkScope)) *starlarkRunner {
-	return &starlarkRunner{starlarkReader: reader, onCall: onCall, reads: make(map[*build.CallExpr]starlarkValue)}
+	return &starlarkRunner{starlarkReader: reader, onCall: onCall, values: make(map[build.Expr]starlarkValue)}
 }
 
-func (m *starlarkRunner) run(stmts []build.Expr, in starlarkScope) ending {
-	result := runsOn
+func (m *starlarkRunner) run(stmts []build.Expr, in starlarkScope) (returned bool) {
+	if m.certain {
+		return m.execute(stmts, in) != runsOn
+	}
 	for _, stmt := range stmts {
-		end := runsOn
 		switch s := stmt.(type) {
 		case *build.LoadStmt:
 		case *build.DefStmt:
@@ -243,86 +232,54 @@ func (m *starlarkRunner) run(stmts []build.Expr, in starlarkScope) ending {
 			if s.Result != nil {
 				m.visit(s.Result, in)
 			}
-			end = ends
+			return true
 		case *build.IfStmt:
-			end = m.branch(s, in)
-		case *build.ForStmt:
-			end = m.loop(s, in)
-		case *build.BranchStmt:
-			if m.certain && s.Token != "pass" {
-				end = ends
+			if m.branch(s, in) {
+				return true
 			}
+		case *build.ForStmt:
+			m.loop(s, in)
 		case *build.CallExpr:
 			m.visit(s, in)
 			if in.file.builtin(s, "fail") {
-				end = fails
+				return true
 			}
 		default:
 			m.visit(s, in)
 		}
-		switch {
-		case end.done() && result == mayEnd:
-			return ends
-		case end.done():
-			return end
-		case end == mayEnd:
-			result, in.unsure = mayEnd, true
-		}
 	}
-	return result
+	return false
 }
 
-func (m *starlarkRunner) branch(s *build.IfStmt, in starlarkScope) ending {
+func (m *starlarkRunner) branch(s *build.IfStmt, in starlarkScope) (returned bool) {
 	m.visit(s.Cond, in)
-	return m.fork(m.truth(s.Cond, in), in,
-		func(in starlarkScope) ending { return m.run(s.True, in) },
-		func(in starlarkScope) ending { return m.run(s.False, in) })
-}
-
-func (m *starlarkRunner) fork(holds truth, in starlarkScope, yes, no func(starlarkScope) ending) ending {
-	switch holds {
+	switch m.truth(s.Cond, in) {
 	case truthYes:
-		return yes(in)
+		return m.run(s.True, in)
 	case truthNo:
-		return no(in)
+		return m.run(s.False, in)
 	case truthUnknown:
 	}
 	then, otherwise := in.child(), in.child()
-	then.unsure, otherwise.unsure = true, true
-	first, second := yes(then), no(otherwise)
-	if first.done() && second.done() {
-		return min(first, second)
+	thenReturned, otherwiseReturned := m.run(s.True, then), m.run(s.False, otherwise)
+	if thenReturned && otherwiseReturned {
+		return true
 	}
 	clear(in.vars)
 	switch {
-	case first.done():
+	case thenReturned:
 		maps.Copy(in.vars, otherwise.vars)
-	case second.done():
+	case otherwiseReturned:
 		maps.Copy(in.vars, then.vars)
 	default:
 		maps.Copy(in.vars, then.vars)
-		if m.certain {
-			in.keepShared(otherwise)
-		} else {
-			in.join(otherwise)
-		}
+		in.join(otherwise)
 	}
-	switch {
-	case first == fails:
-		return second
-	case second == fails:
-		return first
-	case first.done() || second.done():
-		return mayEnd
-	}
-	return max(first, second)
+	return false
 }
 
-func (m *starlarkRunner) loop(s *build.ForStmt, in starlarkScope) ending {
+func (m *starlarkRunner) loop(s *build.ForStmt, in starlarkScope) {
 	m.visit(s.X, in)
-	if m.certain {
-		return m.loopCertain(s, in)
-	}
 	body := in.child()
 	for _, stmt := range s.Body {
 		build.Walk(stmt, func(e build.Expr, _ []build.Expr) {
@@ -338,7 +295,6 @@ func (m *starlarkRunner) loop(s *build.ForStmt, in starlarkScope) ending {
 	m.bindLoop(s.Vars, s.X, in, body)
 	m.run(s.Body, body)
 	in.join(body)
-	return runsOn
 }
 
 func (m *starlarkRunner) bindLoop(vars, over build.Expr, in, body starlarkScope) {
@@ -369,17 +325,10 @@ func (m *starlarkRunner) assign(s *build.AssignExpr, in starlarkScope) {
 	case *build.IndexExpr:
 		name, named := target.X.(*build.Ident)
 		if !named {
-			if _, bound := in.vars[rootName(target)]; m.certain && bound {
-				in.vars[rootName(target)] = unreadValue
-			}
 			return
 		}
 		key, literal := m.eval(target.Y, in).single()
 		old := m.lookup(name.Name, in)
-		if !literal && m.certain {
-			in.vars[name.Name] = unreadValue
-			return
-		}
 		if !literal {
 			in.vars[name.Name] = old.unreadable()
 			return
@@ -405,9 +354,6 @@ func (v starlarkValue) single() (string, bool) {
 }
 
 func (m *starlarkRunner) visit(expr build.Expr, in starlarkScope) {
-	if m.certain && m.visitCertain(expr, in) {
-		return
-	}
 	switch e := expr.(type) {
 	case nil, *build.LambdaExpr:
 		return
@@ -417,13 +363,6 @@ func (m *starlarkRunner) visit(expr build.Expr, in starlarkScope) {
 	case *build.CallExpr:
 		m.onCall(e, in)
 	}
-	m.visitParts(expr, in)
-	if call, ok := expr.(*build.CallExpr); ok {
-		m.mutate(call, in)
-	}
-}
-
-func (m *starlarkRunner) visitParts(expr build.Expr, in starlarkScope) {
 	build.WalkOnce(expr, func(x *build.Expr) {
 		if assign, argument := (*x).(*build.AssignExpr); argument {
 			m.visit(assign.RHS, in)
@@ -431,6 +370,9 @@ func (m *starlarkRunner) visitParts(expr build.Expr, in starlarkScope) {
 		}
 		m.visit(*x, in)
 	})
+	if call, ok := expr.(*build.CallExpr); ok {
+		m.mutate(call, in)
+	}
 }
 
 func (m *starlarkRunner) comprehension(e *build.Comprehension, in starlarkScope) starlarkScope {
@@ -447,10 +389,6 @@ func (m *starlarkRunner) comprehension(e *build.Comprehension, in starlarkScope)
 func (m *starlarkRunner) mutate(call *build.CallExpr, in starlarkScope) {
 	method, ok := call.X.(*build.DotExpr)
 	if !ok {
-		return
-	}
-	if m.certain {
-		m.mutateCertain(method, call, in)
 		return
 	}
 	target, ok := method.X.(*build.Ident)
@@ -492,8 +430,8 @@ func (m *starlarkRunner) mutate(call *build.CallExpr, in starlarkScope) {
 
 func (m *starlarkRunner) lookup(name string, in starlarkScope) starlarkValue {
 	if value, ok := in.vars[name]; ok {
-		if m.certain && in.top && in.depth == 0 && (value.unread || value.open || value.varies) {
-			return unreadValue
+		if m.certain && in.top && in.depth == 0 {
+			return m.writtenOnce(name, in)
 		}
 		return value
 	}
@@ -550,18 +488,8 @@ func (m *starlarkRunner) truth(expr build.Expr, in starlarkScope) truth {
 				return truthUnknown
 			}
 			return decisive.negate()
-		case "<", "<=", ">", ">=":
-			left, right := m.eval(e.X, in), m.eval(e.Y, in)
-			if left.number == nil || right.number == nil {
-				return truthUnknown
-			}
-			return left.number.compare(e.Op, *right.number)
 		case "==", "!=":
-			left, right := m.eval(e.X, in), m.eval(e.Y, in)
-			if left.number != nil && right.number != nil {
-				return left.number.compare(e.Op, *right.number)
-			}
-			same := sameValue(left, right)
+			same := sameValue(m.eval(e.X, in), m.eval(e.Y, in))
 			if e.Op == "!=" {
 				return same.negate()
 			}
@@ -574,11 +502,7 @@ func (m *starlarkRunner) truth(expr build.Expr, in starlarkScope) truth {
 			return holds
 		}
 	}
-	value := m.eval(expr, in)
-	if m.certain {
-		return value.certainTruth()
-	}
-	return value.truth()
+	return m.eval(expr, in).truth()
 }
 
 func sameValue(x, y starlarkValue) truth {
@@ -624,11 +548,16 @@ func boolValue(t truth) starlarkValue {
 }
 
 func (m *starlarkRunner) eval(expr build.Expr, in starlarkScope) starlarkValue {
-	if m.certain {
-		if value, known := m.evalCertain(expr, in); known {
-			return value
-		}
+	if value, known := m.values[expr]; m.certain && known {
+		return value
 	}
+	if m.certain {
+		return m.value(expr, in)
+	}
+	return m.evaluate(expr, in)
+}
+
+func (m *starlarkRunner) evaluate(expr build.Expr, in starlarkScope) starlarkValue {
 	switch e := expr.(type) {
 	case *build.StringExpr:
 		return starlarkString(e.Value)
@@ -696,21 +625,13 @@ func (m *starlarkRunner) either(holds truth, then, otherwise build.Expr, in star
 		return m.eval(otherwise, in)
 	case truthUnknown:
 	}
-	first, second := m.eval(then, in), m.eval(otherwise, in)
-	if m.certain {
-		return first.shared(second)
-	}
-	return first.or(second)
+	return m.eval(then, in).or(m.eval(otherwise, in))
 }
 
 func (m *starlarkRunner) items(exprs []build.Expr, in starlarkScope) starlarkValue {
 	out := starlarkValue{list: true}
 	for _, item := range exprs {
-		value := m.eval(item, in)
-		if m.certain {
-			value = value.asElement()
-		}
-		out = out.join(value)
+		out = out.join(m.eval(item, in))
 	}
 	return out.asList()
 }
@@ -749,11 +670,8 @@ func (m *starlarkRunner) dict(call *build.CallExpr, in starlarkScope) starlarkVa
 func (m *starlarkRunner) binary(e *build.BinaryExpr, in starlarkScope) starlarkValue {
 	switch e.Op {
 	case "+":
-		return m.glued(m.eval(e.X, in), m.eval(e.Y, in))
+		return concat(m.eval(e.X, in), m.eval(e.Y, in))
 	case "|":
-		if m.certain {
-			return overlaidCertain(m.eval(e.X, in), m.eval(e.Y, in))
-		}
 		return m.eval(e.X, in).overlaid(m.eval(e.Y, in))
 	case "or":
 		return m.either(m.truth(e.X, in), e.X, e.Y, in)
@@ -765,7 +683,7 @@ func (m *starlarkRunner) binary(e *build.BinaryExpr, in starlarkScope) starlarkV
 			values = tuple.List
 		}
 		return m.fill(m.eval(e.X, in), "%s", values, in)
-	case "==", "!=", "<", "<=", ">", ">=", "in", "not in":
+	case "==", "!=", "in", "not in":
 		return boolValue(m.truth(e, in))
 	}
 	return unreadValue
@@ -787,7 +705,7 @@ func (m *starlarkRunner) fill(templates starlarkValue, verb string, values []bui
 			if argument.list || argument.keys != nil {
 				return unreadValue
 			}
-			filled = m.glued(m.glued(filled, argument), starlarkString(pieces[i+1]))
+			filled = concat(concat(filled, argument), starlarkString(pieces[i+1]))
 		}
 		if filled.unread || slices.ContainsFunc(filled.items, func(item string) bool { return strings.ContainsAny(item, "%{}") }) {
 			return unreadValue
@@ -829,9 +747,6 @@ func (m *starlarkRunner) evalCall(call *build.CallExpr, in starlarkScope) starla
 		return m.eval(call.List[0], in).asList()
 	}
 	out := unreadValue
-	if m.certain {
-		return out
-	}
 	for _, arg := range call.List {
 		if key, value := keyword(arg); key == "" {
 			out.items = append(out.items, m.eval(value, in).items...)

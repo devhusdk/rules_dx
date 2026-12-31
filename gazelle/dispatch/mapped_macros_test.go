@@ -676,17 +676,22 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		if language.added == "" {
 			after = written(language.first, "\nlax(\n    name = \"b\",\n    srcs = [\"b.py\"],\n"+language.attrs+"    visibility = [\"//visibility:public\"],\n)\n")
 		}
+		const create = "GLOB\n    KIND(name = name, srcs = srcs, **kwargs)\n"
+		expand := strings.NewReplacer("GLOB", "native.glob([\"*"+extension+"\"])", "KIND", kind)
 		for _, body := range []string{
-			"    srcs = kwargs.pop(\"srcs\", None)\n    if not srcs:\n        srcs = ",
-			"    srcs = kwargs.pop(\"srcs\", [])\n    if len(srcs) == 0:\n        srcs = ",
-			"    srcs = kwargs.pop(\"srcs\")\n    if native.existing_rule(\"all\"):\n        srcs = ",
+			"    srcs = kwargs.pop(\"srcs\", None)\n    if not srcs:\n        srcs = " + create,
+			"    srcs = kwargs.pop(\"srcs\", [])\n    if len(srcs) == 0:\n        srcs = " + create,
+			"    srcs = kwargs.pop(\"srcs\")\n    if native.existing_rule(\"all\"):\n        srcs = " + create,
+			"    srcs = kwargs.pop(\"srcs\") if \"srcs\" in kwargs else " + create,
+			"    srcs = (\"srcs\" in kwargs and kwargs.pop(\"srcs\")) or " + create,
+			"    kwargs.setdefault(\"tags\", []).append(\"x\")\n    KIND(name = name, **dict({\"srcs\": GLOB}, **kwargs))\n",
 		} {
 			fallbacks = append(fallbacks,
 				step{
 					write: files{
 						"BUILD.bazel":       "# gazelle:lang dx_dispatch," + language.name + "\n",
 						"go.mod":            "module example.com/top\n\ngo 1.24\n",
-						"p/defs.bzl":        "load(\"@rules_dx//" + language.name + ":defs.bzl\", \"" + kind + "\")\n\ndef lax(name, **kwargs):\n" + body + "native.glob([\"*" + extension + "\"])\n    " + kind + "(name = name, srcs = srcs, **kwargs)\n",
+						"p/defs.bzl":        "load(\"@rules_dx//" + language.name + ":defs.bzl\", \"" + kind + "\")\n\ndef lax(name, **kwargs):\n" + expand.Replace(body),
 						"p/c/a" + extension: language.source,
 						app:                 written(language.first, ""),
 					},

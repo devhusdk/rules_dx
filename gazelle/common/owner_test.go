@@ -165,6 +165,7 @@ func TestMappedMacrosClaimOnlyWhatTheyCreateForCertain(t *testing.T) {
 		glob     = "native.glob([\"*.go\"])"
 		fallback = ":\n        srcs = " + glob + "\n"
 		create   = "    _lib(name = name, srcs = srcs, **kwargs)\n"
+		defaults = "    _lib(name = name, **dict({\"srcs\": " + glob + "}, **kwargs))\n"
 		all      = ":\n        _lib(name = name + \"_all\", srcs = " + glob + ")\n"
 	)
 	written, both := []string{"a.go"}, []string{"a.go", "b.go"}
@@ -188,6 +189,18 @@ func TestMappedMacrosClaimOnlyWhatTheyCreateForCertain(t *testing.T) {
 		{"both branches", "", "    kwargs.pop(\"srcs\")\n    if native.existing_rule(\"other\"):\n        srcs = " + glob + "\n    else:\n        srcs = " + glob + "\n" + create, both},
 		{"unknown condition in a loop", "", "    for src in kwargs[\"srcs\"]:\n        if src.startswith(\"b\")" + strings.ReplaceAll(all, "\n    ", "\n        "), written},
 		{"loop over names", "", "    for src in [\"b\", \"c\"]:\n        _lib(name = src, srcs = [src + \".go\"])\n", both},
+		{"condition on a key its branch pops", "", "    srcs = kwargs.pop(\"srcs\") if \"srcs\" in kwargs else " + glob + "\n" + create, written},
+		{"operand that pops the tested key", "", "    srcs = (\"srcs\" in kwargs and kwargs.pop(\"srcs\")) or " + glob + "\n" + create, written},
+		{"defaults under a changed dict", "tags = [\"x\"]", "    kwargs[\"tags\"].append(\"y\")\n" + defaults, written},
+		{"defaults under a dict changed in a loop", "", "    for key in list(kwargs):\n        if key == \"tags\":\n            kwargs.pop(key)\n" + defaults, written},
+		{"defaults replaced in a literal", "", "    kwargs[\"tags\"] = {native.package_name() + key: key for key in kwargs}\n    _lib(name = name, **({\"srcs\": " + glob + "} | kwargs))\n", written},
+		{"pop in a filter", "", "    [_lib(name = src, srcs = [src]) for src in [\"a.go\", \"b.go\"] if kwargs.pop(\"srcs\", None)]\n", written},
+		{"pop in a helper", "all = [\"b.go\"]", "    _drop(kwargs)\n    _lib(name = name, srcs = kwargs.get(\"all\"))\n\ndef _drop(attrs):\n    attrs.pop(\"all\")\n", written},
+		{"pop through another name", "all = [\"b.go\"]", "    attrs = kwargs\n    attrs.pop(\"all\")\n    _lib(name = name, srcs = kwargs.get(\"all\"))\n", written},
+		{"pop in a loop that cannot be read", "all = [\"b.go\"]", "    for rule in native.existing_rules():\n        [attrs.pop(\"all\") for attrs in (kwargs, {})]\n    _lib(name = name, srcs = kwargs.get(\"all\"))\n", written},
+		{"another name from a loop that cannot be read", "all = [\"b.go\"]", "    attrs = {}\n    for rule in native.existing_rules():\n        attrs = kwargs\n    attrs.pop(\"all\", None)\n    _lib(name = name, srcs = kwargs.get(\"all\"))\n", written},
+		{"target created on both sides", "", "    if native.existing_rule(\"other\"):\n        _lib(name = name + \"_all\", srcs = [\"b.go\"], tags = [\"x\"])\n    else:\n        _lib(name = name + \"_all\", srcs = [\"b.go\"])\n", both},
+		{"filter by ending", "", "    _lib(name = name, srcs = [src for src in " + glob + " if src.endswith(\"b.go\")])\n", both},
 		{"unknown comprehension", "", "    [_lib(name = src, srcs = " + glob + ") for src in kwargs[\"srcs\"] if native.existing_rule(src)]\n", written},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

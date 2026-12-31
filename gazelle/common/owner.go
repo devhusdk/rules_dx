@@ -663,9 +663,6 @@ func (f *ownerFinder) fromRulesDx(from label.Label) bool {
 }
 
 func (f *ownerFinder) visitCall(call *build.CallExpr, in starlarkScope) {
-	if f.certain && in.unsure {
-		return
-	}
 	symbol, name := f.called(call, in)
 	if symbol.class == notOwner {
 		return
@@ -684,6 +681,9 @@ func (f *ownerFinder) visitCall(call *build.CallExpr, in starlarkScope) {
 		f.follow(call, symbol, in)
 		return
 	}
+	if f.certain && symbol.class != ourRule {
+		f.passed(call, in)
+	}
 	if symbol.class == localMacro || symbol.class == unreadableCall {
 		f.nameUnread(call, in)
 		return
@@ -691,8 +691,12 @@ func (f *ownerFinder) visitCall(call *build.CallExpr, in starlarkScope) {
 	f.own(call, symbol, in)
 	if wrapper, found := f.mappedWrapper(call, in); found {
 		f.certain = true
-		f.follow(call, wrapper, in)
+		f.follow(call, wrapper, in.child())
+		for _, claim := range f.claims {
+			claim.apply()
+		}
 		f.certain = false
+		f.claims = nil
 	}
 }
 
@@ -803,12 +807,20 @@ func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starla
 	if symbol.made != nil {
 		passed = f.attrDefaults(symbol.made, defaults)
 	}
+	args, overlay := call.List, starlarkValue.overlaid
+	if f.certain {
+		for name, value := range in.vars {
+			callee.vars["\x00"+name] = value
+		}
+		args, overlay = slices.Clone(args), starlarkValue.updated
+		slices.SortStableFunc(args, func(a, b build.Expr) int { return cmp.Compare(argumentOrder(a), argumentOrder(b)) })
+	}
 	positional, starred := 0, false
-	for _, arg := range call.List {
+	for _, arg := range args {
 		key, value := keyword(arg)
 		if star, ok := arg.(*build.UnaryExpr); ok {
 			if star.Op == "**" {
-				passed = passed.overlaid(f.eval(star.X, in))
+				passed = overlay(passed, f.eval(star.X, in))
 			} else {
 				starred = true
 			}
@@ -848,6 +860,18 @@ func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starla
 		callee.vars[name] = written
 	}
 	f.run(symbol.def.Body, callee)
+	if f.certain {
+		for name := range in.vars {
+			in.vars[name] = callee.vars["\x00"+name]
+		}
+	}
+}
+
+func argumentOrder(arg build.Expr) int {
+	if star, ok := arg.(*build.UnaryExpr); ok && star.Op == "**" {
+		return 0
+	}
+	return 1
 }
 
 func (f *ownerFinder) attrDefaults(made *build.CallExpr, in starlarkScope) starlarkValue {
@@ -897,7 +921,7 @@ func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkS
 		files := defaultFiles(f.args.File, symbol.kind, func(attr string) bool { _, set := attrs.key(attr); return set })
 		f.claim(starlarkValue{items: files}, owner)
 		for _, name := range files {
-			f.owners.taken[name] = true
+			f.claimCertain("default "+name, func() { f.owners.taken[name] = true })
 		}
 	}
 	held := slices.Clone(ownerAttrs)
@@ -935,7 +959,7 @@ func (f *ownerFinder) claimEmbeds(attrs starlarkValue, owner Owner) {
 	owner.Attr = embedAttr
 	for _, item := range value.items {
 		if name, sibling := SiblingName(f.args.Config, f.args.Rel, item); sibling {
-			f.owners.embeds[name] = append(f.owners.embeds[name], owner)
+			f.claimCertain("embed "+name, func() { f.owners.embeds[name] = append(f.owners.embeds[name], owner) })
 		}
 	}
 	if value.unread && !owner.macro {
@@ -945,20 +969,24 @@ func (f *ownerFinder) claimEmbeds(attrs starlarkValue, owner Owner) {
 
 func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
 	for _, item := range value.items {
-		name, local := LocalSource(f.args.Rel, item)
-		if name = path.Clean(name); !local || name == "." {
-			f.owners.beyond = append(f.owners.beyond, owner)
-			f.claimOther(item, owner)
-			continue
-		}
-		if f.certain && f.named[name] || slices.Contains(f.owners.files[name], owner) {
-			continue
-		}
-		if !f.certain {
-			f.named[name] = true
-		}
-		f.owners.files[name] = append(f.owners.files[name], owner)
+		f.claimCertain("file "+item, func() { f.claimFile(item, owner) })
 	}
+}
+
+func (f *ownerFinder) claimFile(item string, owner Owner) {
+	name, local := LocalSource(f.args.Rel, item)
+	if name = path.Clean(name); !local || name == "." {
+		f.owners.beyond = append(f.owners.beyond, owner)
+		f.claimOther(item, owner)
+		return
+	}
+	if f.certain && f.named[name] || slices.Contains(f.owners.files[name], owner) {
+		return
+	}
+	if !f.certain {
+		f.named[name] = true
+	}
+	f.owners.files[name] = append(f.owners.files[name], owner)
 }
 
 func (f *ownerFinder) claimOther(item string, owner Owner) {
@@ -974,7 +1002,7 @@ func (f *ownerFinder) claimCrate(value starlarkValue, owner Owner) {
 	for _, item := range value.items {
 		name, sibling := SiblingName(f.args.Config, f.args.Rel, item)
 		if sibling && !slices.Contains(f.owners.crates[name], owner) {
-			f.owners.crates[name] = append(f.owners.crates[name], owner)
+			f.claimCertain("crate "+name, func() { f.owners.crates[name] = append(f.owners.crates[name], owner) })
 		}
 	}
 }

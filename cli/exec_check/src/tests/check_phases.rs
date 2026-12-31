@@ -589,6 +589,34 @@ fn check_without_a_scope_runs_every_test() {
 }
 
 #[test]
+fn check_runs_the_test_phase_only_where_a_test_rule_exists() {
+    for (class, tested) in [("rust_library", false), ("rust_test", true)] {
+        let harness = Harness::umbrella_clean("umbrella-testless");
+        let rule =
+            serde_json::json!({"type": "RULE", "rule": {"name": "//app:it", "ruleClass": class}});
+        harness
+            .query
+            .rules
+            .borrow_mut()
+            .extend(format!("\n{rule}\n").into_bytes());
+        harness.query.script_info("64000MB\n");
+        harness.query.stand_targets(Some("//app:it\n"));
+        let (code, out, err) = harness.run(&["check", "--output=text"]);
+        let launched = harness
+            .build_argv
+            .borrow()
+            .iter()
+            .any(|argv| argv.iter().any(|arg| arg == "test"));
+        assert_eq!(launched, tested, "{class}: {code} {out}{err}");
+        assert_eq!(
+            err.contains("the workspace has no test targets"),
+            !tested,
+            "{class}: {err}"
+        );
+    }
+}
+
+#[test]
 fn a_file_that_no_target_checks_fails_check_only_in_an_adopted_workspace() {
     const ADOPTED: &str = "load(\"@rules_dx//core:defs.bzl\", \"yaml_library\")\n";
     const FAILS: &str = "no target checks";

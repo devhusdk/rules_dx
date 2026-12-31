@@ -182,6 +182,20 @@ impl UmbrellaChecks {
     }
 
     #[inline]
+    #[must_use]
+    pub fn testless(&self, test: &Invocation) -> bool {
+        test.command == Command::Test
+            && test.targets == ["//..."]
+            && test.raw_bazel_options().is_empty()
+            && self
+                .shared
+                .memo
+                .marks
+                .get(&(test.targets.clone(), test.bazel_startup_options.clone()))
+                .is_some_and(|marked| marked.inert.no_test_rules())
+    }
+
+    #[inline]
     pub const fn take_timing(&mut self) -> Option<BuildTiming> {
         self.shared.take_timing()
     }

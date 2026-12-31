@@ -43,6 +43,7 @@ const FLAGS: [&str; 5] = [
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Inert {
+    no_test_rules: bool,
     rules: BTreeSet<String>,
     suites: BTreeMap<String, Vec<String>>,
     tests: BTreeSet<String>,
@@ -53,10 +54,17 @@ impl Inert {
     #[inline]
     pub fn without_tests(&self) -> Self {
         Self {
+            no_test_rules: self.no_test_rules,
             rules: self.rules.difference(&self.tests).cloned().collect(),
             suites: BTreeMap::new(),
             tests: BTreeSet::new(),
         }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn no_test_rules(&self) -> bool {
+        self.no_test_rules
     }
 
     pub(crate) fn contains(&self, name: &str) -> bool {
@@ -248,9 +256,10 @@ pub(super) fn query_inert(
         startup_options,
     )?;
     let rules_dx_root = is_rules_dx_root(workspace)?;
-    let (inert, mut checks, holders) = read_rules(&result.stdout, rules_dx_root)?;
+    let (mut inert, mut checks, holders) = read_rules(&result.stdout, rules_dx_root)?;
     checks.hold(&holders);
     let loaded = result.code == Some(0i32);
+    inert.no_test_rules &= loaded;
     if !loaded {
         checks.find_unsure(workspace, runner, startup_options)?;
     }
@@ -321,11 +330,15 @@ fn read_rules(
     stdout: &[u8],
     rules_dx_root: bool,
 ) -> Result<(Inert, Checks, Holders), ResolveError> {
-    let mut inert = Inert::default();
+    let mut inert = Inert {
+        no_test_rules: true,
+        ..Inert::default()
+    };
     let mut checks = Checks::default();
     let mut holders = Holders::default();
     for rule in rules(stdout)? {
         let rule = rule?;
+        inert.no_test_rules &= !is_test_rule(&rule);
         let string = |wanted: &str| rule.attribute(wanted)?.text.as_deref();
         let noted = Noted {
             name: &rule.name,
@@ -360,6 +373,10 @@ fn read_rules(
         );
     }
     Ok((inert, checks, holders))
+}
+
+fn is_test_rule(rule: &Rule) -> bool {
+    rule.class_key == TEST_SUITE || rule.class.ends_with(TEST_CLASS_SUFFIX)
 }
 
 fn is_inert(class: &str, class_key: &str, inert: &InertRules, rules_dx_root: bool) -> bool {

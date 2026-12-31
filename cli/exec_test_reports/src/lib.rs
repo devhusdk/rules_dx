@@ -201,6 +201,54 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
     finish(&ctx, &run, &gathered, &emitted, out, err)
 }
 
+#[inline]
+#[must_use]
+pub fn report_without_tests(request: TestReportsRequest<'_>) -> i32 {
+    let TestReportsRequest {
+        invocation,
+        joined,
+        workspace,
+        out,
+        err,
+        verb,
+        bep,
+        excluded,
+        planned_reports,
+        results_reports,
+        run_id,
+        stdout_report,
+        query_runner,
+        results_complete,
+        actions,
+        whole_repo,
+        streamed,
+        targets,
+        ..
+    } = request;
+    let ctx = Ctx {
+        bazel_code: BAZEL_NO_TESTS,
+        bep,
+        excluded,
+        invocation,
+        joined,
+        query_runner,
+        streamed,
+        targets,
+        verb,
+        whole_repo,
+        workspace,
+    };
+    let run = RunInputs {
+        actions,
+        failure_reports_ok: true,
+        planned_reports,
+        results_reports,
+        run_id,
+        stdout_report,
+    };
+    finish_without_tests(&ctx, &run, results_complete, out, err)
+}
+
 fn gather(
     ctx: &Ctx<'_>,
     failure_count: usize,

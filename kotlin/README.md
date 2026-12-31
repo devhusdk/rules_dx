@@ -128,7 +128,25 @@ For gRPC, use the `java_grpc_library` stubs.
 
 ### Writing targets
 
-Warnings fail the build unless you set `warnings_as_errors = False`.
+Warnings fail the build. Turn off one by its Kotlin name:
+
+```python
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlinc_options")
+
+kotlinc_options(
+    name = "legacy_opts",
+    base = "@rules_dx//kotlin:kotlinc_opts",
+    x_warning_level = {"DEPRECATION": "disabled"},
+)
+
+kotlin_library(
+    name = "legacy",
+    srcs = ["Legacy.kt"],
+    kotlinc_opts = ":legacy_opts",
+)
+```
+
+`warnings_as_errors = False` lets a target build until you have fixed them.
 
 `kotlin_test` without `test_class` runs every top-level test class in `srcs`.
 Java sources get the same lint as `java_library`; change it with a

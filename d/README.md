@@ -85,8 +85,9 @@ A `d_test` with no `unittest` block in its `srcs` fails. `unittest` blocks in
 
 ## Quality
 
-Warnings fail the build (`-w`). Set `warnings_as_errors = False` to keep them
-as warnings. Packages from `@dub` already do.
+Warnings fail the build (`-w`). D can't turn off one warning, so fix the code.
+`warnings_as_errors = False` lets a target build until you have. Packages from
+`@dub` already build that way.
 
 Deprecations print during the build and `dx check` reports the ones in your own
 code. LDC cannot limit `-de` to your files, so it would also fail on a

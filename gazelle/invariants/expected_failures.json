@@ -331,15 +331,11 @@
 					"renaming source/demo/package.d"
 				],
 				"d/d_app": [
-					"renaming source/app.d",
 					"renaming source/base/banner.d",
 					"renaming source/base/greeting.d",
 					"renaming source/cli/options.d"
 				],
-				"d/dub_project": [
-					"renaming source/app.d",
-					"renaming source/mylib/util.d"
-				],
+				"d/dub_project": ["renaming source/mylib/util.d"],
 				"d/modules": [
 					"renaming app/greet.d",
 					"renaming lib/shapes/circle.d",

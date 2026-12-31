@@ -55,16 +55,25 @@ func TestModuleOfPackageWithoutDeclaration(t *testing.T) {
 }
 
 func TestPackageRoot(t *testing.T) {
-	root, err := PackageRoot("src/app/cli", map[string]string{"a.d": "app.cli.a", "b.d": "app.cli.b"})
+	root, err := PackageRoot("src/app/cli", map[string]string{"a.d": "app.cli.a", "b.d": "app.cli.b"}, nil)
 	if err != nil || root != "../.." {
 		t.Fatalf("PackageRoot = %q, %v", root, err)
 	}
-	_, err = PackageRoot("src/app", map[string]string{"a.d": "app.a", "b.d": ""})
+	_, err = PackageRoot("src/app", map[string]string{"a.d": "app.a", "b.d": ""}, nil)
 	if err == nil || !strings.Contains(err.Error(), "b.d needs import root") || !strings.Contains(err.Error(), "a.d") {
 		t.Fatalf("mixed roots error = %v, want both files named", err)
 	}
-	_, err = PackageRoot("src/app", map[string]string{"a.d": "app.a", "a.di": "app.a"})
+	_, err = PackageRoot("src/app", map[string]string{"a.d": "app.a", "a.di": "app.a"}, nil)
 	if err == nil || !strings.Contains(err.Error(), "a.d and a.di both define module app.a") {
 		t.Fatalf("pair error = %v", err)
+	}
+	mains := map[string]bool{"app.d": true}
+	root, err = PackageRoot("tool/source", map[string]string{"app.d": "lib.tool"}, mains)
+	if err != nil || root != "." {
+		t.Fatalf("unlike main alone = %q, %v", root, err)
+	}
+	root, err = PackageRoot("source/app", map[string]string{"app.d": "lib.tool", "b.d": "app.b"}, mains)
+	if err != nil || root != ".." {
+		t.Fatalf("unlike main beside a module = %q, %v", root, err)
 	}
 }

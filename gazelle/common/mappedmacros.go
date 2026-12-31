@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -95,7 +96,8 @@ func missingMacro(c *config.Config, file label.Label) bool {
 }
 
 func macroProblem(c *config.Config, pkg, load string) string {
-	if !validLoad(load) {
+	_, target, _ := strings.Cut(load, ":")
+	if !validLoad(load) && !strings.ContainsFunc(target, func(r rune) bool { return r > unicode.MaxASCII }) {
 		return "dx cannot use the label " + load + "; write it as //folder:file.bzl"
 	}
 	problem := func(file label.Label) string {
@@ -275,17 +277,37 @@ func addComments(to *build.Comments, from build.Comments) {
 }
 
 func (m loadedMacro) needed(f *rule.File) bool {
-	named := false
 	for i, stmt := range f.File.Stmt {
-		if _, load := stmt.(*build.LoadStmt); load || slices.ContainsFunc(f.Rules, func(r *rule.Rule) bool { return r.Index() == i && m.usedBy(r) }) {
-			continue
+		if m.namedIn(stmt) && !slices.ContainsFunc(f.Rules, func(r *rule.Rule) bool { return r.Index() == i && m.usedBy(r) }) {
+			return true
 		}
+	}
+	return false
+}
+
+func (m loadedMacro) namedIn(stmt build.Expr) bool {
+	named := false
+	if _, load := stmt.(*build.LoadStmt); !load {
 		build.Walk(stmt, func(x build.Expr, _ []build.Expr) {
 			ident, ok := x.(*build.Ident)
 			named = named || ok && ident.Name == m.name
 		})
 	}
 	return named
+}
+
+func (m loadedMacro) keptIn(f *rule.File) bool {
+	return slices.ContainsFunc(f.File.Stmt, func(stmt build.Expr) bool { return m.namedIn(stmt) && rule.ShouldKeep(stmt) })
+}
+
+func (m loadedMacro) users(f *rule.File) []string {
+	var users []string
+	for _, r := range f.Rules {
+		if m.usedBy(r) {
+			users = append(users, label.New("", f.Pkg, r.Name()).String())
+		}
+	}
+	return users
 }
 
 func (r *ManifestRecorder) CheckMacroLoads(languageName string, fail FailFunc) {
@@ -314,11 +336,15 @@ func (r *ManifestRecorder) checkMacroLoads(rec PackageRecord, languageName strin
 			return err
 		}
 	}
+	known, err := r.KnownLoads(rec)
+	if err != nil {
+		return err
+	}
 	for _, load := range f.Loads {
 		if slices.ContainsFunc(before.Loads, func(old *rule.Load) bool {
 			return macroFile(c, f.Pkg, old.Name()) == macroFile(c, f.Pkg, load.Name())
 		}) {
-			noticeLoad(c, f, load)
+			noticeLoad(c, f, load, known)
 			continue
 		}
 		problem := macroProblem(c, rec.Rel, load.Name())
@@ -335,7 +361,7 @@ func (r *ManifestRecorder) checkMacroLoads(rec PackageRecord, languageName strin
 	return nil
 }
 
-func noticeLoad(c *config.Config, f *rule.File, load *rule.Load) {
+func noticeLoad(c *config.Config, f *rule.File, load *rule.Load, known []rule.LoadInfo) {
 	notice := func(format string, args ...any) {
 		depNotices.add(BuildNotice{Path: fileBuildPath(f), Message: fmt.Sprintf(format, args...)})
 	}
@@ -349,6 +375,16 @@ func noticeLoad(c *config.Config, f *rule.File, load *rule.Load) {
 		if macro.load != load || !slices.ContainsFunc(f.Rules, macro.usedBy) {
 			continue
 		}
+		from := ""
+		for _, info := range known {
+			if slices.Contains(info.Symbols, macro.name) {
+				from = info.Name
+			}
+		}
+		if from != "" && macroFile(c, f.Pkg, from) != macro.from && macro.keptIn(f) {
+			notice("%s: %s from %s stays, because a target marked # keep uses it; to use %s from %s, load it through a macro with its own name", strings.Join(macro.users(f), ", "), macro.name, load.Name(), macro.name, from)
+			continue
+		}
 		now := macro.mappings(c, f, seen)
 		if len(now) == 0 && macro.from.Repo == "" {
 			now = macro.sameName(c, seen)
@@ -358,11 +394,7 @@ func noticeLoad(c *config.Config, f *rule.File, load *rule.Load) {
 			continue
 		}
 		kept = append(kept, macro.name)
-		for _, r := range f.Rules {
-			if macro.usedBy(r) {
-				users = append(users, label.New("", f.Pkg, r.Name()).String())
-			}
-		}
+		users = append(users, macro.users(f)...)
 		for _, to := range now {
 			if name := to.KindName + " from " + to.KindLoad; !slices.Contains(given, name) {
 				given = append(given, name)

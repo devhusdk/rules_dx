@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/bazel-gazelle)
-Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no target could stay on the plain rule in a folder that maps it. A kept rule now keeps its kind, and Gazelle adds no second target next to it
+Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no target could stay on the plain rule in a folder that maps it, and moved the `load` a kept rule uses to another file. A kept rule now keeps its kind and its `load`, and Gazelle adds no second target next to it
 --- a/v2/cmd/gazelle/update/update.go
 +++ b/v2/cmd/gazelle/update/update.go
 @@ -463,11 +463,23 @@
@@ -107,3 +107,120 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  // mapKindTestLanguage generates only mapped_library. The base_library mapping
  // must therefore be taken from configuration rather than from a generated
  // base_library rule.
+--- a/v2/merger/fix.go
++++ b/v2/merger/fix.go
+@@ -72,17 +72,32 @@
+ 
+ 	// Scan load statements in the file. Keep track of loads of known files,
+ 	// since these may be changed. Keep track of symbols loaded from unknown
+-	// files; we will not add loads for these.
++	// files or used by a statement marked with # keep; we will not add, move or
++	// remove loads for these.
++	keptSymbols := make(map[string]bool)
++	for _, stmt := range f.File.Stmt {
++		// Formatting a file leaves nil in place of a load that it merges.
++		if _, ok := stmt.(*bzl.LoadStmt); ok || stmt == nil || !rule.ShouldKeep(stmt) {
++			continue
++		}
++		bzl.Walk(stmt, func(x bzl.Expr, _ []bzl.Expr) {
++			if id, ok := x.(*bzl.Ident); ok {
++				keptSymbols[id.Name] = true
++			}
++		})
++	}
+ 	var loads []*rule.Load
+ 	assignedSymbols := make(map[string]bool)
+ 	otherLoadedKinds := make(map[string]bool)
+ 	for _, l := range f.Loads {
+-		if _, ok := fixer.knownFiles[l.Name()]; ok {
++		_, known := fixer.knownFiles[l.Name()]
++		if known {
+ 			loads = append(loads, l)
+-			continue
+ 		}
+ 		for _, sym := range l.Symbols() {
+-			otherLoadedKinds[sym] = true
++			if !known || keptSymbols[sym] {
++				otherLoadedKinds[sym] = true
++			}
+ 		}
+ 	}
+ 
+@@ -158,17 +173,17 @@
+ 				continue
+ 			}
+ 			if first {
+-				fixLoad(l, file, usedSymbols[file], fixer.knownSymbols)
++				fixLoad(l, file, usedSymbols[file], keptSymbols, fixer.knownSymbols)
+ 				first = false
+ 			} else {
+-				fixLoad(l, file, nil, fixer.knownSymbols)
++				fixLoad(l, file, nil, keptSymbols, fixer.knownSymbols)
+ 			}
+ 			if l.IsEmpty() {
+ 				l.Delete()
+ 			}
+ 		}
+ 		if first {
+-			load := fixLoad(nil, file, usedSymbols[file], fixer.knownSymbols)
++			load := fixLoad(nil, file, usedSymbols[file], keptSymbols, fixer.knownSymbols)
+ 			if load != nil {
+ 				index := newLoadIndex(f, known.after)
+ 				load.Insert(f, index)
+@@ -181,9 +196,9 @@
+ // fixLoad updates a load statement with the given symbols. If load is nil,
+ // a new load may be created and returned. Symbols in symbols will be added
+ // to the load if they're not already present. Known symbols not in symbols
+-// will be removed if present. Other symbols will be preserved. If load is
++// or keptSymbols will be removed if present. Other symbols will be preserved. If load is
+ // empty, nil is returned.
+-func fixLoad(load *rule.Load, file string, symbols map[string]bool, knownSymbols map[string]string) *rule.Load {
++func fixLoad(load *rule.Load, file string, symbols, keptSymbols map[string]bool, knownSymbols map[string]string) *rule.Load {
+ 	if load == nil {
+ 		if len(symbols) == 0 {
+ 			return nil
+@@ -195,7 +210,7 @@
+ 		load.Add(k)
+ 	}
+ 	for _, k := range load.Symbols() {
+-		if knownSymbols[k] != "" && !symbols[k] {
++		if knownSymbols[k] != "" && !symbols[k] && !keptSymbols[k] {
+ 			load.Remove(k)
+ 		}
+ 	}
+--- a/v2/merger/fix_test.go
++++ b/v2/merger/fix_test.go
+@@ -323,6 +323,33 @@
+ )
+ `,
+ 		},
++		"kept rule loaded from another known file": {
++			input: `load("@bar", "foo_binary", "foo_library", "foo_test")
++
++# keep
++foo_binary(name = "a")
++
++foo_binary(name = "b")
++
++foo_library(name = "c")
++
++# keep
++[foo_test(name = name) for name in ["d"]]
++`,
++			want: `load("@foo", "foo_library")
++load("@bar", "foo_binary", "foo_test")
++
++# keep
++foo_binary(name = "a")
++
++foo_binary(name = "b")
++
++foo_library(name = "c")
++
++# keep
++[foo_test(name = name) for name in ["d"]]
++`,
++		},
+ 	} {
+ 		t.Run(name, func(t *testing.T) {
+ 			f, err := rule.LoadData("", "", []byte(tc.input))

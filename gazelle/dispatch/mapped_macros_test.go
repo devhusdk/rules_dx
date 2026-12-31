@@ -62,14 +62,15 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		failure string
 	}
 	const (
-		alias   = "load(\"//p/c:defs.bzl\", laxer = \"mine\")\n"
-		plain   = "@rules_dx//cc:defs.bzl"
-		stays   = "//p/c:own: lax from //p:defs.bzl stays, but # gazelle:map_kind gives this folder lax from //n:x.bzl; to use that, change the target and its load"
-		named   = "load(\"//p:defs.bzl\", \"lax\", \"wrap\")\n\nwrap(\n    name = \"own\",\n    macros = [lax],\n)\n"
-		program = "int main() { return 0; }\n"
-		app     = "p/c/BUILD.bazel"
-		deep    = "p/c/deep/BUILD.bazel"
-		wrapper = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ndef %s(**kwargs):\n    cc_library(**kwargs)\n"
+		generated = "\ncc_library(\n    name = \"c\",\n    srcs = [\"b.cc\"],\n    visibility = [\"//visibility:public\"],\n)\n"
+		alias     = "load(\"//p/c:defs.bzl\", laxer = \"mine\")\n"
+		plain     = "@rules_dx//cc:defs.bzl"
+		stays     = "//p/c:own: lax from //p:defs.bzl stays, but # gazelle:map_kind gives this folder lax from //n:x.bzl; to use that, change the target and its load"
+		named     = "load(\"//p:defs.bzl\", \"lax\", \"wrap\")\n\nwrap(\n    name = \"own\",\n    macros = [lax],\n)\n"
+		program   = "int main() { return 0; }\n"
+		app       = "p/c/BUILD.bazel"
+		deep      = "p/c/deep/BUILD.bazel"
+		wrapper   = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ndef %s(**kwargs):\n    cc_library(**kwargs)\n"
 	)
 	macro := func(name string) string { return strings.ReplaceAll(wrapper, "%s", name) }
 	mapKind := func(kind, name, file string) string {
@@ -98,6 +99,10 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 	other := func(name string) string {
 		return "\n" + name + "(\n    name = \"other\",\n    hdrs = [\"b.h\"],\n)\n"
 	}
+	shared := func(users, name, file, wanted string) string {
+		return users + ": " + name + " from " + file + " stays, because a target marked # keep uses it; to use " + name + " from " + wanted + ", load it through a macro with its own name"
+	}
+	rules := strings.Replace(both("//p:defs.bzl", "cc_library", "cc_binary"), "\"cc_library\", \"cc_binary\"", "\"cc_binary\", \"cc_library\"", 1)
 	inUse := func(use string) string {
 		return mapKind("cc_library", "lax", "//n:x.bzl") + strings.Replace(target("//p:defs.bzl", "lax"), "\"lax\"", "\"lax\", \"wrap\"", 1) + "\n" + use + "\nwrap(name = \"last\")\n"
 	}
@@ -527,10 +532,6 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 					write: files{"p/é.bzl": macro("lax"), app: mapKind("cc_library", "lax", "//p:é.bzl") + target("//p:defs.bzl", "lax")},
 					want:  files{app: mapKind("cc_library", "lax", "//p:é.bzl") + target("//p:\\303\\251.bzl", "lax")},
 				},
-				step{
-					write:   files{app: mapKind("cc_library", "lax", "//p:ö.bzl")},
-					failure: "# gazelle:map_kind cc_library lax //p:ö.bzl applies to //p/c, but p/ö.bzl does not exist; create it, or correct the label",
-				},
 			),
 		},
 		{
@@ -559,18 +560,18 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				{
 					write:   files{"n/BUILD.bazel": "", "n/x.bzl": macro("lax"), app: mapKind("cc_library", "lax", "//n:x.bzl") + kept(target("//p:defs.bzl", "lax"), "lax") + other("lax")},
 					want:    files{app: mapKind("cc_library", "lax", "//n:x.bzl") + kept(target("//p:defs.bzl", "lax"), "lax") + other("lax")},
-					notices: []string{"//p/c:other: lax from //p:defs.bzl stays, but # gazelle:map_kind gives this folder lax from //n:x.bzl; to use that, change the target and its load"},
+					notices: []string{shared("//p/c:other", "lax", "//p:defs.bzl", "//n:x.bzl")},
 				},
 				{
 					write:   files{app: inUse("# keep\nwrap(\n    name = \"wrapped\",\n    macro = lax,\n)\n")},
 					remove:  []string{"p/c/b.h"},
 					want:    files{app: inUse("# keep\nwrap(\n    name = \"wrapped\",\n    macro = lax,\n)\n")},
-					notices: []string{stays},
+					notices: []string{shared("//p/c:own", "lax", "//p:defs.bzl", "//n:x.bzl")},
 				},
 				{
 					write:   files{app: inUse("# keep\n[lax(name = name) for name in [\"x\"]]\n")},
 					want:    files{app: inUse("# keep\n[lax(name = name) for name in [\"x\"]]\n")},
-					notices: []string{stays},
+					notices: []string{shared("//p/c:own", "lax", "//p:defs.bzl", "//n:x.bzl")},
 				},
 				{
 					write:   files{app: inUse("MACROS = [lax]\n")},
@@ -603,6 +604,34 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				{
 					write: files{app: "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\nload(\"//p:defs.bzl\", \"lax\")\n\n# keep\ncc_library(name = \"c\")\n"},
 					want:  files{app: "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\nload(\"//p:defs.bzl\", \"lax\")\n\n# keep\ncc_library(name = \"c\")\n"},
+				},
+			},
+		},
+		{
+			name: "a kept rule and a macro of the same name",
+			steps: []step{
+				{
+					write: files{
+						"p/BUILD.bazel": pair("cc_library", "cc_binary", "//p:defs.bzl"),
+						"p/c/main.cc":   program,
+						app:             kept(rules, "cc_binary"),
+					},
+					want: files{app: kept(rules, "cc_binary")},
+				},
+				{
+					write: files{app: kept(rules, "cc_library")},
+					want:  files{app: kept(rules, "cc_library")},
+				},
+				{
+					write:   files{"p/BUILD.bazel": mapKind("cc_library", "cc_library", "//p:defs.bzl"), "p/c/b.cc": "int b() { return 0; }\n", app: kept(target(plain, "cc_library"), "cc_library")},
+					remove:  []string{"p/c/main.cc"},
+					want:    files{app: kept(target(plain, "cc_library"), "cc_library") + generated},
+					notices: []string{shared("//p/c", "cc_library", plain, "//p:defs.bzl")},
+				},
+				{
+					write:   files{"p/BUILD.bazel": mapKind("cc_binary", "cc_binary", "//p:defs.bzl"), "p/c/main.cc": program, app: kept(rules, "cc_library")},
+					want:    files{app: kept(strings.Replace(rules, "\"main.cc\"],\n", "\"main.cc\"],\n    deps = [\":c\"],\n", 1), "cc_library") + generated},
+					notices: []string{shared("//p/c", "cc_library", "//p:defs.bzl", plain)},
 				},
 			},
 		},

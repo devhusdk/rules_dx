@@ -403,6 +403,8 @@ cc_library(
 )
 ```
 
+To keep a target strict beside relaxed ones in the same file, give the relaxed macro its own name, such as `my_cc_library`.
+
 In these directories, dx prints a notice and goes on when your file already has a load of a `.bzl` file that Bazel cannot load.
 
 ### Rules you write yourself

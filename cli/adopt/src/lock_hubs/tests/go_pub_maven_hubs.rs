@@ -423,6 +423,53 @@ fn maven_repositories_are_wired_before_the_lock_exists_and_named_after() {
 }
 
 #[test]
+fn a_hosted_package_that_a_folder_builds_is_served_by_that_folder() {
+    let lock = |names: &[&str]| {
+        let mut text = "packages:\n".to_owned();
+        for name in names {
+            write!(
+                text,
+                "  {name}:\n    dependency: \"direct main\"\n    description:\n      name: {name}\n      url: \"https://pub.dev\"\n    source: hosted\n    version: \"1.0.0\"\n"
+            )
+            .expect("text");
+        }
+        text
+    };
+    let server = lock(&["other", "router", "twice"]);
+    let router = lock(&["other", "server"]);
+    let hubs = plan(&[
+        ("server/pubspec.yaml", "name: 'server' # the core\n"),
+        ("server/pubspec.lock", server.as_str()),
+        ("router/pubspec.yaml", "name: router\n"),
+        ("router/pubspec.lock", router.as_str()),
+        ("a/pubspec.yaml", "name: twice\n"),
+        ("a/pubspec.lock", "packages: {}\n"),
+        ("b/pubspec.yaml", "name: twice\n"),
+        ("b/pubspec.lock", "packages: {}\n"),
+    ]);
+    let resolved: Vec<_> = planned(&hubs)
+        .into_iter()
+        .flat_map(|block| block.tags)
+        .filter(|tag| tag.args.iter().any(|arg| arg.0 == "resolve"))
+        .collect();
+    assert_eq!(
+        resolved,
+        [
+            from_lock(
+                "pub_deps_router",
+                "//router:pubspec.lock",
+                &[("server", "//server:server")]
+            ),
+            from_lock(
+                "pub_deps_server",
+                "//server:pubspec.lock",
+                &[("router", "//router:router")]
+            ),
+        ]
+    );
+}
+
+#[test]
 fn pubspec_lock_gets_a_pub_deps_hub() {
     let hubs = plan(&[
         (lock_of("pub").expect("hub"), ""),

@@ -18,8 +18,18 @@ filegroup(
     srcs = [
         "own.cc",
         "own_warning.h",
+        "pragma_full.cc",
+        "pragma_other.cc",
+        "pragma_other.h",
+        "pragma_warning.h",
         "prefixed.cc",
         "quoted.cc",
+        "relaxed/include/legacy/legacy.h",
+        "relaxed/include/legacy/nested.h",
+        "relaxed_angle.cc",
+        "relaxed_full.cc",
+        "relaxed_own.cc",
+        "relaxed_quoted.cc",
     ],
     tags = [
         "negative-fixture",

@@ -625,8 +625,10 @@ mod tests {
             .collect()
     }
 
+    // Why: a launcher tells a test from a build action by the `bazel-out/<config>/bin` in its path.
     fn stage(subject: &Path, key: &str, tmp: &Path, mirror: bool) -> PathBuf {
-        let dir = tmp.join("subject");
+        let config = tmp.join("bazel-out").join("subject");
+        let dir = config.join("bin");
         fs::create_dir_all(&dir).expect("stage dir must be creatable");
         let staged = dir.join(subject.file_name().expect("subject must have a name"));
         let launcher = launcher_stem(key);
@@ -644,7 +646,7 @@ mod tests {
         }
         dx_testing::copy_executable(subject, &staged);
         stage_siblings(subject, &dir, &stem);
-        stage_bundle_frameworks(subject, tmp);
+        stage_bundle_frameworks(subject, &config);
         if mirror {
             mirror_runfiles(&staged);
         }
@@ -653,7 +655,7 @@ mod tests {
     }
 
     // Why: the binary of a macOS bundle loads its libraries from `../Frameworks`, and the subject is a link into the bundle.
-    fn stage_bundle_frameworks(subject: &Path, tmp: &Path) {
+    fn stage_bundle_frameworks(subject: &Path, config: &Path) {
         let binary = fs::canonicalize(subject).expect("subject must resolve");
         let Some(contents) = binary
             .parent()
@@ -664,7 +666,7 @@ mod tests {
         };
         let frameworks = contents.join("Frameworks");
         if frameworks.is_dir() {
-            link_entry(&frameworks, &tmp.join("Frameworks")).expect("frameworks must link");
+            link_entry(&frameworks, &config.join("Frameworks")).expect("frameworks must link");
         }
     }
 
@@ -719,7 +721,7 @@ mod tests {
         fs::write(pkg.join("tool.exe.runfiles_manifest"), "built").expect("manifest must write");
         let out = root.join("out");
         let staged = stage(&pkg.join("tool.exe"), "_main/pkg/tool.exe", &out, false);
-        assert_eq!(staged, out.join("subject").join("tool.exe"));
+        assert_eq!(staged, out.join("bazel-out/subject/bin").join("tool.exe"));
         assert!(!with_suffix(&staged, ".runfiles").exists());
         match fs::read_to_string(with_suffix(&staged, ".runfiles_manifest")) {
             Ok(manifest) => assert_ne!(manifest, "built"),

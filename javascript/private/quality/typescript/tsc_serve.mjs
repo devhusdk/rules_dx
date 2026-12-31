@@ -13,8 +13,21 @@ const MOST_WORKERS = 4;
 const PER_MILLE = 1000;
 const DECLARATION = /\.d(\.[^./\\]+)?\.[cm]?ts$/;
 
+const BELOW_BIN = /^.*[\\/]bazel-out[\\/][^\\/]+[\\/]bin[\\/]/;
+
 const parsed = new Map();
 let settings;
+
+const belowBin = (file) => file.replace(BELOW_BIN, "").replaceAll("\\", "/");
+
+function keepOwnPaths(ts) {
+	const { realpath } = ts.sys;
+	ts.sys.realpath = (file) => {
+		const real = realpath(file);
+		return belowBin(real) === belowBin(resolve(file)) ? file : real;
+	};
+	return ts;
+}
 
 const reuse = (parse, args) => {
 	const [fileName, sourceText, language, ...rest] = args;
@@ -81,7 +94,7 @@ export function loadTypeScript(from) {
 	const require = createRequire(from);
 	const file = require.resolve("typescript/lib/typescript.js");
 	if (!persists()) {
-		return require(file);
+		return keepOwnPaths(require(file));
 	}
 	let source = readFileSync(file, "utf8");
 	for (const [declaration, wrapper] of WRAPPERS) {
@@ -98,7 +111,7 @@ export function loadTypeScript(from) {
 	loaded.filename = file;
 	loaded.paths = Module._nodeModulePaths(dirname(file));
 	loaded._compile(source, file);
-	return loaded.exports;
+	return keepOwnPaths(loaded.exports);
 }
 
 const capture = (stream) => {

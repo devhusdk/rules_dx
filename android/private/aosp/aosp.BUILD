@@ -54,6 +54,11 @@ cc_library(
         "system/libziparchive/include",
         "system/logging/liblog/include",
     ],
+    # Why: every tool here includes POSIX headers such as unistd.h and dirent.h, which MSVC lacks.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
     deps = [
         "@fmt",
         "@zlib",

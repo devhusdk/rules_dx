@@ -4,6 +4,7 @@ pub mod accept;
 pub mod check_build;
 mod generated_drift;
 mod link_check;
+mod partial_fixes;
 mod quality_apply;
 mod quality_emit;
 mod quality_patch;
@@ -16,6 +17,7 @@ mod results;
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
 use crate::check_build::{Capture, Notified, ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
+use crate::partial_fixes::{LeftOut, keep_what_builds};
 use crate::quality_apply::{
     ApplyOutcome, apply_collected_changes, project_status, terminal_on_disk,
 };
@@ -972,13 +974,27 @@ fn run_quality_request(
         env.tree.forget();
         if request.command == Command::Lint {
             let _hold = StopHold::start();
-            let (mut checked, rebuilt) = check_fixes(
+            let (mut checked, rebuilt, broken) = check_fixes(
                 request,
                 &mut env,
                 &round,
                 (fs, &collected.changes),
                 &mut outcome,
             );
+            let mut partial = None;
+            if checked == FixCheck::Broken {
+                partial = keep_what_builds(
+                    request,
+                    &mut env,
+                    &round,
+                    fs,
+                    &broken,
+                    (&mut collected, &mut outcome),
+                );
+                if let Some(signo) = partial.as_ref().and_then(|left| left.stopped) {
+                    checked = FixCheck::Stopped(signo);
+                }
+            }
             if let Some(rebuilt) = rebuilt {
                 checked = apply_follow_on_fixes(
                     request,
@@ -990,7 +1006,8 @@ fn run_quality_request(
                 );
             }
             if checked != FixCheck::Passed
-                && let Err(exit) = report_put_back(request, &mut env, &outcome, checked)
+                && let Err(exit) =
+                    report_put_back(request, &mut env, &outcome, partial.as_ref(), checked)
             {
                 return exit;
             }
@@ -1119,11 +1136,12 @@ fn check_fixes(
     round: &Round<'_>,
     (fs, changes): (&WriteAtomic, &[FileChange]),
     outcome: &mut ApplyOutcome,
-) -> (FixCheck, Option<Collected>) {
+) -> (FixCheck, Option<Collected>, BTreeSet<String>) {
+    let mut named_broken = BTreeSet::new();
     let mut checked = FixCheck::Passed;
     let mut rebuilt = None;
     while outcome.wrote() {
-        let broken = match still_builds(request, env, round) {
+        let broken = match still_builds(request, env, round, ShowFailure::Yes) {
             Ok(collected) => {
                 rebuilt = (checked == FixCheck::Passed).then_some(collected);
                 break;
@@ -1133,9 +1151,10 @@ fn check_fixes(
         if let Some(signo) = interrupted() {
             let _all = outcome.put_back(fs, env.workspace, changes, REASON_INCOMPLETE_COLLECTION);
             env.tree.forget();
-            return (FixCheck::Stopped(signo), None);
+            return (FixCheck::Stopped(signo), None, named_broken);
         }
         checked = FixCheck::Broken;
+        named_broken.extend(broken.iter().cloned());
         let named = outcome.put_back(
             fs,
             env.workspace,
@@ -1150,7 +1169,7 @@ fn check_fixes(
             break;
         }
     }
-    (checked, rebuilt)
+    (checked, rebuilt, named_broken)
 }
 
 const FOLLOW_ON_ROUNDS: usize = 3;
@@ -1173,7 +1192,7 @@ fn apply_follow_on_fixes(
             break;
         }
         env.tree.forget();
-        let Ok(next) = still_builds(request, env, round) else {
+        let Ok(next) = still_builds(request, env, round, ShowFailure::Yes) else {
             let _all = step.put_back(fs, env.workspace, &rebuilt.changes, REASON_BREAKS_BUILD);
             env.tree.forget();
             let restored = step.kept.is_empty();
@@ -1193,10 +1212,17 @@ fn apply_follow_on_fixes(
     FixCheck::Passed
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ShowFailure {
+    No,
+    Yes,
+}
+
 fn still_builds(
     request: &QualityRequest,
     env: &mut Env<'_>,
     round: &Round<'_>,
+    show: ShowFailure,
 ) -> Result<Collected, BTreeSet<String>> {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut quiet = Env {
@@ -1237,7 +1263,7 @@ fn still_builds(
             .collect()),
         Err(_) => Err(BTreeSet::new()),
     };
-    if builds.is_err() {
+    if builds.is_err() && show == ShowFailure::Yes {
         let _shown = env
             .out
             .write_all(&out)
@@ -1250,6 +1276,7 @@ fn report_put_back(
     request: &QualityRequest,
     env: &mut Env<'_>,
     outcome: &ApplyOutcome,
+    left_out: Option<&LeftOut>,
     checked: FixCheck,
 ) -> Result<(), i32> {
     let stopped = matches!(checked, FixCheck::Stopped(_));
@@ -1276,6 +1303,21 @@ fn report_put_back(
                     .join(" ")
             ),
             retry,
+        )
+    } else if let Some(left) = left_out.filter(|left| !left.files.is_empty() && !stopped) {
+        let unfixed = outcome.broke_build();
+        let also = if unfixed.is_empty() {
+            String::new()
+        } else {
+            format!(", and it put back {}", unfixed.join(" "))
+        };
+        (
+            format!(
+                "dx could not build with every lint fix, so it left out those of {} in {}{also}",
+                left.rules.iter().cloned().collect::<Vec<_>>().join(" "),
+                left.files.iter().cloned().collect::<Vec<_>>().join(" ")
+            ),
+            "fix the findings that are left by hand",
         )
     } else if outcome.wrote() {
         (

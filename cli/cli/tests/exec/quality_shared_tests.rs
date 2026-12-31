@@ -527,3 +527,87 @@ fn lint_applies_the_fixes_its_own_fixes_introduce() {
         assert_eq!(events_of_kind(&events, "error").len(), 0, "{out}");
     }
 }
+
+fn finding_at(tool: &str, start: u64, end: u64) -> proto::Diagnostic {
+    let mut finding = Harness::diagnostic_with(
+        proto::Severity::Warning as i32,
+        tool,
+        "src/a.py",
+        "unused",
+        true,
+    );
+    finding.start_byte = Some(start);
+    finding.end_byte = Some(end);
+    finding
+}
+
+fn result_finding(findings: Vec<proto::Diagnostic>) -> Vec<u8> {
+    let edits =
+        [(0, 1, b"y"), (4, 5, b"2")].map(|(start_byte, end_byte, replacement)| proto::Edit {
+            start_byte,
+            end_byte,
+            replacement: replacement.to_vec(),
+        });
+    Harness::result_full(
+        findings,
+        vec![],
+        vec![Harness::replacement_at(
+            "src/a.py",
+            digest(b"x = 1\n").to_vec(),
+            edits.to_vec(),
+        )],
+        vec![FileSnapshot {
+            path: "src/a.py".to_owned(),
+            digest: digest(b"y = 2\n").to_vec(),
+        }],
+    )
+}
+
+#[test]
+fn a_rule_whose_fix_breaks_the_build_leaves_the_other_fixes_of_its_file() {
+    let (mut harness, _) = setup("lint-build-partial");
+    harness.launch_codes = vec![0i32, 1i32, 1i32, 0i32];
+    let both = vec![finding_at("breaking", 4, 5), finding_at("safe", 0, 1)];
+    let mut results = VecDeque::new();
+    for (label, findings) in [
+        ("//test:one", both.clone()),
+        ("//test:two", both.clone()),
+        ("//test:three", both),
+        ("//test:four", vec![finding_at("breaking", 4, 5)]),
+    ] {
+        harness.results.clear();
+        let result = result_finding(findings);
+        drop(harness.results.insert(label.to_owned(), result));
+        results.push_back(harness.runner());
+    }
+    let text = "error[E0425]: cannot find type\n --> src/a.py:1:1\n";
+    let stderr = stderr_file(&harness, "e", text);
+    let failure = encode_bep(&failed_action("//test:one", "c1", "Clippy", "out", &stderr))
+        .expect("failed action");
+    let runner = ErrorPerBuild {
+        beps: RefCell::new(VecDeque::from([Vec::new(), failure])),
+        inner: ResultsPerBuild {
+            builds: RefCell::new(results),
+        },
+    };
+    let inv = invocation(&["lint", "--apply", "--output=json"]);
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(source(&harness), b"y = 1\n", "{out}{err}");
+    assert_eq!(harness.build_argv.borrow().len(), 4, "{out}{err}");
+    let events = json_events(&out);
+    let changes = events_of_kind(&events, "change");
+    assert_eq!(changes.len(), 1, "{out}");
+    assert_eq!(changes[0]["effect"], serde_json::json!("applied"), "{out}");
+    let found = events_of_kind(&events, "diagnostic");
+    assert_eq!(found.len(), 1, "{out}");
+    assert_eq!(found[0]["tool"], serde_json::json!("breaking"), "{out}");
+    let errors = events_of_kind(&events, "error");
+    assert_eq!(errors.len(), 1, "{out}");
+    assert!(
+        errors[0]["message"]
+            .as_str()
+            .is_some_and(|said| said.contains("left out those of breaking/rule in src/a.py")),
+        "{out}"
+    );
+}

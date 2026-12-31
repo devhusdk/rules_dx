@@ -216,12 +216,6 @@ impl Case {
         capture(command, &bin.display().to_string())
     }
 
-    #[inline]
-    pub fn seed_rules_dx_lock(&self) -> Result<(), String> {
-        self.seed_lock_from(&dx_testing::rules_dx_source()?);
-        Ok(())
-    }
-
     #[track_caller]
     fn seed_lock_from(&self, rules: &Path) {
         seed_rules_dx_lock(&self.root, rules);

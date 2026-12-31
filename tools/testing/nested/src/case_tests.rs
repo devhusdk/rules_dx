@@ -1,9 +1,11 @@
-use crate::case::{case, files_under, shared_case};
+use crate::case::{Case, case, files_under, shared_case};
 use crate::config::Config;
 use crate::consumer::consumer_module;
 use crate::layout::USER_ROOT;
+use crate::registry_hashes::STORE;
 use crate::session::{configure, release};
 use crate::testkit::{config, recorder};
+use serde_json::{Value, json};
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -102,6 +104,44 @@ fn cases_reuse_one_workspace_and_a_kept_shared_case_keeps_it() {
         assert!(fresh);
         drop(again);
     }
+    release();
+}
+
+#[test]
+fn a_consumer_lock_holds_the_hashes_of_the_root_lock_and_of_the_store() {
+    let _session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = dx_test_scratch::tempdir("nested-seeded-");
+    let (bazel, _) = recorder(dir.path());
+    let shared = dir.path().join("shared");
+    let rules = dir.path().join("rules");
+    let own = "https://bcr.bazel.build/modules/a/1/MODULE.bazel";
+    let learned = "https://bcr.bazel.build/modules/b/1/source.json";
+    let (first, second) = ("a".repeat(64), "b".repeat(64));
+    dx_testing::write(
+        &shared.join(STORE),
+        &json!({own: second, learned: second}).to_string(),
+    );
+    dx_testing::write(&rules.join(".bazelversion"), "1.2.3\n");
+    dx_testing::write(
+        &rules.join("MODULE.bazel"),
+        "module(\n    name = \"rules_dx\",\n    version = \"1.2.3\",\n)\n",
+    );
+    dx_testing::write(
+        &rules.join("MODULE.bazel.lock"),
+        &json!({"registryFileHashes": {own: first}}).to_string(),
+    );
+    configure(Config {
+        shared: Some(shared),
+        ..config(&dir.path().join("base"), &bazel)
+    });
+    let consumer = Case::consumer_at("seeded", &rules, "");
+    let lock = fs::read(consumer.root().join("MODULE.bazel.lock")).expect("lock");
+    let seeded: Value = serde_json::from_slice(&lock).expect("json");
+    assert_eq!(
+        seeded["registryFileHashes"],
+        json!({own: first, learned: second})
+    );
+    drop(consumer);
     release();
 }
 

@@ -5,7 +5,7 @@ mod tests {
     use quality_adapter::suppression_guard::{
         MARKERS, bans_ignores, suppression_guard, without_reasoned,
     };
-    use quality_commands::commands::{AST_GREP_GLOBS, ast_grep_check};
+    use quality_commands::commands::ast_grep_check;
     use quality_finding::ColumnEncoding;
     use quality_finding::common::FileFinding;
     use std::collections::BTreeSet;
@@ -89,16 +89,6 @@ mod tests {
             name: "SkipsTest.kt",
             text: "// flaky upstream\n@Ignore\nclass A\n\nclass B {\n    @Ignore\n    fun a() {}\n\n    @Disabled(\"slow\")\n    fun b() {}\n\n    // needs a GPU\n    @Ignore\n    fun c() {}\n}\n",
             want: &[(6, "skipped_test")],
-        },
-        Case {
-            name: "BUILD",
-            text: "cc_library(copts = [\"-w\"], args = [\"-w\"])\ncc_library(cxxopts = [\"-Wall\", \"-Wno-unused\"])\n",
-            want: &[(1, "disabled_warning"), (2, "disabled_warning")],
-        },
-        Case {
-            name: "BUILD.bazel",
-            text: "cc_library(\n    # vendored headers\n    copts = [\"-w\"],\n)\ncc_library(\n    conlyopts = [\n        # vendored headers\n        \"-Wno-unused\",\n    ],\n)\nstruct(\n    # vendored headers\n    copts = joined(\"+\", [\"-w\"]),\n)\n",
-            want: &[],
         },
         Case {
             name: "msvc.cc",
@@ -201,12 +191,6 @@ mod tests {
             "elixir",
             "a.ex",
             "defmodule A do\n  @dialyzer {:nowarn_function, a: 0}\nend\n",
-        ),
-        (
-            "disabled_warning",
-            "python",
-            "BUILD",
-            "cc_library(copts = [\"-w\"])\n",
         ),
         (
             "elixirc_suppression",
@@ -426,14 +410,7 @@ mod tests {
         let file = scratch.path().join(name);
         write(&file, text);
         let shown = path_text(&file);
-        let globs = scratch.path().join("globs.yml");
-        write(&globs, AST_GREP_GLOBS);
-        let invocation = ast_grep_check(
-            &env_file("AST_GREP"),
-            &[file.as_path()],
-            &env_file(pack),
-            &globs,
-        );
+        let invocation = ast_grep_check(&env_file("AST_GREP"), &[file.as_path()], &env_file(pack));
         let (program, args) = invocation.argv.split_first().expect("program");
         let out = run_command(Command::new(program).args(args).current_dir(scratch.path()))
             .expect("run ast-grep");

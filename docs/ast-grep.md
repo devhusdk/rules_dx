@@ -53,14 +53,9 @@ on: push
 - An ignore that names no rule (bare, `all` or `*`) fails even with a reason.
 - Other tools, such as `sqlfluff`, allow no ignores. Fix the cause.
 
-## Skipped tests and disabled warnings
+## Skipped tests
 
-These two findings also need a fix or a comment on the line above:
-
-| Rule               | Finds                                                                                                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `skipped_test`     | C++ `DISABLED_` tests, `GTEST_SKIP()` and `SKIP()` with no message, hidden or failing Catch2 tags, `doctest::skip()`, Java and Kotlin `@Ignore` and `@Disabled` with no reason |
-| `disabled_warning` | `-w` and `-Wno-*` in the `copts`, `cxxopts` or `conlyopts` of a `BUILD` or `.bzl` file                                                                                         |
+A skipped test also needs a fix or a comment on the line above. `skipped_test` finds C++ `DISABLED_` tests, `GTEST_SKIP()` and `SKIP()` with no message, hidden or failing Catch2 tags, `doctest::skip()`, and Java and Kotlin `@Ignore` and `@Disabled` with no reason.
 
 ```cpp
 // needs a GPU

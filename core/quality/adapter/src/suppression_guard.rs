@@ -520,7 +520,7 @@ mod tests {
         ("bicep_suppression", "a.bicep", "#disable-next-line no-x\n"),
         (
             "buildifier_suppression",
-            "a.star",
+            "BUILD",
             "# buildifier: disable=x\n",
         ),
         ("chktex_suppression", "a.tex", "a -- b % chktex 8\n"),

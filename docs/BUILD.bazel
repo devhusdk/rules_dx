@@ -30,6 +30,7 @@ _EXPORTED = [
     "own-cc-toolchain.md",
     "private-dependencies.md",
     "proxy-and-ca.md",
+    "relaxing-checks.md",
     "remote-cache.md",
     "tutorial.md",
 ]
@@ -200,6 +201,7 @@ markdown_library(
         "own-cc-toolchain.md",
         "private-dependencies.md",
         "proxy-and-ca.md",
+        "relaxing-checks.md",
         "remote-cache.md",
         "shell.md",
         "tutorial.md",

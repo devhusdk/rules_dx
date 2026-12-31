@@ -16,7 +16,7 @@ Read these in order:
 - Start a project: [`dx init`](cli/commands/init.md), [Set up Windows](cli/commands/windows.md).
 - Move an existing project to dx: [without Bazel](adopting-without-bazel.md) (Cargo, npm, uv and so on) or [with Bazel](adopting-existing-bazel.md).
 - Build, test and run: [build](cli/commands/build.md), [test](cli/commands/test.md), [coverage](cli/commands/coverage.md), [run](cli/commands/run.md), [shell scripts](shell.md), [platforms](https://github.com/devhusdk/rules_dx/blob/main/platforms/README.md).
-- Format, lint and typecheck: [check](cli/commands/check.md), [quality](cli/commands/quality.md), [quality tools](cli/commands/quality-tools.md), [lint suppressions](ast-grep.md).
+- Format, lint and typecheck: [check](cli/commands/check.md), [quality](cli/commands/quality.md), [quality tools](cli/commands/quality-tools.md), [lint suppressions](ast-grep.md), [relax warnings and checks](relaxing-checks.md).
 - Manage dependencies: [add](cli/commands/add.md), [remove](cli/commands/remove.md), [update](cli/commands/update.md), [generate](cli/commands/generate.md), [sync](cli/commands/sync.md).
 - Check security and licenses: [security and license](cli/commands/audit.md).
 - Set up CI and share a cache: [GitHub CI](github-ci.md), [remote cache](remote-cache.md).

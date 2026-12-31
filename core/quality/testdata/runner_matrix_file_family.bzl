@@ -884,6 +884,18 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_haskell_lint_folder_config",
+        capability = "lint",
+        tool = "hlint",
+        binary = "//haskell/private/tools/hlint/bin",
+        source_class = "haskell",
+        generated = {
+            "matrix/haskell_folder/Flags.hs": "#define OLD 1\n",
+            "matrix/haskell_folder/sub/Main.hs": "{-# LANGUAGE CPP #-}\n#include \"../Flags.hs\"\nmodule Main where\n\n#if OLD\nmain :: IO ()\nmain = mapM_ print (map id [1 :: Int])\n#endif\n",
+        },
+        stages = ["hlint;haskell;matrix/haskell_folder/sub/Main.hs"],
+    ),
+    matrix_case(
         name = "matrix_haskell_lint_profile",
         capability = "lint",
         tool = "hlint",
@@ -1907,6 +1919,19 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/helm_prettier_dirty.yaml": "apiVersion: v2\nname:   demo\nversion: 0.1.0\n",
         },
+    ),
+    matrix_case(
+        name = "matrix_helm_prettier_folder_config",
+        capability = "format",
+        tool = "prettier",
+        binary = "//javascript/private/quality/bin:prettier",
+        source_class = "helm",
+        generated = {
+            "matrix/prettier_chart/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 0.1.0\n",
+            "matrix/prettier_chart/deploy/files/nginx.conf": "events {}\n",
+            "matrix/prettier_chart/templates/configmap.yaml": "{{ if .Values.on }}\na: 1\n{{ end }}\n",
+        },
+        stages = ["prettier;helm;matrix/prettier_chart/deploy/files/nginx.conf,matrix/prettier_chart/templates/configmap.yaml"],
     ),
     matrix_case(
         name = "matrix_cloudformation_prettier_pass",

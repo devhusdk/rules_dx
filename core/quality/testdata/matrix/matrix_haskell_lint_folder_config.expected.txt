@@ -1,0 +1,12 @@
+producer //core/quality/testdata:matrix_haskell_lint_folder_config
+capability LINT
+stages 1
+stage hlint classes=haskell sources=matrix/haskell_folder/sub/Main.hs
+completed_rounds 1
+convergence STABLE
+initial 4
+initial WARNING hlint Fuse mapM_/map matrix/haskell_folder/sub/Main.hs 92 123 fixable=false "Fuse mapM_/map: found `mapM_ print (map id [1 :: Int])`, perhaps `mapM_ (print . id) [1 :: Int]`"
+initial WARNING hlint Use fmap matrix/haskell_folder/sub/Main.hs 105 108 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Redundant map matrix/haskell_folder/sub/Main.hs 105 111 fixable=false "Redundant map: found `map id`, perhaps `id`"
+initial WARNING hlint Evaluate matrix/haskell_folder/sub/Main.hs 105 122 fixable=false "Evaluate: found `map id [1 :: Int]`, perhaps `[id (1 :: Int)]`"
+replacements 0

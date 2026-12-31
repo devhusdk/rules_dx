@@ -141,7 +141,7 @@ A tool that only formats and works in a subfolder, such as `clang_format` or `st
 
 For the tools with `yes` under "Works in a subfolder" in the [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files), a config in `sub/` replaces the root file for the files in `sub/` and below. The nearest config above a file wins, also when one target has files from several folders. A config [for one target](#config-for-one-target) still comes first. `clang_tidy` checks a header with the config of the source that includes it; a header checked on its own uses the config closest to it.
 
-For `csharpier`, `docstrfmt`, `fortitude`, `prettier` and `taplo`, path patterns start at the config's folder; for `lychee`, `typos`, `yamlfmt` and `yamllint`, at the workspace root.
+For `csharpier`, `docstrfmt`, `fortitude`, `prettier`, `stylelint` and `taplo`, path patterns start at the config's folder; for `typos`, `yamlfmt` and `yamllint`, at the workspace root. A `lychee` `exclude_path` matches anywhere in the full path: write `sub/old/`, not `^sub/old/`.
 
 After you add or remove one, run `dx sync` and commit `.dx/bazelrc` with it. Until then `dx check` fails.
 

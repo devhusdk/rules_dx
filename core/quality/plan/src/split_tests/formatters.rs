@@ -256,7 +256,7 @@ fn hlint_reports_findings_with_the_bound_hints_and_never_trusts_a_failed_run() {
         .iter()
         .map(|item| item.0.as_str())
         .collect();
-    assert_eq!(rels, [config.0]);
+    assert_eq!(rels, [config.0, HLINT.file]);
     let read = |code: i32, stdout: &str| found(request(), code, stdout, "");
     assert_eq!(read(0, "[]").unwrap(), []);
     let hint = json!([{

@@ -8,6 +8,7 @@ mod tests {
 
     const PLAIN: &str = "AllCops:\n  NewCops: enable\n";
     const PERFORMANCE: &str = "plugins:\n  - rubocop-performance\nAllCops:\n  NewCops: enable\n";
+    const SORBET: &str = "plugins:\n  - rubocop-sorbet\nAllCops:\n  NewCops: enable\n";
     const SOURCES: [(&str, &str); 3] = [
         (
             "detect.rb",
@@ -37,7 +38,11 @@ mod tests {
         let root = TempDir::new().expect("scratch");
         for (file, text) in SOURCES
             .into_iter()
-            .chain([("plain.yml", PLAIN), ("performance.yml", PERFORMANCE)])
+            .chain([
+                ("plain.yml", PLAIN),
+                ("performance.yml", PERFORMANCE),
+                ("sorbet.yml", SORBET),
+            ])
             .chain(NAMED)
         {
             write(&root.path().join(file), text);
@@ -57,21 +62,29 @@ mod tests {
         command
     }
 
-    fn fresh(root: &Path, argv: &[&str]) -> (i32, String) {
+    fn fresh(root: &Path, argv: &[&str]) -> (i32, String, String) {
         let run = run_command(rubocop(root).args(argv)).expect("run rubocop");
-        (run.status.code().expect("exit code"), run.stdout)
+        (
+            run.status.code().expect("exit code"),
+            run.stdout,
+            run.stderr,
+        )
     }
 
-    fn outcome(server: &mut ToolServer, root: &Path, argv: &[&str]) -> Option<(i32, String)> {
+    fn outcome(
+        server: &mut ToolServer,
+        root: &Path,
+        argv: &[&str],
+    ) -> Option<(i32, String, String)> {
         server
             .ask(root, argv)
-            .map(|answer| (answer.code, answer.stdout))
+            .map(|answer| (answer.code, answer.stdout, answer.stderr))
     }
 
     #[test]
     fn one_server_answers_as_fresh_runs_do() {
         let root = workspace();
-        for config in ["plain.yml", "performance.yml"] {
+        for config in ["plain.yml", "performance.yml", "sorbet.yml"] {
             let mut server = ToolServer::start(&mut rubocop(root.path()));
             for (source, _) in SOURCES {
                 let argv = arguments(config, source);
@@ -93,7 +106,7 @@ mod tests {
             ("declared.yml", true),
             ("plain.yml", false),
         ] {
-            let (code, stdout) = fresh(root.path(), &arguments(config, "detect.rb"));
+            let (code, stdout, _stderr) = fresh(root.path(), &arguments(config, "detect.rb"));
             assert!(code == 0 || code == 1, "{config}: {code} {stdout}");
             assert_eq!(
                 stdout.contains("Performance/Detect"),

@@ -1,6 +1,6 @@
 """Rules that expose the toolchain-resolved tool of one SDK as a single file."""
 
-visibility(["//astro/private/ide", "//csharp/private/ide", "//fsharp/private/ide", "//go/private/ide", "//java/private/ide", "//javascript/private/ide", "//python/private/ide", "//rust/private/ide"])
+visibility(["//astro/private/ide", "//csharp/private/ide", "//fsharp/private/ide", "//go/private/ide", "//java/private/ide", "//javascript", "//javascript/private/ide", "//python/private/ide", "//rust/private/ide"])
 
 def _tool_info(ctx, tool, runfiles_files = None, runfiles_transitive = None):
     if tool == None:

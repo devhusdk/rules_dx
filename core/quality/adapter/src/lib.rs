@@ -15,6 +15,9 @@ mod suppression_guard_gen {
 }
 pub mod zig_guard;
 
+use core::cell::RefCell;
+use std::collections::HashMap;
+
 use line_index::LineIndex;
 use quality_finding::{
     ColumnEncoding, Finding, FixApplicability, LINE_END, Place, Related, RelatedLocation,
@@ -38,6 +41,46 @@ pub enum PlaceError {
 pub struct PlacementText<'a> {
     index: LineIndex,
     text: &'a str,
+    columns: RefCell<HashMap<(usize, ColumnEncoding), Columns>>,
+}
+
+const CHECKPOINT_BYTES: usize = 256;
+
+#[derive(Debug)]
+struct Columns {
+    checkpoints: Vec<(u64, usize)>,
+    width: u64,
+}
+
+impl Columns {
+    fn new(body: &str, encoding: ColumnEncoding) -> Self {
+        let mut checkpoints = vec![(0, 0)];
+        let mut next = CHECKPOINT_BYTES;
+        let mut width = 0;
+        for (offset, ch) in body.char_indices() {
+            if offset >= next {
+                checkpoints.push((width, offset));
+                next = offset + CHECKPOINT_BYTES;
+            }
+            width = column_step(width, ch, encoding);
+        }
+        Self { checkpoints, width }
+    }
+
+    fn offset(&self, body: &str, units: u64, encoding: ColumnEncoding) -> Option<usize> {
+        let after = self.checkpoints.partition_point(|(seen, _)| *seen <= units);
+        let (mut seen, from) = *self.checkpoints.get(after.checked_sub(1)?)?;
+        for (offset, ch) in body.get(from..)?.char_indices() {
+            if seen == units {
+                return Some(from + offset);
+            }
+            if seen > units {
+                return None;
+            }
+            seen = column_step(seen, ch, encoding);
+        }
+        (seen == units).then_some(body.len())
+    }
 }
 
 impl<'a> PlacementText<'a> {
@@ -53,12 +96,53 @@ impl<'a> PlacementText<'a> {
         }
         let (start, end) = self.line_range(line)?;
         if encoding == ColumnEncoding::ScalarsAcrossLines {
-            let offset = offset_across_lines(self.text.get(start..)?, column - 1)?;
+            let offset = self.offset_across_lines(start, column - 1)?;
             return Some((start + offset) as u64);
         }
         let line_text = self.text.get(start..end)?;
         let body = line_text.strip_suffix('\n').unwrap_or(line_text);
-        Some((start + column_to_offset(body, column - 1, encoding)?) as u64)
+        let offset = self.with_columns(start, body, encoding, |columns| {
+            columns.offset(body, column - 1, encoding)
+        })?;
+        Some((start + offset) as u64)
+    }
+
+    fn with_columns<T>(
+        &self,
+        start: usize,
+        body: &str,
+        encoding: ColumnEncoding,
+        read: impl FnOnce(&Columns) -> T,
+    ) -> T {
+        let mut cache = self.columns.borrow_mut();
+        read(
+            cache
+                .entry((start, encoding))
+                .or_insert_with(|| Columns::new(body, encoding)),
+        )
+    }
+
+    fn offset_across_lines(&self, start: usize, units: u64) -> Option<usize> {
+        let encoding = ColumnEncoding::Scalars;
+        let mut left = units;
+        let mut offset = 0;
+        for line in self.text.get(start..)?.split_inclusive('\n') {
+            let ended = line.strip_suffix('\n');
+            let body = ended.map_or(line, |text| text.strip_suffix('\r').unwrap_or(text));
+            let found = self.with_columns(start + offset, body, encoding, |columns| {
+                if left <= columns.width {
+                    Ok(columns.offset(body, left, encoding))
+                } else {
+                    Err(columns.width)
+                }
+            });
+            match found {
+                Ok(within) => return Some(offset + within?),
+                Err(width) => left -= width + 1,
+            }
+            offset += ended.map(|_| line.len())?;
+        }
+        (left == 0).then_some(offset)
     }
 
     #[must_use]
@@ -89,6 +173,7 @@ impl<'a> PlacementText<'a> {
         Ok(PlacementText {
             text,
             index: LineIndex::new(text),
+            columns: RefCell::default(),
         })
     }
 }
@@ -130,36 +215,6 @@ fn column_step(seen: u64, ch: char, encoding: ColumnEncoding) -> u64 {
 pub fn column_width(body: &str, encoding: ColumnEncoding) -> u64 {
     body.chars()
         .fold(0, |seen, ch| column_step(seen, ch, encoding))
-}
-
-fn column_to_offset(body: &str, units: u64, encoding: ColumnEncoding) -> Option<usize> {
-    let mut seen = 0u64;
-    for (offset, ch) in body.char_indices() {
-        if seen == units {
-            return Some(offset);
-        }
-        if seen > units {
-            return None;
-        }
-        seen = column_step(seen, ch, encoding);
-    }
-    (seen == units).then_some(body.len())
-}
-
-fn offset_across_lines(rest: &str, units: u64) -> Option<usize> {
-    let mut left = units;
-    let mut offset = 0;
-    for line in rest.split_inclusive('\n') {
-        let ended = line.strip_suffix('\n');
-        let body = ended.map_or(line, |text| text.strip_suffix('\r').unwrap_or(text));
-        let width = column_width(body, ColumnEncoding::Scalars);
-        if left <= width {
-            return Some(offset + column_to_offset(body, left, ColumnEncoding::Scalars)?);
-        }
-        left -= width + 1;
-        offset += ended.map(|_| line.len())?;
-    }
-    (left == 0).then_some(offset)
 }
 
 #[must_use]
@@ -721,6 +776,46 @@ mod tests {
             );
         }
         assert_eq!(placement.line_end_to_byte(50_001), None);
+    }
+
+    #[test]
+    fn every_column_of_a_long_line_places_like_a_line_walk() {
+        let body = "ab\t\u{e9}\u{1F600}".repeat(400);
+        let text = ["x\n", &body, "\nshort\n"].concat();
+        for encoding in [
+            ColumnEncoding::Scalars,
+            ColumnEncoding::ScalarsAcrossLines,
+            ColumnEncoding::ScalarsTabs { width: 4 },
+            ColumnEncoding::Utf16,
+            ColumnEncoding::Utf8,
+        ] {
+            let placement = PlacementText::new(&text).expect("placeable");
+            let mut column = 1;
+            for (offset, ch) in body.char_indices() {
+                assert_eq!(
+                    placement.line_col_to_byte(2, column, encoding),
+                    Some(2 + offset as u64),
+                    "{encoding:?} column {column}"
+                );
+                let next = column_step(column - 1, ch, encoding) + 1;
+                for inside in column + 1..next {
+                    assert_eq!(placement.line_col_to_byte(2, inside, encoding), None);
+                }
+                column = next;
+            }
+            assert_eq!(
+                placement.line_col_to_byte(2, column, encoding),
+                Some(2 + body.len() as u64),
+                "{encoding:?} end"
+            );
+            let beyond =
+                (encoding == ColumnEncoding::ScalarsAcrossLines).then(|| 2 + body.len() as u64 + 1);
+            assert_eq!(
+                placement.line_col_to_byte(2, column + 1, encoding),
+                beyond,
+                "{encoding:?} beyond"
+            );
+        }
     }
 
     #[test]

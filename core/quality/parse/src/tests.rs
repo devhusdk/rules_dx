@@ -6,7 +6,7 @@ use crate::{
 };
 use core::slice;
 use dx_host::Os;
-use quality_adapter::line_col_to_byte;
+use quality_adapter::{PlacementText, line_col_to_byte};
 use quality_exec_schema::schema::{ParseStage, Run, UpstreamReports};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
@@ -757,7 +757,11 @@ fn clamp_lands_past_a_non_ascii_last_line_in_every_column_encoding() {
                 related: Vec::new(),
             },
         };
-        clamp_to_text(&mut found.finding, text);
+        clamp_to_text(
+            &mut found.finding,
+            text,
+            &PlacementText::new(text).expect("placeable"),
+        );
         let start = found.finding.start;
         assert_eq!((start.line, start.column), (2, column), "{encoding:?}");
         assert_eq!(
@@ -778,7 +782,11 @@ fn clamp_leaves_a_finding_on_the_whole_file() {
         ToolSeverity::Error,
     )
     .unwrap();
-    clamp_to_text(&mut found.finding, "x = 1\n");
+    clamp_to_text(
+        &mut found.finding,
+        "x = 1\n",
+        &PlacementText::new("x = 1\n").expect("placeable"),
+    );
     assert_eq!(found.finding.place(), Place::File);
 }
 

@@ -345,6 +345,66 @@ test("a worker answers each request with the exit code and errors of that compil
 	}
 });
 
+test("a persistent worker keeps the rootDirs of a linked package config in its sandbox", async () => {
+	const root = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "tsc-"));
+	const built = path.join(root, "execroot/bazel-out/k8-fastbuild/bin");
+	const staged = path.join(root, "sandbox/bazel-out/cfg/bin");
+	const write = (file, text) => {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, text);
+	};
+	write(
+		path.join(built, "node_modules/kit/tsconfig.json"),
+		JSON.stringify({
+			compilerOptions: {
+				lib: ["ES2022"],
+				module: "ESNext",
+				moduleResolution: "Bundler",
+				noEmit: true,
+				rootDirs: ["../..", "../../generated"],
+				types: [],
+			},
+		}),
+	);
+	write(
+		path.join(staged, "generated/src/types.d.ts"),
+		"export type Count = number;\n",
+	);
+	write(
+		path.join(staged, "src/count.ts"),
+		'import type { Count } from "./types";\nexport const count: Count = 1;\n',
+	);
+	write(
+		path.join(staged, "tsconfig.json"),
+		JSON.stringify({ extends: "kit/tsconfig", files: ["src/count.ts"] }),
+	);
+	fs.symlinkSync(
+		path.join(built, "node_modules"),
+		path.join(staged, "node_modules"),
+		"junction",
+	);
+	const worker = spawn(process.execPath, [tool, "--persistent_worker"], {
+		cwd: staged,
+		env: { ...process.env, JS_BINARY__EXECROOT: path.join(root, "sandbox") },
+		stdio: ["pipe", "pipe", "inherit"],
+	});
+	const replies = createInterface({ input: worker.stdout })[
+		Symbol.asyncIterator
+	]();
+	try {
+		worker.stdin.write(
+			`${JSON.stringify({ arguments: ["--project", "tsconfig.json"] })}\n`,
+		);
+		assert.deepEqual(JSON.parse((await replies.next()).value), {
+			exitCode: 0,
+			output: "",
+			requestId: 0,
+		});
+	} finally {
+		worker.stdin.end();
+	}
+});
+
 test("a persistent worker drops held declarations before its heap fills", async () => {
 	const Requests = 40;
 	const members = Array.from(

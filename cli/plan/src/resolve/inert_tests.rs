@@ -152,7 +152,7 @@ fn check_targets_are_read_from_the_same_answer() {
             &[],
         )
         .expect("query");
-    assert_eq!(widened.inert, Inert::default());
+    assert!(widened.inert.rules.is_empty());
     let selected = widened
         .checks
         .select(&resolved, &[], crate::args::Command::Lint)
@@ -1097,5 +1097,41 @@ fn a_source_that_a_dx_target_uses_but_does_not_check_is_named_with_the_target() 
         assert_eq!(found.unsourced, unsourced);
         assert_eq!(found.is_failing, is_failing);
         assert_eq!(query.expressions().len(), 2);
+    }
+}
+
+#[test]
+fn only_a_loaded_scope_without_a_test_rule_or_suite_has_no_test_rules() {
+    let scratch = tempdir("dx-inert-testless-");
+    let library = record("//app:lib", "rust_library", "@@r//:r.bzl%rust_library");
+    let test = record("//app:lib_test", "rust_test", "@@r//:r.bzl%rust_test");
+    let mut check = record(
+        "//app:lib_check_test",
+        "freshness_test",
+        "@@r//:r.bzl%freshness_test",
+    );
+    check["rule"]["attribute"] = serde_json::json!([
+        {"name": "tags", "type": "STRING_LIST", "stringListValue": ["dx-check", "dx-lint"]},
+        {"name": "owner", "type": "STRING", "stringValue": "lib"},
+        {"name": "target", "type": "LABEL", "stringValue": "//app:lib"},
+    ]);
+    let rows = [
+        (vec![library.clone()], 0, true),
+        (vec![library.clone(), test], 0, false),
+        (vec![library.clone(), suite("//app:all", &[])], 0, false),
+        (vec![library.clone(), check], 0, false),
+        (vec![library], 3, false),
+    ];
+    for (lines, code, expected) in rows {
+        let lines: Vec<String> = lines.iter().map(ToString::to_string).collect();
+        let mut listed = FakeQuery::ok(&format!("{}\n", lines.join("\n")));
+        listed.code = Some(code);
+        let query = FakeQuery::new(vec![listed, FakeQuery::ok(""), FakeQuery::ok("")]);
+        let facts = query_inert(&strings(&["//..."]), scratch.path(), &query, &[]).expect("query");
+        assert_eq!(
+            facts.inert.no_test_rules(),
+            expected,
+            "{lines:?} exit {code}"
+        );
     }
 }

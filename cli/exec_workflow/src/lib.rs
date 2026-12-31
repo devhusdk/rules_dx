@@ -11,17 +11,19 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
-    BuildReadout, Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built,
-    emit_event, emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics,
-    remove_scratch, report_dx_error, resolve_failed, run_bazel, run_bazel_watched,
-    warn_scope_excluded,
+    BAZEL_NO_TESTS, BuildReadout, Env, bazel_failure_code, check_stdout_write, emit_bazel_exit,
+    emit_built, emit_event, emit_started, flush_out, kept_child, operational, pre_exec,
+    read_build_metrics, remove_scratch, report_dx_error, resolve_failed, run_bazel,
+    run_bazel_watched, warn_scope_excluded,
 };
 use dx_exec_core::failure::{report_bazel_next, report_failure, stopped_bazel};
 use dx_exec_deploy::execute_deploy;
 use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::{read_skipped, skipped_notice};
-use dx_exec_test_reports::{LiveTests, Streamed, TestReportsRequest, execute_test_reports};
+use dx_exec_test_reports::{
+    LiveTests, Streamed, TestReportsRequest, execute_test_reports, report_without_tests,
+};
 use dx_output::{
     ActionCounts, FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started,
     notice_event,
@@ -58,6 +60,12 @@ pub struct FinishedTests<'run> {
     pub stopped: bool,
 }
 
+#[derive(Clone, Copy)]
+enum Prior<'run> {
+    NoTests,
+    Tests(FinishedTests<'run>),
+}
+
 struct Launch<'a> {
     argv: &'a [String],
     bep: &'a Path,
@@ -70,6 +78,7 @@ struct Launch<'a> {
     runner: &'a dyn dx_process::Runner,
     tally: &'a ActionTally,
     targets: &'a [String],
+    testless: bool,
     trace: Option<&'a str>,
     tree: &'a SourceTree,
     verb: WorkflowVerb,
@@ -125,7 +134,17 @@ pub fn report_finished_tests(
 ) -> (i32, bool, bool) {
     let mut complete = false;
     let mut host = false;
-    let code = execute_configured(invocation, env, Some(tests), &mut complete, &mut host);
+    let prior = Some(Prior::Tests(tests));
+    let code = execute_configured(invocation, env, prior, &mut complete, &mut host);
+    (code, complete, host)
+}
+
+#[must_use]
+pub fn report_known_no_tests(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
+    let mut complete = false;
+    let mut host = false;
+    let prior = Some(Prior::NoTests);
+    let code = execute_configured(invocation, env, prior, &mut complete, &mut host);
     (code, complete, host)
 }
 
@@ -147,15 +166,15 @@ fn run_workflow(
 fn execute_configured(
     invocation: &Invocation,
     env: Env<'_>,
-    finished: Option<FinishedTests<'_>>,
+    prior: Option<Prior<'_>>,
     complete: &mut bool,
     host: &mut bool,
 ) -> i32 {
     if invocation.command != Command::Coverage {
-        return execute_checked(invocation, env, finished, complete, host);
+        return execute_checked(invocation, env, prior, complete, host);
     }
     match with_coverage_minimums(invocation, env.workspace) {
-        Ok(configured) => execute_checked(&configured, env, finished, complete, host),
+        Ok(configured) => execute_checked(&configured, env, prior, complete, host),
         Err(error) => resolve_failed(invocation.output, env.out, env.err, &error),
     }
 }
@@ -173,7 +192,7 @@ fn with_coverage_minimums(
 fn execute_checked(
     invocation: &Invocation,
     env: Env<'_>,
-    finished: Option<FinishedTests<'_>>,
+    prior: Option<Prior<'_>>,
     complete: &mut bool,
     host: &mut bool,
 ) -> i32 {
@@ -253,6 +272,10 @@ fn execute_checked(
     if let Err(exit) = warn_scope_excluded(invocation.output, out, err, &resolved.kept) {
         return exit;
     }
+    let finished = match prior {
+        Some(Prior::Tests(tests)) => Some(tests),
+        Some(Prior::NoTests) | None => None,
+    };
     let launch = Launch {
         argv: &plan.argv,
         bep: finished.map_or(bep.as_path(), |tests| tests.bep),
@@ -265,6 +288,7 @@ fn execute_checked(
         runner,
         tally: actions,
         targets: &resolved.targets,
+        testless: matches!(prior, Some(Prior::NoTests)),
         trace: trace.as_deref(),
         tree,
         verb,
@@ -362,11 +386,41 @@ fn launch_plan(
         tree,
         finished,
         excluded,
+        testless,
         ..
     } = *launch;
+    let mut streamed = Streamed::default();
+    if testless
+        && whole_repo
+        && trace.is_none()
+        && reports.failure.is_empty()
+        && launch.platform_builds.is_empty()
+    {
+        return report_without_tests(TestReportsRequest {
+            actions: None,
+            bazel_code: BAZEL_NO_TESTS,
+            bep,
+            err,
+            excluded,
+            failure_reports: &reports.failure,
+            invocation,
+            joined: None,
+            out,
+            planned_reports: &reports.planned,
+            query_runner,
+            results_complete: complete,
+            results_reports: &reports.results,
+            run_id,
+            stdout_report: reports.stdout,
+            streamed: &streamed,
+            targets,
+            verb,
+            whole_repo,
+            workspace,
+        });
+    }
     tree.forget();
     dx_adopt::FileSnapshot::forget();
-    let mut streamed = Streamed::default();
     let ran = if let Some(tests) = finished {
         if tests.stopped {
             LiveTests::new(workspace, bep, verb, invocation.output, tests.started).poll(

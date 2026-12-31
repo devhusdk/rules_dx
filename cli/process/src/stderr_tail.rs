@@ -100,7 +100,9 @@ pub fn last_bazel_cwd() -> PathBuf {
 #[must_use]
 pub fn last_bazel_error() -> Option<Location> {
     let cwd = last_bazel_cwd();
-    match last_bazel_evidence().location {
+    let evidence = last_bazel_evidence();
+    match evidence.location {
+        None if evidence.incompatible_target.is_some() => None,
         Some(at) => {
             let line = usize::try_from(at.line).unwrap_or_default();
             Some(bazel_place::place(&at.file, line, &cwd))
@@ -227,6 +229,23 @@ mod tests {
         assert_eq!(last_bazel_cwd(), Path::new("/v"));
         assert_eq!(last_bazel_stderr(), "");
         assert_eq!(last_bazel_error(), None);
+    }
+
+    #[test]
+    fn an_incompatible_target_does_not_get_the_place_of_another_error() {
+        let _tail = dx_testing::serial();
+        start(Path::new("/w"));
+        push(b"ERROR: /w/a/BUILD:3:1: in r rule //a:broken: failed\n");
+        assert_eq!(
+            last_bazel_error(),
+            Some(Location::new("a/BUILD").with_line(Some(3)))
+        );
+        record_evidence(Some(FailureEvidence {
+            incompatible_target: Some("//b:mac".to_owned()),
+            ..FailureEvidence::default()
+        }));
+        assert_eq!(last_bazel_error(), None);
+        start(Path::new("/w"));
     }
 
     #[test]

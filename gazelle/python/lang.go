@@ -697,6 +697,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return old != nil && superseded(old)
 		})
 		conventional, nameErr := conventionalName(src)
+		if nameErr == nil && !test {
+			conventional = apartFromOtherLanguages(args, conventional)
+		}
 		content, err := common.ReadSource(filepath.Join(args.Dir, src))
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "python: %s: read %s: %v", args.Rel, src, err)

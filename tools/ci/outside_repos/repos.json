@@ -37,6 +37,133 @@
 		"url": "https://github.com/axios/axios",
 		"commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
 		"languages": ["javascript", "typescript"],
+		"expect_failed_tests": [
+			{
+				"target": "//tests/smoke/deno/tests:cancel_smoke_test",
+				"case": "tests/smoke/deno/tests/cancel_smoke_test",
+				"reason": "deno.json maps axios to dist/esm/axios.js, which the CI of axios builds first and the repository does not hold"
+			},
+			{
+				"target": "//tests/smoke/deno/tests:error_smoke_test",
+				"case": "tests/smoke/deno/tests/error_smoke_test",
+				"reason": "deno.json maps axios to dist/esm/axios.js, which the CI of axios builds first and the repository does not hold"
+			},
+			{
+				"target": "//tests/smoke/deno/tests:fetch_smoke_test",
+				"case": "tests/smoke/deno/tests/fetch_smoke_test",
+				"reason": "deno.json maps axios to dist/esm/axios.js, which the CI of axios builds first and the repository does not hold"
+			},
+			{
+				"target": "//tests/smoke/deno/tests:headers_smoke_test",
+				"case": "tests/smoke/deno/tests/headers_smoke_test",
+				"reason": "deno.json maps axios to dist/esm/axios.js, which the CI of axios builds first and the repository does not hold"
+			},
+			{
+				"target": "//tests/smoke/deno/tests:import_smoke_test",
+				"case": "tests/smoke/deno/tests/import_smoke_test",
+				"reason": "deno.json maps axios to dist/esm/axios.js, which the CI of axios builds first and the repository does not hold"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:auth_smoke_test",
+				"case": "tests/auth.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:basic_smoke_test",
+				"case": "tests/basic.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:cancel_smoke_test",
+				"case": "tests/cancel.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:error_smoke_test",
+				"case": "tests/error.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:fetch_smoke_test",
+				"case": "tests/fetch.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:files_smoke_test",
+				"case": "tests/files.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:formData_smoke_test",
+				"case": "tests/formData.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:header_buckets_smoke_test",
+				"case": "tests/header-buckets.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:headers_smoke_test",
+				"case": "tests/headers.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:http2_smoke_test",
+				"case": "tests/http2.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:import_smoke_test",
+				"case": "tests/import.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:instance_smoke_test",
+				"case": "tests/instance.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:interceptors_smoke_test",
+				"case": "tests/interceptors.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:progress_smoke_test",
+				"case": "tests/progress.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:rateLimit_smoke_test",
+				"case": "tests/rateLimit.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:timeout_smoke_test",
+				"case": "tests/timeout.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/smoke/esm/tests:urlencode_smoke_test",
+				"case": "tests/urlencode.smoke.test.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"target": "//tests/unit/adapters:fetch_test",
+				"case": "supports fetch with nodejs > should handle fetch failed error as an AxiosError with ERR_NETWORK code",
+				"reason": "the test expects ENOTFOUND from a name lookup, and a sandboxed test has no network, which gives EAI_AGAIN"
+			},
+			{
+				"target": "//tests/unit:regression_test",
+				"case": "regression > issues > 4999 > should not fail with query parsing",
+				"reason": "the test requests postman-echo.com, and a sandboxed test has no network"
+			},
+			{
+				"target": "//tests/unit:syntaxCompat_test",
+				"case": "tests/unit/syntaxCompat.test.js",
+				"reason": "the test reads every file under lib/ by path without importing it, so the files are not in its runfiles"
+			}
+		],
 		"expect_failed_builds": [
 			{
 				"target": "//docs/.vitepress:search_upstream",
@@ -842,6 +969,73 @@
 				"path": "template/entry/router/src/BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import javascript vue",
 				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			}
+		]
+	},
+	{
+		"url": "https://github.com/junegunn/fzf",
+		"commit": "ac8a933b739775a7f6850bf09977ceff8daca0fb",
+		"languages": ["go", "ruby"],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"checkmake",
+				"errcheck",
+				"govet",
+				"hadolint",
+				"markdown_check",
+				"psscriptanalyzer",
+				"rubocop",
+				"shellcheck",
+				"shfmt",
+				"staticcheck",
+				"trivy_config",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the code, the scripts, the workflows and the documents; test/lib/common.sh is an ERB template that shfmt cannot parse, and hadolint cannot parse the heredoc in the Dockerfile"
+		},
+		"expect_failed_tests": [
+			{
+				"target": "//test:test_core",
+				"case": "test/test_core.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_exec",
+				"case": "test/test_exec.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_filter",
+				"case": "test/test_filter.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_layout",
+				"case": "test/test_layout.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_preview",
+				"case": "test/test_preview.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_raw",
+				"case": "test/test_raw.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_server",
+				"case": "test/test_server.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
+			},
+			{
+				"target": "//test:test_shell_integration",
+				"case": "test/test_shell_integration.sh",
+				"reason": "integration tests that drive a built bin/fzf inside tmux, and nothing declares either"
 			}
 		]
 	}

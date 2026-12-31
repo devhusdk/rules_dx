@@ -262,6 +262,7 @@ pub fn plan_shard(
             files,
             &real::Surroundings {
                 check_only: &stage.check_only,
+                context: &context,
                 known: &known,
                 listed: &listed,
                 resolves: &resolves,

@@ -291,6 +291,18 @@ func enclosingNamespaces(sources []ParsedSource) []string {
 	return out
 }
 
+func packagedPlatformImports(c *config.Config, sources []ParsedSource, isStdLib func(string) bool) []string {
+	var out []string
+	for _, src := range sources {
+		for _, name := range src.Imports {
+			if isStdLib(name) && len(externalProviders(c, "nuget", name)) > 0 {
+				out = UnionStrings(out, []string{name})
+			}
+		}
+	}
+	return out
+}
+
 func ownNames(args language.GenerateArgs, files []string, parse func(content []byte) ParsedSource, class func(file string) string) map[string]bool {
 	own := make(map[string]bool)
 	for _, file := range files {

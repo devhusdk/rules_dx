@@ -318,6 +318,7 @@ pub struct Entry<'entry> {
 
 struct Visit<F> {
     callback: F,
+    collapse: bool,
     entries: usize,
     limits: Limits,
     portable: bool,
@@ -348,7 +349,10 @@ impl<F: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>> Visit<F> {
         if kind == EntryKind::Dir && (trimmed.is_empty() || trimmed == ".") {
             return Ok(());
         }
-        let name = trimmed.to_owned();
+        let mut name = trimmed.to_owned();
+        while self.collapse && name.contains("//") {
+            name = name.replace("//", "/");
+        }
         if let Some(reason) = self.portable.then(|| member_name_error(&name)).flatten() {
             return Err(invalid(reason));
         }
@@ -593,6 +597,28 @@ where
 }
 
 #[inline]
+pub fn visit_zip_collapsing_slashes<Source, Callback>(
+    mut source: Source,
+    limits: Limits,
+    mut callback: Callback,
+) -> io::Result<()>
+where
+    Source: Read + Seek,
+    Callback: FnMut(&str, EntryKind, &mut dyn Read) -> io::Result<()>,
+{
+    check_magic(&mut source, "the archive", Format::Zip)?;
+    let mut run = Visit {
+        callback: |entry: &Entry<'_>, body: &mut dyn Read| callback(entry.name, entry.kind, body),
+        collapse: true,
+        entries: 0,
+        limits,
+        portable: true,
+        total: 0,
+    };
+    walk_zip(source, &mut run)
+}
+
+#[inline]
 pub fn visit_entries<Source, Callback>(
     mut source: Source,
     format: Format,
@@ -606,6 +632,7 @@ where
     check_magic(&mut source, "the archive", format)?;
     let mut run = Visit {
         callback,
+        collapse: false,
         entries: 0,
         limits,
         portable: true,
@@ -682,6 +709,7 @@ where
 {
     let mut run = Visit {
         callback,
+        collapse: false,
         entries: 0,
         limits,
         portable: true,
@@ -702,6 +730,7 @@ where
 {
     let mut run = Visit {
         callback,
+        collapse: false,
         entries: 0,
         limits,
         portable: false,

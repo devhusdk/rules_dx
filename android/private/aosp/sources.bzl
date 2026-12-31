@@ -1,7 +1,6 @@
 """Fetches the pinned AOSP projects that build aapt2 and zipalign into one repository."""
 
 load("@package_metadata//purl:purl.bzl", "purl")
-load("//android/private/sdk:repos.bzl", "BUILD_TOOLS")
 load("//core:package_metadata.bzl", "license_text_name", "write_package_metadata")
 
 visibility("//...")
@@ -50,8 +49,6 @@ def _walk(rctx, top):
 
 def _aosp_sources_impl(rctx):
     pins = json.decode(rctx.read(rctx.attr.pins))
-    if pins["build_tools"] != BUILD_TOOLS:
-        fail("{}: the pins are for build-tools {}, but the Android SDK pins {}".format(rctx.attr.pins, pins["build_tools"], BUILD_TOOLS))
     git = rctx.which("git")
     if not git:
         fail("{} needs git on PATH to fetch the AOSP sources".format(rctx.name))

@@ -141,6 +141,27 @@ JVM_CASES = [
         },
         config = "//core/quality/configs/detekt:config.yml",
     ),
+    matrix_case(
+        name = "matrix_kotlin_detekt_types",
+        capability = "lint",
+        tool = "detekt",
+        binary = "//java/private/quality/tools:detekt",
+        source_class = "kotlin",
+        generated = {
+            "matrix/detekttypes/Types.kt": "package matrix.detekttypes\n\n/** Read. */\nfun length(value: String?): Int = value!!.length\n",
+        },
+        config_tools = ["detekt"],
+        config_files = ["//core/quality/configs/detekt:config.yml"],
+        toolfile_tools = ["detekt", "detekt"],
+        toolfile_srcs = [
+            "//core/quality/configs/detekt:config.yml",
+            "@com_github_jetbrains_kotlin//:kotlin-stdlib",
+        ],
+        toolfile_rels = [
+            "core/quality/configs/detekt/config.yml",
+            "dx-detekt/aux/0-kotlin-stdlib.jar",
+        ],
+    ),
     _detekt_root(
         name = "matrix_kotlin_root_config",
         config = ":detekt_cfg/one_rule.yml",

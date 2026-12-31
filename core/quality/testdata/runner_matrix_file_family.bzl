@@ -1031,6 +1031,17 @@ FILE_FAMILY_CASES = [
         config = "//core/quality/configs/regal:config.yaml",
     ),
     matrix_case(
+        name = "matrix_rego_lint_deprecated",
+        capability = "lint",
+        tool = "regal",
+        binary = "@dx_tools//:regal",
+        source_class = "rego",
+        generated = {
+            "matrix/regal_deprecated/policy.rego": "package matrix.regal_deprecated\n\nmatched {\n\tre_match(\"^a\", input.name)\n}\n",
+        },
+        config = "//core/quality/configs/regal:config.yaml",
+    ),
+    matrix_case(
         name = "matrix_rego_lint_warning",
         capability = "lint",
         tool = "regal",
@@ -1517,6 +1528,16 @@ FILE_FAMILY_CASES = [
         source_class = "yaml",
         generated = {
             "matrix/yamlfmt_clean.yaml": "base: &base\n  retries: 3\nservice:\n  copy: *base\n  name: api\n---\nsecond: 2\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_yaml_format_folded_pass",
+        capability = "format",
+        tool = "yamlfmt",
+        binary = "@dx_tools//:yamlfmt",
+        source_class = "yaml",
+        generated = {
+            "matrix/yamlfmt_folded.yaml": "args: >-\n  one\n      && two\n  three\n",
         },
     ),
     matrix_case(
@@ -2679,6 +2700,16 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_php_lint_deprecated",
+        capability = "lint",
+        tool = "phpcs",
+        binary = "//php/private/tools:phpcs",
+        source_class = "php",
+        generated = {
+            "matrix/phpcs_deprecated.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function encode(string $name): string\n    {\n        return utf8_encode($name);\n    }\n}\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_php_typecheck_pass",
         capability = "typecheck",
         tool = "phpstan",
@@ -2705,6 +2736,25 @@ FILE_FAMILY_CASES = [
         source_class = "php",
         generated = {
             "matrix/phpstan_dirty.php": "<?php\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): string\n    {\n        return $a + $b;\n    }\n}\n",
+        },
+        config_tools = ["phpstan"],
+        config_files = [":phpstan_root.neon"],
+        staged_siblings = {"//core/quality/configs/phpstan:files": "core/quality/configs/:.dx/config/"},
+        toolfile_tools = ["phpstan", "phpstan"],
+        toolfile_srcs = ["//php/private/tools:phpstan_autoload.php", ":phpstan_root.neon"],
+        toolfile_rels = ["dx-phpstan/ext/autoload.php", ""],
+        toolfile_group_tools = ["phpstan", "phpstan"],
+        toolfile_group_prefixes = ["vendor/phpstan/phpstan-strict-rules/", "vendor/phpstan/phpstan-deprecation-rules/"],
+        toolfile_group_srcs = ["@dx_phpstan_strict_rules//:files", "@dx_phpstan_deprecation_rules//:files"],
+    ),
+    matrix_case(
+        name = "matrix_php_typecheck_deprecated",
+        capability = "typecheck",
+        tool = "phpstan",
+        binary = "//php/private/tools:phpstan",
+        source_class = "php",
+        generated = {
+            "matrix/phpstan_deprecated.php": "<?php\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    /** @deprecated */\n    public function sum(int $a, int $b): int\n    {\n        return $a + $b;\n    }\n\n    public function add(int $a, int $b): int\n    {\n        return $this->sum($a, $b);\n    }\n}\n",
         },
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],

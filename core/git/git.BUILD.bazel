@@ -155,6 +155,7 @@ cc_binary(
             "compat/regcomp_enhanced.c",
         ],
     ),
+    # Why: upstream sources, so their warnings are not ours to fix.
     copts = [
         "-O2",
         "-w",

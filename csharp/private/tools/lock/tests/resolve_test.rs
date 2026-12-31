@@ -173,7 +173,13 @@ mod tests {
             ),
         ] {
             let error = lock(&props("", packages)).expect_err(code);
-            assert!(error.to_string().starts_with(code), "{error}");
+            let why = error.to_string();
+            assert!(why.starts_with(code), "{why}");
+            assert_eq!(
+                why.ends_with("raise each package named above there to the version that needs it"),
+                code == "NU1605: ",
+                "{why}"
+            );
         }
     }
 
@@ -195,6 +201,7 @@ mod tests {
             ("lib/net10.0/Alpha.Core.xml", ""),
             ("ref/net10.0/Reference.dll", ""),
             ("tools/net10.0/any/Tool.dll", ""),
+            ("fable//Alpha.fsproj", ""),
         ]);
         assert_eq!(
             import_names(&bytes).expect("import names"),

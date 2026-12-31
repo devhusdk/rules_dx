@@ -535,4 +535,43 @@ mod tests {
         assert_eq!(done.status.code(), Some(2), "{lines:?}");
         assert_eq!(lines, Vec::<String>::new());
     }
+    fn swap_tools(work: &Path, mkswap: &str) {
+        for (tool, body) in [
+            ("sudo", "exec \"$@\"\n"),
+            (
+                "fallocate",
+                "[ \"$1\" = -l ] || exit 2\necho \"$2\" > \"$3\"\nchmod 644 \"$3\"\n",
+            ),
+            ("mkswap", mkswap),
+            (
+                "swapon",
+                "[ -z \"$(find \"$1\" -perm -004)\" ] || exit 3\ncp \"$1\" active\n",
+            ),
+        ] {
+            dx_testing::shell_script(&work.join("bin").join(tool), body);
+        }
+    }
+
+    fn add_swap(work: &Path) -> Output {
+        run("DX_ADD_SWAP_SH", &["swap file", "8G"], work, &[])
+    }
+
+    #[test]
+    fn added_swap_is_private_formatted_and_active() {
+        let scratch = dx_test_scratch::tempdir("add_swap");
+        swap_tools(scratch.path(), "echo formatted >> \"$1\"\n");
+        dx_testing::assert_success(&add_swap(scratch.path()));
+        assert_eq!(
+            dx_testing::read(&scratch.path().join("active")),
+            "8G\nformatted\n"
+        );
+    }
+
+    #[test]
+    fn swap_that_cannot_be_formatted_fails_the_step() {
+        let scratch = dx_test_scratch::tempdir("add_swap_fails");
+        swap_tools(scratch.path(), "exit 1\n");
+        assert_eq!(add_swap(scratch.path()).status.code(), Some(1));
+        assert!(!scratch.path().join("active").exists());
+    }
 }

@@ -3,6 +3,7 @@
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
 load(":app_sdk.bzl", "app_sdk_substitutions", "newest_build_tools")
+load(":replace.bzl", "replace_files")
 
 visibility("private")
 
@@ -30,6 +31,7 @@ def _android_app_sdk_repo_impl(ctx):
             output = dest,
             strip_prefix = fields[3],
         )
+    replace_files(ctx, ctx.attr.host_replacements.get(host_cell(ctx), ""), "build-tools/%s/" % ctx.attr.substitutions["__build_tools_directory__"])
     _write_build(ctx, ctx.attr.substitutions)
     return ctx.repo_metadata(reproducible = True)
 
@@ -38,6 +40,9 @@ android_app_sdk_repo = repository_rule(
     attrs = {
         "host_dirs": attr.string_dict(
             doc = "Host cell to a JSON map of directory under the SDK root to [url, sha256, canonical_id, strip_prefix].",
+        ),
+        "host_replacements": attr.string_dict(
+            doc = "Host cell to the replacements of its build-tools, as replace_files takes them.",
         ),
         "license_error": attr.string(doc = "Failure raised when the SDK is fetched without its license accepted."),
         "substitutions": attr.string_dict(doc = "Keys rules_android's SDK BUILD template takes."),

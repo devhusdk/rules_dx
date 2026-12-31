@@ -69,6 +69,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
 
 pub(crate) struct Surroundings<'plan> {
     pub check_only: &'plan [String],
+    pub context: &'plan BTreeMap<String, String>,
     pub known: &'plan BTreeSet<String>,
     pub listed: &'plan [String],
     pub resolves: &'plan [String],
@@ -376,10 +377,16 @@ pub(super) fn plan(
         "ast_grep" => {
             let checked = with_python_scripts(tool_id, input, files, around, root, &mut made)?;
             let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
+            let globs = staged_path(input.scratch_root, "dx-ast-grep-globs.yml");
+            made.files.push((
+                tokenized(tool_id, root, globs.as_os_str())?,
+                commands::AST_GREP_GLOBS.to_owned(),
+            ));
             vec![commands::ast_grep_check(
                 binary,
                 &refs,
                 required(tool_id, input)?,
+                &globs,
             )]
         }
         "ty" => ty_steps(input, files, around, root, &mut made)?,

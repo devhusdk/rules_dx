@@ -215,6 +215,10 @@ jobs:
         name: Use one bash for Bazel and dx
         if: ${{ runner.os == 'Windows' }}
         run: '[ -n "${BAZEL_SH-}" ] || echo "BAZEL_SH=C:/Program Files/Git/usr/bin/bash.exe" >> "$GITHUB_ENV"'
+      - &windows-runner
+        name: Prepare the Windows runner
+        if: ${{ runner.os == 'Windows' && runner.environment == 'github-hosted' }}
+        uses: devhusdk/rules_dx/.github/actions/windows-runner@5fdac537108d6c277a3c440a8b7f6cd8eff44d38  # main
       - name: Split the runner's memory
         id: memory
         if: ${{ runner.environment == 'github-hosted' }}
@@ -242,7 +246,7 @@ jobs:
         uses: devhusdk/rules_dx/.github/actions/free-disk-report@18c304803a75931083e59b25713779223e6dc096  # main
       - name: Watch the disk
         if: ${{ runner.environment == 'github-hosted' }}
-        uses: devhusdk/rules_dx/.github/actions/disk-watch@05df33668d8f33c0483f4bae9f38690de65a9983  # main
+        uses: devhusdk/rules_dx/.github/actions/disk-watch@5fdac537108d6c277a3c440a8b7f6cd8eff44d38  # main
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
@@ -519,6 +523,7 @@ jobs:
       - *parallel-checkout
       - *free-macos-disk
       - *windows-bash
+      - *windows-runner
       - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}

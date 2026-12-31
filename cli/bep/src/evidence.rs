@@ -77,7 +77,6 @@ pub fn collect_failure_evidence<R: BufRead>(
     ];
     let mut evidence = FailureEvidence::default();
     let mut aborted_details = Vec::new();
-    let mut broken_packages = HashMap::new();
     let mut load_details = Vec::new();
     let mut finished_detail = None;
     visit_kinds_or_aborted(reader, &kinds, &aborted_kinds, |event| {
@@ -102,13 +101,6 @@ pub fn collect_failure_evidence<R: BufRead>(
                 if !failed {
                     return false;
                 }
-                if let Some(Id::Package(package)) = &id
-                    && let Some(at) = aborted.failure_detail.as_ref().and_then(place)
-                {
-                    let _first = broken_packages
-                        .entry(package.name.clone())
-                        .or_insert_with(|| (aborted.description.clone(), at));
-                }
                 let is_target =
                     matches!(id, Some(Id::TargetConfigured(_) | Id::TargetCompleted(_)));
                 if !is_target && !aborted.description.is_empty() {
@@ -129,13 +121,11 @@ pub fn collect_failure_evidence<R: BufRead>(
     let users = users_by_subject(&aborted_details);
     for (error, detail) in evidence.load_errors.iter_mut().zip(&load_details) {
         error.location = detail.as_ref().and_then(|own| {
-            place(own)
-                .or_else(|| place_of_package(own, &broken_packages))
-                .or_else(|| {
-                    (!error.command_line)
-                        .then(|| place_of_user(own, &users))
-                        .flatten()
-                })
+            place(own).or_else(|| {
+                (!error.command_line)
+                    .then(|| place_of_user(own, &users))
+                    .flatten()
+            })
         });
     }
     let cause = finished_detail.and_then(|finished| {
@@ -213,17 +203,6 @@ fn place(detail: &FailureDetail) -> Option<SourcePlace> {
         line: u32::try_from(location.line).ok()?,
     })
     .filter(|found| !found.file.is_empty())
-}
-
-fn place_of_package(
-    own: &FailureDetail,
-    broken_packages: &HashMap<String, (String, SourcePlace)>,
-) -> Option<SourcePlace> {
-    let (package, _) = own.subject.split_once(':')?;
-    let (message, at) = broken_packages.get(package)?;
-    message
-        .contains(&format!("'{}'", own.subject))
-        .then(|| at.clone())
 }
 
 type Users<'details> = HashMap<&'details str, Vec<(&'details Option<Category>, SourcePlace)>>;
@@ -360,11 +339,9 @@ mod tests {
                 "\n",
                 r#"{"id":{"pattern":{"pattern":["//s"]}},"aborted":{"reason":"LOADING_FAILURE","description":"fourth","failureDetail":{"subject":"//s:s","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
                 "\n",
-                r#"{"id":{"package":{"name":"//l"}},"aborted":{"reason":"LOADING_FAILURE","description":"Label '//l:sub/bad' is invalid because 'l/sub' is a subpackage","failureDetail":{"location":{"file":"/w/l/BUILD","line":2},"subject":"l","packageLoading":{"code":"LABEL_CROSSES_PACKAGE_BOUNDARY"}}}}"#,
+                r#"{"id":{"package":{"name":"//l"}},"aborted":{"reason":"LOADING_FAILURE","description":"Label '//l:typo' is duplicated in the 'deps' attribute of rule 'lib'","failureDetail":{"location":{"file":"/w/l/BUILD","line":2},"subject":"l","packageLoading":{"code":"STARLARK_EVAL_ERROR"}}}}"#,
                 "\n",
-                r#"{"id":{"pattern":{"pattern":["//l:sub/bad"]}},"aborted":{"reason":"LOADING_FAILURE","description":"fifth","failureDetail":{"subject":"//l:sub/bad","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
-                "\n",
-                r#"{"id":{"pattern":{"pattern":["//l:sub"]}},"aborted":{"reason":"LOADING_FAILURE","description":"sixth","failureDetail":{"subject":"//l:sub","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
+                r#"{"id":{"pattern":{"pattern":["//l:typo"]}},"aborted":{"reason":"LOADING_FAILURE","description":"fifth","failureDetail":{"subject":"//l:typo","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
                 "\n",
                 r#"{"id":{"targetConfigured":{"label":"//a:v"}},"aborted":{"reason":"ANALYSIS_FAILURE","failureDetail":{"location":{"file":"/w/a/BUILD","line":9},"subject":"//a:y","toolchain":{"code":"NO_MATCHING_TOOLCHAIN"}}}}"#,
                 "\n",
@@ -388,10 +365,9 @@ mod tests {
                 (
                     false,
                     Some(("/w/l/BUILD", 2)),
-                    "Label '//l:sub/bad' is invalid because 'l/sub' is a subpackage",
+                    "Label '//l:typo' is duplicated in the 'deps' attribute of rule 'lib'",
                 ),
-                (true, Some(("/w/l/BUILD", 2)), "fifth"),
-                (true, None, "sixth"),
+                (true, None, "fifth"),
             ]
             .map(|(command_line, at, message)| LoadError {
                 command_line,

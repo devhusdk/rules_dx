@@ -988,7 +988,13 @@ pub fn bazel_exit_event(
         .map_or_else(|| code.next(), |hint| hint.next.as_str());
     let message = bazel_hint::name_toolchain(message, hint.as_ref());
     let location = match (code, &hint) {
-        (ErrorCode::ApplicationFailed | ErrorCode::TestsFailed, _) => None,
+        (
+            ErrorCode::ApplicationFailed
+            | ErrorCode::ServerCrashed
+            | ErrorCode::ServerOutOfMemory
+            | ErrorCode::TestsFailed,
+            _,
+        ) => None,
         (_, Some(hint)) => hint.location.clone(),
         (_, None) => stderr_tail::last_bazel_error(),
     };

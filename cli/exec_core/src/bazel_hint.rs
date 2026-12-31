@@ -436,10 +436,11 @@ fn incompatible_target(stderr: &str) -> Option<String> {
 
 fn shm_full(printed: &Printed<'_>) -> Option<Hint> {
     const FULL: &str = "No space left on device";
+    const SHM: &str = "/dev/shm";
     let stderr = printed.stderr;
-    (stderr.contains(FULL) && stderr.contains("/dev/shm")).then(|| Hint::new(
+    (stderr.contains(FULL) && stderr.contains(SHM)).then(|| Hint::new(
         ErrorCode::DiskFull,
-        printed.place_of(|line| line.contains(FULL)),
+        printed.place_of(|line| line.contains(FULL) && line.contains(SHM)),
         "next: /dev/shm is full; free it or pass `-- --sandbox_base=` to use the output base instead, then run the command again.".to_owned(),
     ))
 }
@@ -1172,6 +1173,9 @@ mod tests {
             .concat()
             .replace("ERROR: ", "(12:00:00) ERROR: ");
         let crashed = "FATAL: bazel crashed due to an internal error. Printing stack trace:\njava.io.IOException: /dev/shm/x (No space left on device)\n";
+        let disk_full =
+            "ERROR: /w/b/BUILD:9:1: Linking //b:b failed: /out/x (No space left on device)\n";
+        let shm_full = "ERROR: /dev/shm/s/x (No space left on device)\n";
         let lock_rule = "ERROR: /w/a/BUILD:3:1: in lock rule //a:lockfile: failed\n";
         let drifted = "ERROR: MODULE.bazel.lock is no longer up-to-date because x\n";
         for (stderr, evidence, code, location, unmatched) in [
@@ -1233,6 +1237,13 @@ mod tests {
             ),
             (
                 vec![broken, crashed],
+                none.clone(),
+                ErrorCode::DiskFull,
+                None,
+                None,
+            ),
+            (
+                vec![disk_full, shm_full],
                 none.clone(),
                 ErrorCode::DiskFull,
                 None,

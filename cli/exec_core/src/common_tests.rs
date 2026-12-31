@@ -1661,9 +1661,15 @@ fn a_cache_disk_under_the_free_floor_names_the_flag_in_one_notice() {
     }
 }
 
-fn failed_bazel(cwd: &Path, stderr: &str, events: &[u8], captured: bool) -> serde_json::Value {
+fn failed_bazel(
+    cwd: &Path,
+    stderr: &str,
+    events: &[u8],
+    captured: bool,
+    exit: i32,
+) -> serde_json::Value {
     let tools = dx_test_scratch::tempdir("dx-exec-core-");
-    let bazel = dx_testing::sidecar_named(tools.path(), "bazel", "", stderr, 1);
+    let bazel = dx_testing::sidecar_named(tools.path(), "bazel", "", stderr, exit);
     let bep = tools.path().join("bep");
     fs::write(&bep, events).expect("bep");
     let argv = [
@@ -1680,8 +1686,8 @@ fn failed_bazel(cwd: &Path, stderr: &str, events: &[u8], captured: bool) -> serd
             .expect("run")
             .expect("exit")
     };
-    assert_eq!(status.code, Some(1));
-    bazel_exit_event(bazel_failure_code(1), "Bazel failed", 1, "execute").expect("event")
+    assert_eq!(status.code, Some(exit));
+    bazel_exit_event(bazel_failure_code(exit), "Bazel failed", exit, "execute").expect("event")
 }
 
 #[test]
@@ -1768,10 +1774,10 @@ fn a_failed_build_reports_the_place_of_the_failure_its_step_is_about() {
             finished(&absent),
         )
     };
-    let crossing = mistyped(
-        "//s:sub/bad",
-        "Label '//s:sub/bad' is invalid because 's/sub' is a subpackage",
-        "LABEL_CROSSES_PACKAGE_BOUNDARY",
+    let duplicated = mistyped(
+        "//s:typo",
+        "Label '//s:typo' is duplicated in the 'deps' attribute of rule 'lib'",
+        "STARLARK_EVAL_ERROR",
     );
     let unrelated = mistyped("//s:typo", "syntax error at '='", "SYNTAX_ERROR");
     let toolchain = detail(
@@ -1824,6 +1830,9 @@ fn a_failed_build_reports_the_place_of_the_failure_its_step_is_about() {
         .join("\n"),
         finished(&moved),
     );
+    let crash = format!(
+        "ERROR: {workspace}/a/BUILD:3:1: in r rule //a:broken: failed\nFATAL: bazel crashed due to an internal error. Printing stack trace:\n"
+    );
     for (stderr, captured, (targets, own), code, path) in [
         (
             transition.as_str(),
@@ -1853,12 +1862,20 @@ fn a_failed_build_reports_the_place_of_the_failure_its_step_is_about() {
             ErrorCode::StaleGenerated,
             Some("d/BUILD"),
         ),
+        ("", true, &duplicated, ErrorCode::InvalidScope, None),
         (
-            "",
+            crash.as_str(),
             true,
-            &crossing,
-            ErrorCode::InvalidScope,
-            Some("s/BUILD"),
+            &broken,
+            ErrorCode::ServerCrashed,
+            None,
+        ),
+        (
+            crash.as_str(),
+            true,
+            &broken,
+            ErrorCode::ServerOutOfMemory,
+            None,
         ),
         ("", true, &unrelated, ErrorCode::InvalidScope, None),
         (
@@ -1890,10 +1907,15 @@ fn a_failed_build_reports_the_place_of_the_failure_its_step_is_about() {
             Some("b/BUILD"),
         ),
     ] {
+        let exit = match code {
+            ErrorCode::ServerCrashed => BAZEL_INTERNAL_ERROR,
+            ErrorCode::ServerOutOfMemory => BAZEL_OUT_OF_MEMORY,
+            _ => 1,
+        };
         for last in [own, &summed_up] {
             let events =
                 dx_bep_testing::encode_stream(&format!("{targets}\n{last}")).expect("encode");
-            let event = failed_bazel(dir.path(), stderr, &events, captured);
+            let event = failed_bazel(dir.path(), stderr, &events, captured, exit);
             assert_eq!(
                 (
                     event["code"].as_str(),

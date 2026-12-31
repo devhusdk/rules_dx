@@ -393,6 +393,8 @@ When you remove a line, or change the macro name in it, its old targets keep the
 
 dx treats a call to your macro like the rule it replaces, so it does not see sources that the macro globs itself.
 
+A macro can declare more targets, such as `cc_test(name = name + "_smoke")`. dx gives no new file a name that the macro builds from `name` and plain text. It prints a notice instead. Change the name in the macro, or rename the file. A Rust library and its test share one file, so there you change the macro. If the same run deletes the target that held the name, run `dx generate` again. dx cannot see names that the macro builds in another way, such as under an `if`, in a loop, from a variable, or from a default in a helper that gets `**kwargs`.
+
 In a directory that maps to a relaxed macro, `# keep` above a target holds it on the strict rule:
 
 ```starlark

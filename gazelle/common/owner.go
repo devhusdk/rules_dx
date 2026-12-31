@@ -468,7 +468,7 @@ func newOwners() *Owners {
 func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) *ownerFinder {
 	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: newOwners()}
 	maps.Copy(f.original, writtenKinds(args.Config, kinds))
-	f.starlarkRunner = &starlarkRunner{starlarkReader{args, kinds}, f.visitCall}
+	f.starlarkRunner = &starlarkRunner{starlarkReader{args: args, kinds: kinds}, f.visitCall}
 	return f
 }
 
@@ -746,7 +746,7 @@ func (f *ownerFinder) plainTarget(call *build.CallExpr, in starlarkScope) (*buil
 		}
 		readable := attr != "" && !slices.ContainsFunc(texts, func(text build.Expr) bool {
 			_, literal := f.eval(text, in).single()
-			return !literal || !joinsName(text)
+			return !literal || !joinsName(text, in)
 		})
 		switch {
 		case attr == "name":
@@ -765,13 +765,19 @@ func (f *ownerFinder) plainTarget(call *build.CallExpr, in starlarkScope) (*buil
 	return plain, named && sourced
 }
 
-func joinsName(expr build.Expr) bool {
+func joinsName(expr build.Expr, in starlarkScope) bool {
 	joins := true
-	build.Walk(expr, func(e build.Expr, _ []build.Expr) {
+	build.Walk(expr, func(e build.Expr, stack []build.Expr) {
+		if len(stack) > 0 {
+			if named, ok := stack[len(stack)-1].(*build.AssignExpr); ok && named.LHS == e {
+				return
+			}
+		}
 		switch e := e.(type) {
-		case *build.StringExpr, *build.ParenExpr, *build.TupleExpr:
+		case *build.StringExpr, *build.ParenExpr, *build.TupleExpr, *build.AssignExpr:
 		case *build.Ident:
-			joins = joins && e.Name == "name"
+			_, known := in.vars[e.Name].single()
+			joins = joins && known
 		case *build.BinaryExpr:
 			joins = joins && (e.Op == "+" || e.Op == "%")
 		case *build.DotExpr:
@@ -824,17 +830,28 @@ func (f *ownerFinder) mappedWrapper(call *build.CallExpr, in starlarkScope) (own
 	if !mapped || aliased && !kept {
 		return ownerSymbol{}, false
 	}
-	if to, found := finalMapping(c.KindMap, name); found && convertedKind(c, name) && !rule.ShouldKeep(call) && slices.Contains(f.args.File.File.Stmt, build.Expr(call)) {
-		from := macroFile(c, f.args.Rel, to.KindLoad)
-		if f.external(from) || from.Relative {
-			return ownerSymbol{}, false
-		}
-		name, file = to.KindName, f.load(from)
+	to, moves := finalMapping(c.KindMap, name)
+	moves = moves && !rule.ShouldKeep(call) && slices.Contains(f.args.File.File.Stmt, build.Expr(call))
+	if moves && convertedKind(c, name) {
+		return f.mappedMacro(to)
 	}
+	symbol := f.definition(name, file, true)
+	if moves && f.mapped && symbol.class == ourRule {
+		return f.mappedMacro(to)
+	}
+	return symbol, symbol.class == localMacro
+}
+
+func (f *ownerFinder) mappedMacro(to config.MappedKind) (ownerSymbol, bool) {
+	from := macroFile(f.args.Config, f.args.Rel, to.KindLoad)
+	if f.external(from) || from.Relative {
+		return ownerSymbol{}, false
+	}
+	file := f.load(from)
 	if file == nil {
 		return ownerSymbol{}, false
 	}
-	symbol := f.definition(name, file, true)
+	symbol := f.definition(to.KindName, file, true)
 	return symbol, symbol.class == localMacro
 }
 
@@ -912,11 +929,19 @@ func (f *ownerFinder) tagsUnchecked(call *build.CallExpr, in starlarkScope) bool
 }
 
 func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
+	f.run(symbol.def.Body, f.bind(call, symbol, in))
+}
+
+func (f *ownerFinder) bind(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) starlarkScope {
 	callee := starlarkScope{file: symbol.file, vars: make(map[string]starlarkValue), depth: in.depth + 1}
 	defaults := starlarkScope{file: symbol.file, vars: maps.Clone(f.globals(symbol.file, in.depth+1)), top: true, depth: in.depth + 1}
 	passed := starlarkValue{keys: make(map[string]starlarkValue)}
 	if symbol.made != nil {
 		passed = f.attrDefaults(symbol.made, defaults)
+	}
+	params := symbol.def.Params
+	if i := slices.IndexFunc(params, func(param build.Expr) bool { return As[*build.UnaryExpr](param) != nil }); f.mapped && i >= 0 {
+		params = params[:i]
 	}
 	positional, starred := 0, false
 	for _, arg := range call.List {
@@ -930,8 +955,8 @@ func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starla
 			continue
 		}
 		if key == "" {
-			if positional < len(symbol.def.Params) {
-				key, _ = parameter(symbol.def.Params[positional])
+			if positional < len(params) {
+				key, _ = parameter(params[positional])
 			}
 			positional++
 		}
@@ -960,7 +985,7 @@ func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starla
 		}
 		callee.vars[name] = written
 	}
-	f.run(symbol.def.Body, callee)
+	return callee
 }
 
 func (f *ownerFinder) attrDefaults(made *build.CallExpr, in starlarkScope) starlarkValue {

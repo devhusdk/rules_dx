@@ -365,8 +365,9 @@ func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 	if len(l.errors) > failures {
 		return result
 	}
+	result = common.WithoutMacroNames(args, languageName, common.WithoutBuiltByMacro(args, rustKinds, result))
 	common.ResolveFirst(args, rustKinds, result, l.Resolve)
-	return l.adoptWritten(args, common.WithoutBuiltByMacro(args, rustKinds, result))
+	return l.adoptWritten(args, result)
 }
 
 func omitDefaults(file *rule.File, gen []*rule.Rule) {

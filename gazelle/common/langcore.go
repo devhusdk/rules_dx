@@ -179,12 +179,21 @@ type NameTakenNotice struct {
 	Message  string `json:"message"`
 }
 
-var namesTaken noticeQueue[NameTakenNotice]
+var namesTaken, macroNamesTaken noticeQueue[NameTakenNotice]
+
+func compareNamesTaken(a, b NameTakenNotice) int {
+	return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Language, b.Language), cmp.Compare(a.Message, b.Message))
+}
 
 func TakeNamesTaken() []NameTakenNotice {
-	return namesTaken.take(func(a, b NameTakenNotice) int {
-		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Language, b.Language), cmp.Compare(a.Message, b.Message))
-	})
+	for _, taken := range TakeNamesOfMappedMacros() {
+		namesTaken.add(taken)
+	}
+	return namesTaken.take(compareNamesTaken)
+}
+
+func TakeNamesOfMappedMacros() []NameTakenNotice {
+	return macroNamesTaken.take(compareNamesTaken)
 }
 
 func YieldClaims(args language.GenerateArgs, languageName string, claimants []Claimant) []Claimant {

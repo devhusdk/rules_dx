@@ -397,6 +397,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 	args.RegularFiles = l.placeable(args)
 	rep.adoptions = nil
 	result := dropKept(args.File, generate(args, l.spec.Kinds, packageReporter{SingleLang: rep, before: len(rep.errors)}))
+	result = WithoutMacroNames(args, l.spec.LanguageName, WithoutBuiltByMacro(args, l.spec.Kinds, result))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
 	rememberDepended(args, l.spec.Kinds, result.Gen)
@@ -412,7 +413,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 			}
 		}
 	}
-	return rep.adoptWritten(args, WithoutBuiltByMacro(args, l.spec.Kinds, result))
+	return rep.adoptWritten(args, result)
 }
 
 func (l *SingleLang) places(name string) bool {

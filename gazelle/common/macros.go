@@ -8,6 +8,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
 )
@@ -45,6 +46,13 @@ type loadedSymbol struct {
 	name string
 }
 
+func (f *starlarkFile) followWorkspaces(c *config.Config) {
+	for name, symbol := range f.loads {
+		symbol.from = macroFile(c, f.pkg, symbol.from.String())
+		f.loads[name] = symbol
+	}
+}
+
 func newStarlarkFile(pkg string, file *build.File) *starlarkFile {
 	f := &starlarkFile{pkg: pkg, stmts: file.Stmt, loads: map[string]loadedSymbol{}, defs: map[string]*build.DefStmt{}, assigns: map[string]build.Expr{}}
 	for _, stmt := range file.Stmt {
@@ -69,8 +77,9 @@ func newStarlarkFile(pkg string, file *build.File) *starlarkFile {
 }
 
 type starlarkReader struct {
-	args  language.GenerateArgs
-	kinds map[string]rule.KindInfo
+	args   language.GenerateArgs
+	kinds  map[string]rule.KindInfo
+	mapped bool
 }
 
 type macroOutputs struct {
@@ -95,9 +104,16 @@ func (m starlarkReader) external(from label.Label) bool {
 	return from.Repo != "" && from.Repo != "@" && from.Repo != m.args.Config.RepoName
 }
 
+func (m starlarkReader) cacheKind(kind string) string {
+	if m.mapped {
+		return kind + " of mapped macros"
+	}
+	return kind
+}
+
 func (m starlarkReader) load(from label.Label) *starlarkFile {
 	rel := path.Join(from.Pkg, from.Name)
-	return Cached(m.args.Config, "starlark", rel, func() *starlarkFile {
+	return Cached(m.args.Config, m.cacheKind("starlark"), rel, func() *starlarkFile {
 		content, err := ReadOptional(absPath(m.args.Config, rel))
 		if err != nil {
 			ReportUnread("starlark", from.Pkg, from.Name, err)
@@ -107,10 +123,16 @@ func (m starlarkReader) load(from label.Label) *starlarkFile {
 		}
 		file, err := build.ParseBzl(rel, content)
 		if err != nil {
+			if m.mapped {
+				ReportUnread("starlark", from.Pkg, from.Name, err)
+			}
 			return nil
 		}
 		loaded := newStarlarkFile(from.Pkg, file)
 		loaded.name = from.Name
+		if m.mapped {
+			loaded.followWorkspaces(m.args.Config)
+		}
 		return loaded
 	})
 }

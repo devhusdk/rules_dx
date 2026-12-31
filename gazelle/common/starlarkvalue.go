@@ -3,6 +3,7 @@ package common
 import (
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -438,7 +439,7 @@ func (m *starlarkRunner) lookup(name string, in starlarkScope) starlarkValue {
 }
 
 func (m *starlarkRunner) globals(file *starlarkFile, depth int) map[string]starlarkValue {
-	return Cached(m.args.Config, "starlark globals", path.Join(file.pkg, file.name), func() map[string]starlarkValue {
+	return Cached(m.args.Config, m.cacheKind("starlark globals"), path.Join(file.pkg, file.name), func() map[string]starlarkValue {
 		scope := starlarkScope{file: file, vars: make(map[string]starlarkValue), top: true, depth: depth}
 		quiet := &starlarkRunner{m.starlarkReader, func(*build.CallExpr, starlarkScope) {}}
 		quiet.run(file.stmts, scope)
@@ -736,11 +737,16 @@ func (m *starlarkRunner) label(arg build.Expr, in starlarkScope) starlarkValue {
 func (m *starlarkRunner) method(method *build.DotExpr, call *build.CallExpr, in starlarkScope) starlarkValue {
 	switch method.Name {
 	case "format":
+		template := m.eval(method.X, in)
 		if !slices.ContainsFunc(call.List, func(arg build.Expr) bool {
 			key, _ := keyword(arg)
 			return key != ""
 		}) {
-			return m.fill(m.eval(method.X, in), "{}", call.List, in)
+			return m.fill(template, "{}", call.List, in)
+		}
+		if text, literal := template.single(); m.mapped && literal {
+			positional, values := byPosition(text, call.List)
+			return m.fill(starlarkString(positional), "{}", values, in)
 		}
 	case "get", "pop", "setdefault":
 		if len(call.List) == 0 {
@@ -769,6 +775,32 @@ func (m *starlarkRunner) method(method *build.DotExpr, call *build.CallExpr, in 
 		return values
 	}
 	return unreadValue
+}
+
+var placeholder = regexp.MustCompile(`\{\w*\}`)
+
+func byPosition(template string, args []build.Expr) (text string, values []build.Expr) {
+	named := make(map[string]build.Expr)
+	var rest []build.Expr
+	for _, arg := range args {
+		if key, value := keyword(arg); key != "" {
+			named[key] = value
+		} else {
+			rest = append(rest, value)
+		}
+	}
+	text = placeholder.ReplaceAllStringFunc(template, func(found string) string {
+		value := named[strings.Trim(found, "{}")]
+		if found == "{}" && len(rest) > 0 {
+			value, rest = rest[0], rest[1:]
+		}
+		if value == nil {
+			return found
+		}
+		values = append(values, value)
+		return "{}"
+	})
+	return text, values
 }
 
 func (m *starlarkRunner) glob(call *build.CallExpr, in starlarkScope) starlarkValue {

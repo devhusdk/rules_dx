@@ -364,19 +364,24 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 				return
 			}
 		}
+		printTaken(common.TakeNamesOfMappedMacros())
 		reportFailure(common.SortErrors(all))
 		return
 	}
 	if l.manifest == nil {
-		for _, taken := range common.TakeNamesTaken() {
-			log.New(stderr, "", 0).Print(taken.Message)
-		}
+		printTaken(common.TakeNamesTaken())
 		for _, notice := range slices.Concat(common.TakeMissingMains(), common.TakeLostDeps(), common.TakeDepNotices(), common.TakeSkippedFiles()) {
 			log.New(stderr, "", 0).Print(notice.Message)
 		}
 		for _, file := range common.TakeUncheckedFiles() {
 			log.New(stderr, "", 0).Print(file.Message())
 		}
+	}
+}
+
+func printTaken(names []common.NameTakenNotice) {
+	for _, taken := range names {
+		log.New(stderr, "", 0).Print(taken.Message)
 	}
 }
 

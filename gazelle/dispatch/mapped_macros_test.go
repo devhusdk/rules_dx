@@ -1663,3 +1663,113 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		})
 	}
 }
+
+func TestNewFilesLeaveTheNamesOfAMappedMacro(t *testing.T) {
+	gazelle, err := runfiles.Rlocation(os.Getenv("GAZELLE_BINARY"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type files = map[string]string
+	const (
+		ccLoad   = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\", \"cc_test\")\n\n"
+		legacy   = "def legacy_cc_library(name, **kwargs):\n    cc_library(name = name, **kwargs)\n"
+		macro    = ccLoad + legacy + "    cc_test(name = name + \"_smoke\")\n"
+		library  = "load(\"//legacy:defs.bzl\", \"legacy_cc_library\")\n\nlegacy_cc_library(\n    name = \"parser\",\n    srcs = [\"parser.cc\"],\n    visibility = [\"//visibility:public\"],\n)\n"
+		mapped   = "# gazelle:lang dx_dispatch,cc,python\n# gazelle:map_kind cc_library legacy_cc_library //legacy:defs.bzl\n"
+		program  = "int main() { return 0; }\n"
+		existing = `existing legacy_cc_library "parser" in parser/BUILD.bazel also declares that name; rename or delete it to get the target, or change the name in the macro`
+		noSmoke  = `parser/parser_smoke.py gets no python_library "parser_smoke": ` + existing
+		sameName = "load(\"//legacy:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"parser\",\n    srcs = [\"parser.cc\"],\n    visibility = [\"//visibility:public\"],\n)\n"
+		held     = "filegroup(name = \"parser_smoke\")\n"
+		goTest   = "load(\"@rules_dx//go:defs.bzl\", \"go_test\")\n\ngo_test(\n    name = \"parser_test\",\n    srcs = [\"a_test.go\"],\n)\n"
+	)
+	base := files{"MODULE.bazel": "", "BUILD.bazel": mapped, "legacy/BUILD.bazel": "", "legacy/defs.bzl": macro, "parser/parser.cc": "int parse() { return 0; }\n"}
+	for _, tc := range []struct {
+		name, dir string
+		write     files
+		want      string
+		notices   []string
+		failure   string
+	}{
+		{name: "a program", write: files{"parser/BUILD.bazel": library, "parser/parser_smoke.cc": program}, want: library, notices: []string{`parser/parser_smoke.cc gets no cc_binary "parser_smoke": ` + existing}},
+		{name: "a library of another language", write: files{"parser/BUILD.bazel": library, "parser/parser_smoke.py": "X = 1\n"}, want: library, notices: []string{noSmoke}},
+		{name: "a new call", write: files{"parser/BUILD.bazel": "", "parser/parser_smoke.cc": program}, want: library, notices: []string{`parser/parser_smoke.cc gets no cc_binary "parser_smoke": generated legacy_cc_library "parser" also declares that name; rename one of the files, or change the name in the macro`}},
+		{
+			name:  "a library that another folder imports",
+			write: files{"parser/BUILD.bazel": library, "parser/parser_smoke.py": "X = 1\n", "app/use.py": "from parser.parser_smoke import X\n"},
+			want:  library, notices: []string{noSmoke}, failure: "unresolved import \"parser\"",
+		},
+		{
+			name: "a macro with the name of the rule",
+			write: files{
+				"BUILD.bazel":            strings.Replace(mapped, "legacy_cc_library", "cc_library", 1),
+				"legacy/defs.bzl":        "load(\"@rules_dx//cc:defs.bzl\", \"cc_test\", _cc_library = \"cc_library\")\n\ndef cc_library(name, **kwargs):\n    _cc_library(name = name, **kwargs)\n    cc_test(name = name + \"_smoke\")\n",
+				"parser/BUILD.bazel":     strings.Replace(sameName, "//legacy:defs.bzl", "@rules_dx//cc:defs.bzl", 1),
+				"parser/parser_smoke.cc": program,
+			},
+			want: sameName, notices: []string{`parser/parser_smoke.cc gets no cc_binary "parser_smoke": ` + strings.Replace(existing, "legacy_cc_library", "cc_library", 1)},
+		},
+		{
+			name: "a crate that another crate depends on",
+			write: files{
+				"BUILD.bazel":        "# gazelle:lang dx_dispatch,rust\n# gazelle:map_kind rust_library crate //legacy:defs.bzl\n",
+				"legacy/defs.bzl":    "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\", \"rust_test\")\n\ndef crate(name, **kwargs):\n    rust_library(name = name, **kwargs)\n    rust_test(name = name + \"_smoke\")\n",
+				"parser/BUILD.bazel": held, "parser/Cargo.toml": "[package]\nname = \"parser\"\nedition = \"2021\"\n", "parser/src/lib.rs": "pub fn parse() {}\n",
+				"app/Cargo.toml": "[package]\nname = \"app\"\nedition = \"2021\"\n\n[dependencies]\nparser = { path = \"../parser\" }\n", "app/src/lib.rs": "pub fn run() {\n    parser::parse();\n}\n",
+			},
+			want: held, failure: "unresolved import \"parser\"",
+			notices: []string{`parser/src/lib.rs gets no rust_library "parser": crate "parser" also declares "parser_smoke", and existing filegroup "parser_smoke" in parser/BUILD.bazel has that name; rename or delete it to get the target, or change the name in the macro`},
+		},
+		{
+			name: "a library that a written test would embed",
+			write: files{
+				"BUILD.bazel": "# gazelle:lang dx_dispatch,go\n# gazelle:map_kind go_library app //legacy:defs.bzl\n", "go.mod": "module example.com/top\n\ngo 1.24\n",
+				"legacy/defs.bzl":    "load(\"@rules_dx//go:defs.bzl\", \"go_library\", \"go_test\")\n\ndef app(name, **kwargs):\n    go_library(name = name, **kwargs)\n    go_test(name = name + \"_test\")\n",
+				"parser/BUILD.bazel": goTest, "parser/a.go": "package parser\n", "parser/a_test.go": "package parser\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+			},
+			want: goTest,
+			notices: []string{
+				`parser/BUILD.bazel keeps go_test "parser_test" as it is: it needs go_library "parser", which dx does not generate`,
+				`parser/a.go gets no go_library "parser": app "parser" also declares "parser_test", and existing go_test "parser_test" in parser/BUILD.bazel has that name; rename or delete it to get the target, or change the name in the macro`,
+			},
+		},
+		{
+			name: "a macro of a nested workspace that loads its own file", dir: "nested/",
+			write: files{
+				"legacy/more.bzl":     ccLoad + "def more(name):\n    cc_test(name = name + \"_other\")\n",
+				"nested/MODULE.bazel": "", "nested/BUILD.bazel": mapped, "nested/legacy/BUILD.bazel": "",
+				"nested/legacy/defs.bzl":    "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\nload(\"//legacy:more.bzl\", \"more\")\n\n" + legacy + "    more(name = name)\n",
+				"nested/legacy/more.bzl":    ccLoad + "def more(name):\n    cc_test(name = name + \"_smoke\")\n",
+				"nested/parser/BUILD.bazel": library, "nested/parser/parser.cc": "int parse() { return 0; }\n", "nested/parser/parser_smoke.cc": program,
+			},
+			want:    library,
+			notices: []string{`nested/parser/parser_smoke.cc gets no cc_binary "parser_smoke": existing legacy_cc_library "parser" in nested/parser/BUILD.bazel also declares that name; rename or delete it to get the target, or change the name in the macro`},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			treetest.Write(t, root, base)
+			treetest.Write(t, root, tc.write)
+			for run := range 2 {
+				manifest := runGazelle(t, gazelle, root)
+				if failed := len(manifest.Errors) > 0; failed != (tc.failure != "") || failed && !strings.Contains(manifest.Errors[0].Message, tc.failure) {
+					t.Fatalf("run %d: errors = %+v, want %q", run, manifest.Errors, tc.failure)
+				}
+				if got := buildFiles(t, root)[tc.dir+"parser/BUILD.bazel"]; got != tc.want {
+					t.Errorf("run %d: BUILD.bazel = \n%s\nwant\n%s", run, got, tc.want)
+				}
+				var notices []string
+				for _, taken := range manifest.NamesTaken {
+					notices = append(notices, taken.Message)
+				}
+				if run == 0 && !slices.Equal(notices, tc.notices) || len(notices) != len(tc.notices) {
+					t.Errorf("run %d: notices = %q, want %q", run, notices, tc.notices)
+				}
+				if run > 0 && len(manifest.Files) > 0 {
+					t.Errorf("a second run changes %+v", manifest.Files)
+				}
+			}
+		})
+	}
+}

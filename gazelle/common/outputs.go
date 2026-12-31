@@ -101,7 +101,7 @@ func GeneratedSources(file *rule.File, r *rule.Rule, attr string) []string {
 
 func undeclaredOutputs(args language.GenerateArgs, kinds map[string]rule.KindInfo) *macroOutputs {
 	args.Config = withFolderKinds(args.Config, args.Rel)
-	m := &macroOutputs{starlarkReader: starlarkReader{args, kinds}}
+	m := &macroOutputs{args: args, kinds: kinds}
 	if args.File == nil {
 		return m
 	}

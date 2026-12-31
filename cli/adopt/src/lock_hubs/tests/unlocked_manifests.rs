@@ -541,6 +541,37 @@ fn a_cargo_manifest_in_a_folder_is_unlocked_when_its_own_workspace_needs_a_lock(
 }
 
 #[test]
+fn a_pubspec_in_a_folder_is_unlocked_unless_a_workspace_or_a_lock_set_locks_it() {
+    let uses = "name: app\ndependencies:\n  path: any\n";
+    let member = "name: app\nresolution: workspace\ndependencies:\n  path: any\n";
+    let flutter = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n";
+    let hub = dx_families::hub("pub").expect("pub hub");
+    let module = format!(
+        "{MODULE}{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"set\", lock = \"//set:{lock}\")\n",
+        e = hub.extension_name(),
+        x = hub.extension,
+        tag = hub.tag.as_deref().expect("tag"),
+        lock = hub.lock.as_deref().expect("lock"),
+    );
+    assert_eq!(
+        unlocked(&[
+            (MODULE_FILE, &module),
+            (expand("uses/<pub:manifest>"), uses),
+            (expand("flutter/<pub:manifest>"), flutter),
+            (expand("plain/<pub:manifest>"), "name: app\n"),
+            (expand("member/<pub:manifest>"), member),
+            (expand("locked/<pub:manifest>"), uses),
+            (expand("locked/<pub:lock>"), ""),
+            (expand("set/<pub:manifest>"), uses),
+        ]),
+        [
+            expand("flutter/<pub:manifest>"),
+            expand("uses/<pub:manifest>"),
+        ]
+    );
+}
+
+#[test]
 fn a_folder_the_generator_does_not_visit_gets_no_first_lock() {
     let found = unlocked(&[
         (MODULE_FILE, MODULE),

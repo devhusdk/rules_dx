@@ -9,8 +9,10 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.InetAddress;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
@@ -36,8 +38,9 @@ public final class HostedTool {
 
   static {
     try {
+      loadHostNameResolver();
       INVOKE_WITH_ARGUMENTS = MethodHandle.class.getMethod("invokeWithArguments", Object[].class);
-    } catch (NoSuchMethodException err) {
+    } catch (NoSuchMethodException | UnknownHostException err) {
       throw new ExceptionInInitializerError(err);
     }
   }
@@ -50,6 +53,13 @@ public final class HostedTool {
 
   /** The tool's jars, as {@link ToolJars} wrote them. */
   private final List<String> classpath;
+
+  /** Loads {@link LocalHostResolver}, which the JVM only looks for on the first lookup. */
+  private static void loadHostNameResolver() throws UnknownHostException {
+    if (!InetAddress.getLocalHost().isLoopbackAddress()) {
+      throw new UnknownHostException("the machine's own name is not loopback");
+    }
+  }
 
   private HostedTool(final String owner, final String method, final List<String> classpath) {
     this.owner = owner;

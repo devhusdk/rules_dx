@@ -100,6 +100,14 @@ fn go_groups(folders: Vec<GoFolder<'_>>) -> Vec<Vec<GoFolder<'_>>> {
     groups
 }
 
+fn pubspec_name(pubspec: &str) -> Option<&str> {
+    let value = pubspec
+        .lines()
+        .find_map(|line| line.strip_prefix("name:"))?;
+    let name = value.split('#').next()?.trim().trim_matches(['"', '\'']);
+    (!name.is_empty()).then_some(name)
+}
+
 fn wired_go_files(files: &[&ModuleFile]) -> Option<Vec<GoFile>> {
     let mut wired = Vec::new();
     for (index, file) in files.iter().enumerate() {
@@ -1083,6 +1091,7 @@ impl Planner<'_> {
             );
         }
         let has_root = self.exists(&pubs.manifest);
+        let local = self.pub_local_packages(&dirs, &pubs.manifest)?;
         let mut flutter = pubs.clone();
         FLUTTER_EXTENSION.clone_into(&mut flutter.extension);
         let (mut dart, mut flutter_groups) = (Vec::new(), Vec::new());
@@ -1091,7 +1100,7 @@ impl Planner<'_> {
             if wired.contains(&lock) {
                 continue;
             }
-            let resolve = match self.pub_path_packages(&dir, &lock)? {
+            let resolve = match self.pub_resolved_packages(&dir, &lock, &local)? {
                 Ok(found) => found,
                 Err(error) => {
                     self.unread.push(format!("{lock}: {error}; not wired"));
@@ -1124,10 +1133,27 @@ impl Planner<'_> {
         self.add_free(&flutter, flutter_groups)
     }
 
-    fn pub_path_packages(
+    fn pub_local_packages(
+        &self,
+        dirs: &[String],
+        manifest: &str,
+    ) -> Result<BTreeMap<String, Option<String>>, AdoptError> {
+        let mut local = BTreeMap::new();
+        for dir in dirs {
+            let pubspec = read_listed(self.root, &in_dir(dir, manifest))?.unwrap_or_default();
+            if let Some(name) = pubspec_name(&pubspec) {
+                let label = (!local.contains_key(name)).then(|| dir_label(dir, name));
+                local.extend([(name.to_owned(), label)]);
+            }
+        }
+        Ok(local)
+    }
+
+    fn pub_resolved_packages(
         &self,
         dir: &str,
         lock: &str,
+        local: &BTreeMap<String, Option<String>>,
     ) -> Result<Result<Vec<(String, String)>, dx_lockfiles::Error>, AdoptError> {
         let text = read_listed(self.root, lock)?.unwrap_or_default();
         if text.trim().is_empty() {
@@ -1142,8 +1168,13 @@ impl Planner<'_> {
         let found = packages
             .into_iter()
             .filter_map(|package| {
-                let Source::Path(path) = package.source else {
-                    return None;
+                let path = match package.source {
+                    Source::Path(path) => path,
+                    Source::Hosted(_) => {
+                        let label = local.get(&package.name).cloned().flatten()?;
+                        return Some((package.name, label));
+                    }
+                    Source::Git(_) | Source::Sdk => return None,
                 };
                 if Path::new(&path).is_absolute() {
                     return None;

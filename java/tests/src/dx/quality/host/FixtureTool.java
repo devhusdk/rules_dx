@@ -1,6 +1,8 @@
 package dx.quality.host;
 
 import java.io.PrintStream;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicReference;
@@ -47,6 +49,11 @@ public final class FixtureTool {
   public static void closing(final String... args) {
     System.out.print(args[0]);
     System.out.close();
+  }
+
+  /** Prints whether the machine's own name is loopback. */
+  public static void localIsLoopback(final String... args) throws UnknownHostException {
+    System.out.print(InetAddress.getLocalHost().isLoopbackAddress() + String.join(" ", args));
   }
 
   /** Prints the directory it runs in. */

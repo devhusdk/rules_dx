@@ -14,6 +14,7 @@ mod consumer;
 mod heap;
 mod layout;
 mod processes;
+mod profiles;
 mod reaper;
 mod server;
 mod session;

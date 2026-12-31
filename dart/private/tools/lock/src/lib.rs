@@ -1,3 +1,5 @@
+mod path_packages;
+
 use std::path::Path;
 
 use dx_lock::{Error, MarkedSet, RESOLVER_TIMEOUT, Scratch, run_marked};
@@ -24,16 +26,21 @@ pub fn resolve(
     set: &MarkedSet,
     scratch: &Scratch,
 ) -> Result<(), Error> {
+    let work = path_packages::stage(set, scratch)?;
     let mut command = scratch.command(dart);
     let args = pub_args(set.upgrade.as_deref());
     let _output: Vec<u8> = Scratch::run(
         command
+            .current_dir(&work)
             .env("PUB_CACHE", scratch.tmp().join("pub-cache"))
             .envs(path.map(|dir| ("PATH", dir)))
             .envs(env::var_os("SYSTEMROOT").map(|root| ("SYSTEMROOT", root)))
             .args(&args),
         RESOLVER_TIMEOUT,
     )?;
+    if work != scratch.set() {
+        path_packages::copy(&work.join(&set.lock), &scratch.set().join(&set.lock))?;
+    }
     Ok(())
 }
 

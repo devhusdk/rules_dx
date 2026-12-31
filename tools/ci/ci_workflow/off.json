@@ -257,5 +257,29 @@
 		"hosts": ["macos_arm64"],
 		"reason": "macOS is paused by Martin, 30 December.",
 		"issue": 23335
+	},
+	{
+		"off": "failure",
+		"workflow": ".github/workflows/ci.yml",
+		"job": "targets",
+		"step": "Keep the profiles of nested Bazel servers",
+		"reason": "A lost profile is a warning. It does not fail a run whose tests passed.",
+		"stays_off": true
+	},
+	{
+		"off": "failure",
+		"workflow": ".github/workflows/reusable-consumer.yml",
+		"job": "checks",
+		"step": "Keep the profiles of nested Bazel servers",
+		"reason": "A lost profile is a warning. It does not fail a run whose tests passed.",
+		"stays_off": true
+	},
+	{
+		"off": "failure",
+		"workflow": ".github/workflows/ci.yml",
+		"job": "targets",
+		"step": "Upload the Bazel profiles",
+		"reason": "A failed upload loses only the profiles. The secret scan before it still fails the job.",
+		"stays_off": true
 	}
 ]

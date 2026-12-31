@@ -96,7 +96,7 @@ On GitHub-hosted runners, the jobs free disk space on Linux and macOS, and on Wi
 
 Reports are named `dx-reports-check-<platform>`, `-build-` and `-coverage-`, plus `-<invocation_id>` when set, and are kept 3 days. They hold test output and log tails, so treat them like logs.
 
-For slow runs, the `dx-profiles-checks-<platform>` and `dx-profiles-security-audit-<platform>` artifacts hold Bazel profiles (open in [Perfetto](https://ui.perfetto.dev)) and execution logs that show cache hits.
+For slow runs, the `dx-profiles-checks-<platform>` and `dx-profiles-security-audit-<platform>` artifacts hold Bazel profiles (open in [Perfetto](https://ui.perfetto.dev)) and execution logs that show cache hits. In a test run of rules_dx itself, `nested/` holds the profiles of the Bazel servers that tests start.
 
 Pull requests from the same repository also get a comment per platform with coverage, cache hit rate and timings.
 

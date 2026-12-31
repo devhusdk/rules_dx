@@ -147,6 +147,11 @@ jobs:
         uses: ./.github/actions/setup-check
         with:
           windows-symlinks: ${{ inputs.windows_symlinks }}
+      - name: Copy the tool that keeps the profiles of nested Bazel servers
+        id: copy-tool
+        env:
+          TOOL: input_validation_bin${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: cp "bazel-bin/tools/ci/input_validation/$TOOL" "$RUNNER_TEMP/dx-path/$TOOL"
       - name: dx check
         env:
           DX_JOB_TIMEOUT_MINUTES: "360"
@@ -158,3 +163,25 @@ jobs:
           DX_JOB_TIMEOUT_MINUTES: "360"
           SCOPE: --output=json ${{ inputs.targets }}
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: Keep the profiles of nested Bazel servers
+        if: ${{ always() && steps.copy-tool.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+        run: input_validation_bin nested-profiles
+      - name: Check the Bazel profiles hold no secret
+        id: scan-profiles
+        if: ${{ always() }}
+        uses: ./.github/actions/assert-no-secret
+        with:
+          path: ${{ runner.temp }}/dx-profiles
+      - name: Upload the Bazel profiles
+        if: ${{ always() && steps.scan-profiles.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dx-profiles-checks-${{ inputs.platform }}
+          path: ${{ runner.temp }}/dx-profiles
+          if-no-files-found: ignore
+          retention-days: 3

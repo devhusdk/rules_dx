@@ -15,3 +15,6 @@ path = "src/main.rs"
 [[test]]
 name = "resolve_test"
 path = "tests/resolve_test.rs"
+
+[dependencies]
+yaml_serde = "0.10"

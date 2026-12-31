@@ -1,5 +1,7 @@
 use crate::case::{case, files_under, shared_case};
+use crate::config::Config;
 use crate::consumer::consumer_module;
+use crate::layout::USER_ROOT;
 use crate::session::{configure, release};
 use crate::testkit::{config, recorder};
 use std::env;
@@ -9,6 +11,49 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 static SESSION: Mutex<()> = Mutex::new(());
+
+#[test]
+fn profiles_outlive_the_server_that_wrote_them() {
+    let _session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = dx_test_scratch::tempdir("nested-profiles-");
+    let (bazel, _) = recorder(dir.path());
+    let outputs = dir.path().join("outputs");
+    let base = dir.path().join("base");
+    fs::create_dir_all(&outputs).expect("mkdir");
+    configure(Config {
+        outputs: Some(outputs.clone()),
+        ..config(&base, &bazel)
+    });
+    let saved = || {
+        files_under(&outputs)
+            .into_iter()
+            .map(|(path, bytes)| (path.display().to_string(), bytes))
+            .collect::<Vec<_>>()
+    };
+    let first = case("profiles");
+    let output_base = base.join(USER_ROOT).join("output-base");
+    fs::create_dir_all(&output_base).expect("mkdir");
+    fs::write(output_base.join("command-1.profile.gz"), "part").expect("write");
+    fs::write(output_base.join("java.log"), "log").expect("write");
+    let run = first.capture(first.bazel_command(&["info"]), "bazel");
+    assert!(run.status.success(), "{}", run.combined());
+    assert_eq!(
+        saved(),
+        [("command-1.profile.gz".to_owned(), b"part".to_vec())]
+    );
+
+    fs::write(output_base.join("command-1.profile.gz"), "complete").expect("write");
+    fs::write(output_base.join("command-2.profile.gz"), "last").expect("write");
+    drop(first);
+    release();
+    assert_eq!(
+        saved(),
+        [
+            ("command-1.profile.gz".to_owned(), b"complete".to_vec()),
+            ("command-2.profile.gz".to_owned(), b"last".to_vec())
+        ]
+    );
+}
 
 #[test]
 fn cases_reuse_one_workspace_and_a_kept_shared_case_keeps_it() {

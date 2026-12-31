@@ -17,10 +17,13 @@ proc_root=${DX_DISK_WATCH_PROC:-/proc}
 ticks=${DX_DISK_WATCH_TICKS-}
 found=()
 processes=(ps -Ao "rss=,pid=,args=")
+stop_signal=TERM
 if command -v cygpath >/dev/null; then
   system=$(cygpath -S)
   script=$(cygpath -w "${BASH_SOURCE[0]%/*}/processes.ps1")
   processes=("${system}/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${script}")
+  # Why: Git Bash turns TERM into an ExitProcess call injected into each Windows process and waits up to 10 s for every one, and no process gets to clean up; KILL ends them at once.
+  stop_signal=KILL
 fi
 
 existing() {
@@ -108,7 +111,7 @@ memory_mb() {
 
 stop() {
   trap '' TERM
-  kill -TERM -- "-$1" 2>/dev/null || true
+  kill "-${stop_signal}" -- "-$1" 2>/dev/null || true
 }
 
 watch() {

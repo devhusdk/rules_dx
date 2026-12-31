@@ -895,6 +895,12 @@ fn the_tests_keep_their_own_command_where_a_joined_one_would_not_fit() {
     let filtered = ["check", "//...", "--output=json", "--", "--test_filter=one"];
     for (words, large_heap) in [(&WHOLE_CHECK[..], true), (&filtered[..], false)] {
         let harness = Harness::umbrella_clean("tests-on-their-own");
+        let rule = serde_json::json!({"type": "RULE", "rule": {"name": "//app:it", "ruleClass": "rust_test"}});
+        harness
+            .query
+            .rules
+            .borrow_mut()
+            .extend(format!("\n{rule}\n").into_bytes());
         if large_heap {
             harness.query.script_info(ANALYSIS_KEEPING_HEAP);
         } else {

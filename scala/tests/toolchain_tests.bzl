@@ -2,7 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
-load("//scala/private/toolchain:config_extension.bzl", "SCALA_VERSIONS")
+load("//scala:defs.bzl", "scala_library")
+load("//scala/private/toolchain:config_extension.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 
 visibility("private")
@@ -193,4 +194,69 @@ def scala_version_resolves_tests(name, size):
     native.test_suite(
         name = name,
         tests = [name + version_suffix(version) for version in SCALA_RELEASES],
+    )
+
+_ScalacInfo = provider(
+    doc = "The compiles of Scala libraries.",
+    fields = {"argvs": "The arguments of each `Scalac` action."},
+)
+
+def _scalac_argvs_impl(target, _ctx):
+    return [_ScalacInfo(argvs = [action.argv for action in target.actions if action.mnemonic == "Scalac"])]
+
+_scalac_argvs = aspect(
+    implementation = _scalac_argvs_impl,
+    doc = "Returns the arguments of a library's `Scalac` actions.",
+)
+
+def _scalac_workers_impl(ctx):
+    return [_ScalacInfo(argvs = [argv for library in ctx.attr.libraries for argv in library[_ScalacInfo].argvs])]
+
+_scalac_workers = rule(
+    implementation = _scalac_workers_impl,
+    doc = "Returns the arguments of the `Scalac` actions of some libraries.",
+    attrs = {"libraries": attr.label_list(mandatory = True, aspects = [_scalac_argvs], doc = "The libraries.")},
+)
+
+def _scalac_workers_test_impl(env, target):
+    """Checks two compiles have the same startup arguments exactly when they use the same Scala version, and that no argument names a configuration."""
+    runs = [
+        (argv[argv.index("--ScalaVersion") + 1], argv[1:argv.index("--CurrentTarget")])
+        for argv in target[_ScalacInfo].argvs
+    ]
+    asserts.equals(env, sorted(env.ctx.attr.versions), sorted([version for version, _ in runs]), "the Scala versions of the compiles")
+    for index, (version, args) in enumerate(runs):
+        asserts.equals(env, [], [arg for arg in args if "bazel-out/" in arg], "the workers of Scala %s start with a path of one configuration" % version)
+        for other_version, other_args in runs[:index]:
+            asserts.equals(env, version == other_version, args == other_args, "Scala %s and %s share workers only when they are the same version: %s and %s" % (version, other_version, args, other_args))
+
+_scalac_workers_test = target_test(
+    _scalac_workers_test_impl,
+    attrs = {"versions": attr.string_list(mandatory = True, doc = "The Scala version of each compile.")},
+    config_settings = {str(Label("//config:toolchains")): True},
+)
+
+def scala_scalac_workers_tests(name, size = "small"):
+    """Asserts each Scala version has its own Scalac workers, which the libraries of that version share."""
+    versions = list(SCALA_RELEASES) + [SCALA_VERSION]
+    libraries = ["{}_{}".format(name, index) for index in range(len(versions))]
+    for library, version in zip(libraries, versions):
+        scala_library(
+            name = library,
+            testonly = True,
+            srcs = ["ScalafixDep.scala"],
+            scala_version = version,
+            tags = ["manual"],
+        )
+    _scalac_workers(
+        name = name + "_subject",
+        testonly = True,
+        libraries = [library + "_upstream" for library in libraries],
+        tags = ["manual"],
+    )
+    _scalac_workers_test(
+        name = name,
+        size = size,
+        target_under_test = ":" + name + "_subject",
+        versions = versions,
     )

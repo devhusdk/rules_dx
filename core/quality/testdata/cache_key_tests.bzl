@@ -11,7 +11,7 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER")
 load("//thrift:defs.bzl", "ThriftInfo")
-load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_latex_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_rust_typecheck_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
+load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_cmake_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_jvm_format_aspect", "real_jvm_lint_aspect", "real_kubernetes_lint_aspect", "real_latex_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_rust_typecheck_aspect", "real_sql_format_aspect", "real_sql_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":request_args.bzl", "action_requests", "config_free", "quality_requests")
 
 visibility("private")
@@ -207,6 +207,35 @@ quality_exec_key_workspace_test = analysistest.make(
     _exec_key_impl,
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect, real_text_lint_aspect],
     config_settings = _WORKSPACE,
+)
+
+def _startup_args(action):
+    """Returns the arguments of an exec action before the lines of its param file, which key its worker."""
+    lines = [index for index, arg in enumerate(action.argv) if arg == "--plan" or arg.startswith("exec=")]
+    return action.argv[1:lines[0]]
+
+def _exec_workers_impl(env, target):
+    """Checks two exec actions have the same startup arguments exactly when they launch the same tools, and that no argument names a configuration."""
+    runs = []
+    for plan in target.actions:
+        if plan.mnemonic != "DxQualityPlan":
+            continue
+        plan_file = _basenames(plan.outputs)[0]
+        tools = _shard(plan, target.actions)[1]
+        for action in target.actions:
+            if action.mnemonic.startswith("DxRealQuality") and plan_file in _basenames(action.inputs):
+                runs.append((tools, _startup_args(action)))
+    asserts.equals(env, sorted(env.ctx.attr.launches), sorted([tool for tools, _ in runs for tool in tools]), "the tools of the exec actions")
+    for index, (tools, args) in enumerate(runs):
+        asserts.equals(env, [], [arg for arg in args if "bazel-out/" in arg or _volatile(arg)], "the workers of %s start with a path of one configuration or machine" % tools)
+        for other_tools, other_args in runs[:index]:
+            asserts.equals(env, tools == other_tools, args == other_args, "%s and %s share workers only when they launch the same tools: %s and %s" % (tools, other_tools, args, other_args))
+
+quality_exec_workers_test = target_test(
+    _exec_workers_impl,
+    attrs = {"launches": attr.string_list(doc = "The tool of each exec action, named once per action that launches it.")},
+    extra_target_under_test_aspects = [real_cmake_lint_aspect, real_jvm_format_aspect, real_jvm_lint_aspect, real_sql_format_aspect, real_sql_lint_aspect],
+    config_settings = _DEFAULT,
 )
 
 _STEP_BINARIES = {

@@ -1,10 +1,10 @@
 # Quality config design
 
-This page fixes the rules for the lint and format configuration that dx ships. The shipped configs, the catalog audit and the overlap test cite it.
+This page fixes the rules for the lint and format configuration that dx ships.
 
 ## One shipped config
 
-- dx ships one config per tool, at `core/quality/configs/<tool>/config.<ext>`.
+- Each tool has one config, at `core/quality/configs/<tool>/config.<ext>`.
 - The config lists each stable rule that is generally recommended long term, even when it makes code harder to write. It never enables a whole group or category. It leaves out style-only rules that the formatter or taste covers, preview and deprecated rules, all but one rule of each contradicting pair, and rules that depend on project input. Type checkers run in their strict modes.
 - It also turns on guard rules: checks that catch code which silences or bypasses a check, such as a suppression without a reason.
 - A config lists its rules explicitly and is self-contained.
@@ -13,6 +13,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - Formatters run on tool defaults. A formatter knob stays only with a good reason: it is the generally recommended setting, it matches a linter or another formatter, or it fixes a cross-host bug. The config records the reason and its class next to the knob. A knob without a reason is dropped.
 - Compiler warning sets and the `security.toml` and `license.toml` bases are fixed. A plain Bazel build matches dx.
 - To change rules, the user edits the root file, adds one in a subfolder, or binds a `dx_tool_config`.
+- Pure formatters with subfolder configs take no per-target config, unless `DX_FAMILIES` is unset.
 
 ## Gating
 
@@ -44,7 +45,6 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 - Two tools overlap when both write the same files for the same concern. A formatter always writes. A linter writes when it has fixes.
 - A family never selects two tools that overlap. Linters that only check never overlap.
-- CI enforces this.
 - ESLint leaves the rules that Biome also reports to Biome in script files. It still runs them on Astro, MDX, Svelte and Vue files, which Biome does not lint. `core/quality/configs/eslint/overlap.txt` lists each rule that both keep, with what Biome misses.
 
 ## Fixes

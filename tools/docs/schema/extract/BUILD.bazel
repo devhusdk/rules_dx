@@ -18,7 +18,10 @@ rust_library(
         "src/thrift.rs",
     ],
     visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(normal = True) + ["//tools/docs/ir/ir:documentation_ir"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/path_core:dx_path_core",
+        "//tools/docs/ir/ir:documentation_ir",
+    ],
 )
 
 rust_binary(
@@ -49,7 +52,10 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["//tools/docs/ir/ir:documentation_ir"],
+    ) + [
+        "//cli/path_core:dx_path_core",
+        "//tools/docs/ir/ir:documentation_ir",
+    ],
 )
 
 module_srcs(name = "module_srcs")

@@ -2,7 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rust:defs.bzl", "rust_test")
@@ -20,19 +19,12 @@ exports_files(
     ],
 )
 
-dx_tool_config(
-    name = "yamlfmt_document_start",
-    src = "fixtures/plain/yamlfmt.yaml",
-    tool = "yamlfmt",
-)
-
 ansible_library(
     name = "mixed",
     srcs = [
         "fixtures/plain/data.yml",
         "fixtures/roles/web/tasks/main.yml",
     ],
-    aspect_hints = [":yamlfmt_document_start"],
 )
 
 dx_direct_sources_test(
@@ -47,7 +39,6 @@ dx_direct_sources_test(
 ansible_library(
     name = "plain",
     srcs = ["fixtures/plain/data.yml"],
-    aspect_hints = [":yamlfmt_document_start"],
 )
 
 dx_direct_sources_test(
@@ -59,7 +50,6 @@ dx_direct_sources_test(
 ansible_library(
     name = "bad_playbook",
     srcs = ["fixtures/plain/data.yml"],
-    aspect_hints = [":yamlfmt_document_start"],
     playbooks = ["fixtures/unlisted/site.yml"],
     tags = ["manual"],
 )

@@ -1,7 +1,7 @@
 use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML, MIXED_TEST_XML};
 use super::test_support::{
-    Harness, TestResultArgs, event, events_of_kind, json_events, test_flaky_summary_line,
-    test_result_full_line, test_result_line, write_bep_artifact,
+    Harness, TestResultArgs, event, events_of_kind, json_events, test_attempt_line,
+    test_flaky_summary_line, test_result_full_line, test_result_line, write_bep_artifact,
 };
 use std::fs;
 
@@ -123,17 +123,7 @@ fn outcome_counts_cases_by_severity() {
     let harness = Harness::new("test-outcome-cases");
     let uri = write_bep_artifact(&harness, "mixed.xml", MIXED_TEST_XML.as_bytes());
     let harness_49 = Harness {
-        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
-            label: "//a:t",
-            run: 1,
-            shard: 1,
-            attempt: 1,
-            status: "FAILED",
-            configuration: None,
-            cached: None,
-            duration_millis: None,
-            entries: &[(String::from("test.xml"), uri)],
-        })]),
+        raw_bep: Some(vec![test_attempt_line(1, "FAILED", None, uri)]),
         ..harness
     };
     let (code, out, _) = harness_49.run(&["test", "--output=json"]);
@@ -163,28 +153,8 @@ fn flaky_result_reports_passed_after_retry() {
     let retry_uri = write_bep_artifact(&harness, "retry.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_48 = Harness {
         raw_bep: Some(vec![
-            test_result_full_line(&TestResultArgs {
-                label: "//a:t",
-                run: 1,
-                shard: 1,
-                attempt: 1,
-                status: "FAILED",
-                configuration: None,
-                cached: Some(false),
-                duration_millis: None,
-                entries: &[(String::from("test.xml"), first_uri)],
-            }),
-            test_result_full_line(&TestResultArgs {
-                label: "//a:t",
-                run: 1,
-                shard: 1,
-                attempt: 2,
-                status: "FLAKY",
-                configuration: None,
-                cached: Some(false),
-                duration_millis: None,
-                entries: &[(String::from("test.xml"), retry_uri)],
-            }),
+            test_attempt_line(1, "FAILED", Some(false), first_uri),
+            test_attempt_line(2, "FLAKY", Some(false), retry_uri),
         ]),
         ..harness
     };
@@ -241,28 +211,8 @@ fn flaky_summary_marks_retried_pass_distinctly() {
     let retry_uri = write_bep_artifact(&harness, "retry.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_47 = Harness {
         raw_bep: Some(vec![
-            test_result_full_line(&TestResultArgs {
-                label: "//a:t",
-                run: 1,
-                shard: 1,
-                attempt: 1,
-                status: "FAILED",
-                configuration: None,
-                cached: Some(false),
-                duration_millis: None,
-                entries: &[(String::from("test.xml"), first_uri)],
-            }),
-            test_result_full_line(&TestResultArgs {
-                label: "//a:t",
-                run: 1,
-                shard: 1,
-                attempt: 2,
-                status: "PASSED",
-                configuration: None,
-                cached: Some(false),
-                duration_millis: None,
-                entries: &[(String::from("test.xml"), retry_uri)],
-            }),
+            test_attempt_line(1, "FAILED", Some(false), first_uri),
+            test_attempt_line(2, "PASSED", Some(false), retry_uri),
             test_flaky_summary_line("//a:t"),
         ]),
         ..harness
@@ -292,28 +242,8 @@ fn flaky_success_is_visible_in_text_summary() {
     let retry_uri = write_bep_artifact(&harness, "retry.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_46 = Harness {
         raw_bep: Some(vec![
-            test_result_full_line(&TestResultArgs {
-                label: "//a:t",
-                run: 1,
-                shard: 1,
-                attempt: 1,
-                status: "FAILED",
-                configuration: None,
-                cached: Some(false),
-                duration_millis: None,
-                entries: &[(String::from("test.xml"), first_uri)],
-            }),
-            test_result_full_line(&TestResultArgs {
-                label: "//a:t",
-                run: 1,
-                shard: 1,
-                attempt: 2,
-                status: "PASSED",
-                configuration: None,
-                cached: Some(false),
-                duration_millis: None,
-                entries: &[(String::from("test.xml"), retry_uri)],
-            }),
+            test_attempt_line(1, "FAILED", Some(false), first_uri),
+            test_attempt_line(2, "PASSED", Some(false), retry_uri),
             test_flaky_summary_line("//a:t"),
         ]),
         ..harness
@@ -535,17 +465,7 @@ fn cached_no_cases_result_counts_cached_and_no_cases() {
     let harness = Harness::new("test-outcome-cached-zero");
     let uri = write_bep_artifact(&harness, "empty.xml", b"<testsuites></testsuites>");
     let harness_40 = Harness {
-        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
-            label: "//a:t",
-            run: 1,
-            shard: 1,
-            attempt: 1,
-            status: "PASSED",
-            configuration: None,
-            cached: Some(true),
-            duration_millis: None,
-            entries: &[(String::from("test.xml"), uri)],
-        })]),
+        raw_bep: Some(vec![test_attempt_line(1, "PASSED", Some(true), uri)]),
         ..harness
     };
     let (code, out, _) = harness_40.run(&["test", "--output=json"]);

@@ -131,9 +131,15 @@ A root `.csharpierrc`, `localSettings.yaml` or `.prettierrc` replaces the shippe
 
 `prettier` JavaScript configs, the `package.json` key and `.prettierignore` are not read. `plugins` may only name `prettier-plugin-astro`, `-svelte`, `-gherkin`, `-sh`, `@prettier/plugin-xml`, `@prettier/plugin-php` and `prettier-plugin-tailwindcss`, which dx loads at its own versions. The Tailwind plugin runs only when you name it.
 
+### Config for one target
+
+List a [`dx_tool_config`](quality-tools.md#tool-config-files) in a target's `aspect_hints` to give that target its own config. A tool that lints and formats with one config, such as `ruff` or `biome`, uses it for both.
+
+A tool that only formats and works in a subfolder, such as `clang_format` or `stylua`, has no config per target: `aspect_hints cannot bind a config of the formatter 'stylua'`. Put the file in the folder of the sources under the name the tool looks for, such as `.clang-format`, or tag the target `no-format`. A config set with `--@rules_dx//config:config_<tool>` replaces the files in folders too, so remove that flag first.
+
 ### Config in a subfolder
 
-For the tools with `yes` under "Works in a subfolder" in the [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files), a config in `sub/` replaces the root file for the files in `sub/` and below. The nearest config above a file wins, also when one target has files from several folders. A `dx_tool_config` in the target's `aspect_hints` still comes first. `clang_tidy` checks a header with the config of the source that includes it; a header checked on its own uses the config closest to it.
+For the tools with `yes` under "Works in a subfolder" in the [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files), a config in `sub/` replaces the root file for the files in `sub/` and below. The nearest config above a file wins, also when one target has files from several folders. A config [for one target](#config-for-one-target) still comes first. `clang_tidy` checks a header with the config of the source that includes it; a header checked on its own uses the config closest to it.
 
 For `docstrfmt`, `fortitude` and `taplo`, path patterns start at the config's folder; for `typos`, `yamlfmt` and `yamllint`, at the workspace root.
 

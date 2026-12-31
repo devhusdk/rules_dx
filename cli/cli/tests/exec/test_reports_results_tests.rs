@@ -2,8 +2,8 @@ use super::test_reports_shared_tests::{
     MINIMAL_LCOV, MINIMAL_TEST_XML, MIXED_TEST_XML, infrastructure_detail, junit_file, suite_names,
 };
 use super::test_support::{
-    Harness, TestResultArgs, event, events_of_kind, json_events, test_result_full_line,
-    test_result_identity_line, test_result_line, write_bep_artifact,
+    Harness, TestResultArgs, event, events_of_kind, json_events, test_attempt_line,
+    test_result_full_line, test_result_identity_line, test_result_line, write_bep_artifact,
 };
 use core::fmt::Write as _;
 use dx_exec_test_reports::{CASE_EVENT_LIMIT, CASE_MESSAGE_LIMIT};
@@ -364,17 +364,7 @@ fn failing_case_past_the_case_limit_is_still_reported() {
     let uri = write_bep_artifact(&harness, "late.xml", xml.as_bytes());
     let harness_24 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
-            label: "//a:t",
-            run: 1,
-            shard: 1,
-            attempt: 1,
-            status: "FAILED",
-            configuration: None,
-            cached: None,
-            duration_millis: None,
-            entries: &[(String::from("test.xml"), uri)],
-        })]),
+        raw_bep: Some(vec![test_attempt_line(1, "FAILED", None, uri)]),
         ..harness
     };
     let (_, out, _) = harness_24.run(&["test", "--output=json"]);
@@ -415,17 +405,7 @@ fn default_results_report_failure_keeps_the_bazel_code() {
     let uri = write_bep_artifact(&harness, "bad.xml", MIXED_TEST_XML.as_bytes());
     let harness_22 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
-            label: "//a:t",
-            run: 1,
-            shard: 1,
-            attempt: 1,
-            status: "FAILED",
-            configuration: None,
-            cached: None,
-            duration_millis: None,
-            entries: &[(String::from("test.xml"), uri)],
-        })]),
+        raw_bep: Some(vec![test_attempt_line(1, "FAILED", None, uri)]),
         ..harness
     };
     fs::create_dir_all(harness_22.workspace.join(".cache/dx/results.json")).expect("block");
@@ -504,17 +484,7 @@ fn case_detail_is_bounded_and_says_so() {
     let uri = write_bep_artifact(&harness, "many.xml", xml.as_bytes());
     let harness_19 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
-            label: "//a:t",
-            run: 1,
-            shard: 1,
-            attempt: 1,
-            status: "FAILED",
-            configuration: None,
-            cached: None,
-            duration_millis: None,
-            entries: &[(String::from("test.xml"), uri)],
-        })]),
+        raw_bep: Some(vec![test_attempt_line(1, "FAILED", None, uri)]),
         ..harness
     };
     let (_, out, _) = harness_19.run(&["test", "--output=json", "--report=results=res.json"]);

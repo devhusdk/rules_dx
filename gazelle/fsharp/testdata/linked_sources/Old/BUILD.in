@@ -1,0 +1,5 @@
+filegroup(
+    name = "Gone.fs.compiled",
+    srcs = ["Gone.fs"],
+    visibility = ["//visibility:public"],
+)

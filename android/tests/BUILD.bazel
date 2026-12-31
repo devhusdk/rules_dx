@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
+load("//android/private/library:sdk_api.bzl", "SDK_HOST_COMPATIBLE_WITH")
 load("//android/private/packaging:defs.bzl", "android_apk", "android_apk_set", "android_sign")
 load("//core:defs.bzl", "starlark_library", "xml_library")
 load("//core:failure_test.bzl", "failure_tests")
@@ -15,7 +15,7 @@ load(":toolchain_tests.bzl", "android_metadata_tests", "android_packaging_tests"
 build_test(
     name = "androidsdk_build_test",
     size = "small",
-    target_compatible_with = SDK_COMPATIBLE_WITH,
+    target_compatible_with = SDK_HOST_COMPATIBLE_WITH,
     targets = [
         "@dx_androidsdk//:sdk",
         "@dx_androidsdk//:sdk-toolchain",
@@ -29,7 +29,7 @@ build_test(
     name = "ndk_cfi_build_test",
     size = "small",
     testonly = True,
-    target_compatible_with = SDK_COMPATIBLE_WITH,
+    target_compatible_with = SDK_HOST_COMPATIBLE_WITH,
     targets = ["//android/tests/fixtures/native_lib:native_lib_cfi"],
 )
 
@@ -73,7 +73,7 @@ path_mapped_actions_test(
         "SingleJar",
         "SplitCoreJar",
     ],
-    target_compatible_with = SDK_COMPATIBLE_WITH,
+    target_compatible_with = SDK_HOST_COMPATIBLE_WITH,
     target_under_test = "//android/private/library:sdk_system",
 )
 

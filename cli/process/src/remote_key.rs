@@ -1,9 +1,9 @@
 use core::time::Duration;
-use dx_http::{Body, Client, Method, Response, Settings};
+use dx_http::{Client, Response, Settings};
 use std::env;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
-const ANSWER_LIMIT: u64 = 1 << 16u32;
+const ANSWER_LIMIT: usize = 1 << 16u32;
 const METHOD: &str = "build.bazel.remote.execution.v2.ContentAddressableStorage/FindMissingBlobs";
 const UNAUTHENTICATED: &str = "16";
 const PERMISSION_DENIED: &str = "7";
@@ -46,15 +46,14 @@ pub(crate) fn ask(url: &str, header: &str, key: &str) -> KeyAnswer {
     };
     Client::with_env(settings, |name| env::var(name).ok())
         .and_then(|client| {
-            client.send(
-                Method::Post,
+            client.grpc_unary(
                 &format!("{scheme}://{host}/{METHOD}"),
                 &[
                     ("content-type", "application/grpc"),
                     ("te", "trailers"),
                     (header, key),
                 ],
-                Body::Bytes(one_digest_request().as_bytes()),
+                one_digest_request().as_bytes(),
                 ANSWER_LIMIT,
             )
         })

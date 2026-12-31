@@ -87,6 +87,16 @@ fn env_of(command: &Command, key: &str) -> Option<OsString> {
     value.map(OsStr::to_owned)
 }
 
+#[cfg(windows)]
+#[test]
+fn windows_commands_find_the_powershell_bazel_patches_repos_with() {
+    let mut command = Command::new("bazel");
+    apply_env_at(Path::new("slot"), &mut command, &[], &[]);
+    let path = env_of(&command, "PATH").expect("PATH");
+    let found = env::split_paths(&path).any(|dir| dir.join("powershell.exe").is_file());
+    assert!(found, "{}", path.display());
+}
+
 #[test]
 fn the_command_home_is_the_slot_home_unless_the_caller_names_one() {
     let slot = Path::new("slot");

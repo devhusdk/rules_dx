@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//android/private/platforms:validate.bzl", "TUPLES")
-load("//android/private/sdk:repos.bzl", "PLATFORM_CONSTRAINTS")
+load("//android/private/sdk:repos.bzl", "SDK_HOSTS")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cc_toolchain_config.bzl", "ndk_cc_toolchain_config")
 
@@ -29,14 +30,14 @@ toolchain(
 [
     toolchain(
         name = "ndk_cc_toolchain_{}_{}".format(name, host),
-        exec_compatible_with = constraints,
+        exec_compatible_with = platform_constraints(host),
         target_compatible_with = info.constraints,
         target_settings = ["//config:toolchains_on"],
         toolchain = "@android_ndk_toolchain//:cc_toolchain_{}_{}".format(name, host),
         toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
     )
     for name, info in TUPLES.items()
-    for host, constraints in PLATFORM_CONSTRAINTS.items()
+    for host in SDK_HOSTS
 ]
 
 ndk_cc_toolchain_config(

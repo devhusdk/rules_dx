@@ -53,6 +53,20 @@ on: push
 - An ignore that names no rule (bare, `all` or `*`) fails even with a reason.
 - Other tools, such as `sqlfluff`, allow no ignores. Fix the cause.
 
+## Skipped tests and disabled warnings
+
+These two findings also need a fix or a comment on the line above:
+
+| Rule               | Finds                                                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `skipped_test`     | C++ `DISABLED_` tests, `GTEST_SKIP()` and `SKIP()` with no message, hidden or failing Catch2 tags, `doctest::skip()`, Java and Kotlin `@Ignore` and `@Disabled` with no reason |
+| `disabled_warning` | `-w` and `-Wno-*` in the `copts`, `cxxopts` or `conlyopts` of a `BUILD` or `.bzl` file                                                                                         |
+
+```cpp
+// needs a GPU
+TEST(Kernel, DISABLED_Launch) {}
+```
+
 ## Ban every suppression
 
 To report an ignore even when it gives a reason, add this line to your root `.bazelrc`, after the line that imports `.dx/bazelrc`:

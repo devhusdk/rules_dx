@@ -17,6 +17,14 @@ cat patches/* | tr -d '\\n' > bazel-bin/tools/prebuilt/archive_inputs.json
     }
 
     fn landing(on_main: &[(&str, &str)], on_branch: &[(&str, &str)]) -> (Output, String) {
+        landing_after(on_main, on_branch, |_| {})
+    }
+
+    fn landing_after(
+        on_main: &[(&str, &str)],
+        on_branch: &[(&str, &str)],
+        builds_done: impl FnOnce(&Path),
+    ) -> (Output, String) {
         let dir = tempdir("prebuilt-landing");
         let origin = dir.path().join("origin.git");
         let work = dir.path().join("work");
@@ -40,8 +48,22 @@ cat patches/* | tr -d '\\n' > bazel-bin/tools/prebuilt/archive_inputs.json
             }
         }
         git(&work, &["push", "--quiet", "origin", "main", "feature/x"]);
-        git(&work, &["checkout", "--quiet", "--detach", "main~1"]);
         let built = format!("feature/x~{}", on_branch.len() - 1);
+        let commit = git_ok(&work, &work, &["rev-parse", &built]);
+        builds_done(&work);
+        let checkout = dir.path().join("checkout");
+        git(
+            dir.path(),
+            &[
+                "clone",
+                "--quiet",
+                "--no-local",
+                "--branch",
+                "main",
+                &origin.display().to_string(),
+                &checkout.display().to_string(),
+            ],
+        );
         dx_testing::shell_script(&dir.path().join("bin/bazel"), BAZEL);
         write_file(dir.path(), "output", "");
         let output = dir.path().join("output");
@@ -50,10 +72,10 @@ cat patches/* | tr -d '\\n' > bazel-bin/tools/prebuilt/archive_inputs.json
         let done = dx_testing::script_command(&bin)
             .arg(dx_testing::env_file("DX_LANDING"))
             .arg(dir.path().join("merged"))
-            .current_dir(&work)
+            .current_dir(&checkout)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("BRANCH", "feature/x")
-            .env("COMMIT", git_ok(&work, &work, &["rev-parse", &built]))
+            .env("COMMIT", commit)
             .env("GITHUB_OUTPUT", &output)
             .run_output()
             .expect("run landing.sh");
@@ -81,6 +103,22 @@ cat patches/* | tr -d '\\n' > bazel-bin/tools/prebuilt/archive_inputs.json
             dx_testing::assert_success(&done);
             assert_eq!(output, format!("branch_inputs={branch}\ninputs={merged}\n"));
         }
+    }
+
+    #[test]
+    fn a_branch_squashed_into_main_and_started_again_still_lands() {
+        let (done, output) = landing_after(&[("other", "x")], &[("patches/b", "branch")], |work| {
+            git(work, &["checkout", "--quiet", "main"]);
+            git(work, &["merge", "--quiet", "--squash", "feature/x"]);
+            commit_all(work, work, "squashed");
+            git(work, &["push", "--quiet", "origin", "main"]);
+            git(
+                work,
+                &["push", "--quiet", "--force", "origin", "main:feature/x"],
+            );
+        });
+        dx_testing::assert_success(&done);
+        assert_eq!(output, "branch_inputs=abranch\ninputs=abranch\n");
     }
 
     #[test]

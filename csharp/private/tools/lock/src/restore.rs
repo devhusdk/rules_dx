@@ -157,7 +157,7 @@ impl<'run> Project<'run> {
             for (id, version) in references.values() {
                 item(&mut items, "PackageReference", id, version);
             }
-            let (mut resolved, raised) = merge(self.restore(&items)?);
+            let (mut resolved, raised) = merge(self.restore(&items).map_err(one_set)?);
             if raised.is_empty() {
                 resolved.append(&mut unreferenced);
                 return Ok(resolved);
@@ -277,6 +277,17 @@ fn merge(lock: NugetLock) -> (Resolved, BTreeMap<String, String>) {
         })
         .collect();
     (resolved, raised)
+}
+
+fn one_set(error: Error) -> Error {
+    let why = error.to_string();
+    if why.starts_with("NU1605: ") {
+        Error::new(format!(
+            "{why}\ndx locks {FILE} as one set, so raise each package named above there to the version that needs it"
+        ))
+    } else {
+        error
+    }
 }
 
 fn problems(output: &str) -> String {

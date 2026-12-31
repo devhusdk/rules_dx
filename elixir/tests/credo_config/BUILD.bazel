@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_test")
+load("//elixir/private:kwargs.bzl", "ELIXIR_COMPATIBLE_WITH")
+
+elixir_test(
+    name = "credo_config_test",
+    srcs = [
+        "credo_config_test.exs",
+        "test_helper.exs",
+    ],
+    data = ["//core/quality/configs/credo:config.exs"],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    deps = ["@dx_credo//credo"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

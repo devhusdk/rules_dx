@@ -1,6 +1,7 @@
 """The android module extension."""
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+load("//cli/prebuilt:hub.bzl", "asset_pin", "read_prebuilt")
 load("//core:license.bzl", "accepted_ids")
 load("//core:repo.bzl", "hub_repo")
 load(":app_sdk.bzl", "app_sdk_substitutions")
@@ -10,9 +11,11 @@ load(":emulator_repo.bzl", "android_emulator_repo")
 load(":ndk_repo.bzl", "android_ndk_repo")
 load(":platform_repo.bzl", "android_platform_repo")
 load(":platform_tools_repo.bzl", "android_platform_tools_repo")
-load(":repos.bzl", "APP_SDK_FILES_NAME", "APP_SDK_HUB_NAME", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "EMULATOR_ARTIFACTS", "HUB_NAME", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "SDK_HOSTS", "android_app_sdk_hub_repo", "app_sdk_hub_build", "app_sdk_layout", "artifact_errors", "build_tools_repository_name", "bundletool_url", "canonical_id_for", "default_request", "hub_build", "license_errors", "ndk_repository_name", "package_repositories", "platform_tools_repository_name", "request_errors", "sdk_level", "select_request", "url_for")
+load(":repos.bzl", "APP_SDK_FILES_NAME", "APP_SDK_HUB_NAME", "BORROWED_HOSTS", "BORROWED_TOOLS", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "EMULATOR_ARTIFACTS", "HUB_NAME", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "SDK_HOSTS", "android_app_sdk_hub_repo", "app_sdk_hub_build", "app_sdk_layout", "artifact_errors", "build_tools_repository_name", "bundletool_url", "canonical_id_for", "default_request", "hub_build", "license_errors", "ndk_repository_name", "own_host", "package_repositories", "platform_tools_repository_name", "request_errors", "sdk_level", "select_request", "url_for")
 
 visibility(["//android"])
+
+_LLVM_TOOLS = {"llvm": Label("@llvm-toolchain-minimal-linux-arm64//:bin/llvm")}
 
 def _declare(rule, name, artifact, kind, mirror, license_error, **kwargs):
     """Declares one pinned archive repository."""
@@ -29,7 +32,27 @@ def _declare(rule, name, artifact, kind, mirror, license_error, **kwargs):
         **kwargs,
     )
 
-def _declare_app_sdk(request, license_error):
+def _replacements(module_ctx):
+    """Returns the JSON replacements of each borrowed host from the pins of the tools built from AOSP source."""
+    prebuilt = json.decode(module_ctx.read(Label("//cli/prebuilt:prebuilt.json")))
+    error = read_prebuilt(prebuilt).error
+    if error:
+        fail(error)
+    source = json.decode(module_ctx.read(Label("//android/private/aosp:pins.json")))
+    if source["build_tools"] != BUILD_TOOLS:
+        fail("android: //android/private/aosp:pins.json builds build-tools {} tools, but the SDK is {}".format(source["build_tools"], BUILD_TOOLS))
+    replacements = {}
+    for host in BORROWED_HOSTS:
+        files = {}
+        for tool in BORROWED_TOOLS:
+            pin = asset_pin(prebuilt, tool, host)
+            if not pin:
+                fail("android: cli/prebuilt/prebuilt.json pins no {} for {}".format(tool, host))
+            files[tool] = [pin.urls, pin.sha256]
+        replacements[host] = json.encode(files)
+    return replacements
+
+def _declare_app_sdk(request, license_error, replacements):
     """Declares the @androidsdk replacement rules_android's SDK template builds on."""
     android_app_sdk_hub_repo(
         name = APP_SDK_HUB_NAME,
@@ -54,6 +77,7 @@ def _declare_app_sdk(request, license_error):
     android_app_sdk_repo(
         name = APP_SDK_FILES_NAME,
         host_dirs = host_dirs,
+        host_replacements = replacements,
         license_error = license_error,
         substitutions = app_sdk_substitutions(sdk_level(request), BUILD_TOOLS),
     )
@@ -83,19 +107,22 @@ def _android_impl(module_ctx):
     if len(failures) > 0:
         fail("android: " + "; ".join(failures))
     repos = package_repositories(request)
+    replacements = _replacements(module_ctx)
     if request.enabled:
         mirror = request.mirror if request.mirror != "" else DEFAULT_MIRROR
-        for host in sorted({SDK_HOSTS[cell]: True for cell in repos["ndk"].keys()}.keys()):
-            _declare(android_ndk_repo, ndk_repository_name(host), NDK_ARTIFACTS[host], "ndk", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[host], host = host, prebuilt = NDK_PREBUILT[host])
-        for host in sorted({SDK_HOSTS[cell]: True for cell in repos["build_tools"].keys()}.keys()):
-            _declare(android_build_tools_repo, build_tools_repository_name(host), BUILD_TOOLS_ARTIFACTS[host], "build-tools", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[host], host = host)
+        for host in sorted({own_host(cell): True for cell in repos["ndk"].keys()}.keys()):
+            llvm = _LLVM_TOOLS if host in BORROWED_HOSTS else {}
+            _declare(android_ndk_repo, ndk_repository_name(host), NDK_ARTIFACTS[host], "ndk", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[host], host = host, prebuilt = NDK_PREBUILT[host], **llvm)
+        for host in sorted({own_host(cell): True for cell in repos["build_tools"].keys()}.keys()):
+            archive_host = SDK_HOSTS[host]
+            _declare(android_build_tools_repo, build_tools_repository_name(host), BUILD_TOOLS_ARTIFACTS[archive_host], "build-tools", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[archive_host], host = host, replacements = replacements.get(host, ""))
         for level in [] if request.use_android_home else sorted(repos["platform"].keys()):
             _declare(android_platform_repo, repos["platform"][level], PLATFORM_ARTIFACTS[level], "platform", mirror, license_error)
         for host in sorted({SDK_HOSTS[cell]: True for cell in repos.get("platform_tools", {}).keys()}.keys()):
             _declare(android_platform_tools_repo, platform_tools_repository_name(host), PLATFORM_TOOLS_ARTIFACTS[host], "platform-tools", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[host], host = host)
         for host in sorted(repos.get("emulator", {}).keys()):
             _declare(android_emulator_repo, repos["emulator"][host], EMULATOR_ARTIFACTS[host], "emulator", mirror, license_error, exe_suffix = NDK_TOOL_SUFFIX[host], host = host)
-    _declare_app_sdk(request, license_error)
+    _declare_app_sdk(request, license_error, replacements)
     platform_repos = repos.get("platform", {})
     hub_repo(
         name = HUB_NAME,

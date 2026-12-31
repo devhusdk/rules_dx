@@ -150,6 +150,7 @@ go_library(
         "external_pub.go",
         "external_python.go",
         "flutter.go",
+        "foreignsources.go",
         "generated.go",
         "gitignore.go",
         "gittracked.go",

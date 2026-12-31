@@ -31,7 +31,6 @@ func addBuildScript(args language.GenerateArgs, rules writtenRules, result langu
 	}
 	r := rule.NewRule(LibraryKind, buildScriptRule)
 	r.SetAttr("main", buildScriptFile)
-	r.SetAttr("tags", []string{"no-typecheck"})
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	return result

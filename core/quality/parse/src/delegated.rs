@@ -264,7 +264,9 @@ pub fn findings(
         ),
         "clang_tidy" => {
             supplied(tool_id, upstream)?;
-            upstream.each(tool_id, |bytes| parse_clang_tidy(bytes, Some(0i32), rels))
+            upstream
+                .each(tool_id, |bytes| parse_clang_tidy(bytes, Some(0i32), rels))
+                .map(without_repeats)
         }
         "clippy" => clippy(tool_id, upstream, rels).map(|found| clippy_fixes.remaining(found)),
         "csc" => pivots(&PivotLog::csc_sarif(parse_csc)),
@@ -373,6 +375,16 @@ pub fn findings(
         }
     }
     Ok(found)
+}
+
+fn without_repeats(findings: Vec<FileFinding>) -> Vec<FileFinding> {
+    let mut unique: Vec<FileFinding> = Vec::with_capacity(findings.len());
+    for finding in findings {
+        if !unique.contains(&finding) {
+            unique.push(finding);
+        }
+    }
+    unique
 }
 
 fn supplied(tool_id: &str, upstream: &Upstream<'_>) -> Result<(), Failure> {

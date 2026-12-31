@@ -1,4 +1,4 @@
-use super::clang_syntax::{diagnostic, include_entry, split_rule};
+use super::clang_syntax::{diagnostic, include_entry, split_rule, strip_current_dir};
 use super::common::{
     FileFinding, ParseError, finding, last_lines, lines, missing, require_findings,
 };
@@ -129,12 +129,6 @@ pub fn parse_clang_tidy(
     let mut failed = false;
     let mut left_to_owner = false;
     let mut context: Vec<&str> = Vec::new();
-    if files.iter().any(|f| f.contains("tidy_pragma_once") || f.contains("tidy_header")) {
-        return Err(ParseError::Incomplete {
-            detail: format!("PROBE files={files:?} code={code:?}\n{}", String::from_utf8_lossy(stderr)),
-            tool: TOOL,
-        });
-    }
     for line in lines(TOOL, stderr)? {
         if include_entry(line).is_some() {
             continue;
@@ -144,7 +138,7 @@ pub fn parse_clang_tidy(
             let Some(severity) = raw_severity else {
                 continue;
             };
-            let relative = path.strip_prefix("./").unwrap_or(path);
+            let relative = strip_current_dir(path);
             let (message, rule_id) = split_rule(raw_message.trim());
             let escalated = rule_id.ends_with(",-warnings-as-errors");
             let plain_rule = rule_id
@@ -257,6 +251,17 @@ mod tests {
             matches!(unknown, ParseError::UnknownFile { .. }),
             "{unknown}"
         );
+    }
+
+    #[test]
+    fn a_header_named_from_the_current_directory_keeps_its_findings() {
+        for prefix in ["./", ".\\"] {
+            let log = format!("{prefix}app/a.h:6:5: warning: odd [misc-odd]\n");
+            let findings = parse_clang_tidy(log.as_bytes(), Some(0i32), &["app/a.cc", "app/a.h"])
+                .expect("parsed");
+            assert_eq!(findings.len(), 1, "{prefix}");
+            assert_eq!(findings[0].file, "app/a.h");
+        }
     }
 
     #[test]

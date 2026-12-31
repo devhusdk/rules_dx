@@ -161,6 +161,7 @@ TOOLS = [
             comment = "#",
             ships_config = True,
             refused = {"hocon": "dx reads only this file and has only the rules that scalafix contains"},
+            nearest = True,
         ),
         support = [
             row(

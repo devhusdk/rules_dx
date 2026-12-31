@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_QT_QT_TASKS_APP_BROWSER_TEST_H
+#define DX_QT_QT_TASKS_APP_BROWSER_TEST_H
 
 #include <QObject>
 
@@ -16,3 +17,5 @@ private slots:
   void reportsUnwritableStorage();
   void translatesToGerman();
 };
+
+#endif

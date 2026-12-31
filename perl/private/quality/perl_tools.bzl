@@ -29,6 +29,7 @@ TOOLS = [
             ext = "perlcriticrc",
             comment = "#",
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(default = "warning", categories = {"guard/": "error"}),
         support = [
@@ -50,6 +51,7 @@ TOOLS = [
             ext = "perltidyrc",
             comment = "#",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(

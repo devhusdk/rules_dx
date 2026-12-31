@@ -14,7 +14,14 @@ TOOLS = [
         id = "clang_format",
         suppressions = unguarded(["clang-format off"], LAYOUT_ONLY),
         adapters = {"format": ["c", "cpp", "cuda", "objc", "objcpp"]},
-        config = config(suffixes = [".clang-format"], files = [".clang-format"], ships_config = True),
+        config = config(
+            suffixes = [".clang-format", "_clang-format"],
+            files = [".clang-format", "_clang-format"],
+            ext = "clang-format",
+            comment = "#",
+            ships_config = True,
+            nearest = True,
+        ),
         support = [
             row(
                 capability = "format",
@@ -113,7 +120,8 @@ TOOLS = [
             ext = "clang-tidy",
             comment = "#",
             ships_config = True,
-            refused = {"yaml:InheritParentConfig": "dx reads no config above the workspace root"},
+            refused = {"yaml:InheritParentConfig": "dx runs a file on one config and does not read the ones above it, so copy the checks you need from the parent config"},
+            nearest = True,
         ),
         severity = severity(categories = {
             "bugprone-": "warning",

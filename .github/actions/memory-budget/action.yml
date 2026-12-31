@@ -1,0 +1,16 @@
+---
+name: memory-budget
+description: Split the runner's memory between the Bazel server, its workers and local actions.
+outputs:
+  bazelrc:
+    description: The bazelrc lines that keep the three within the runner's memory.
+    value: ${{ steps.budget.outputs.bazelrc }}
+runs:
+  using: composite
+  steps:
+    - id: budget
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      name: Split the runner's memory
+      run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/../../../tools/ci/memory_budget.sh"
+      shell: bash

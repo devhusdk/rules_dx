@@ -40,6 +40,7 @@ TOOLS = [
             init_order = 7,
             family = "haskell",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(

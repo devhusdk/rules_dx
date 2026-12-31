@@ -3,13 +3,13 @@
 load(":curated_defaults.bzl", "CURATED_DEFAULTS", "off_rows")
 load(":root_config.bzl", "root_name")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "applies_in_folder", "config_candidates")
 
 visibility(["//tools/docs/quality_configs"])
 
 _HEADER = [
-    "| Tool | Root file | File you can bind | `dx config override` writes |",
-    "| --- | --- | --- | --- |",
+    "| Tool | Root file | File you can bind | `dx config override` writes | Works in a subfolder |",
+    "| --- | --- | --- | --- | --- |",
 ]
 
 def _names(names):
@@ -56,11 +56,12 @@ def off_tools_list(tools = TOOLS):
 def tool_config_table():
     """Returns the tool config table, one line per element."""
     return _HEADER + [
-        "| `%s` | %s | %s | %s |" % (
+        "| `%s` | %s | %s | %s | %s |" % (
             tool.id,
             _names(_root_files(tool.config)),
             _names([("*" + suffix) if suffix.startswith(".") else suffix for suffix in tool.config.suffixes]),
             _names(_override(tool)),
+            "yes" if applies_in_folder(tool.config) else "no",
         )
         for tool in sorted(TOOLS, key = lambda tool: tool.id)
         if tool.config.kind != "none"

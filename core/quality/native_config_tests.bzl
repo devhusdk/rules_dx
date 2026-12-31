@@ -11,6 +11,7 @@ load(
     "collect_native_configs",
     "native_config_error",
     "native_config_scratch_rel",
+    "nearest_stages",
     "staged_config_rel",
 )
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
@@ -29,6 +30,17 @@ _HINTS = [
 _TARGET_RUFF = {DxNativeConfigInfo: struct(tool_id = "ruff", name = "hint")}
 _TARGET_POLICY_RUFF = {DxNativeConfigInfo: struct(tool_id = "ruff", name = "policy")}
 _TARGET_DART = {DxNativeConfigInfo: struct(tool_id = "dart", name = "dart")}
+
+_NESTED = [
+    struct(file = struct(short_path = path), folders = [path.rpartition("/")[0]])
+    for path in ["a/b/.yamlfmt", WORKSPACE_FILES_ROOT + "a/.yamlfmt", "a/b/notes.yaml"]
+]
+
+def _split(tool, sources):
+    return [
+        [stage["config"], stage["sources"]]
+        for stage in nearest_stages({"classes": ["yaml"], "sources": sources, "tool": tool}, _NESTED)
+    ]
 
 def _names(targets):
     return {tool: t[DxNativeConfigInfo].name for tool, t in targets.items()}
@@ -285,6 +297,20 @@ def native_config_unit_tests(name):
                     native_config_error("prettier", "cfg/prettier.config.ts", True, []) != "",
                 ],
                 ["", "", "", True],
+            ),
+            expect_equal(
+                "each source runs on the closest config above it, whatever the order of the configs",
+                _split("yamlfmt", ["x.yaml", "a/x.yaml", "a/b/c/x.yaml", "a/c/x.yaml", "ab/x.yaml"]),
+                [
+                    [None, ["x.yaml", "ab/x.yaml"]],
+                    ["a/.yamlfmt", ["a/x.yaml", "a/c/x.yaml"]],
+                    ["a/b/.yamlfmt", ["a/b/c/x.yaml"]],
+                ],
+            ),
+            expect_equal(
+                "a tool that finds its own config keeps one stage",
+                _split("bicep", ["x.yaml", "a/x.yaml"]),
+                [[None, ["x.yaml", "a/x.yaml"]]],
             ),
         ],
     )

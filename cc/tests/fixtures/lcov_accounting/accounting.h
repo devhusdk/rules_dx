@@ -1,5 +1,6 @@
 // LCOV accounting fixture header; inline plus declarations.
-#pragma once
+#ifndef DX_CC_LCOV_ACCOUNTING_ACCOUNTING_H
+#define DX_CC_LCOV_ACCOUNTING_ACCOUNTING_H
 
 // Add returns the sum of lhs and rhs.
 int Add(int lhs, int rhs);
@@ -12,3 +13,5 @@ int ClampNegative(int value);
 
 // Double is header-executable: its LCOV DA lives on the header.
 inline int Double(int value) { return value * 2; }
+
+#endif

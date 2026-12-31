@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_QT_QT_APP_TALLY_COUNTER_H
+#define DX_QT_QT_APP_TALLY_COUNTER_H
 
 #include <QObject>
 #include <QString>
@@ -13,13 +14,13 @@ class Counter : public QObject {
 public:
   explicit Counter(QObject *parent = nullptr);
 
-  int value() const;
+  [[nodiscard]] int value() const;
   void setValue(int value);
-  int step() const;
+  [[nodiscard]] int step() const;
   void setStep(int step);
 
   Q_INVOKABLE void increment();
-  Q_INVOKABLE QString label() const;
+  [[nodiscard]] Q_INVOKABLE QString label() const;
 
 signals:
   void valueChanged();
@@ -29,3 +30,5 @@ private:
   int value_ = 0;
   int step_ = 1;
 };
+
+#endif

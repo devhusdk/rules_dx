@@ -36,7 +36,7 @@ load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//perl/private:defs.bzl", "PERL_COMPATIBLE_WITH")
 
-visibility("private")
+visibility(["//core/quality/testdata/folder_configs"])
 
 _TOOL_FLAG = "//config:tool_ruff"
 _ALTERNATE_SHORT = "core/quality/testdata/alternate_ruff_bin"
@@ -78,16 +78,19 @@ tool_override_subject = rule(
     },
 )
 
-def _qml_sources_impl(ctx):
-    """Provides QML sources for the qmlformat flag proofs."""
+def _quality_sources_impl(ctx):
+    """Provides sources of one class without the rule of their language."""
     return [
         DefaultInfo(files = depset(ctx.files.srcs)),
-        QualitySourcesInfo(direct_sources = {"qml": depset(ctx.files.srcs)}),
+        QualitySourcesInfo(direct_sources = {ctx.attr.source_class: depset(ctx.files.srcs)}),
     ]
 
-qml_sources = rule(
-    implementation = _qml_sources_impl,
-    attrs = {"srcs": attr.label_list(allow_files = [".qml"])},
+quality_sources = rule(
+    implementation = _quality_sources_impl,
+    attrs = {
+        "source_class": attr.string(mandatory = True),
+        "srcs": attr.label_list(allow_files = True),
+    },
 )
 
 def _qml_subject_impl(_ctx):

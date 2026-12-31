@@ -26,13 +26,14 @@ const YAMLFMT_CHECK_ARGS: &[&str] = &["-lint", "-q"];
 const YAMLFMT_FIX_ARGS: &[&str] = &[];
 
 // Why: without scan_folded_as_literal, yamlfmt adds a newline to a folded block with indented lines on every run, which changes the value.
-const YAMLFMT_CONFIG_ARGS: &[&str] = &["-formatter", "scan_folded_as_literal=true"];
+const YAMLFMT_CONFIG_ARGS: &[&str] = &["-formatter", "scan_folded_as_literal=true", "--"];
 
 const YAMLFMT_DEFAULT_ARGS: &[&str] = &[
     "-formatter",
     "scan_folded_as_literal=true",
     "-formatter",
     "line_ending=lf",
+    "--",
 ];
 
 const YAMLFMT_DEFAULT_DOCUMENT_START_ARGS: &[&str] = &[
@@ -42,6 +43,7 @@ const YAMLFMT_DEFAULT_DOCUMENT_START_ARGS: &[&str] = &[
     "line_ending=lf",
     "-formatter",
     "include_document_start=true",
+    "--",
 ];
 
 const YAMLFMT_DOCUMENT_START_ARGS: &[&str] = &[
@@ -49,6 +51,7 @@ const YAMLFMT_DOCUMENT_START_ARGS: &[&str] = &[
     "scan_folded_as_literal=true",
     "-formatter",
     "include_document_start=true",
+    "--",
 ];
 
 // Why: shfmt ignores every EditorConfig when it gets a parser or printer flag such as -s.

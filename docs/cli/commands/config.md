@@ -23,7 +23,7 @@ To change a rule, edit the file (say `line-length = 120`) and run any dx command
 - `dx check` doesn't take the Python version from `requires-python`; set `target-version` in `ruff.toml` to match plain ruff.
 - Services that never run dx, such as review bots, can't read a file that extends `.cache/dx/config/`.
 
-For the other tools, your root file replaces the shipped config, so a rule you leave out has the tool's default. Commit it with `.dx/bazelrc`. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) lists the file names dx reads; the first one wins. None of them is read from a subfolder, except [these](#config-in-a-subfolder).
+For the other tools, your root file replaces the shipped config, so a rule you leave out has the tool's default. Commit it with `.dx/bazelrc`. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) lists the file names dx reads; the first one wins. The table also says which tools read a [config in a subfolder](#config-in-a-subfolder).
 
 ### RuboCop config
 
@@ -104,7 +104,7 @@ Write it yourself, then run `dx sync` and commit `.dx/bazelrc` with it. Paths st
 Some tools read one file that can't extend another, such as `.hadolint.yaml`. Start from the shipped one with `dx config override hadolint`. Notes per tool, where dx differs from the plain tool:
 
 - `cfn_lint`: only keys that pick regions or rules, such as `regions` and `ignore_checks`.
-- `clang_tidy`: set `Checks`; `InheritParentConfig` fails; `HeaderFilterRegex` has no effect.
+- `clang_tidy`: set `Checks`; `InheritParentConfig` fails, so copy the checks you need from the other config; `HeaderFilterRegex` has no effect.
 - `credo`: no `requires` or `plugins`; `included` has no effect; only the first of `.credo.exs` and `config/.credo.exs` is read.
 - `fortitude`: set `force-exclude = true` for `exclude` to count; settings in `pyproject.toml` or `fpm.toml` must move to `.fortitude.toml`.
 - `fsharplint`: only the rules in your file run.
@@ -113,12 +113,13 @@ Some tools read one file that can't extend another, such as `.hadolint.yaml`. St
 - `luals`: `workspace.library` must be a workspace folder or `${3rd}/`, with a dep on it; `runtime.plugin` fails; dx sets `checkThirdParty` and `libraryFiles`.
 - `perlcritic`: select at least one policy.
 - `phpcs`: rule refs must be in the repo, so Composer standards don't work; `<autoload>`, `bootstrap`, `filter` and `installed_paths` fail; `<file>` and `basepath` have no effect.
+- `psscriptanalyzer`: a settings file without formatting rules means no formatting.
 - `qmllint`: also read by `dx typecheck`.
 - `scalafix`: only built-in rules; `include`, remote or `file:` rules and empty `rules` fail.
 - `selene`: library files start at the workspace root; for `roblox`, commit `roblox.yml`; `exclude` has no effect.
 - `swift_format` and `swift_lint` share one file; copy it with `dx config override swift_format`.
 - `swiftlint`: `included` and `excluded` have no effect; rules that need SourceKit fail or don't run.
-- `tflint`: only built-in Terraform rules; no `plugin` rulesets or `varfile`.
+- `tflint`: only built-in Terraform rules; no `plugin` rulesets; a `varfile` must be in the target's `srcs`.
 - `ty`: settings go in `ty.toml`, not `pyproject.toml`; imports resolve through `deps`; remove `python` and `typeshed`; keep the shipped `[[overrides]]` to allow any import in notebooks.
 - `hadolint` and `perlcritic`: dx still demands digests, ignore reasons and fatal warnings.
 
@@ -132,7 +133,13 @@ A root `.csharpierrc`, `localSettings.yaml` or `.prettierrc` replaces the shippe
 
 ### Config in a subfolder
 
-A `ruff.toml`, `biome.json` or `clippy.toml` in `sub/` replaces the root file below `sub/`. Extend the root one to keep its rules (`clippy.toml` can't, so copy them):
+For the tools with `yes` under "Works in a subfolder" in the [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files), a config in `sub/` replaces the root file for the files in `sub/` and below. The nearest config above a file wins, also when one target has files from several folders. A `dx_tool_config` in the target's `aspect_hints` still comes first. `clang_tidy` checks a header with the config of the source that includes it; a header checked on its own uses the config closest to it.
+
+For `docstrfmt`, `fortitude` and `taplo`, path patterns start at the config's folder; for `typos`, `yamlfmt` and `yamllint`, at the workspace root.
+
+After you add or remove one, run `dx sync` and commit `.dx/bazelrc` with it. Until then `dx check` fails.
+
+A config replaces the one above it, so copy the rules you want to keep. A `.clang-format` with `BasedOnStyle: InheritParentConfig` keeps the settings of the one above it. For ruff and biome, extend the root file instead:
 
 ```toml
 extend = "../ruff.toml"
@@ -156,7 +163,13 @@ import root from "../eslint.config.mjs";
 export default [...root, { rules: { "no-console": "error" } }];
 ```
 
-Clippy tests use the root `clippy.toml`. Name biome files `biome.json` or `biome.jsonc`, without a leading dot. Vale reads only the root `.vale.ini`. `[tool.ruff]` in `pyproject.toml` is not read; move it to `ruff.toml`.
+For yamllint, write the path from the workspace root. Of your own configs, it can name the root one or one in a folder above:
+
+```yaml
+extends: app/.yamllint
+```
+
+Clippy uses one config per crate, the nearest to its root source file. Clippy tests use the root `clippy.toml`. Name biome files `biome.json` or `biome.jsonc`, without a leading dot. Vale reads only the root `.vale.ini`. `[tool.ruff]` in `pyproject.toml` is not read; move it to `ruff.toml`.
 
 ## `dx config`
 

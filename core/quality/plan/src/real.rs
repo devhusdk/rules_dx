@@ -43,7 +43,9 @@ use quality_request::request::PathTool;
 
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
-pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};
+pub(crate) use explicit_steps::{
+    Surroundings, config_names_sources, reads_staged_names, reads_tool_files,
+};
 pub(crate) use helm::is_library;
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
 #[cfg(test)]
@@ -70,6 +72,7 @@ pub(crate) struct RealTool {
     pub dll_dirs: Vec<PathBuf>,
     pub edition: Option<String>,
     pub extra_env: Vec<(String, String)>,
+    pub nested: bool,
     pub path_tools: Vec<PathTool>,
     pub search_paths: Vec<PathBuf>,
     pub tool_files: Vec<(String, Vec<u8>)>,
@@ -83,6 +86,14 @@ impl RealTool {
             .iter()
             .find(|entry| entry.0 == rel)
             .map(|entry| entry.1.as_slice())
+    }
+
+    fn nested_dir(&self) -> String {
+        self.config_rel
+            .as_deref()
+            .filter(|_| self.nested)
+            .map(parent_rel)
+            .unwrap_or_default()
     }
 }
 

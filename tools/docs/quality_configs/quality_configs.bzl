@@ -14,9 +14,10 @@ _INTRO = [
     "",
     "## Native files",
     "",
-    "- **Root file:** dx uses this file when it is at the root of your workspace. When a tool lists more than one, dx uses the first one it finds. `none` means dx looks for no file there. For ruff and biome, dx [makes the root file](cli/commands/config.md#root-files) when you have none, and a file with one of these names in a folder applies to the files below it.",
+    "- **Root file:** dx uses this file when it is at the root of your workspace. When a tool lists more than one, dx uses the first one it finds. `none` means dx looks for no file there. For some tools, dx [makes the root file](cli/commands/config.md#root-files) when you have none.",
     "- **File you can bind:** the name your file must end in when you bind it with `dx_tool_config`.",
     "- **`dx config override` writes:** the copy of the shipped config that `dx config override <tool>` makes at the root for you to edit.",
+    "- **Works in a subfolder:** `yes` means a root file name also works in a folder. That file [applies to the files below it](cli/commands/config.md#config-in-a-subfolder).",
     "",
 ]
 

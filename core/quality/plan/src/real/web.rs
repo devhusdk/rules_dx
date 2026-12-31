@@ -157,7 +157,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         id: "taplo",
         invocation: Some(|input| {
             Ok(taplo_check_invocation(
-                &input.tool.binary,
+                input.tool,
                 input.capability,
                 input.refs,
                 input.config,
@@ -185,16 +185,16 @@ pub(super) fn vale_check_invocation(
 }
 
 pub(super) fn taplo_check_invocation(
-    binary: &Path,
+    tool: &RealTool,
     capability: &str,
     refs: &[&Path],
     config: Option<&Path>,
     scratch_root: &Path,
 ) -> Invocation {
     if capability == "format" {
-        commands::taplo_format(binary, refs, config, true)
+        commands::taplo_format(&tool.binary, refs, config, true, &tool.nested_dir())
     } else {
-        commands::taplo_lint(binary, refs, config, scratch_root)
+        commands::taplo_lint(&tool.binary, refs, config, scratch_root, &tool.nested_dir())
     }
 }
 

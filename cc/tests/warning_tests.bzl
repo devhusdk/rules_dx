@@ -74,9 +74,9 @@ _OBJC_HEADERS = {
     "objc_raw": ("unused.hpp", {"copts": [" ".join(_UNRELATED + _FAIL_UNUSED)], "features": ["no_copts_tokenization"]}, 1),
 }
 
+# Why: rules_cc rejects an objc_library with any other compiler.
 _OBJC_COMPATIBLE_WITH = select({
     "@rules_cc//cc/compiler:clang": [],
-    # Why: rules_cc rejects an objc_library with any other compiler.
     "//conditions:default": ["@platforms//:incompatible"],
 })
 
@@ -84,6 +84,7 @@ _FIXTURE_HEADERS = {
     "raw_package": "//cc/tests/fixtures/raw_copts",
 }
 
+# Why: the gcc toolchain targets only Linux, and clang_cl fetches the Windows toolchain, which only --config=ci does on other hosts.
 _COMPILERS = {
     "clang": struct(compiler = "llvm", platforms = [], target_compatible_with = []),
     "clang_cl": struct(compiler = "llvm", platforms = ["//tools/platforms:windows_x86_64"], target_compatible_with = cross_tests_compatible_with(host = "windows_x86_64")),

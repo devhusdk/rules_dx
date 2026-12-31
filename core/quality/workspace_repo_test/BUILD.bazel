@@ -10,6 +10,7 @@ nested_sources(
         "//core/quality:core_aspects.json",
         "//core/quality/configs/ansible_lint:config.yaml",
         "//core/quality/configs/biome:config.json",
+        "//core/quality/configs/clang_tidy:config.clang-tidy",
         "//core/quality/configs/detekt:config.yml",
         "//core/quality/configs/eslint:config.mjs",
         "//core/quality/configs/phpstan:config.neon",

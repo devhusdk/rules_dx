@@ -1,0 +1,2 @@
+---
+- warn: {lhs: head, name: Avoid partial function, rhs: undefined}

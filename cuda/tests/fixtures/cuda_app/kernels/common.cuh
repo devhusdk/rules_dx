@@ -16,8 +16,8 @@ inline size_t dx_bytes(int n) { return static_cast<size_t>(n) * sizeof(int); }
 __host__ __device__ inline int dx_add(int a, int b) { return a + b; }
 
 __host__ __device__ inline int dx_stencil_at(int n, const int *in, int i) {
-  int left = i > 0 ? in[i - 1] : 0;
-  int right = i + 1 < n ? in[i + 1] : 0;
+  const int left = i > 0 ? in[i - 1] : 0;
+  const int right = i + 1 < n ? in[i + 1] : 0;
   return left + in[i] + right;
 }
 

@@ -1,7 +1,7 @@
 # dx: yours; dx adds its missing lines
 module(name = "my_project")
 
-bazel_dep(name = "rules_dx", version = "0.0.3")
+bazel_dep(name = "rules_dx", version = "0.0.1")
 
 include("//third_party/rules_dx:rules_dx.MODULE.bazel")
 

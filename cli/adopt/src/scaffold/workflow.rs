@@ -15,7 +15,7 @@ pub(crate) const CONSUMER_WORKFLOW_REPO: &str = "rules_dx";
 
 pub(crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-consumer.yml";
 
-pub const CONSUMER_WORKFLOW_PIN: &str = "0821adbc85c7fe2605b789049a48ba0831c26b28";
+pub const CONSUMER_WORKFLOW_PIN: &str = "18c304803a75931083e59b25713779223e6dc096";
 
 pub(crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
 

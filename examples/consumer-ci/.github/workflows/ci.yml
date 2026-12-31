@@ -10,7 +10,7 @@ on:
 permissions: {}
 jobs:
   dx:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@0821adbc85c7fe2605b789049a48ba0831c26b28
+    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@18c304803a75931083e59b25713779223e6dc096
     with:
       platforms: '["linux_x86_64"]'
       deploy_dry_run: true

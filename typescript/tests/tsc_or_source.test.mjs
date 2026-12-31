@@ -318,21 +318,24 @@ for (const [name, store] of [
 				'import type { Title } from "./$types";\nexport const title: Title = "x";\n',
 		};
 		for (const [file, text] of Object.entries(files)) {
-			for (const root of [linked, real]) {
-				fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-			}
+			fs.mkdirSync(path.dirname(path.join(real, file)), { recursive: true });
 			fs.writeFileSync(path.join(real, file), text);
-			fs.symlinkSync(path.join(real, file), path.join(linked, file));
 		}
-		if (store !== "node_modules/base") {
-			for (const root of [linked, real]) {
-				fs.symlinkSync(
-					path.join(real, store),
-					path.join(root, "node_modules/base"),
-					"junction",
-				);
+		const link = (dir, target) => {
+			const at = path.join(linked, dir);
+			if (!fs.existsSync(at)) {
+				fs.mkdirSync(path.dirname(at), { recursive: true });
+				fs.symlinkSync(path.join(real, target), at, "junction");
 			}
+		};
+		link("node_modules/base", store);
+		for (const dir of [store, "src", "types"]) {
+			link(dir, dir);
 		}
+		fs.copyFileSync(
+			path.join(real, "tsconfig.json"),
+			path.join(linked, "tsconfig.json"),
+		);
 		const { codes, stdout } = await compile(linked);
 		assert.deepEqual(codes, [], stdout);
 	});

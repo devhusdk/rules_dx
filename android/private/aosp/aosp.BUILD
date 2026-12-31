@@ -220,6 +220,8 @@ cc_binary(
     copts = _CXX + ["-DSTATIC_ANDROIDFW_FOR_TOOLS"],
     data = ["@libexpat//:COPYING"],
     includes = [_AAPT2],
+    # Why: this builds the Unix sources of libbase, and only the Linux prebuilts come from here.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":aapt2_cc_proto",
         ":androidfw",
@@ -246,6 +248,8 @@ cc_binary(
     copts = _CXX,
     data = ["@zopfli//:COPYING"],
     includes = ["build/tools/zipalign/include"],
+    # Why: this builds the Unix sources of libbase, and only the Linux prebuilts come from here.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":headers",
         ":libs",

@@ -50,6 +50,11 @@ const TFLINT: Tool = Tool {
     file: "main.tf",
     id: "tflint",
 };
+const CFN_LINT: Tool = Tool {
+    class: "cloudformation",
+    file: "stack.yaml",
+    id: "cfn_lint",
+};
 const YAMLLINT: Tool = Tool {
     class: "yaml",
     file: "a.yaml",
@@ -789,15 +794,17 @@ fn path_patterns_start_at_a_nested_config_and_else_at_the_workspace_root() {
 }
 
 #[test]
-fn a_config_can_name_every_source_of_the_target() {
+fn a_stage_can_read_every_source_of_the_target() {
     for (tool, capability) in [
+        (CFN_LINT, "lint"),
         (GERSEMI, "format"),
         (PSSCRIPTANALYZER, "format"),
         (PSSCRIPTANALYZER, "lint"),
         (TFLINT, "lint"),
         (YAMLLINT, "lint"),
     ] {
-        let sources = [(tool.file, ""), ("other/file", "")];
+        let template = "AWSTemplateFormatVersion: \"2010-09-09\"\nResources: {}\n";
+        let sources = [(tool.file, template), ("other/file", "")];
         let (_dir, root, request) = batched_request(&tool, capability, &sources);
         stage_tool_files(&root, &request, tool.id, &[("sub/config", "")]);
         edited(&request, |doc| {
@@ -811,9 +818,7 @@ fn a_config_can_name_every_source_of_the_target() {
             .iter()
             .map(|pair| pair.0.as_str())
             .collect();
-        for (rel, _) in sources {
-            assert!(staged.contains(rel), "{} {capability} {rel}", tool.id);
-        }
+        assert!(staged.contains("other/file"), "{} {capability}", tool.id);
         assert_eq!(stage.files, [tool.file], "{} {capability}", tool.id);
     }
 }

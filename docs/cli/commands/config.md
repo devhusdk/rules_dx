@@ -81,7 +81,7 @@ A root `.ansible-lint` (or `.yml`, `.yaml`, `.config/ansible-lint.yml`) replaces
 
 ### Redocly config
 
-A root `redocly.yaml` replaces the shipped config. Start with `dx config override redocly`. `extends` takes only built-in rulesets, and `plugins` and `resolve` fail. `.redocly.lint-ignore.yaml` applies only with your own `redocly.yaml`.
+A root `redocly.yaml` replaces the shipped config. Start with `dx config override redocly`. `extends` takes only built-in rulesets, and `plugins` and `resolve` fail. `.redocly.lint-ignore.yaml` applies only next to your own `redocly.yaml`.
 
 ### actionlint config
 
@@ -116,7 +116,7 @@ Some tools read one file that can't extend another, such as `.hadolint.yaml`. St
 - `psscriptanalyzer`: a settings file without formatting rules means no formatting.
 - `qmllint`: also read by `dx typecheck`.
 - `scalafix`: only built-in rules; `include`, remote or `file:` rules and empty `rules` fail.
-- `selene`: library files start at the workspace root; for `roblox`, commit `roblox.yml`; `exclude` has no effect.
+- `selene`: library files go next to `selene.toml`; for `roblox`, commit `roblox.yml`; `exclude` has no effect.
 - `swift_format` and `swift_lint` share one file; copy it with `dx config override swift_format`.
 - `swiftlint`: `included` and `excluded` have no effect; rules that need SourceKit fail or don't run.
 - `tflint`: only built-in Terraform rules; no `plugin` rulesets; a `varfile` must be in the target's `srcs`.
@@ -127,7 +127,7 @@ To give a tool a second config, for example for your editor, use a [`dx_tool_con
 
 ### Configs of csharpier, latexindent and prettier
 
-A root `.csharpierrc`, `localSettings.yaml` or `.prettierrc` replaces the shipped config of `dx format`. Write it yourself (`dx config override` doesn't), run `dx sync` and commit `.dx/bazelrc`.
+A root `.csharpierrc`, `localSettings.yaml` or `.prettierrc` replaces the shipped config of `dx format`. Start with `dx config override csharpier` or `dx config override prettier`. Write `localSettings.yaml` yourself. Then run `dx sync` and commit `.dx/bazelrc`.
 
 `prettier` JavaScript configs, the `package.json` key and `.prettierignore` are not read. `plugins` may only name `prettier-plugin-astro`, `-svelte`, `-gherkin`, `-sh`, `@prettier/plugin-xml`, `@prettier/plugin-php` and `prettier-plugin-tailwindcss`, which dx loads at its own versions. The Tailwind plugin runs only when you name it.
 
@@ -141,11 +141,11 @@ A tool that only formats and works in a subfolder, such as `clang_format` or `st
 
 For the tools with `yes` under "Works in a subfolder" in the [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files), a config in `sub/` replaces the root file for the files in `sub/` and below. The nearest config above a file wins, also when one target has files from several folders. A config [for one target](#config-for-one-target) still comes first. `clang_tidy` checks a header with the config of the source that includes it; a header checked on its own uses the config closest to it.
 
-For `docstrfmt`, `fortitude` and `taplo`, path patterns start at the config's folder; for `typos`, `yamlfmt` and `yamllint`, at the workspace root.
+For `csharpier`, `docstrfmt`, `fortitude`, `prettier` and `taplo`, path patterns start at the config's folder; for `lychee`, `typos`, `yamlfmt` and `yamllint`, at the workspace root.
 
 After you add or remove one, run `dx sync` and commit `.dx/bazelrc` with it. Until then `dx check` fails.
 
-A config replaces the one above it, so copy the rules you want to keep. A `.clang-format` with `BasedOnStyle: InheritParentConfig` keeps the settings of the one above it. For ruff and biome, extend the root file instead:
+A config replaces the one above it, so copy the rules you want to keep. A `.sqlfluff` keeps the settings of your `.sqlfluff` files above it, as in plain SQLFluff. A `.clang-format` with `BasedOnStyle: InheritParentConfig` keeps the settings of the one above it. For ruff and biome, extend the root file instead:
 
 ```toml
 extend = "../ruff.toml"

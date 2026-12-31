@@ -187,6 +187,7 @@ TOOLS = [
             init_order = 4,
             extensions = [".css"],
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(default = "warning"),
         support = [

@@ -176,12 +176,6 @@ dx_tool_config(
 )
 
 dx_tool_config(
-    name = "rustfmt_config",
-    src = "rustfmt.toml",
-    tool = "rustfmt",
-)
-
-dx_tool_config(
     name = "ruff_cfg",
     src = "ruff.toml",
     tool = "ruff",
@@ -1115,18 +1109,6 @@ real_aspect_subject(
     target = ":fixture_real_rust",
 )
 
-rust_library(
-    name = "fixture_real_rust_generated_shape",
-    srcs = ["generated_shape.rs"],
-    aspect_hints = [
-        ":rustfmt_config",
-    ],
-)
-
-real_aspect_subject(
-    target = ":fixture_real_rust_generated_shape",
-)
-
 real_aspect_subject(
     target = ":fixture_real_starlark",
 )
@@ -1456,7 +1438,6 @@ real_aspect_fixture_tests(
         ":fixture_real_python_hinted_subject",
         ":fixture_real_python_subject",
         ":fixture_real_rust_subject",
-        ":fixture_real_rust_generated_shape_subject",
         ":fixture_real_scala_dirty_subject",
         ":fixture_real_scala_no_config_subject",
         ":fixture_real_scala_subject",
@@ -2703,7 +2684,6 @@ toml_library(
         "julialint_cfg/exclude.toml",
         "ruff_exe.toml",
         "ruff_profile/ruff.toml",
-        "rustfmt.toml",
         "selene_cfg/one_lint.toml",
         "selene_cfg/own.toml",
         "selene_cfg/std_files.toml",

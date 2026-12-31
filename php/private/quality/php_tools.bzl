@@ -44,6 +44,7 @@ TOOLS = [
             sets_layout = "php",
             refused = {"phpcs": "dx has only the sniffs of PHP_CodeSniffer and the ones that a rule of this file names"},
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(default = "warning"),
         support = [

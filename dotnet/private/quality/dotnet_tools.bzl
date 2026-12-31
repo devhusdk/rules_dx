@@ -35,7 +35,9 @@ TOOLS = [
         config = config(
             suffixes = [".csharpierrc", ".json", ".yaml", ".yml"],
             files = [".csharpierrc", ".csharpierrc.json", ".csharpierrc.yaml", ".csharpierrc.yml"],
+            ext = "json",
             ships_config = True,
+            nearest = True,
             binds_base = False,
         ),
         support = [
@@ -92,6 +94,7 @@ TOOLS = [
             files = ["fsharplint.json"],
             ext = "json",
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(default = "warning"),
         support = [

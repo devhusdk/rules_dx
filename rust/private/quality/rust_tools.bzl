@@ -108,7 +108,14 @@ TOOLS = [
         id = "rustfmt",
         suppressions = unguarded(["rustfmt::skip"], LAYOUT_ONLY),
         adapters = {"format": ["rust"]},
-        config = config(suffixes = [".toml"], files = ["rustfmt.toml", ".rustfmt.toml"], ships_config = True),
+        config = config(
+            suffixes = [".toml"],
+            files = ["rustfmt.toml", ".rustfmt.toml"],
+            ext = "toml",
+            comment = "#",
+            ships_config = True,
+            nearest = True,
+        ),
         support = [
             row(
                 capability = "format",

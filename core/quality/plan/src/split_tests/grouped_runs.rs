@@ -237,6 +237,27 @@ fn sqlfluff_merges_a_nested_config_for_the_files_below_it() {
 }
 
 #[test]
+fn sqlfluff_merges_the_config_of_a_folder_over_the_root_file_and_no_shipped_base() {
+    let made = |root: &'static str| {
+        let planned = Shard {
+            config: Some((root, "[sqlfluff]\ndialect = duckdb\ntemplater = jinja\n")),
+            files: &[("sql/sub/b.sql", SQL)],
+            ..NESTED_SQL
+        }
+        .planned_with(|_, doc| {
+            doc["stages"][0]["config"] = json!("sql/sub/.sqlfluff");
+        });
+        let merged = "${scratch}/.dx-sqlfluff/0.sqlfluff";
+        made_file(planned.check(), merged).to_owned()
+    };
+    assert_eq!(
+        made(".sqlfluff"),
+        "[sqlfluff]\ndialect = duckdb\ntemplater = placeholder\n\n"
+    );
+    assert_eq!(made("base.cfg"), "[sqlfluff]\ntemplater = placeholder\n\n");
+}
+
+#[test]
 fn cue_vets_each_package_from_the_module_root() {
     let planned = CUE.planned();
     assert_eq!(

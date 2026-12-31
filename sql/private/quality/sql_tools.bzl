@@ -17,6 +17,7 @@ TOOLS = [
             files = [".sqlfluff"],
             ext = "cfg",
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(
             default = "warning",

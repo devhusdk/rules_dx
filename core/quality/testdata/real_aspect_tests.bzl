@@ -114,11 +114,6 @@ field dx_count=4
 field dx_results=fixture_real_python-real-format-py.pb,fixture_real_python-real-lint-py.pb,fixture_real_python-real-lint-text.pb,fixture_real_python-real-typecheck-py.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_python
-subject //core/quality/testdata:fixture_real_rust_generated_shape_subject
-field dx_count=3
-field dx_results=fixture_real_rust_generated_shape-real-format-rust.pb,fixture_real_rust_generated_shape-real-lint-rust.pb,fixture_real_rust_generated_shape-real-lint-text.pb
-field has_quality_sources=True
-field label=//core/quality/testdata:fixture_real_rust_generated_shape
 subject //core/quality/testdata:fixture_real_rust_subject
 field dx_count=3
 field dx_results=fixture_real_rust-real-format-rust.pb,fixture_real_rust-real-lint-rust.pb,fixture_real_rust-real-lint-text.pb

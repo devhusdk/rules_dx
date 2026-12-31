@@ -1,11 +1,12 @@
 load("//cc:defs.bzl", "cc_library")
 load("//cmake:defs.bzl", "cmake_library")
-load("//core:defs.bzl", "starlark_library", "text_library", "toml_library", "yaml_library")
+load("//core:defs.bzl", "json_library", "starlark_library", "text_library", "toml_library", "xml_library", "yaml_library")
 load("//core/quality:native_config.bzl", "clang_tidy_profile", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/testdata:folder_configs.bzl", "FOLDER_TOOLS", "folder_sources", "nested_configs")
 load("//core/quality/testdata:tool_override_tests.bzl", "quality_sources")
 load("//dockerfile:defs.bzl", "dockerfile_library")
+load("//fsharp:defs.bzl", "fsharp_library")
 load("//lua:defs.bzl", "lua_library")
 load("//make:defs.bzl", "make_library")
 load("//perl:defs.bzl", "perl_library")
@@ -74,12 +75,10 @@ quality_family(
 
 quality_family(
     name = "lua_family",
-    disabled = [
-        "lint",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "lua",
     format = ["stylua"],
+    lint = ["selene"],
 )
 
 quality_family(
@@ -162,22 +161,18 @@ quality_family(
 
 quality_family(
     name = "qml_family",
-    disabled = [
-        "lint",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "qml",
     format = ["qmlformat"],
+    lint = ["qmllint"],
 )
 
 quality_family(
     name = "rst_family",
-    disabled = [
-        "lint",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "rst",
     format = ["docstrfmt"],
+    lint = ["lychee"],
 )
 
 quality_family(
@@ -228,24 +223,132 @@ quality_family(
     format = ["taplo"],
 )
 
+quality_family(
+    name = "api_spec_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "api_spec",
+    lint = ["redocly"],
+)
+
+quality_family(
+    name = "cloudformation_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "cloudformation",
+    lint = ["cfn_lint"],
+)
+
+quality_family(
+    name = "csharp_family",
+    disabled = [
+        "lint",
+        "typecheck",
+    ],
+    family_id = "csharp",
+    format = ["csharpier"],
+)
+
+quality_family(
+    name = "css_family",
+    disabled = ["typecheck"],
+    family_id = "css",
+    format = ["prettier"],
+    lint = ["stylelint"],
+)
+
+quality_family(
+    name = "fsharp_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "fsharp",
+    lint = ["fsharplint"],
+)
+
+quality_family(
+    name = "gherkin_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "gherkin",
+    lint = ["gplint"],
+)
+
+quality_family(
+    name = "php_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "php",
+    lint = ["phpcs"],
+)
+
+quality_family(
+    name = "rust_family",
+    disabled = [
+        "lint",
+        "typecheck",
+    ],
+    family_id = "rust",
+    format = ["rustfmt"],
+)
+
+quality_family(
+    name = "shell_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "shell",
+    lint = ["shellcheck"],
+)
+
+quality_family(
+    name = "sql_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "sql",
+    lint = ["sqlfluff"],
+)
+
 workspace_policy(
     name = "policy",
     configs = [":%s_config" % tool for tool in FOLDER_TOOLS] + ["//core/quality/configs/ruff:config"],
     families = [
+        ":api_spec_family",
         ":cc_family",
+        ":cloudformation_family",
         ":cmake_family",
+        ":csharp_family",
+        ":css_family",
         ":d_family",
         ":dockerfile_family",
         ":fortran_family",
+        ":fsharp_family",
+        ":gherkin_family",
         ":haskell_family",
         ":lua_family",
         ":make_family",
         ":perl_family",
+        ":php_family",
         ":powershell_family",
         ":python_family",
         ":qml_family",
         ":rst_family",
+        ":rust_family",
         ":scala_family",
+        ":shell_family",
+        ":sql_family",
         ":swift_family",
         ":terraform_family",
         ":text_family",
@@ -344,12 +447,28 @@ cmake_library(
         tags = ["manual"],
     )
     for source_class, file in {
+        "api_spec": "openapi.yaml",
+        "cloudformation": "stack.yaml",
+        "csharp": "Dirty.cs",
+        "css": "dirty.css",
         "d": "dirty.d",
         "fortran": "dirty.f90",
+        "gherkin": "dirty.feature",
         "haskell": "Dirty.hs",
+        "php": "dirty.php",
         "qml": "Dirty.qml",
+        "rust": "dirty.rs",
+        "shell": "dirty.sh",
+        "sql": "dirty.sql",
     }.items()
 ]
+
+fsharp_library(
+    name = "fsharp",
+    srcs = folder_sources("Dirty.fs"),
+    tags = ["manual"],
+    deps = ["@nuget//fsharp.core"],
+)
 
 make_library(
     name = "make",
@@ -433,10 +552,16 @@ toml_library(
         "relaxed/.fortitude.toml",
         "relaxed/.taplo.toml",
         "relaxed/docstrfmt.toml",
+        "relaxed/lychee.toml",
+        "relaxed/rustfmt.toml",
+        "relaxed/selene.toml",
         "relaxed/strict/.bake.toml",
         "relaxed/strict/.fortitude.toml",
         "relaxed/strict/.taplo.toml",
         "relaxed/strict/docstrfmt.toml",
+        "relaxed/strict/lychee.toml",
+        "relaxed/strict/rustfmt.toml",
+        "relaxed/strict/selene.toml",
         "relaxed/strict/stylua.toml",
         "relaxed/strict/typos.toml",
         "relaxed/stylua.toml",
@@ -449,7 +574,27 @@ yaml_library(
     srcs = [
         "relaxed/.hadolint.yaml",
         "relaxed/.hlint.yaml",
+        "relaxed/redocly.yaml",
         "relaxed/strict/.hadolint.yaml",
         "relaxed/strict/.hlint.yaml",
+        "relaxed/strict/redocly.yaml",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "relaxed/.stylelintrc.json",
+        "relaxed/fsharplint.json",
+        "relaxed/strict/.stylelintrc.json",
+        "relaxed/strict/fsharplint.json",
+    ],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = [
+        "relaxed/phpcs.xml",
+        "relaxed/strict/phpcs.xml",
     ],
 )

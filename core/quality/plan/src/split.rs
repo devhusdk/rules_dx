@@ -246,13 +246,17 @@ pub fn plan_shard(
         let tool = requested_tool(request, stage)?;
         let mut files = tool_paths(&stage.tool_id, tool, &sources)?;
         files.retain(|pair| readable(&pair.0));
-        if real::config_names_sources(&stage.tool_id) {
+        if real::reads_every_source(&stage.tool_id) {
             let tool_owned: BTreeSet<String> = files.iter().map(|pair| pair.0.clone()).collect();
             files.extend(
                 request
                     .sources
                     .iter()
-                    .filter(|pair| readable(&pair.0) && !tool_owned.contains(&pair.0))
+                    .filter(|pair| {
+                        readable(&pair.0)
+                            && !tool_owned.contains(&pair.0)
+                            && !stage.source_paths.contains(&pair.0)
+                    })
                     .cloned(),
             );
         }

@@ -76,6 +76,7 @@ TOOLS = [
             references = ["std:toml:std", "std:toml:selene.base", "std:yaml:base"],
             provided = ["lua51", "lua52", "lua53", "lua54", "luau"],
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(default = "warning"),
         support = [

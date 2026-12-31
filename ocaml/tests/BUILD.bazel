@@ -10,10 +10,10 @@ load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
-load("//ocaml/private:defs.bzl", "launcher_descriptor", "ocaml_warnings_rejection", "owned_sources")
+load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources")
 load("//ocaml/private:dune.bzl", "absolute_flag", "dx_dune_bootstrap", "one_resource_dir", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
-load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
+load("//ocaml/private:providers.bzl", "WARNING_OPTS", "bin_annot_opts", "cmt_entries")
 load("//rust:defs.bzl", "rust_test")
 load(":defs_tests.bzl", "ocaml_dune_ignores_coverage_test")
 load(":gate_tests.bzl", "ocaml_gate_tests")
@@ -486,83 +486,6 @@ dx_wrapper_contract_tests(
             "-no-bin-annot opts out",
             bin_annot_opts(["-no-bin-annot"]),
             ["-no-bin-annot"],
-        ),
-        expect_equal(
-            "every warning becomes an error",
-            WARNINGS_AS_ERRORS_OPTS,
-            [
-                "-warn-error",
-                "+a",
-            ],
-        ),
-        expect_equal(
-            "modules get the default warnings",
-            warning_opts(bin_annot_opts(None)),
-            ["-bin-annot"] + WARNING_OPTS,
-        ),
-        expect_equal(
-            "a target that opts out of warnings_as_errors may change the warnings",
-            warning_opts(
-                [
-                    "-w",
-                    "-27",
-                ],
-                warnings_as_errors = False,
-            ),
-            WARNING_OPTS + [
-                "-w",
-                "-27",
-            ],
-        ),
-        expect_equal(
-            "only a target that opts out of warnings_as_errors may set the warnings",
-            [
-                ocaml_warnings_rejection("ocaml_test", "t", opts, warnings_as_errors)
-                for opts, warnings_as_errors in [
-                    (
-                        [
-                            "-g",
-                            "-w",
-                            "-27",
-                        ],
-                        None,
-                    ),
-                    (
-                        [
-                            "-w",
-                            "-27",
-                        ],
-                        False,
-                    ),
-                    (
-                        ["-g"],
-                        None,
-                    ),
-                    (None, None),
-                ]
-            ],
-            [
-                "ocaml_test //ocaml/tests:t sets -w in opts, but rules_dx sets the OCaml warnings. Fix the warning in the source, or set warnings_as_errors = False to use your own warning flags.",
-                None,
-                None,
-                None,
-            ],
-        ),
-        expect_equal(
-            "every flag that changes the warnings is refused",
-            own_warning_flags([
-                "-g",
-                "-w",
-                "-26",
-                "-warn-error=-a",
-                "-alert",
-                "-deprecated",
-            ]),
-            [
-                "-w",
-                "-warn-error=-a",
-                "-alert",
-            ],
         ),
         expect_equal(
             "a source and sig expose both",

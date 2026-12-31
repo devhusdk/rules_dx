@@ -1,0 +1,19 @@
+load("//cc:defs.bzl", "cc_library")
+load("//core:defs.bzl", "starlark_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//cc/tests:__pkg__"],
+    features = ["no_copts_tokenization"],
+)
+
+cc_library(
+    name = "raw_copts",
+    hdrs = ["raw_copts.h"],
+    copts = ["-DDX_FLAGS=\"it's\""],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

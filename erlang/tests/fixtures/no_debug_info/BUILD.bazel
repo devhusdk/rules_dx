@@ -1,0 +1,22 @@
+load("//core:defs.bzl", "starlark_library")
+load("//erlang:defs.bzl", "erlang_app", "erlang_test")
+
+package(default_testonly = True)
+
+erlang_app(
+    name = "dx_no_debug_info",
+    app_version = "1.0.0",
+    erlc_opts = ["+{debug_info,false}"],
+    tags = ["no-typecheck"],
+)
+
+erlang_test(
+    name = "eunit",
+    srcs = ["test/dx_no_debug_info_tests.erl"],
+    app = ":dx_no_debug_info",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

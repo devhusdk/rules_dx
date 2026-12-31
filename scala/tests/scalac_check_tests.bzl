@@ -8,12 +8,12 @@ load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix
 
 visibility("private")
 
-_CLEAN = '"tool":"scalac","exit":0,"diagnostics":[]'
+SCALAC_CHECK_CLEAN = '"tool":"scalac","exit":0,"diagnostics":[]'
 
 def _log_impl(ctx):
     return [DefaultInfo(files = depset([ctx.attr.target[ScalacCheckInfo].log]))]
 
-_log = rule(
+scalac_check_log = rule(
     implementation = _log_impl,
     doc = "The scalac check log of a target.",
     attrs = {"target": attr.label(mandatory = True, aspects = [scalac_check_aspect], doc = "Scala target to check.")},
@@ -21,10 +21,10 @@ _log = rule(
 
 def scalac_check_scalatest_test(name, target, size = "small"):
     """Declares a test that the scalac check of a scala_test that lists no ScalaTest dep passes with no diagnostics."""
-    _log(name = name + "_log", target = target, testonly = True)
+    scalac_check_log(name = name + "_log", target = target, testonly = True)
     starlark_test(
         name = name,
-        file_checks = {":%s_log" % name: _CLEAN},
+        file_checks = {":%s_log" % name: SCALAC_CHECK_CLEAN},
         mode = "execution",
         size = size,
         testonly = True,
@@ -99,7 +99,7 @@ def scalac_check_version_test(name, clean, size = "small"):
             scala_version = version,
             tags = ["manual"],
         )
-        _log(name = prefix + "_null_log", target = ":" + prefix + "_null", testonly = True)
+        scalac_check_log(name = prefix + "_null_log", target = ":" + prefix + "_null", testonly = True)
         scala_library(
             name = prefix + "_defaulting",
             testonly = True,
@@ -115,8 +115,8 @@ def scalac_check_version_test(name, clean, size = "small"):
             deps = [":" + prefix + "_defaulting"],
             tags = ["manual"],
         )
-        _log(name = prefix + "_defaulted_log", target = ":" + prefix + "_defaulted", testonly = True)
-        file_checks[":" + prefix + "_defaulted_log"] = _CLEAN
+        scalac_check_log(name = prefix + "_defaulted_log", target = ":" + prefix + "_defaulted", testonly = True)
+        file_checks[":" + prefix + "_defaulted_log"] = SCALAC_CHECK_CLEAN
         scala_library(
             name = prefix + "_higher_kinded",
             testonly = True,
@@ -125,19 +125,19 @@ def scalac_check_version_test(name, clean, size = "small"):
             scalacopts = ["-language:higherKinds"],
             tags = ["manual"],
         )
-        _log(name = prefix + "_higher_kinded_log", target = ":" + prefix + "_higher_kinded", testonly = True)
-        file_checks[":" + prefix + "_higher_kinded_log"] = _CLEAN
+        scalac_check_log(name = prefix + "_higher_kinded_log", target = ":" + prefix + "_higher_kinded", testonly = True)
+        file_checks[":" + prefix + "_higher_kinded_log"] = SCALAC_CHECK_CLEAN
         scala_test(
             name = prefix + "_statement",
             srcs = [":" + name + "_statement_source"],
             scala_version = version,
             tags = ["manual"],
         )
-        _log(name = prefix + "_statement_log", target = ":" + prefix + "_statement", testonly = True)
-        file_checks[":" + prefix + "_statement_log"] = _CLEAN
-        _log(name = prefix + "_clean_log", target = clean + version_suffix(version) + "_test", testonly = True)
+        scalac_check_log(name = prefix + "_statement_log", target = ":" + prefix + "_statement", testonly = True)
+        file_checks[":" + prefix + "_statement_log"] = SCALAC_CHECK_CLEAN
+        scalac_check_log(name = prefix + "_clean_log", target = clean + version_suffix(version) + "_test", testonly = True)
         file_checks[":" + prefix + "_null_log"] = "[wartremover:Null]"
-        file_checks[":" + prefix + "_clean_log"] = _CLEAN
+        file_checks[":" + prefix + "_clean_log"] = SCALAC_CHECK_CLEAN
     starlark_test(
         name = name,
         file_checks = file_checks,

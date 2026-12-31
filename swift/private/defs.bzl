@@ -14,7 +14,7 @@ load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//swift/private:library.bzl", _swift_source_library = "swift_source_library")
@@ -220,10 +220,9 @@ def _swift_upstream_kwargs(kwargs):
     rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"])
     _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
 
-    # Why: the last flag wins, so a warning group enabled after -warnings-as-errors stays a warning.
+    # Why: the last flag wins, so -warnings-as-errors comes after the warning groups dx enables and before the flags of the user.
     strict = mode == "6"
-    out = dx_append_flags(rest, "copts", _WARNINGS + ["-strict-concurrency=complete"] if strict else _LANGUAGE_MODES[mode].copts)
-    out = dx_append_flags(out, "copts", copts)
+    out = dx_prepend_flags(rest, "copts", (_WARNINGS + ["-strict-concurrency=complete"] if strict else _LANGUAGE_MODES[mode].copts) + copts)
     return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + (_LANGUAGE_MODES[mode].features if declared else _LANGUAGE))
 
 def swift_library(name, srcs = None, visibility = None, **kwargs):

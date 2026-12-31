@@ -31,7 +31,10 @@ zig_binary(
 
 zig_binary(
     name = "c_clean_bin",
-    copts = ["-DFACTOR=2"],
+    copts = [
+        "-DFACTOR=2",
+        '-DUNIT="it\'s"',
+    ],
     csrcs = [
         "twice.c",
         "twice.h",

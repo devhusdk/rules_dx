@@ -18,7 +18,8 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 - Compiler warnings fail the build.
 - Lint warnings fail the run through `--fail-on=warning`, the default.
-- A target's `warnings_as_errors = False` is the only way to keep compiler warnings as warnings.
+- A target's compiler flags come last, so it can turn off one warning.
+- `warnings_as_errors = False` affects only the build.
 
 ## Severity
 

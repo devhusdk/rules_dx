@@ -9,13 +9,13 @@ one target, a folder or the whole repo. Everything is strict until you do.
 | Lint              | [`dx_tool_config`](cli/commands/quality-tools.md#change-a-rule), or the tag `no-lint` or [`no-lint-<tool>`](cli/commands/quality-tools.md#skip-one-linter) | the tool's config file, [in the folder](cli/commands/config.md#config-in-a-subfolder) or [at the root](cli/commands/config.md#root-files) |
 | Format            | the tag `no-format`                                                                                                                                        | the tool's config file, [in the folder](cli/commands/config.md#config-in-a-subfolder) or [at the root](cli/commands/config.md#root-files) |
 
-The setting closest to the code wins, unless your `.bazelrc` sets a config for
-the tool.
+The setting closest to the code wins. One exception: a config set in `.bazelrc`
+replaces the config files in folders.
 
 Some tools read a config only at the root, or have none. To skip one in a folder,
-put its tag in [your own macro](#skip-lint-or-format-in-a-folder). To skip it in the whole repo,
-[leave the tool out](cli/commands/quality.md#choose-tools). To silence one place
-in the code, such as a Clippy lint, use
+put its tag in [your own macro](#skip-lint-or-format-in-a-folder). To skip it in
+the whole repo, [leave the tool out](cli/commands/quality.md#choose-tools). To
+silence one place in the code, such as a Clippy lint, use
 [a comment](cli/commands/quality.md#silence-one-finding).
 
 A linter can report the same code as the compiler. Turning off
@@ -117,7 +117,8 @@ To keep a single target strict, see
 
 ### Skip lint or format in a folder
 
-The macro can add tags too:
+Follow [the steps above](#compiler-warnings-in-a-folder), but let the macro add
+tags. To change warnings too, put both in one macro:
 
 ```starlark
 def legacy_cc_library(name, tags = [], **kwargs):

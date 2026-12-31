@@ -5,6 +5,7 @@ use crate::command::{HOST_SYSTEM_DIRS, NO_PATH};
 use crate::config::Config;
 use crate::layout::{OUTPUT_ROOTS, REPOSITORY_CACHE, USER_ROOT, reset};
 use crate::processes::{alive, kill_servers_in_workspaces, servers_in_workspaces};
+use crate::registry_hashes::STORE;
 use crate::server::Server;
 #[cfg(target_os = "linux")]
 use crate::testkit::outlives_its_main_thread;
@@ -148,6 +149,52 @@ fn a_dropped_server_leaves_the_shared_caches_within_the_limit() {
     }
     drop(server);
     assert_eq!(cached.iter().filter(|file| file.exists()).count(), 1);
+}
+
+#[test]
+fn a_lock_left_in_the_workspace_is_learned_on_enter_and_on_drop() {
+    let dir = dx_test_scratch::tempdir("nested-learn-");
+    let (bazel, _) = recorder(dir.path());
+    let shared = dir.path().join("shared");
+    let mut server = Server::acquire(Config {
+        shared: Some(shared.clone()),
+        ..config(&dir.path().join("base"), &bazel)
+    })
+    .expect("server");
+    let stored = || fs::read_to_string(shared.join(STORE)).unwrap_or_default();
+    let root = server.enter().expect("enter");
+    assert_eq!(stored(), "");
+    let lock = root.join("MODULE.bazel.lock");
+    let hashes = |module: &str| {
+        let hash = "a".repeat(64);
+        format!(r#"{{"registryFileHashes": {{"https://bcr.bazel.build/{module}": "{hash}"}}}}"#)
+    };
+    fs::write(&lock, hashes("entered")).expect("write");
+    assert_eq!(server.enter().expect("enter again"), root);
+    assert!(!lock.exists());
+    assert!(stored().contains("entered"), "{}", stored());
+    fs::write(&lock, hashes("dropped")).expect("write");
+    drop(server);
+    assert!(stored().contains("entered"), "{}", stored());
+    assert!(stored().contains("dropped"), "{}", stored());
+}
+
+#[test]
+fn without_a_shared_root_no_hashes_are_stored() {
+    let dir = dx_test_scratch::tempdir("nested-unlearned-");
+    let (bazel, _) = recorder(dir.path());
+    let base = dir.path().join("base");
+    let mut server = Server::acquire(config(&base, &bazel)).expect("server");
+    let lock = server.enter().expect("enter").join("MODULE.bazel.lock");
+    let hash = "a".repeat(64);
+    let hashes = format!(r#"{{"registryFileHashes": {{"https://bcr.bazel.build/a": "{hash}"}}}}"#);
+    fs::write(&lock, &hashes).expect("write");
+    let _root = server.enter().expect("enter again");
+    fs::write(&lock, hashes).expect("write");
+    drop(server);
+    for place in [dir.path(), &base] {
+        assert!(!place.join(STORE).exists());
+    }
 }
 
 #[test]

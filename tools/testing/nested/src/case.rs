@@ -5,6 +5,7 @@ use crate::config::{Config, names_uploads};
 use crate::consumer::{consumer_module, seed_rules_dx_lock};
 use crate::heap::HeapWatch;
 use crate::record;
+use crate::registry_hashes;
 use crate::server::Server;
 use crate::session::{CONFIG, HOME, RELEASE, SERVER, release_at_exit};
 use alloc::rc::Rc;
@@ -87,7 +88,7 @@ impl Case {
             "MODULE.bazel",
             &consumer_module(rules, &version, extra_module),
         );
-        seed_rules_dx_lock(case.root(), rules);
+        case.seed_lock_from(rules);
         case.write(
             dx_preset::PRESET_FILE,
             &dx_preset::render(dx_preset::DEFAULT_REPO),
@@ -217,8 +218,14 @@ impl Case {
 
     #[inline]
     pub fn seed_rules_dx_lock(&self) -> Result<(), String> {
-        seed_rules_dx_lock(&self.root, &dx_testing::rules_dx_source()?);
+        self.seed_lock_from(&dx_testing::rules_dx_source()?);
         Ok(())
+    }
+
+    #[track_caller]
+    fn seed_lock_from(&self, rules: &Path) {
+        seed_rules_dx_lock(&self.root, rules);
+        registry_hashes::add(self.server().config.shared.as_deref(), &self.root);
     }
 
     #[track_caller]

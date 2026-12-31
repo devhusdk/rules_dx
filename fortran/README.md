@@ -84,8 +84,8 @@ To change fortitude's rules, run `dx config override fortitude` and edit the
 Builds are strict: `-fimplicit-none -fimplicit-none-ext -std=f2018 -pedantic
 -Werror`. Silence one warning with `copts = ["-Wno-<name>"]`, using Flang's name
 (gfortran's names and flags such as `-fcheck` are not accepted).
-`warnings_as_errors = False` lets a target build until you have fixed them. Locked
-packages build without these flags.
+`warnings_as_errors = False` lets a target build until you have fixed its warnings.
+Locked packages build without these flags.
 
 ### Run or turn off one check
 

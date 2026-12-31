@@ -97,12 +97,14 @@
 	"pins": ["pins.json"],
 	"warnings": [
 		{
-			"actions": ["CompileOCamlModule"],
-			"signs": ["Error \\(warning "],
+			"actions": ["CompileOCamlModule", "CompileOcamlSignature"],
+			"signs": ["Error \\((?:alert|warning) "],
 			"attribute": "opts",
 			"flags": {
+				"Error \\(alert (\\w+)": "-alert=-$1",
 				"Error \\(warning (\\d+)": "-w=-$1"
-			}
+			},
+			"advice": "until you can fix the code, set `warnings_as_errors = False` on the target"
 		}
 	],
 	"quality": {

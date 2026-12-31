@@ -61,7 +61,7 @@
 	"pins": ["pins.json"],
 	"warnings": [
 		{
-			"actions": ["SwiftCompile"],
+			"actions": ["SwiftCompile", "SwiftDeriveFiles"],
 			"signs": [
 				"error: .*\\[#(?:DeprecatedDeclaration|ExistentialAny|ExplicitSendable|MutableGlobalVariable|NoUsage|SendingClosureRisksDataRace|SendingRisksDataRace|StrictMemorySafety|VariableNeverMutated)\\]",
 				"error: .*because its parameter uses an internal type",

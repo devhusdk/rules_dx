@@ -57,8 +57,9 @@
 			"attribute": "javacopts",
 			"flags": {
 				"(?m)^\\S+\\.java:\\d+: error: \\[([A-Z]\\w*)\\]": "-Xep:$1:OFF",
-				"(?m)^\\S+\\.java:\\d+: error: \\[([a-z][\\w-]*)\\]": "-Xlint:-$1"
-			}
+				"(?m)^(?:\\S+ )?error: \\[([a-z][\\w-]*)\\]": "-Xlint:-$1"
+			},
+			"advice": "until you can fix the code, set `warnings_as_errors = False` on the target"
 		}
 	],
 	"quality": {

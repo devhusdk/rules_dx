@@ -80,12 +80,14 @@
 	"rule_files": ["@rules_haskell//haskell:defs.bzl"],
 	"warnings": [
 		{
-			"actions": ["HaskellBuildBinary", "HaskellBuildLibrary"],
-			"signs": ["Werror="],
+			"actions": ["HaskellBuild"],
+			"signs": ["Werror[=\\]]"],
+			"warning": "Werror[=\\]]",
 			"attribute": "ghcopts",
 			"flags": {
 				", -?Werror=([\\w-]+)\\]": "-Wno-$1"
-			}
+			},
+			"advice": "a GHC warning marked only `[-Werror]` has no flag; until you can fix the code, set `warnings_as_errors = False` on the target"
 		}
 	],
 	"quality": {

@@ -69,7 +69,7 @@
 		{
 			"actions": ["CudaCompile"],
 			"signs": ["\\[-Werror", "error #\\d+(?:-D)?:"],
-			"advice": "CUDA has no flag that turns off a warning; until you can fix the code, set `warnings_as_errors = False` on the target"
+			"advice": "dx does not accept the nvcc flags that turn off a warning; until you can fix the code, set `warnings_as_errors = False` on the target"
 		}
 	],
 	"quality": {

@@ -381,6 +381,86 @@ class J { static int f(List<String> x) { List raw = x; return missing; } }
   location: class J",
         r#"javacopts = ["-Xlint:-rawtypes"]"#,
     ),
+    (
+        "CompileOcamlSignature",
+        "ocaml_signature",
+        "File \"zz_hints/m.mli\", line 1, characters 0-9:
+1 | open List
+    ^^^^^^^^^
+Error (warning 33 [unused-open]): unused open Stdlib.List.",
+        r#"opts = ["-w=-33"]"#,
+    ),
+    (
+        "CompileOCamlModule",
+        "ocaml_module",
+        "File \"zz_hints/alert3.ml\", line 9, characters 10-15:
+9 | let g y = M.old y
+              ^^^^^
+Error (alert deprecated): M.old
+no
+
+File \"zz_hints/alert3.ml\", line 1, characters 0-9:
+1 | open List
+    ^^^^^^^^^
+Error (warning 33 [unused-open]): unused open Stdlib.List.",
+        r#"opts = ["-alert=-deprecated", "-w=-33"]"#,
+    ),
+    (
+        "HaskellBuildLibraryProf",
+        "_haskell_library",
+        "zz_hints/HsA.hs:3:1: error: [GHC-66111] [-Wunused-imports, Werror=unused-imports]
+    The import of `Data.List' is redundant
+      except perhaps to import instances from `Data.List'
+    To import instances alone, use: import Data.List()
+  |
+3 | import Data.List
+  | ^^^^^^^^^^^^^^^^",
+        r#"ghcopts = ["-Wno-unused-imports"]"#,
+    ),
+    (
+        "Javac",
+        "java_library",
+        "error: [options] source value 8 is obsolete and will be removed in a future release
+error: [options] target value 8 is obsolete and will be removed in a future release
+error: [options] To suppress warnings about obsolete options, use -Xlint:-options.
+bazel-out/cfg/bin/java/private/toolchain/platformclasspath_current.jar(/java/io/Console.class): error: [classfile] PermittedSubclasses attribute introduced in version 59.0 class files is ignored in version 53.0 class files
+error: warnings found and -Werror specified",
+        r#"javacopts = ["-Xlint:-classfile", "-Xlint:-options"]"#,
+    ),
+    (
+        "Rustdoc",
+        "rust_doc",
+        "error: unresolved link to `Missing`
+ --> zz_hints/clip.rs:1:9
+  |
+1 | //! A [`Missing`] doc.
+  |         ^^^^^^^ no item named `Missing` in scope
+  |
+  = help: to escape `[` and `]` characters, add '\\' before them like `\\[` or `\\]`
+  = note: `-D rustdoc::broken-intra-doc-links` implied by `-D warnings`
+  = help: to override `-D warnings` add `#[allow(rustdoc::broken_intra_doc_links)]`
+
+error: aborting due to 1 previous error",
+        r#"rustdoc_flags = ["-Arustdoc::broken-intra-doc-links"]"#,
+    ),
+    (
+        "FortranModules",
+        "fortran_library",
+        "error: Semantic errors in zz_hints/fa.f90
+zz_hints/fa.f90:8:9: warning: INTEGER(4) division by zero [-Wfolding-exception]
+      n = 1 / 0
+          ^^^^^",
+        r#"copts = ["-Wno-folding-exception"]"#,
+    ),
+    (
+        "CppDepsScanning",
+        "cc_library",
+        "zz_hints/zz.cppm:2:5: error: ‘DX_MISSING’ is not defined, evaluates to ‘0’ [-Werror=undef]
+    2 | #if DX_MISSING
+      |     ^~~~~~~~~~
+cc1plus: all warnings being treated as errors",
+        r#"copts = ["-Wno-undef"]"#,
+    ),
 ];
 
 const ADVICE: &[(&str, &str, &str)] = &[
@@ -486,6 +566,43 @@ class J { static int f(List<String> x) { List raw = x; return missing; } }
   symbol:   variable missing
   location: class J",
     ),
+    (
+        "SwiftDeriveFiles",
+        "swift_library",
+        "zz_hints/sw.swift:2:19: error: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]
+1 | @available(*, deprecated) public func old() {}
+2 | public func f() { old() }
+  |                   `- error: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]
+3 | 
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>",
+    ),
+    (
+        "GoCompilePkg",
+        "go_library",
+        "zz_hints/c.go:3:37: error: ignored asm label 'foo' on automatic variable [-Werror]
+    3 |  static int f(void) { int x __asm__(\"foo\") = 1; return x; }
+      |                                     ^
+1 error generated.
+compilepkg: error running subcommand external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64/bin/clang: exit status 1",
+    ),
+    (
+        "HaskellBuildLibrary",
+        "_haskell_library",
+        "zz_hints/HsB.hs:3:10: error: [GHC-10107] [-Werror]
+    * UNPACK pragma lacks '!' on the first argument of `T'
+    * In the definition of data constructor `T'
+      In the data type declaration for `T'
+  |
+3 | data T = T {-# UNPACK #-} Int
+  |          ^^^^^^^^^^^^^^^^^^^^
+
+zz_hints/HsB.hs:7:1: error: [GHC-35827] [-Werror]
+    SPECIALISE pragma for non-overloaded function `f'
+  |
+7 | {-# SPECIALISE f :: Int -> Int #-}
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+    ),
 ];
 
 const PARTLY: &[(&str, &str, &str, &str)] = &[
@@ -544,6 +661,24 @@ No warnings can be incurred under -Werror (or -Xfatal-warnings)
 1 error found
 Build failure with errors.",
         r#"scalacopts = ["-Wconf:cat=deprecation:s", "-Wconf:id=E029:s"]"#,
+    ),
+    (
+        "HaskellBuildLibrary",
+        "_haskell_library",
+        "zz_hints/HsD.hs:3:1: error: [GHC-66111] [-Wunused-imports, Werror=unused-imports]
+    The import of `Data.List' is redundant
+      except perhaps to import instances from `Data.List'
+    To import instances alone, use: import Data.List()
+  |
+3 | import Data.List
+  | ^^^^^^^^^^^^^^^^
+
+zz_hints/HsD.hs:7:1: error: [GHC-35827] [-Werror]
+    SPECIALISE pragma for non-overloaded function `f'
+  |
+7 | {-# SPECIALISE f :: Int -> Int #-}
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        r#"ghcopts = ["-Wno-unused-imports"]"#,
     ),
 ];
 
@@ -659,7 +794,7 @@ fn turn_off(settings: &str) -> String {
 fn advice_of(mnemonic: &str, kind: &str) -> &'static str {
     warning_rows()
         .iter()
-        .filter(|row| row.actions.iter().any(|name| *name == mnemonic))
+        .filter(|row| row.actions.iter().any(|start| mnemonic.starts_with(start)))
         .filter(|row| kind.starts_with(&row.rules))
         .max_by_key(|row| row.rules.len())
         .and_then(|row| row.advice.as_deref())

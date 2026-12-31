@@ -90,7 +90,9 @@ fn row_of(failure: &Failure) -> Option<&'static WarningRow> {
     warning_rows()
         .iter()
         .filter(|row| {
-            row.actions.contains(&failure.mnemonic)
+            row.actions
+                .iter()
+                .any(|start| failure.mnemonic.starts_with(start))
                 && failure
                     .kind
                     .as_ref()

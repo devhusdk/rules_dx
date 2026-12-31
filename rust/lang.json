@@ -185,11 +185,20 @@
 	],
 	"warnings": [
 		{
-			"actions": ["Rustc", "RustcMetadata"],
+			"actions": ["Rustc"],
 			"signs": ["implied by `-D warnings`"],
 			"attribute": "rustc_flags",
 			"flags": {
 				"`-D ([\\w-]+)` implied by `-D warnings`": "-A$1"
+			},
+			"advice": "until you can fix the code, set `warnings_as_errors = False` on the target"
+		},
+		{
+			"actions": ["Rustdoc"],
+			"signs": ["implied by `-D warnings`"],
+			"attribute": "rustdoc_flags",
+			"flags": {
+				"`-D ([\\w:-]+)` implied by `-D warnings`": "-A$1"
 			}
 		}
 	],

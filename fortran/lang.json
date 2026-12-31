@@ -59,7 +59,7 @@
 	],
 	"warnings": [
 		{
-			"actions": ["FortranCompile"],
+			"actions": ["FortranCompile", "FortranModules"],
 			"signs": [
 				"error: (?:Semantic errors in|Could not (?:parse|scan)) .*\\n(?:.*\\n)*?\\S+:\\d+:\\d+: (?:warning|portability): "
 			],

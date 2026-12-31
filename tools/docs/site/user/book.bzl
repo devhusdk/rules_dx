@@ -53,6 +53,7 @@ USER_BOOK = [
     _doc("Use your own C/C++ toolchain", "own-cc-toolchain.md"),
     _doc("Set up Windows", "cli/commands/windows.md"),
     _doc("Run and test shell scripts", "shell.md"),
+    _doc("Relax warnings and checks", "relaxing-checks.md"),
     _doc("Block lint suppressions", "ast-grep.md"),
     mdbook_section("Commands"),
     _doc("Overview", "cli/commands/README.md"),

@@ -2,8 +2,9 @@
 
 load(":curated_defaults.bzl", "CURATED_DEFAULTS", "off_rows")
 load(":root_config.bzl", "root_name")
+load(":tool_defs.bzl", "applies_in_folder")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "applies_in_folder", "config_candidates")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates")
 
 visibility(["//tools/docs/quality_configs"])
 

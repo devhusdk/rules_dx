@@ -29,6 +29,8 @@ _HINTS = [
 
 _TARGET_RUFF = {DxNativeConfigInfo: struct(tool_id = "ruff", name = "hint")}
 _TARGET_POLICY_RUFF = {DxNativeConfigInfo: struct(tool_id = "ruff", name = "policy")}
+_TARGET_SCALAFMT = {DxNativeConfigInfo: struct(tool_id = "scalafmt", name = "hint")}
+_TARGET_STYLUA = {DxNativeConfigInfo: struct(tool_id = "stylua", name = "hint")}
 _TARGET_DART = {DxNativeConfigInfo: struct(tool_id = "dart", name = "dart")}
 
 _NESTED = [
@@ -247,6 +249,26 @@ def native_config_unit_tests(name):
                     "//q:t",
                 )),
                 {"dart": "dart", "ruff": "hint"},
+            ),
+            expect_equal(
+                "bound_config_targets lets a hint win for a formatter that reads no configs in folders",
+                _names(bound_config_targets(
+                    struct(aspect_hints = [_TARGET_SCALAFMT]),
+                    {},
+                    "//q:t",
+                    folder_configs = True,
+                )),
+                {"scalafmt": "hint"},
+            ),
+            expect_equal(
+                "bound_config_targets lets a hint win for any formatter when no config in a folder is bound",
+                _names(bound_config_targets(
+                    struct(aspect_hints = [_TARGET_STYLUA]),
+                    {},
+                    "//q:t",
+                    folder_configs = False,
+                )),
+                {"stylua": "hint"},
             ),
             expect_equal(
                 "bound_config_targets uses the policy for a rule without aspect_hints",

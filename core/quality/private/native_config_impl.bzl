@@ -1,6 +1,8 @@
 """Native-config providers and helpers shared by the quality rules."""
 
+load("@dx_lang_settings//:families.bzl", "FAMILIES")
 load("//core/quality:root_config.bzl", "BASES_DIR")
+load("//core/quality:tool_defs.bzl", "applies_in_folder")
 load("//core/quality:tools.bzl", "TOOLS")
 
 visibility(["//cc/private", "//cc/private/quality", "//config/...", "//core/quality/...", "//dart/private/quality", "//dotnet/private/quality", "//flatbuffers/private/quality", "//go/private", "//javascript/private/quality"])
@@ -47,6 +49,8 @@ def lists_findings(tool_id):
     return tool_id in _LISTS_FINDINGS
 
 _FORMAT_NEEDS_CONFIG = {tool.id: True for tool in TOOLS if tool.config.format_needs_config}
+
+_FOLDER_FORMATTERS = {tool.id: True for tool in TOOLS if list(tool.adapters) == ["format"] and applies_in_folder(tool.config)}
 
 def format_needs_config(tool_id):
     """Returns whether a tool formats only targets that have a config of it."""
@@ -165,8 +169,8 @@ def policy_config_targets(policy, flags):
     configs.update(policy.configs)
     return configs
 
-def bound_config_targets(rule_attr, policy_configs, what):
-    """Returns tool ID to the config Target a rule uses: its aspect_hints first, then the policy."""
+def bound_config_targets(rule_attr, policy_configs, what, folder_configs = FAMILIES != ""):
+    """Returns tool ID to the config Target a rule uses: its aspect_hints first, then the policy. With folder_configs, which @dx_workspace binds only for the languages in DX_FAMILIES, a hint cannot bind a config of a tool that only formats and reads configs in folders."""
     hinted = {}
     for hint_target in getattr(rule_attr, "aspect_hints", []):
         if DxNativeConfigInfo not in hint_target:
@@ -175,5 +179,8 @@ def bound_config_targets(rule_attr, policy_configs, what):
         if tool_id in hinted:
             fail("native_config (" + what + "): duplicate aspect_hints " +
                  "for tool '" + tool_id + "'")
+        if folder_configs and tool_id in _FOLDER_FORMATTERS:
+            fail("native_config (" + what + "): aspect_hints cannot bind a config of the formatter '" + tool_id + "'. " +
+                 "Remove " + str(hint_target.label) + " from aspect_hints, and put its file, under the name the tool looks for, in the folder of the sources or tag the target no-format")
         hinted[tool_id] = hint_target
     return policy_configs | hinted

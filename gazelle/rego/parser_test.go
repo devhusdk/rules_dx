@@ -52,6 +52,7 @@ import data.after.raw
 func TestParseRules(t *testing.T) {
 	const allow = "allow if {\n\tinput.ok\n}\n"
 	tests, others, both := ruleKinds{tests: true}, ruleKinds{others: true}, ruleKinds{tests: true, others: true}
+	v0, v0Tests := ruleKinds{others: true, v0: true}, ruleKinds{tests: true, v0: true}
 	for _, tc := range []struct {
 		name, src string
 		want      ruleKinds
@@ -76,6 +77,18 @@ func TestParseRules(t *testing.T) {
 		{"brace in a string", "allow if {\n\tx := \"}\"\n\ttest_ok\n}\n", others},
 		{"comment", "# test_ok if true\n" + allow, others},
 		{"raw string", "allow := `\ntest_ok if true\n`\n", others},
+		{"v0 rule", "allow {\n\tinput.ok\n}\n", v0},
+		{"v0 one line", "allow { input.ok }\n", v0},
+		{"v0 partial set", "violation[{\"msg\": msg}] {\n\tmsg := \"no\"\n}\n", v0},
+		{"v0 function", "double(x) = y {\n\ty := x * 2\n}\n", v0},
+		{"v0 value", "name = input.name {\n\tinput.ok\n}\n", v0},
+		{"v0 test", "test_ok {\n\ttrue\n}\n", v0Tests},
+		{"object value", "limits := {\n\t\"a\": 1,\n}\n", others},
+		{"default object", "default limits = {}\n", others},
+		{"comprehension", "names := {n | n := input.names[_]}\n", others},
+		{"set union", "both := input.a | {1}\n", others},
+		{"contains rule", "deny contains {\"msg\": \"no\"} if input.bad\n", others},
+		{"brace in a call", "n := count({1, 2})\n", others},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, src := range []string{tc.src, strings.ReplaceAll(tc.src, "\n", "\r\n")} {

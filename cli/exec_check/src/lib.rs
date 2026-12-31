@@ -899,6 +899,7 @@ fn execute_test_phase(test: &Invocation, env: Env<'_>, shared: &mut UmbrellaChec
                 stopped: tests.stopped,
             },
         ),
+        None if shared.testless(test) => dx_exec_workflow::report_known_no_tests(test, env),
         None => dx_exec_workflow::execute_workflow_phase(test, env),
     };
     PhaseRun {

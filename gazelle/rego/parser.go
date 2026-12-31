@@ -56,14 +56,37 @@ func ParseImports(content []byte) []string {
 }
 
 type ruleKinds struct {
-	tests, others bool
+	tests, others, v0 bool
+}
+
+func opensBody(code []byte) bool {
+	depth := 0
+	for i, c := range code {
+		switch c {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case '{':
+			if depth > 0 {
+				continue
+			}
+			head := bytes.TrimSpace(code[:i])
+			words := strings.Fields(string(head))
+			return len(words) > 0 && !slices.Contains(words, "if") && words[len(words)-1] != "contains" &&
+				!bytes.ContainsAny(head[len(head)-1:], "=|&+-*/<>,")
+		}
+	}
+	return false
 }
 
 func parseRules(content []byte) ruleKinds {
 	var found ruleKinds
 	depth, continued := 0, false
 	for line := range bytes.Lines(stripOpaque(content)) {
+		code := stringRe.ReplaceAll(line, []byte(`""`))
 		if m := ruleRe.FindSubmatch(line); m != nil && depth == 0 && !continued {
+			found.v0 = found.v0 || opensBody(code)
 			name := dotted(m[2])
 			switch {
 			case slices.Contains([]string{"package", "import", "else"}, name):
@@ -73,7 +96,6 @@ func parseRules(content []byte) ruleKinds {
 				found.others = true
 			}
 		}
-		code := stringRe.ReplaceAll(line, []byte(`""`))
 		for _, c := range code {
 			switch c {
 			case '{', '[', '(':

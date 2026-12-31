@@ -464,7 +464,7 @@ rego_library(
 )
 ```
 
-`rego_test`, `opa fmt` and `opa check` then read the files as v0, and `regal` skips `use-contains`, `use-if` and `use-rego-v1`. `dx generate` keeps the attribute. A v1 target can't depend on a v0 target. A v0 target can depend on a v1 one only if its files have `import rego.v1`. To move to v1 instead, run `opa fmt --write --v0-v1 <dir>` ([upgrade guide](https://www.openpolicyagent.org/docs/v0-upgrade)).
+`rego_test`, `opa fmt` and `opa check` then read the files as v0, and `regal` skips `use-contains`, `use-if` and `use-rego-v1`. `dx generate` adds the attribute where a source has a rule body without `if`, and never removes it. A v1 target can't depend on a v0 target. A v0 target can depend on a v1 one only if its files have `import rego.v1`. To move to v1 instead, run `opa fmt --write --v0-v1 <dir>` ([upgrade guide](https://www.openpolicyagent.org/docs/v0-upgrade)).
 
 ### Dockerfiles
 

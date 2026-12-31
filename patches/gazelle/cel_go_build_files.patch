@@ -1,0 +1,14 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: the checked-in build files of older `github.com/google/cel-go` releases name `@org_golang_google_genproto`, which a module graph that has the split `googleapis/api` and `googleapis/rpc` modules does not have, so write them anew
+--- a/internal/bzlmod/default_gazelle_overrides.bzl
++++ b/internal/bzlmod/default_gazelle_overrides.bzl
+@@ -27,6 +27,9 @@
+     "github.com/bazelbuild/remote-apis-sdks": "on",
+     "github.com/cncf/xds/go": "on",
+     "github.com/envoyproxy/protoc-gen-validate": "on",
++    # The checked in build files of older releases name google.golang.org/genproto, which a module
++    # graph with its split modules does not have.
++    "github.com/google/cel-go": "clean",
+     "github.com/google/safetext": "on",
+     "github.com/grpc-ecosystem/grpc-gateway/v2": "on",
+     "google.golang.org/grpc": "on",

@@ -277,7 +277,7 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 
 Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level code) gets a `csharp_binary` or `fsharp_binary`. The library can't see the main's file, and a `partial` type can't span both. A file with a test attribute gets its own test. dx lists single-file binaries, and tests in the same folder, in `internals_visible_to`; add others yourself.
 
-Tests go in a `tests/` or `test/` folder, or in a `*.Tests` project. `dx generate` fails on a test next to other code and names the `git mv` to run. A `tests/` folder inside a project is still part of that project, so there you move the test to a sibling `*.Tests` project.
+Tests go in a `tests/` or `test/` folder, or in a `*.Tests` or `*.Test` project. `dx generate` fails on a test next to other code and names the `git mv` to run. A `tests/` folder inside a project is still part of that project, so there you move the test to a sibling `*.Tests` project.
 
 A test in another folder sees `internal` types only when you add its target name to the library's `internals_visible_to`.
 

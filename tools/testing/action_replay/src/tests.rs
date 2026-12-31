@@ -1,7 +1,7 @@
 use super::{
     Link, Outputs, Sandboxes, Surroundings, config_stripped, different, flag,
-    is_mapped_at_execution, is_path_mapped, keep_pair, link_input, quoted, replay, run_each,
-    same_output, short_base, staged_outputs, text, with_files_of_trees,
+    is_mapped_at_execution, is_path_mapped, is_written_mapped, keep_pair, link_input, quoted,
+    replay, run_each, same_output, short_base, staged_outputs, text, with_files_of_trees,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::{Value, json};
@@ -288,6 +288,40 @@ fn an_action_is_mapped_late_when_inputs_that_share_a_mapped_path_are_alike() {
             "k8/bin/out"
         ));
     }
+}
+
+#[test]
+fn an_output_that_names_cfg_shows_a_command_mapped_only_as_it_ran() {
+    let scratch = dx_test_scratch::tempdir("replay-written-mapped");
+    for (name, content) in [
+        ("forward", "a bazel-out/cfg/bin/x"),
+        ("backward", "a bazel-out\\cfg\\bin\\x"),
+        ("tree/file", "a bazel-out/cfg/bin/x"),
+        ("unmapped", "a bazel-out/k8/bin/x"),
+    ] {
+        dx_testing::write(&scratch.path().join("bazel-out/k8/bin").join(name), content);
+    }
+    let is_mapped = |maps_paths: bool, arg: &str, output: &str| {
+        let action = json!({
+            "outputs": [[format!("bazel-out/k8/bin/{output}"), false]],
+            "maps_paths": maps_paths,
+        });
+        is_written_mapped(&action, &[arg.to_owned()], |path| {
+            Ok(scratch.path().join(path))
+        })
+        .unwrap()
+    };
+    let unmapped_arg = "bazel-out/k8/bin/out";
+    for name in ["forward", "backward", "tree"] {
+        assert!(is_mapped(true, unmapped_arg, name), "{name}");
+    }
+    assert!(!is_mapped(true, unmapped_arg, "unmapped"));
+    assert!(!is_mapped(false, unmapped_arg, "forward"));
+    assert!(!is_mapped(
+        true,
+        "-fdebug-prefix-map=a=bazel-out/cfg/",
+        "forward"
+    ));
 }
 
 #[test]

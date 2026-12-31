@@ -217,6 +217,32 @@ fn is_mapped_at_execution(
     Ok(shares_a_path)
 }
 
+// Why: Bazel maps the paths of a worker action when it runs it, though the arguments known during analysis name the configuration, so only its outputs show it.
+fn is_written_mapped(
+    action: &Value,
+    argv: &[String],
+    staged: impl Fn(&str) -> Result<PathBuf, String>,
+) -> Result<bool, String> {
+    if !flag(&action["maps_paths"]) || argv.iter().any(|arg| arg.contains("bazel-out/cfg/")) {
+        return Ok(false);
+    }
+    for out in list(&action["outputs"]) {
+        let path = text(&out[0]);
+        let mut files = Outputs::new();
+        read_output(&staged(&path)?, String::new(), &mut files)
+            .map_err(|err| format!("{path}: {err}"))?;
+        let names_cfg = |bytes: &Vec<u8>| {
+            [&b"bazel-out/cfg/"[..], &b"bazel-out\\cfg\\"[..]]
+                .iter()
+                .any(|root| bytes.windows(root.len()).any(|part| part == *root))
+        };
+        if files.values().any(names_cfg) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 // Why: Bazel lists the files of a directory in these commands only when it runs them, so the arguments known during analysis name the directory.
 fn with_files_of_trees(root: &Path, mnemonic: &str, argv: Vec<String>) -> io::Result<Vec<String>> {
     let zips = Path::new(argv.first().map_or("", String::as_str))
@@ -689,9 +715,11 @@ pub fn replay(
 ) -> Result<Outputs, String> {
     let staged = text(&manifest["staged"]);
     let analyzed = argv_of(action);
-    let is_mapped_late = is_mapped_at_execution(action, |path| {
+    let staged_path = |path: &str| {
         dx_testing_base::rlocation(&format!("{staged}/{path}")).map_err(|err| err.to_string())
-    })?;
+    };
+    let is_mapped_late = is_mapped_at_execution(action, staged_path)?
+        || is_written_mapped(action, &analyzed, staged_path)?;
     let strip = is_mapped_late || is_path_mapped(&analyzed, &action["outputs"]);
     let argv = if is_mapped_late {
         analyzed

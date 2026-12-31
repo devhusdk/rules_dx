@@ -1,0 +1,93 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: On Windows a gem compiled in its directory of the output tree. The sources of a library inside the gem could pass 260 characters there, and programs such as the `configure` bootstrap of SQLite then stop with "No such file or directory". Each gem now compiles through a short directory junction in the execroot.
+
+diff -ruN a/ruby/private/bundle_install/BUILD b/ruby/private/bundle_install/BUILD
+--- a/ruby/private/bundle_install/BUILD
++++ b/ruby/private/bundle_install/BUILD
+@@ -6,6 +6,7 @@
+     "bundle_install.sh.tpl",
+     "check_architecture.rb",
+     "check_platform.rb",
++    "short_gem_directory.rb",
+     "target_rbconfig.rb",
+ ])
+ 
+diff -ruN a/ruby/private/bundle_install/short_gem_directory.rb b/ruby/private/bundle_install/short_gem_directory.rb
+--- /dev/null
++++ b/ruby/private/bundle_install/short_gem_directory.rb
+@@ -0,0 +1,32 @@
++# Compiles each gem through a short directory junction. An output directory can be so long that the
++# source files of a library inside a gem pass 260 characters, where most Windows programs fail.
++# A junction needs no privilege. It stands for the whole gem, so `..` still works inside the gem.
++require "rubygems/ext"
++require "zlib"
++
++module RulesRubyShortGemDirectory
++  ROOT = Dir.pwd
++
++  def build_extension(extension, dest_path)
++    gem_dir = @gem_dir
++    junction = File.join(ROOT, Zlib.crc32(gem_dir).to_s(16))
++    remove_junction(junction)
++    created = [junction, gem_dir].map { |path| path.tr("/", "\\") }
++    system(ENV.fetch("COMSPEC", "cmd.exe"), "/c", "mklink", "/J", *created, out: File::NULL, exception: true)
++    @gem_dir = junction
++    super
++  ensure
++    @gem_dir = gem_dir
++    remove_junction(junction) if junction
++  end
++
++  private
++
++  def remove_junction(junction)
++    Dir.rmdir(junction)
++  rescue Errno::ENOENT
++    nil
++  end
++end
++
++Gem::Ext::Builder.prepend(RulesRubyShortGemDirectory)
+diff -ruN a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -263,6 +263,10 @@
+             binstubs_cmd,
+         )
+ 
++    preload = list(ctx.files.preload)
++    if _is_windows(ctx):
++        preload.append(ctx.file._short_gem_directory)
++
+     reproducible_paths = ctx.actions.declare_file("bundle_install_{}_reproducible_paths.rb".format(ctx.label.name))
+     cc = (ctx.attr._target_cc_install if cross else ctx.attr._cc_install)[CcInstallInfo]
+     uses_cc = cc.linux and not toolchain.version.startswith("jruby")
+@@ -273,7 +277,7 @@
+         "{binstubs_cmd}": binstubs_cmd,
+         "{env}": _convert_env_to_script(ctx, env),
+         "{extra_args}": " ".join(extra_args),
+-        "{preload}": " ".join(["-r{}/{}".format("%CD:\\=/%" if _is_windows(ctx) else "$PWD", file.path) for file in ctx.files.preload]),
++        "{preload}": " ".join(["-r{}/{}".format("%CD:\\=/%" if _is_windows(ctx) else "$PWD", file.path) for file in preload]),
+         "{relative_dir}": relative_dir,
+         "{ruby_path}": _normalize_path(ctx, toolchain.ruby.path),
+     }
+@@ -304,7 +308,7 @@
+         exec_group = "ruby",
+         executable = script,
+         arguments = [args],
+-        inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock, reproducible_paths] + ctx.files.srcs + ctx.files.data + ctx.files.gems + ctx.files.preload + jar_files, transitive = [cc_inputs] + [target[DefaultInfo].default_runfiles.files for target in ctx.attr.preload]),
++        inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock, reproducible_paths] + ctx.files.srcs + ctx.files.data + ctx.files.gems + preload + jar_files, transitive = [cc_inputs] + [target[DefaultInfo].default_runfiles.files for target in ctx.attr.preload]),
+         outputs = [binstubs, bundle_path],
+         mnemonic = "BundleInstall",
+         progress_message = "Running bundle install (%{label})",
+@@ -458,6 +462,10 @@
+             allow_single_file = True,
+             default = "@rules_ruby//ruby/private/bundle_install:check_platform.rb",
+         ),
++        "_short_gem_directory": attr.label(
++            allow_single_file = True,
++            default = "@rules_ruby//ruby/private/bundle_install:short_gem_directory.rb",
++        ),
+         "_exec_platform": attr.label(
+             cfg = config.exec(exec_group = "ruby"),
+             default = "@rules_ruby//ruby/private/bundle_install:gem_platform",

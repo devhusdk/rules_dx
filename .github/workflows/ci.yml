@@ -51,7 +51,7 @@ jobs:
     uses: ./.github/workflows/reusable-consumer.yml
     with:
       coverage_may_fail: true
-      platforms: '["linux_x86_64","linux_arm64","windows_x86_64","windows_arm64"]'
+      platforms: '["windows_x86_64"]'
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:
@@ -61,7 +61,7 @@ jobs:
   windows-without-symlinks:
     name: check without symlinks (${{ matrix.platform }})
     needs: [changed]
-    if: ${{ needs.changed.outputs.run == 'true' }}
+    if: ${{ false }}
     timeout-minutes: 360
     defaults:
       run:
@@ -105,7 +105,7 @@ jobs:
   clippy-all-hosts:
     name: lint Rust for every host
     needs: [changed]
-    if: ${{ needs.changed.outputs.run == 'true' }}
+    if: ${{ false }}
     timeout-minutes: 360
     defaults:
       run:

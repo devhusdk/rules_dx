@@ -438,6 +438,19 @@ cc_library(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
+[
+    cc_library(
+        name = name,
+        srcs = [name + ".c"],
+        tags = ["manual"],
+        visibility = ["//core/quality/testdata:__pkg__"],
+    )
+    for name in [
+        "tidy_size_clean",
+        "tidy_size_dirty",
+    ]
+]
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

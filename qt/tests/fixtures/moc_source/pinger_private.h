@@ -1,3 +1,6 @@
-#pragma once
+#ifndef DX_QT_MOC_SOURCE_PINGER_PRIVATE_H
+#define DX_QT_MOC_SOURCE_PINGER_PRIVATE_H
 
 #define DX_PINGER_PRIVATE_SIGNAL
+
+#endif

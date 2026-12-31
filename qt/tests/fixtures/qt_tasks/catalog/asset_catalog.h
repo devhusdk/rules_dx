@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_QT_QT_TASKS_CATALOG_ASSET_CATALOG_H
+#define DX_QT_QT_TASKS_CATALOG_ASSET_CATALOG_H
 
 #include <QHash>
 #include <QObject>
@@ -15,12 +16,12 @@ class AssetCatalog : public QObject {
 public:
   explicit AssetCatalog(QObject *parent = nullptr);
 
-  QStringList ids() const;
-  bool loaded() const;
+  [[nodiscard]] QStringList ids() const;
+  [[nodiscard]] bool loaded() const;
 
-  Q_INVOKABLE bool contains(const QString &id) const;
-  Q_INVOKABLE QString kind(const QString &id) const;
-  Q_INVOKABLE QString name(const QString &id) const;
+  [[nodiscard]] Q_INVOKABLE bool contains(const QString &id) const;
+  [[nodiscard]] Q_INVOKABLE QString kind(const QString &id) const;
+  [[nodiscard]] Q_INVOKABLE QString name(const QString &id) const;
 
 private:
   struct Asset {
@@ -31,3 +32,5 @@ private:
   QHash<QString, Asset> assets_;
   bool loaded_ = false;
 };
+
+#endif

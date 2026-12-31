@@ -3,14 +3,20 @@
 This page helps you turn off a compiler warning, a lint check or formatting for
 one target, a folder or the whole repo. Everything is strict until you do.
 
-|                   | One target                                                                                                                                                 | A folder and below, or the whole repo                                  |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Compiler warnings | [an option of the rule](#compiler-warnings-on-one-target), such as `cxxopts`                                                                               | [your own macro](#compiler-warnings-in-a-folder)                       |
-| Lint              | [`dx_tool_config`](cli/commands/quality-tools.md#change-a-rule), or the tag `no-lint` or [`no-lint-<tool>`](cli/commands/quality-tools.md#skip-one-linter) | [the tool's config file](cli/commands/config.md#config-in-a-subfolder) |
-| Format            | the tag `no-format`                                                                                                                                        | [the tool's config file](cli/commands/config.md#config-in-a-subfolder) |
+|                   | One target                                                                                                                                                 | A folder and below, or the whole repo                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Compiler warnings | [an option of the rule](#compiler-warnings-on-one-target), such as `cxxopts`                                                                               | [your own macro](#compiler-warnings-in-a-folder)                                                                                          |
+| Lint              | [`dx_tool_config`](cli/commands/quality-tools.md#change-a-rule), or the tag `no-lint` or [`no-lint-<tool>`](cli/commands/quality-tools.md#skip-one-linter) | the tool's config file, [in the folder](cli/commands/config.md#config-in-a-subfolder) or [at the root](cli/commands/config.md#root-files) |
+| Format            | the tag `no-format`                                                                                                                                        | the tool's config file, [in the folder](cli/commands/config.md#config-in-a-subfolder) or [at the root](cli/commands/config.md#root-files) |
 
-The setting closest to the code wins. Some tools read a config only at the root
-of the repo.
+The setting closest to the code wins, unless your `.bazelrc` sets a config for
+the tool.
+
+Some tools read a config only at the root, or have none. To skip one in a folder,
+put its tag in [your own macro](#skip-lint-or-format-in-a-folder). To skip it in the whole repo,
+[leave the tool out](cli/commands/quality.md#choose-tools). To silence one place
+in the code, such as a Clippy lint, use
+[a comment](cli/commands/quality.md#silence-one-finding).
 
 A linter can report the same code as the compiler. Turning off
 `-Wold-style-cast` does not turn off the cast check of `clang_tidy`; change that
@@ -30,6 +36,8 @@ cc_library(
 ```
 
 Other warnings still fail the build. The guide of each language names its option.
+Some languages can't turn off one warning. There, `warnings_as_errors = False`
+lets the target build with its warnings.
 
 ## Compiler warnings in a folder
 
@@ -51,7 +59,8 @@ tell `dx generate` to use it instead of `cc_library`.
        )
    ```
 
-2. Add this line at the top of `legacy/BUILD.bazel`:
+2. Add this line at the top of `legacy/BUILD.bazel`. Create the file if it is
+   missing.
 
    ```starlark
    # gazelle:map_kind cc_library legacy_cc_library //legacy:defs.bzl
@@ -61,8 +70,9 @@ tell `dx generate` to use it instead of `cc_library`.
    below, and uses the macro for new ones.
 
 Each rule needs its own macro and line, so add one for `cc_test` and `cc_binary`
-if you have them. Other languages work the same way. For Rust, wrap
-`rust_library` and add `rustc_flags = ["-Aunused_variables"] + rustc_flags`.
+if you have them. Other languages whose option is a list of flags work the same
+way. For Rust, wrap `rust_library` and add
+`rustc_flags = ["-Aunused_variables"] + rustc_flags`.
 
 ### The whole repo
 
@@ -105,9 +115,22 @@ Point the line of the strict folder at the rule itself, and run
 To keep a single target strict, see
 [macros in place of rules](cli/commands/generate.md#macros-in-place-of-rules).
 
+### Skip lint or format in a folder
+
+The macro can add tags too:
+
+```starlark
+def legacy_cc_library(name, tags = [], **kwargs):
+    cc_library(
+        name = name,
+        tags = ["no-lint-clang_tidy", "no-format"] + tags,
+        **kwargs,
+    )
+```
+
 ### Back to strict
 
-Remove the flag from the macro. All its targets are strict again.
+Remove the flag or tag from the macro. All its targets are strict again.
 
 To remove the macro too, delete the `map_kind` line and change the targets back
 to `cc_library` yourself.

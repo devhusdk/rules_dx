@@ -287,41 +287,56 @@ for (const { name, files, compilerOptions, base, codes } of [
 	}
 }
 
-test("a config that is extended through a linked package reads the sources next to its links", async () => {
-	const temp = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "linked-"));
-	const [linked, real] = ["linked", "real"].map((root) =>
-		path.join(temp, root, "bazel-out", "cfg", "bin"),
-	);
-	const files = {
-		"node_modules/base/tsconfig.json": JSON.stringify({
-			compilerOptions: {
-				lib: ["ES2022"],
-				module: "ESNext",
-				moduleResolution: "Bundler",
-				noEmit: true,
-				rootDirs: ["../..", "../../types"],
-				strict: true,
-				types: [],
-			},
-		}),
-		"tsconfig.json": JSON.stringify({
-			extends: "base/tsconfig.json",
-			files: ["src/user.ts"],
-		}),
-		"types/src/$types.d.ts": "export type Title = string;\n",
-		"src/user.ts":
-			'import type { Title } from "./$types";\nexport const title: Title = "x";\n',
-	};
-	for (const [name, text] of Object.entries(files)) {
-		for (const root of [linked, real]) {
-			fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+for (const [name, store] of [
+	["a directory", "node_modules/base"],
+	["a link into a store", "node_modules/.store/base@1/node_modules/base"],
+]) {
+	test(`a config that is extended through a package that is ${name} reads the sources next to its links`, async () => {
+		const temp = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "linked-"));
+		const [linked, real] = ["linked", "real"].map((root) =>
+			path.join(temp, root, "bazel-out", "cfg", "bin"),
+		);
+		const up = path.posix.relative(store, ".");
+		const files = {
+			[`${store}/tsconfig.json`]: JSON.stringify({
+				compilerOptions: {
+					lib: ["ES2022"],
+					module: "ESNext",
+					moduleResolution: "Bundler",
+					noEmit: true,
+					rootDirs: [up, `${up}/types`],
+					strict: true,
+					types: [],
+				},
+			}),
+			"tsconfig.json": JSON.stringify({
+				extends: "base/tsconfig.json",
+				files: ["src/user.ts"],
+			}),
+			"types/src/$types.d.ts": "export type Title = string;\n",
+			"src/user.ts":
+				'import type { Title } from "./$types";\nexport const title: Title = "x";\n',
+		};
+		for (const [file, text] of Object.entries(files)) {
+			for (const root of [linked, real]) {
+				fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+			}
+			fs.writeFileSync(path.join(real, file), text);
+			fs.symlinkSync(path.join(real, file), path.join(linked, file));
 		}
-		fs.writeFileSync(path.join(real, name), text);
-		fs.symlinkSync(path.join(real, name), path.join(linked, name));
-	}
-	const { codes, stdout } = await compile(linked);
-	assert.deepEqual(codes, [], stdout);
-});
+		if (store !== "node_modules/base") {
+			for (const root of [linked, real]) {
+				fs.symlinkSync(
+					path.join(real, store),
+					path.join(root, "node_modules/base"),
+					"junction",
+				);
+			}
+		}
+		const { codes, stdout } = await compile(linked);
+		assert.deepEqual(codes, [], stdout);
+	});
+}
 
 test("declaration files are checked only when the project asks for it", async () => {
 	const files = {

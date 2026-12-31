@@ -1,4 +1,5 @@
 #include <cctype>
+#include <cstddef>
 #include <cstdlib>
 #include <exception>
 #include <fstream>
@@ -8,6 +9,8 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 extern "C" {
 #include "lauxlib.h"
@@ -23,6 +26,7 @@ namespace {
 using rules_cc::cc::runfiles::Runfiles;
 
 constexpr std::string_view kEntrySuffix = ".luaentry";
+constexpr std::string_view kInterpreterSuffix = ".lua-interpreter";
 constexpr const char *kModulesKey = "dx.lua.modules";
 constexpr const char *kContextKey = "dx.lua.context";
 constexpr const char *kCoverageModule = "dx_coverage";
@@ -58,12 +62,28 @@ bool EndsWithExe(const std::string &path) {
   return tail == ".exe";
 }
 
-std::string EntryPath(const std::string &argv0) {
-  std::string base = argv0;
-  if (EndsWithExe(base)) {
-    base.resize(base.size() - kExeSuffixLength);
+std::string ExeSuffix(const std::string &path) {
+  return EndsWithExe(path) ? path.substr(path.size() - kExeSuffixLength)
+                           : std::string();
+}
+
+std::string Stem(const std::string &path) {
+  return path.substr(0, path.size() - ExeSuffix(path).size());
+}
+
+std::string EntryPath(const std::string &program) {
+  return Stem(program) + std::string(kEntrySuffix);
+}
+
+std::string InterpretedProgram(const std::string &argv0) {
+  const std::string stem = Stem(argv0);
+  if (stem.size() <= kInterpreterSuffix.size() ||
+      stem.compare(stem.size() - kInterpreterSuffix.size(), std::string::npos,
+                   kInterpreterSuffix) != 0) {
+    return std::string();
   }
-  return base + std::string(kEntrySuffix);
+  return stem.substr(0, stem.size() - kInterpreterSuffix.size()) +
+         ExeSuffix(argv0);
 }
 
 bool ParseEntry(const std::string &text, Entry *entry, std::string *error) {
@@ -245,16 +265,13 @@ int MessageHandler(lua_State *state) {
   return 1;
 }
 
-void SetArgs(lua_State *state, const std::string &script,
-             const char *const *argv, int argc) {
-  lua_createtable(state, argc, 2);
-  lua_pushstring(state, argv[0]);
-  lua_rawseti(state, -2, -1);
-  lua_pushstring(state, script.c_str());
-  lua_rawseti(state, -2, 0);
-  for (int index = 1; index < argc; ++index) {
-    lua_pushstring(state, argv[index]);
-    lua_rawseti(state, -2, index);
+void SetArgs(lua_State *state, const std::vector<std::string> &args,
+             size_t script) {
+  lua_createtable(state, static_cast<int>(args.size()), 2);
+  auto position = -static_cast<lua_Integer>(script);
+  for (const std::string &arg : args) {
+    lua_pushstring(state, arg.c_str());
+    lua_rawseti(state, -2, position++);
   }
   lua_setglobal(state, "arg");
 }
@@ -270,26 +287,18 @@ void ReportError(lua_State *state) {
   lua_close(state);
 }
 
-int Run(int argc, const char *const *argv) {
-  if (argc < 1 || argv[0] == nullptr || argv[0][0] == '\0') {
-    Die("argv[0] is empty");
-  }
-  const Entry entry = LoadEntry(argv[0]);
-  Context context;
-  context.source_repo = entry.source_repo;
-  context.main = entry.main;
-
+void OpenContext(const std::string &program, const Entry &entry,
+                 Context *context) {
+  context->source_repo = entry.source_repo;
+  context->main = entry.main;
   std::string error;
-  context.runfiles.reset(Runfiles::Create(argv[0], entry.source_repo, &error));
-  if (context.runfiles == nullptr) {
+  context->runfiles.reset(Runfiles::Create(program, entry.source_repo, &error));
+  if (context->runfiles == nullptr) {
     Die("cannot open runfiles: " + error);
   }
+}
 
-  const std::string script = Resolve(context, entry.main);
-  if (script.empty() || !Readable(script)) {
-    Die("main chunk " + entry.main + " is not in the runfiles");
-  }
-
+lua_State *NewState(const Entry &entry, Context *context) {
   lua_State *state = luaL_newstate();
   // LCOV_EXCL_START - reason: allocation failure only, issue: 1375
   if (state == nullptr) {
@@ -299,25 +308,163 @@ int Run(int argc, const char *const *argv) {
   lua_pushboolean(state, 1);
   lua_setfield(state, LUA_REGISTRYINDEX, "LUA_NOENV");
   luaL_openselectedlibs(state, kAllLibs, 0);
-  ConfigurePackage(state, entry, &context);
-  SetArgs(state, script, argv, argc);
+  ConfigurePackage(state, entry, context);
+  lua_pushcfunction(state, MessageHandler);
+  return state;
+}
+
+bool Call(lua_State *state, int status, const std::vector<std::string> &args) {
+  if (status != LUA_OK) {
+    return false;
+  }
+  for (const std::string &arg : args) {
+    lua_pushstring(state, arg.c_str());
+  }
+  return lua_pcall(state, static_cast<int>(args.size()), 0, 1) == LUA_OK;
+}
+
+bool RunString(lua_State *state, const std::string &chunk) {
+  return Call(state,
+              luaL_loadbufferx(state, chunk.data(), chunk.size(),
+                               "=(command line)", "t"),
+              {});
+}
+
+bool RequireModule(lua_State *state, const std::string &spec) {
+  const size_t equals = spec.find('=');
+  const std::string global = spec.substr(0, equals);
+  const std::string module =
+      equals == std::string::npos ? spec : spec.substr(equals + 1);
+  lua_getglobal(state, "require");
+  lua_pushstring(state, module.c_str());
+  if (lua_pcall(state, 1, 1, 1) != LUA_OK) {
+    return false;
+  }
+  lua_setglobal(state, global.c_str());
+  return true;
+}
+
+struct Command {
+  std::vector<std::pair<char, std::string>> actions;
+  size_t script = 0;
+};
+
+Command ParseCommand(const std::vector<std::string> &args) {
+  Command command;
+  const size_t count = args.size();
+  size_t index = 1;
+  for (; index < count; ++index) {
+    const std::string &arg = args.at(index);
+    if (arg == "--") {
+      ++index;
+      break;
+    }
+    if (arg.size() < 2 || arg.at(0) != '-') {
+      break;
+    }
+    const char option = arg.at(1);
+    if (option == 'e' || option == 'l') {
+      std::string value = arg.substr(2);
+      if (value.empty()) {
+        if (++index == count) {
+          Die(arg + " needs an argument");
+        }
+        value = args.at(index);
+      }
+      command.actions.emplace_back(option, value);
+    } else if (arg == "-W" || arg == "-v") {
+      command.actions.emplace_back(option, std::string());
+    } else if (arg != "-E") {
+      Die("unrecognized option " + arg);
+    }
+  }
+  command.script = index < count ? index : 0;
+  return command;
+}
+
+bool RunAction(lua_State *state, char option, const std::string &value) {
+  if (option == 'e') {
+    return RunString(state, value);
+  }
+  if (option == 'l') {
+    return RequireModule(state, value);
+  }
+  if (option == 'W') {
+    lua_warning(state, "@on", 0);
+  } else {
+    std::cout << LUA_COPYRIGHT << '\n' << std::flush;
+  }
+  return true;
+}
+
+int Interpret(const std::string &program,
+              const std::vector<std::string> &args) {
+  const Entry entry = LoadEntry(program);
+  Context context;
+  OpenContext(program, entry, &context);
+  const Command command = ParseCommand(args);
+  lua_State *state = NewState(entry, &context);
+  SetArgs(state, args, command.script);
+  for (const auto &[option, value] : command.actions) {
+    if (!RunAction(state, option, value)) {
+      ReportError(state);
+      return 1;
+    }
+  }
+  if (command.script != 0 || command.actions.empty()) {
+    const bool stdin_script =
+        command.script == 0 || args.at(command.script) == "-";
+    const int status = luaL_loadfilex(
+        state, stdin_script ? nullptr : args.at(command.script).c_str(),
+        nullptr);
+    const std::vector<std::string> rest(
+        command.script == 0
+            ? args.end()
+            : args.begin() + static_cast<std::ptrdiff_t>(command.script) + 1,
+        args.end());
+    if (!Call(state, status, rest)) {
+      ReportError(state);
+      return 1;
+    }
+  }
+  lua_close(state);
+  return 0;
+}
+
+int Run(const std::vector<std::string> &args) {
+  if (args.empty() || args.at(0).empty()) {
+    Die("argv[0] is empty");
+  }
+  const std::string interpreted = InterpretedProgram(args.at(0));
+  if (!interpreted.empty()) {
+    return Interpret(interpreted, args);
+  }
+  const Entry entry = LoadEntry(args.at(0));
+  Context context;
+  OpenContext(args.at(0), entry, &context);
+
+  const std::string script = Resolve(context, entry.main);
+  if (script.empty() || !Readable(script)) {
+    Die("main chunk " + entry.main + " is not in the runfiles");
+  }
+
+  std::string interpreter = Stem(args.at(0)) + std::string(kInterpreterSuffix) +
+                            ExeSuffix(args.at(0));
+  if (!Readable(interpreter)) {
+    interpreter = args.at(0);
+  }
+  std::vector<std::string> table = {interpreter, script};
+  table.insert(table.end(), args.begin() + 1, args.end());
+
+  lua_State *state = NewState(entry, &context);
+  SetArgs(state, table, 1);
   if (entry.modules.count(std::string(kCoverageModule)) != 0 &&
       !StartCoverage(state)) {
     ReportError(state);
     return 1;
   }
-
-  lua_pushcfunction(state, MessageHandler);
-  const int handler = lua_gettop(state);
-  if (luaL_loadfilex(state, script.c_str(), "t") != LUA_OK) {
-    ReportError(state);
-    return 1;
-  }
-  for (int index = 1; index < argc; ++index) {
-    lua_pushstring(state, argv[index]);
-  }
-  const int status = lua_pcall(state, argc - 1, 0, handler);
-  if (status != LUA_OK) {
+  if (!Call(state, luaL_loadfilex(state, script.c_str(), "t"),
+            {args.begin() + 1, args.end()})) {
     ReportError(state);
     return 1;
   }
@@ -329,7 +476,7 @@ int Run(int argc, const char *const *argv) {
 
 int main(int argc, char *const *argv) {
   try {
-    return Run(argc, argv);
+    return Run({argv, argv + argc});
   } catch (const std::exception &failure) {
     std::cerr << "lua: " << failure.what() << '\n';
   } catch (...) {

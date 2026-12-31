@@ -5,7 +5,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:platform_key.bzl", "exe_name")
 load("//core:rlocation.bzl", "repo_relative_path", "runfiles_path")
-load(":providers.bzl", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
+load(":providers.bzl", "LUA_ENTRY_SUFFIX", "LUA_INTERPRETER_SUFFIX", "LuaEntryInfo", "LuaInfo")
 
 visibility(["//lua", "//lua/private/quality", "//lua/tests"])
 
@@ -243,6 +243,8 @@ def _lua_executable_impl(ctx):
         launcher = toolchain.launcher
         executable = ctx.actions.declare_file(lua_executable_name(ctx.label.name, launcher.basename))
         ctx.actions.symlink(output = executable, target_file = launcher, is_executable = True)
+    interpreter = ctx.actions.declare_file(lua_executable_name(ctx.label.name + LUA_INTERPRETER_SUFFIX, executable.basename))
+    ctx.actions.symlink(output = interpreter, target_file = executable, is_executable = True)
     entry = ctx.actions.declare_file(ctx.label.name + LUA_ENTRY_SUFFIX)
     entry_info = LuaEntryInfo(
         main = runfiles_path(ctx.workspace_name, main.short_path),
@@ -251,7 +253,7 @@ def _lua_executable_impl(ctx):
     )
     write_entry(ctx, entry, entry_info.main, entry_info.source_repo, entry_info.modules)
 
-    runfiles = ctx.runfiles(files = [executable, entry, main] + dlls).merge_all([
+    runfiles = ctx.runfiles(files = [executable, interpreter, entry, main] + dlls).merge_all([
         runfiles,
         toolchain.launcher_runfiles,
     ])
@@ -260,7 +262,7 @@ def _lua_executable_impl(ctx):
         for key, value in ctx.attr.env.items()
     }
     return [
-        DefaultInfo(executable = executable, files = depset([executable, entry] + dlls), runfiles = runfiles),
+        DefaultInfo(executable = executable, files = depset([executable, interpreter, entry] + dlls), runfiles = runfiles),
         RunEnvironmentInfo(environment = env),
         entry_info,
         OutputGroupInfo(_validation = depset(_validation(ctx, own_srcs))),

@@ -3,11 +3,11 @@
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
-load("//core:platform_key.bzl", "except_on")
+load("//core:platform_key.bzl", "except_on", "strip_exe")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//lua/private:lua.bzl", "write_entry", _core_lua_binary = "lua_binary", _core_lua_library = "lua_library", _core_lua_test = "lua_test")
-load("//lua/private:providers.bzl", "LUA_COVERAGE_MODULE", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
+load("//lua/private:lua.bzl", "lua_executable_name", "write_entry", _core_lua_binary = "lua_binary", _core_lua_library = "lua_library", _core_lua_test = "lua_test")
+load("//lua/private:providers.bzl", "LUA_COVERAGE_MODULE", "LUA_ENTRY_SUFFIX", "LUA_INTERPRETER_SUFFIX", "LuaEntryInfo", "LuaInfo")
 load("//lua/private:source_specs.bzl", "LUA_SOURCE_SPECS")
 load("//lua/private/quality:checks.bzl", "LUA_CHECKS")
 load("//tools/docs/lua:aspect.bzl", "LUA_DOCS_ATTRS", "lua_library_docs")
@@ -16,12 +16,21 @@ visibility(["//lua", "//lua/tests"])
 
 _BUSTED_RUNNER = Label("//lua/private/busted:dx_busted.lua")
 
+def _upstream_file(ctx, suffix):
+    files = dx_upstream(ctx)[DefaultInfo].files.to_list()
+    return [f for f in files if strip_exe(f.basename).endswith(suffix)][0]
+
+def _interpreter_link(ctx):
+    upstream = _upstream_file(ctx, LUA_INTERPRETER_SUFFIX)
+    name = lua_executable_name(ctx.label.name + LUA_INTERPRETER_SUFFIX, upstream.basename)
+    link = ctx.actions.declare_file(name)
+    ctx.actions.symlink(output = link, target_file = upstream, is_executable = True)
+    return link
+
 def _entry_runfiles(ctx):
-    upstream = dx_upstream(ctx)
-    entries = [f for f in upstream[DefaultInfo].files.to_list() if f.basename.endswith(LUA_ENTRY_SUFFIX)]
     link = ctx.actions.declare_file(ctx.label.name + LUA_ENTRY_SUFFIX)
-    ctx.actions.symlink(output = link, target_file = entries[0])
-    return ctx.runfiles(files = [link])
+    ctx.actions.symlink(output = link, target_file = _upstream_file(ctx, LUA_ENTRY_SUFFIX))
+    return ctx.runfiles(files = [link, _interpreter_link(ctx)])
 
 def _test_entry_runfiles(ctx):
     if not ctx.configuration.coverage_enabled:
@@ -33,7 +42,7 @@ def _test_entry_runfiles(ctx):
         fail("%s: %s provides no %s module" % (ctx.label, ctx.attr._lua_coverage.label, LUA_COVERAGE_MODULE))
     entry = ctx.actions.declare_file(ctx.label.name + LUA_ENTRY_SUFFIX)
     write_entry(ctx, entry, upstream.main, upstream.source_repo, modules)
-    return ctx.runfiles(files = [entry]).merge(coverage.runfiles)
+    return ctx.runfiles(files = [entry, _interpreter_link(ctx)]).merge(coverage.runfiles)
 
 _LUA = dx_language_spec(what = "lua_*", quality_specs = LUA_SOURCE_SPECS, allow_files = [".lua"])
 

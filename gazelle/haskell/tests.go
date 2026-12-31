@@ -138,12 +138,15 @@ func testSpec(args language.GenerateArgs, shared map[string]bool, drivers map[st
 				return parsed.Imports
 			}
 			names := []string{discoverModule}
+			own := map[string]bool{}
 			for _, spec := range specs {
 				if content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, spec); ok {
-					names = common.UnionStrings(names, Parse(content).Imports)
+					found := Parse(content)
+					own[common.MustAs[string](found.Facts)] = true
+					names = common.UnionStrings(names, found.Imports)
 				}
 			}
-			return names
+			return slices.DeleteFunc(names, func(name string) bool { return own[name] })
 		},
 		Make: func(name, src string, _ []byte, parsed common.ParsedSource) (*rule.Rule, error) {
 			r := rule.NewRule(TestKind, name)

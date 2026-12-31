@@ -365,6 +365,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::OcamlCcDriver => ocaml_cc_driver::run_tool(&argv0, args.collect()),
         Tool::OcamlDune => ocaml_cc_driver::run_dune(&lossy(args)),
         Tool::GhcMusl => ghc_musl::run_tool(&argv0, args.collect()),
+        Tool::NvccMsvc => nvcc_msvc::run_tool(&argv0, args.collect()),
         Tool::ApplePostAction => apple_post::run_process(&lossy(args)),
     })
 }

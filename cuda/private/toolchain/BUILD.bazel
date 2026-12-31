@@ -7,6 +7,7 @@ load("//core:cells.bzl", "cell_settings", "cells_compatible_with", "tool_cases")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/modules:cuda.bzl", "CUDA_CELLS", "cuda_qualified_cells")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":msvc_launcher.bzl", "msvc_launcher")
 load(":settings.bzl", "PLATFORM_SUPPORT")
 load(":static_runtime.bzl", "cuda_windows_static_runtime")
 load(":toolkit_check.bzl", "NEEDS_TOOLCHAIN_ON_WINDOWS", "cuda_toolchain_flag", "cuda_toolkit_check")
@@ -36,6 +37,8 @@ write_file(
     out = "empty.cu",
     content = [""],
 )
+
+msvc_launcher(name = "msvc_launcher")
 
 cuda_windows_static_runtime(
     name = "runtime_windows_static",
@@ -98,6 +101,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "check.bzl",
+        "msvc_launcher.bzl",
         "settings.bzl",
         "static_runtime.bzl",
         "toolkit_check.bzl",

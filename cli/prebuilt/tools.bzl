@@ -140,6 +140,7 @@ SUBCOMMAND_PACKAGES = sorted({"//{}:__pkg__".format(Label(binary).package): None
 
 DX_ARGV0_TOOLS = {
     "ghc_musl": "@rules_dx//haskell/private/tools/ghc_musl:ghc_musl_tool",
+    "nvcc_msvc": "@rules_dx//cuda/private/tools/nvcc_msvc:nvcc_msvc_tool",
 }
 
 TOOLS = {

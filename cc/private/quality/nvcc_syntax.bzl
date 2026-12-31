@@ -33,14 +33,15 @@ def nvcc_argv(argv):
 
 def nvcc_syntax_argv(argv, src):
     """Rewrites an nvcc compile command line so it stops after the front end (-cuda)."""
-    argv = nvcc_argv(argv)
+    command = list(argv)
+    argv = nvcc_argv(command)
     if len(argv) == 0:
         return struct(argv = [], error = "the compile action has an empty command line")
     program = argv[0].replace("\\", "/").rpartition("/")[2]
     if program not in _NULL_DEVICE:
         return struct(argv = [], error = "only nvcc compile commands are supported (found " + argv[0] + ")")
     null_device = _NULL_DEVICE[program]
-    out = []
+    out = command[:len(command) - len(argv)]
     compiles = 0
     skip = False
     set_output = False

@@ -1,0 +1,50 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_library(
+    name = "nvcc_msvc",
+    srcs = ["src/lib.rs"],
+    visibility = ["//cli/cli:__pkg__"],
+)
+
+rust_binary(
+    name = "nvcc_msvc_tool",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [":nvcc_msvc"],
+)
+
+rust_test(
+    name = "nvcc_msvc_test",
+    srcs = [
+        "src/lib.rs",
+        "src/lib_tests.rs",
+    ],
+    coverage_lib = ":nvcc_msvc",
+    crate_name = "nvcc_msvc",
+)
+
+rust_test(
+    name = "binary_test",
+    srcs = ["tests/binary_test.rs"],
+    data = [
+        ":nvcc_msvc_tool",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_NVCC_MSVC": "$(rlocationpath :nvcc_msvc_tool)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

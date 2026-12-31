@@ -1032,7 +1032,7 @@ mod tests {
         let fail = "ERROR: /w/a/BUILD:7:1: in r rule //a:bad: \nTraceback (most recent call last):\n\tFile \"/w/r.bzl\", line 2, column 9, in _r\n\t\tfail(\"no\")\nError: no\n";
         let broken = "ERROR: /w/a/BUILD:3:1: in r rule //a:broken: failed\n";
         let mac = "WARNING: Target //c:mac is incompatible and cannot be built, but was explicitly requested\n";
-        let compile = "ERROR: /w/b/BUILD:9:1: Compiling b.c failed: (Exit 1): cc failed\n";
+        let compile = "ERROR: /w/b/BUILD:9:1: Compiling b.c failed: (Exit 1): cc failed: error executing CppCompile command (from cc_library rule target //b:b) cc -c b.c\n";
         let unused = "b.c:1:1: error: unused [-Werror,-Wunused]\n";
         let dependency = format!(
             "ERROR: /w/a/BUILD: {missing}\nERROR: /w/d/BUILD:4:1: {missing} and referenced by '//d:d'\n"

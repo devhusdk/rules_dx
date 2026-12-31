@@ -14,11 +14,11 @@ internal class GreetingProcessorProvider : SymbolProcessorProvider {
 
 private class GreetingProcessor(private val environment: SymbolProcessorEnvironment) :
     SymbolProcessor {
-    private var written = false
+    private var isWritten = false
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
-        if (!written) {
-            written = true
+        if (!isWritten) {
+            isWritten = true
             environment.codeGenerator
                 .createNewFile(Dependencies(false), "ksp", "Greeting")
                 .bufferedWriter()

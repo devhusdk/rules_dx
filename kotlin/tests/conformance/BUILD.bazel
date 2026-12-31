@@ -9,7 +9,10 @@ package(default_testonly = True)
 kotlin_library(
     name = "conformance",
     testonly = True,
-    srcs = ["src/main/kotlin/conformance/Greet.kt"],
+    srcs = [
+        "src/main/kotlin/conformance/Greet.kt",
+        "src/main/kotlin/conformance/Resources.kt",
+    ],
 )
 
 kotlin_library(
@@ -195,8 +198,8 @@ dx_conformance_suite(
         "format_source": "FormatDirty.kt",
         "format_subject": kotlin_format_subject,
         "lint_dirty": ":lint_dirty",
-        "lint_line": 3,
-        "lint_rule": "UnusedImports",
+        "lint_line": 7,
+        "lint_rule": "ForbiddenMethodCall",
         "lint_source": "LintDirty.kt",
         "lint_subject": kotlin_lint_subject,
     },

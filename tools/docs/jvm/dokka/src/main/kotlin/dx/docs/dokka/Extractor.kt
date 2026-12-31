@@ -4,6 +4,7 @@ import dx.docs.jvm.ApiRecordWriter
 import org.jetbrains.dokka.base.signatures.SignatureProvider
 import org.jetbrains.dokka.links.DRI
 import org.jetbrains.dokka.model.DAnnotation
+import org.jetbrains.dokka.model.DClass
 import org.jetbrains.dokka.model.DClasslike
 import org.jetbrains.dokka.model.DEnum
 import org.jetbrains.dokka.model.DEnumEntry
@@ -69,12 +70,14 @@ internal class Extractor(
         owner: String,
         container: String,
     ) {
-        val enum = scope is DEnum
+        val isEnum = scope is DEnum
         scope.functions
-            .filterNot { enum && it.name in ENUM_FUNCTIONS }
-            .forEach { function(it, container, false, null) }
+            .filterNot { isEnum && it.name in ENUM_FUNCTIONS }
+            .forEach {
+                function(item = it, container = container, constructor = false, owner = null)
+            }
         scope.properties
-            .filterNot { enum && it.name == "entries" }
+            .filterNot { isEnum && it.name == "entries" }
             .forEach { property(it, container) }
         scope.classlikes.forEach { classlike(it, owner) }
     }
@@ -104,14 +107,21 @@ internal class Extractor(
                 .build()
         )
         if (item is WithConstructors) {
-            item.constructors.forEach { function(it, qualified, true, doc) }
+            item.constructors.forEach {
+                function(item = it, container = qualified, constructor = true, owner = doc)
+            }
         }
-        (item as? WithCompanion)?.companion?.let { classlike(it, qualified) }
+        val companion = (item as? WithCompanion)?.companion
+        if (companion != null) {
+            classlike(companion, qualified)
+        }
         if (item is DEnum) {
             item.entries.forEach { entry(it, qualified, located) }
         }
         members(item, qualified, qualified)
-        (item as? WithTypealiases)?.typealiases?.forEach { alias(it, qualified) }
+        if (item is WithTypealiases) {
+            item.typealiases.forEach { alias(it, qualified) }
+        }
     }
 
     private fun supertypesOf(
@@ -121,7 +131,7 @@ internal class Extractor(
         val supers = ArrayList<String>()
         if (item is WithSupertypes) {
             for (type in one(item.supertypes).orEmpty()) {
-                problems.checkType(Types.unresolved(type.typeConstructor), qualified)
+                problems.checkType(type.typeConstructor, qualified)
                 val name = Keys.classQualified(type.typeConstructor.dri)
                 if (name !in IGNORED_SUPERTYPES) {
                     supers.add(name)
@@ -130,7 +140,7 @@ internal class Extractor(
         }
         if (item is WithGenerics) {
             item.generics.forEach { generic ->
-                generic.bounds.forEach { problems.checkType(Types.unresolved(it), qualified) }
+                generic.bounds.forEach { problems.checkType(it, qualified) }
             }
         }
         return supers
@@ -166,7 +176,7 @@ internal class Extractor(
         }
         val qualified = Keys.qualified(item.dri)
         val located = problems.locate(item, qualified) ?: return
-        one(item.underlyingType)?.let { problems.checkType(Types.unresolved(it), qualified) }
+        problems.checkType(one(item.underlyingType), qualified)
         symbols.add(
             ApiRecordWriter.Symbol.builder(
                     qualified,
@@ -194,12 +204,12 @@ internal class Extractor(
         val qualified = Keys.qualified(item.dri)
         val located = problems.locate(item, qualified) ?: return
         val doc = Docs.render(one(item.documentation))
-        problems.checkType(Types.unresolved(item.type), qualified)
-        item.receiver?.let { problems.checkType(Types.unresolved(it.type), qualified) }
+        problems.checkType(item.type, qualified)
+        item.receiver?.let { problems.checkType(it.type, qualified) }
         item.generics.forEach { generic ->
-            generic.bounds.forEach { problems.checkType(Types.unresolved(it), qualified) }
+            generic.bounds.forEach { problems.checkType(it, qualified) }
         }
-        val params = parametersOf(item, qualified, doc, owner)
+        val params = parametersOf(item = item, qualified = qualified, doc = doc, owner = owner)
         val type = Types.text(item.type)
         val returns =
             if (constructor || type == "Unit") {
@@ -231,9 +241,9 @@ internal class Extractor(
         owner: Doc?,
     ): List<ApiRecordWriter.Param> =
         item.parameters.map { parameter ->
-            problems.checkType(Types.unresolved(parameter.type), qualified)
+            problems.checkType(parameter.type, qualified)
             val name = parameter.name ?: "_"
-            val text = doc.params[name] ?: owner?.params?.get(name) ?: ""
+            val text = (doc.params[name] ?: owner?.run { params[name] }).orEmpty()
             ApiRecordWriter.Param(name, Types.text(parameter.type), text)
         }
 
@@ -247,8 +257,8 @@ internal class Extractor(
         }
         val qualified = Keys.qualified(item.dri)
         val located = problems.locate(item, qualified) ?: return
-        problems.checkType(Types.unresolved(item.type), qualified)
-        item.receiver?.let { problems.checkType(Types.unresolved(it.type), qualified) }
+        problems.checkType(item.type, qualified)
+        item.receiver?.let { problems.checkType(it.type, qualified) }
         val receiver = callable.receiver?.let { Keys.erased(it) }
         symbols.add(
             ApiRecordWriter.Symbol.builder(
@@ -284,5 +294,5 @@ private fun kindOf(item: DClasslike): String =
         is DObject -> "object"
         is DEnum -> "enum"
         is DAnnotation -> "annotation"
-        else -> "class"
+        is DClass -> "class"
     }

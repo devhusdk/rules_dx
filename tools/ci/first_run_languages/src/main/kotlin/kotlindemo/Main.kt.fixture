@@ -2,5 +2,5 @@ package kotlindemo
 
 /** Prints a greeting. */
 fun main() {
-    println(Greet.greeting("world"))
+    System.out.println(Greet.greeting("world"))
 }

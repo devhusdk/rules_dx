@@ -2,5 +2,5 @@ package checks
 
 /** Prints a greeting. */
 fun main() {
-    println(Greet.hello("world"))
+    System.out.println(Greet.hello("world"))
 }

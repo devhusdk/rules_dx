@@ -240,8 +240,6 @@ jobs:
         name: Wait for the macOS disk cleanup
         if: ${{ runner.os == 'macOS' }}
         uses: devhusdk/rules_dx/.github/actions/free-disk-report@18c304803a75931083e59b25713779223e6dc096  # main
-      - name: Watch the disk
-        uses: devhusdk/rules_dx/.github/actions/disk-watch@a655d70d82b425d2509e6cd1942a12268b1ef066  # main
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}

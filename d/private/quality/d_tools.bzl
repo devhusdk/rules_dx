@@ -33,6 +33,7 @@ TOOLS = [
             files = ["dscanner.ini"],
             ext = "ini",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(

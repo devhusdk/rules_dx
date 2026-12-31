@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -198,12 +199,37 @@ fn a_nested_clippy_config_is_listed_while_clippy_runs() {
 }
 
 #[test]
-fn a_bicep_config_in_a_folder_is_listed_while_bicep_runs() {
-    let owned = ["a/bicepconfig.json", "bicepconfig.json"];
-    for (language, want) in [("python", String::new()), ("bicep", owned.join(","))] {
-        let dir = workspace(&owned.map(|path| (path, "{}")));
-        let _report = run_for(dir.path(), language, &owned);
-        assert_eq!(listed(dir.path()), want, "{language}");
+fn a_config_in_a_folder_is_listed_while_its_tool_runs() {
+    for (language, base) in [
+        ("bicep", "bicepconfig.json"),
+        ("cc", ".clang-format"),
+        ("cc", ".clang-tidy"),
+        ("cc", "_clang-format"),
+        ("dockerfile", ".hadolint.yaml"),
+        ("lua", "stylua.toml"),
+        ("terraform", ".tflint.json"),
+        ("toml", "taplo.toml"),
+        ("yaml", ".yamlfmt"),
+        ("yaml", ".yamlfmt.yaml"),
+        ("yaml", ".yamlfmt.yml"),
+        ("yaml", "yamlfmt.yaml"),
+        ("yaml", "yamlfmt.yml"),
+        ("yaml", ".yamllint"),
+        ("yaml", ".yamllint.yaml"),
+        ("yaml", ".yamllint.yml"),
+    ] {
+        let nested = format!("a/{base}");
+        let owned = [base, nested.as_str()];
+        for (running, want) in [
+            ("python", BTreeSet::new()),
+            (language, BTreeSet::from(owned)),
+        ] {
+            let dir = workspace(&owned.map(|path| (path, "")));
+            let _report = run_for(dir.path(), running, &owned);
+            let rc = listed(dir.path());
+            let found: BTreeSet<&str> = rc.split(',').filter(|path| !path.is_empty()).collect();
+            assert_eq!(found, want, "{base} while {running} runs");
+        }
     }
 }
 
@@ -478,28 +504,69 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "lint",
             "clang_tidy",
             &[".clang-tidy"][..],
-            ["app/.clang-tidy", "clang-tidy"],
+            ["app/clang-tidy", "clang-tidy"],
+        ),
+        (
+            "cc",
+            "format",
+            "clang_format",
+            &[".clang-format", "_clang-format"][..],
+            ["app/clang-format", "clang-format"],
+        ),
+        (
+            "toml",
+            "format",
+            "taplo",
+            &[".taplo.toml", "taplo.toml"][..],
+            ["app/_taplo.toml", "_taplo.toml"],
+        ),
+        (
+            "python",
+            "lint",
+            "typos",
+            &["typos.toml", "_typos.toml", ".typos.toml"][..],
+            ["app/typo.toml", "typo.toml"],
+        ),
+        (
+            "yaml",
+            "format",
+            "yamlfmt",
+            &[
+                ".yamlfmt",
+                "yamlfmt.yml",
+                "yamlfmt.yaml",
+                ".yamlfmt.yaml",
+                ".yamlfmt.yml",
+            ][..],
+            ["app/_yamlfmt.yaml", "_yamlfmt.yaml"],
+        ),
+        (
+            "yaml",
+            "lint",
+            "yamllint",
+            &[".yamllint", ".yamllint.yaml", ".yamllint.yml"][..],
+            ["app/yamllint.yaml", "yamllint.yaml"],
         ),
         (
             "scala",
             "lint",
             "scalafix",
             &[".scalafix.conf"][..],
-            ["app/.scalafix.conf", "scalafix.conf"],
+            ["app/scalafix.conf", "scalafix.conf"],
         ),
         (
             "fortran",
             "lint",
             "fortitude",
             &[".fortitude.toml", "fortitude.toml"][..],
-            ["app/fortitude.toml", "fpm.toml"],
+            ["app/fpm.toml", "fpm.toml"],
         ),
         (
             "terraform",
             "lint",
             "tflint",
             &[".tflint.hcl", ".tflint.json"][..],
-            ["app/.tflint.hcl", "tflint.hcl"],
+            ["app/tflint.hcl", "tflint.hcl"],
         ),
         (
             "lua",
@@ -580,7 +647,7 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "lint",
             "hadolint",
             &[".hadolint.yaml", ".hadolint.yml"][..],
-            ["app/.hadolint.yaml", "hadolint.yaml"],
+            ["app/hadolint.yaml", "hadolint.yaml"],
         ),
         (
             "elixir",
@@ -615,7 +682,7 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "format",
             "qmlformat",
             &[".qmlformat.ini"][..],
-            ["app/.qmlformat.ini", "qmlformat.ini"],
+            ["app/qmlformat.ini", "qmlformat.ini"],
         ),
         (
             "qml",
@@ -648,7 +715,7 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "format",
             "stylua",
             &["stylua.toml", ".stylua.toml"][..],
-            ["app/stylua.toml", "app/.stylua.toml"],
+            ["app/style.toml", "style.toml"],
         ),
         (
             "lua",
@@ -662,7 +729,7 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "lint",
             "perlcritic",
             &[".perlcriticrc"][..],
-            ["app/.perlcriticrc", "perlcriticrc"],
+            ["app/perlcriticrc", "perlcriticrc"],
         ),
         (
             "php",
@@ -681,14 +748,14 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "format",
             "swift_format",
             &[".swift-format"][..],
-            ["app/.swift-format", "swift-format.json"],
+            ["app/swift-format.json", "swift-format.json"],
         ),
         (
             "swift",
             "lint",
             "swift_lint",
             &[".swift-format"][..],
-            ["app/.swift-format", "swift-format.json"],
+            ["app/swift-format.json", "swift-format.json"],
         ),
         (
             "swift",

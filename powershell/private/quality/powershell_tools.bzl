@@ -20,6 +20,7 @@ TOOLS = [
             init_order = 6,
             family = "powershell",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(

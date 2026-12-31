@@ -1,0 +1,427 @@
+load("//cc:defs.bzl", "cc_library")
+load("//cmake:defs.bzl", "cmake_library")
+load("//core:defs.bzl", "starlark_library", "text_library", "toml_library", "yaml_library")
+load("//core/quality:native_config.bzl", "clang_tidy_profile", "dx_tool_config")
+load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("//core/quality/testdata:folder_configs.bzl", "FOLDER_TOOLS", "folder_sources", "nested_configs")
+load("//core/quality/testdata:tool_override_tests.bzl", "quality_sources")
+load("//dockerfile:defs.bzl", "dockerfile_library")
+load("//lua:defs.bzl", "lua_library")
+load("//make:defs.bzl", "make_library")
+load("//perl:defs.bzl", "perl_library")
+load("//powershell:defs.bzl", "powershell_source_library")
+load("//rst:defs.bzl", "rst_library")
+load("//scala:defs.bzl", "scala_library")
+load("//swift:defs.bzl", "swift_library")
+load("//terraform:defs.bzl", "terraform_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+[
+    dx_tool_config(
+        name = tool + "_config",
+        src = "//core/quality/configs/%s:config" % tool,
+        nested = nested_configs(row.config),
+        tool = tool,
+    )
+    for tool, row in FOLDER_TOOLS.items()
+]
+
+[
+    dx_tool_config(
+        name = "strict_" + tool,
+        src = "relaxed/strict/" + FOLDER_TOOLS[tool].config,
+        tool = tool,
+    )
+    for tool in [
+        "clang_format",
+        "clang_tidy",
+    ]
+]
+
+clang_tidy_profile(
+    name = "relaxed_profile",
+    src = "relaxed/.clang-tidy",
+)
+
+quality_family(
+    name = "cc_family",
+    disabled = ["typecheck"],
+    family_id = "cc",
+    format = ["clang_format"],
+    lint = ["clang_tidy"],
+)
+
+quality_family(
+    name = "dockerfile_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "dockerfile",
+    lint = ["hadolint"],
+)
+
+quality_family(
+    name = "lua_family",
+    disabled = [
+        "lint",
+        "typecheck",
+    ],
+    family_id = "lua",
+    format = ["stylua"],
+)
+
+quality_family(
+    name = "yaml_family",
+    disabled = ["typecheck"],
+    family_id = "yaml",
+    format = ["yamlfmt"],
+    lint = ["yamllint"],
+)
+
+quality_family(
+    name = "cmake_family",
+    disabled = ["typecheck"],
+    family_id = "cmake",
+    format = ["gersemi"],
+    lint = ["cmakelint"],
+)
+
+quality_family(
+    name = "d_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "d",
+    lint = ["dscanner"],
+)
+
+quality_family(
+    name = "fortran_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "fortran",
+    lint = ["fortitude"],
+)
+
+quality_family(
+    name = "haskell_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "haskell",
+    lint = ["hlint"],
+)
+
+quality_family(
+    name = "make_family",
+    disabled = ["typecheck"],
+    family_id = "make",
+    format = ["mbake"],
+    lint = ["checkmake"],
+)
+
+quality_family(
+    name = "perl_family",
+    disabled = ["typecheck"],
+    family_id = "perl",
+    format = ["perltidy"],
+    lint = ["perlcritic"],
+)
+
+quality_family(
+    name = "powershell_family",
+    disabled = ["typecheck"],
+    family_id = "powershell",
+    format = ["psscriptanalyzer"],
+    lint = ["psscriptanalyzer"],
+)
+
+quality_family(
+    name = "qml_family",
+    disabled = [
+        "lint",
+        "typecheck",
+    ],
+    family_id = "qml",
+    format = ["qmlformat"],
+)
+
+quality_family(
+    name = "rst_family",
+    disabled = [
+        "lint",
+        "typecheck",
+    ],
+    family_id = "rst",
+    format = ["docstrfmt"],
+)
+
+quality_family(
+    name = "scala_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "scala",
+    lint = ["scalafix"],
+)
+
+quality_family(
+    name = "swift_family",
+    disabled = ["typecheck"],
+    family_id = "swift",
+    format = ["swift_format"],
+    lint = ["swift_lint"],
+)
+
+quality_family(
+    name = "terraform_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "terraform",
+    lint = ["tflint"],
+)
+
+quality_family(
+    name = "text_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "text",
+    lint = ["typos"],
+)
+
+quality_family(
+    name = "toml_family",
+    disabled = [
+        "lint",
+        "typecheck",
+    ],
+    family_id = "toml",
+    format = ["taplo"],
+)
+
+workspace_policy(
+    name = "policy",
+    configs = [":%s_config" % tool for tool in FOLDER_TOOLS],
+    families = [
+        ":cc_family",
+        ":cmake_family",
+        ":d_family",
+        ":dockerfile_family",
+        ":fortran_family",
+        ":haskell_family",
+        ":lua_family",
+        ":make_family",
+        ":perl_family",
+        ":powershell_family",
+        ":qml_family",
+        ":rst_family",
+        ":scala_family",
+        ":swift_family",
+        ":terraform_family",
+        ":text_family",
+        ":toml_family",
+        ":yaml_family",
+    ],
+)
+
+cc_library(
+    name = "c",
+    srcs = folder_sources("dirty.c"),
+    tags = ["manual"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
+    ],
+)
+
+cc_library(
+    name = "hinted_c",
+    srcs = ["relaxed/dirty.c"],
+    aspect_hints = [
+        ":strict_clang_format",
+        ":strict_clang_tidy",
+    ],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "profiled_c",
+    srcs = [
+        "outside/dirty.c",
+        "relaxed/strict/dirty.c",
+    ],
+    aspect_hints = [":relaxed_profile"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "strict_header_c",
+    srcs = [
+        "outside/user.c",
+        "relaxed/strict/user.c",
+    ],
+    hdrs = ["relaxed/sign.h"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "relaxed_header_c",
+    srcs = ["relaxed/user.c"],
+    hdrs = ["relaxed/sign.h"],
+    tags = ["manual"],
+)
+
+dockerfile_library(
+    name = "dockerfile",
+    srcs = folder_sources("Dockerfile"),
+    tags = ["manual"],
+)
+
+lua_library(
+    name = "lua",
+    srcs = folder_sources("dirty.lua"),
+    tags = ["manual"],
+)
+
+yaml_library(
+    name = "yaml",
+    srcs = folder_sources("dirty.yaml"),
+    tags = ["manual"],
+)
+
+cmake_library(
+    name = "cmake",
+    srcs = folder_sources("CMakeLists.txt"),
+    tags = ["manual"],
+)
+
+[
+    quality_sources(
+        name = source_class,
+        srcs = folder_sources(file),
+        source_class = source_class,
+        tags = ["manual"],
+    )
+    for source_class, file in {
+        "d": "dirty.d",
+        "fortran": "dirty.f90",
+        "haskell": "Dirty.hs",
+        "qml": "Dirty.qml",
+    }.items()
+]
+
+make_library(
+    name = "make",
+    srcs = folder_sources("dirty.mk"),
+    tags = ["manual"],
+)
+
+perl_library(
+    name = "perl",
+    srcs = folder_sources("dirty.pm"),
+    tags = ["manual"],
+)
+
+powershell_source_library(
+    name = "powershell",
+    srcs = folder_sources("dirty.ps1"),
+    tags = ["manual"],
+)
+
+rst_library(
+    name = "rst",
+    srcs = folder_sources("dirty.rst"),
+    tags = ["manual"],
+)
+
+scala_library(
+    name = "scala",
+    srcs = folder_sources("Dirty.scala"),
+    tags = ["manual"],
+)
+
+swift_library(
+    name = "swift",
+    srcs = folder_sources("Dirty.swift"),
+    tags = ["manual"],
+)
+
+terraform_library(
+    name = "terraform",
+    srcs = folder_sources("dirty.tf"),
+    tags = ["manual"],
+)
+
+text_library(
+    name = "text",
+    srcs = folder_sources("dirty.txt"),
+    tags = ["manual"],
+)
+
+toml_library(
+    name = "toml",
+    srcs = folder_sources("dirty.toml"),
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = [
+        source
+        for file in {row.file: None for row in FOLDER_TOOLS.values()}
+        for source in folder_sources(file)
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "relaxed/.bake.toml",
+        "relaxed/.fortitude.toml",
+        "relaxed/.taplo.toml",
+        "relaxed/docstrfmt.toml",
+        "relaxed/strict/.bake.toml",
+        "relaxed/strict/.fortitude.toml",
+        "relaxed/strict/.taplo.toml",
+        "relaxed/strict/docstrfmt.toml",
+        "relaxed/strict/stylua.toml",
+        "relaxed/strict/typos.toml",
+        "relaxed/stylua.toml",
+        "relaxed/typos.toml",
+    ],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        "relaxed/.hadolint.yaml",
+        "relaxed/.hlint.yaml",
+        "relaxed/strict/.hadolint.yaml",
+        "relaxed/strict/.hlint.yaml",
+    ],
+)

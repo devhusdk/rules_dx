@@ -1,0 +1,6 @@
+[check]
+select = ["C001"]
+
+[check.per-file-ignores]
+"./dirty.f90" = ["C001"]
+"below/*.f90" = ["C001"]

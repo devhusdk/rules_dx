@@ -1,6 +1,7 @@
 // Prebuilt interop fixture header; STL values plus exceptions plus RTTI plus
 // ownership.
-#pragma once
+#ifndef DX_CC_PREBUILT_INTEROP_INTEROP_H
+#define DX_CC_PREBUILT_INTEROP_INTEROP_H
 
 #include <memory>
 #include <string>
@@ -9,15 +10,20 @@
 // Base plus derived exercise RTTI across the library boundary.
 class Shape {
 public:
+  Shape() = default;
+  Shape(const Shape &) = delete;
+  Shape &operator=(const Shape &) = delete;
+  Shape(Shape &&) = delete;
+  Shape &operator=(Shape &&) = delete;
   virtual ~Shape() = default;
-  virtual std::string Name() const = 0;
+  [[nodiscard]] virtual std::string Name() const = 0;
 };
 
 class Circle : public Shape {
 public:
   explicit Circle(double radius) : radius_(radius) {}
-  std::string Name() const override;
-  double radius() const { return radius_; }
+  [[nodiscard]] std::string Name() const override;
+  [[nodiscard]] double radius() const { return radius_; }
 
 private:
   double radius_;
@@ -36,3 +42,5 @@ std::unique_ptr<Shape> MakeCircle(double radius);
 
 // IsCircle proves RTTI: dynamic_cast plus typeid work across the boundary.
 bool IsCircle(const Shape *shape);
+
+#endif

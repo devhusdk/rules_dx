@@ -79,17 +79,23 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "taplo lint",
-            taplo_lint(bin, &[file], None, Path::new("/s")),
+            taplo_lint(bin, &[file], None, Path::new("/s"), ""),
         ),
         (
             "taplo lint configured",
-            taplo_lint(bin, &[file], taplo_toml, Path::new("/s")),
+            taplo_lint(bin, &[file], taplo_toml, Path::new("/s"), "cfg"),
         ),
-        ("taplo format check", taplo_format(bin, &[file], None, true)),
-        ("taplo format fix", taplo_format(bin, &[file], None, false)),
+        (
+            "taplo format check",
+            taplo_format(bin, &[file], None, true, ""),
+        ),
+        (
+            "taplo format fix",
+            taplo_format(bin, &[file], None, false, ""),
+        ),
         (
             "taplo format check configured",
-            taplo_format(bin, &[file], taplo_toml, true),
+            taplo_format(bin, &[file], taplo_toml, true, "cfg"),
         ),
         ("tombi lint", tombi_lint(bin, &[file], tombi_report, "cfg")),
         (
@@ -529,7 +535,7 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "file:///s/dx-taplo-lint/schema.json",
                 FILE,
             ],
-            "",
+            "cfg",
         ),
         (
             "taplo format check",
@@ -560,7 +566,7 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "/s/t.toml",
                 FILE,
             ],
-            "",
+            "cfg",
         ),
         (
             "tombi lint",

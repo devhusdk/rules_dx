@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_QT_QT_RUST_APP_LEDGER_TEST_H
+#define DX_QT_QT_RUST_APP_LEDGER_TEST_H
 
 #include <QObject>
 
@@ -13,3 +14,5 @@ private slots:
   void qmlDrivesRust();
   void qmlCannotWriteRustProperty();
 };
+
+#endif

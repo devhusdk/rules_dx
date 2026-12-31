@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_QT_CHECKS_TWICE_TEST_H
+#define DX_QT_CHECKS_TWICE_TEST_H
 
 #include <QObject>
 
@@ -8,3 +9,5 @@ class TwiceTest : public QObject {
 private slots:
   void repeatsText();
 };
+
+#endif

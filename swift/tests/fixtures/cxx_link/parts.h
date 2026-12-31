@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_SWIFT_CXX_LINK_PARTS_H
+#define DX_SWIFT_CXX_LINK_PARTS_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -10,4 +11,6 @@ unsigned long zlib_checksum(void);
 
 #ifdef __cplusplus
 }
+#endif
+
 #endif

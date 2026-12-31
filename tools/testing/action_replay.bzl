@@ -94,7 +94,7 @@ STAGED = "_replay_files"
 def _param_file(action):
     """Returns how Bazel splits the arguments of action around its param file, or None."""
     if action.argv[0].split("/")[-1].removesuffix(".exe") == "jvm_host":
-        return {"head": 0, "prefix": "@", "tail": 0}
+        return {"head": 1, "prefix": "@", "tail": 0}
     if action.argv[0].split("/")[-1] == "cl.bat":
         return {"head": 0, "path": action.outputs.to_list()[0].path + ".params", "prefix": "@", "quoted": True, "tail": 0}
     spec = _PARAM_FILES.get(action.mnemonic)

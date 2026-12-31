@@ -794,13 +794,11 @@ interface Animal {
     (
         "Javac",
         "java_library",
-        "C:\\Data\\Projects\\Moola\\Rental\\AndroidMoolaPro\\app\\build\\generated\\source\\kapt\\devDebug\\com\\moola\\pro\\App_HiltComponents.java:122: error: [Dagger/MissingBinding] androidx.lifecycle.ViewModelProvider.Factory cannot be provided without an @Provides-annotated method.
+        "app/build/generated/App_HiltComponents.java:122: error: [Dagger/MissingBinding] androidx.lifecycle.ViewModelProvider.Factory cannot be provided without an @Provides-annotated method.
   public abstract static class SingletonC implements App_GeneratedInjector,
                          ^
       androidx.lifecycle.ViewModelProvider.Factory is injected at
-          com.moola.pro.base.BaseActivity.viewModelFactory
-      com.moola.pro.view.MainActivity is injected at
-          com.moola.pro.view.MainActivity_GeneratedInjector.injectMainActivity(com.moola.pro.view.MainActivity) [com.moola.pro.App_HiltComponents.SingletonC ? com.moola.pro.App_HiltComponents.ActivityRetainedC ? com.moola.pro.App_HiltComponents.ActivityC]",
+          app.BaseActivity.viewModelFactory",
     ),
     (
         "Javac",

@@ -1,0 +1,20 @@
+@import scala.collection.immutable.Seq
+@this(site: Site)
+@(title: String, names: Seq[String], limit: Option[Int] = None)(implicit language: String)
+@row(name: String, index: Int) = {
+<li class="row@index">@name.toUpperCase</li>
+}
+@total = @{ names.size + 1 }
+@* A comment of the template. *@
+<h1 lang="@language">@title @site.name @total</h1>
+@defining(names.headOption) { first =>
+@first.map { name => <b>@name</b> }
+}
+@if(names.isEmpty) { <p>none</p> } else { <ul>@for((name, index) <- names.zipWithIndex) { @row(name, index) }</ul> }
+@limit match {
+case Some(count) => { <i>@count</i> }
+case None => { }
+}
+<p>@limit.getOrElse("all")</p>
+<script>var $title = $("h1");</script>
+@Html("<hr>")

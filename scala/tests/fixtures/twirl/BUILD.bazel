@@ -1,7 +1,10 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "html_template_library", "starlark_library")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test", "twirl_library")
 load("//scala/private/toolchain:releases.bzl", "version_suffix")
+load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
+# gazelle:exclude deprecated
 # gazelle:exclude mail
 # gazelle:exclude views
 
@@ -19,7 +22,11 @@ _XML = {
 [
     scala_library(
         name = "models" + version_suffix(version),
-        srcs = ["Person.scala"],
+        srcs = [
+            "Greeting.scala",
+            "Person.scala",
+            "Site.scala",
+        ],
         scala_version = version,
     )
     for version in _API
@@ -31,9 +38,15 @@ _XML = {
         srcs = [
             "mail/hello.scala.txt",
             "views/main.scala.html",
+            "views/name.scala.js",
+            "views/name.scala.xml",
+            "views/summary.scala.html",
             "views/users/list.scala.html",
         ],
-        imports = ["models.Person"],
+        imports = [
+            "models.Person",
+            "models.Site",
+        ],
         scala_version = version,
         deps = [
             ":models" + version_suffix(version),
@@ -58,10 +71,65 @@ _XML = {
     for version, api in _API.items()
 ]
 
+[
+    twirl_library(
+        name = "deprecated" + suffix + version_suffix(version),
+        srcs = ["deprecated/greeting.scala.txt"],
+        scala_version = version,
+        scalacopts = scalacopts,
+        tags = [
+            "manual",
+            "negative-fixture",
+            "no-lint",
+            "no-typecheck",
+        ],
+        warnings_as_errors = warnings_as_errors,
+        deps = [
+            ":models" + version_suffix(version),
+            api,
+        ] + _XML.get(version, []),
+    )
+    for version, api in _API.items()
+    for suffix, scalacopts, warnings_as_errors in [
+        ("", [], None),
+        ("_allowed", [], False),
+        (
+            "_silenced",
+            ["-Wconf:cat=deprecation:s"],
+            None,
+        ),
+    ]
+]
+
+compile_failures_test(
+    name = "deprecated_fail_test",
+    cases = {
+        ":deprecated%s_upstream" % version_suffix(version): (
+            "Scalac",
+            "method old in object Greeting is deprecated",
+        )
+        for version in _API
+    },
+)
+
+build_test(
+    name = "deprecated_allowed_test",
+    size = "small",
+    targets = [
+        ":deprecated" + suffix + version_suffix(version)
+        for version in _API
+        for suffix in [
+            "_allowed",
+            "_silenced",
+        ]
+    ],
+)
+
 html_template_library(
     name = "template_files",
     srcs = [
         "views/main.scala.html",
+        "views/summary.scala.html",
         "views/users/list.scala.html",
     ],
 )

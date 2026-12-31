@@ -42,6 +42,7 @@ func TestNamesAMappedMacroDeclares(t *testing.T) {
 		{name: "a format template with keys", defs: namesMacro + "    go_library(name = \"{own}_{}\".format(\"b\", own = name))\n", want: []string{"own_b"}},
 		{name: "a returned call", defs: namesMacro + "    return go_library(name = name + \"_b\")\n", want: []string{"own_b"}},
 		{name: "a macro called by position", defs: "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ndef _more(base, end = \"_b\"):\n    go_library(name = base + end)\n\ndef app(name, **kwargs):\n    _more(name)\n    _more(base = name, end = \"_c\")\n    _more(name, kwargs[\"end\"])\n", want: []string{"own_b", "own_c"}},
+		{name: "more values than the macro names", defs: "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ndef _more(base, *srcs, end = \"_b\"):\n    go_library(name = base + end)\n\ndef app(name, **kwargs):\n    _more(name, \"a.go\", \"_x\")\n", want: []string{"own_b"}},
 		{name: "a native rule", defs: namesMacro + "    native.genrule(name = name + \"_b\", outs = [\"b\"])\n", want: []string{"own_b"}},
 		{name: "a condition", defs: namesMacro + "    if kwargs:\n        " + second},
 		{name: "after a return", defs: namesMacro + "    if kwargs:\n        return\n    " + second},
@@ -82,7 +83,7 @@ func TestNamesAMappedMacroDeclares(t *testing.T) {
 func TestNewTargetsYieldToAMappedMacro(t *testing.T) {
 	const (
 		own      = namesLoad + "app(name = \"own\", srcs = [\"a.go\"])\n"
-		existing = `pkg/b.go gets no go_test "own_b": existing app "own" in pkg/BUILD.bazel also declares that name; rename or delete it to get the target`
+		existing = `pkg/b.go gets no go_test "own_b": existing app "own" in pkg/BUILD.bazel also declares that name; rename or delete it to get the target, or change the name in the macro`
 	)
 	made := func(kind, name, src string, deps ...string) *rule.Rule {
 		r := rule.NewRule(kind, name)
@@ -108,17 +109,17 @@ func TestNewTargetsYieldToAMappedMacro(t *testing.T) {
 		{name: "a target in the file", build: own + "go_test(name = \"own_b\", srcs = [\"b.go\"])\n", gen: []*rule.Rule{test}, want: []string{"own_b"}},
 		{
 			name: "a new call", gen: []*rule.Rule{test, made("go_library", "own", "a.go")}, want: []string{"own"},
-			notices: []string{`pkg/b.go gets no go_test "own_b": generated app "own" also declares that name; rename one of the files`},
+			notices: []string{`pkg/b.go gets no go_test "own_b": generated app "own" also declares that name; rename one of the files, or change the name in the macro`},
 		},
 		{
 			name: "a new call of another language", other: []*rule.Rule{made("go_library", "own", "a.go")}, gen: []*rule.Rule{test},
-			notices: []string{`pkg/b.go gets no go_test "own_b": generated app "own" also declares that name; rename one of the files`},
+			notices: []string{`pkg/b.go gets no go_test "own_b": generated app "own" also declares that name; rename one of the files, or change the name in the macro`},
 		},
 		{
 			name: "a new call beside a target with its second name", build: "go_test(name = \"own_b\", srcs = [\"b.go\"])\n",
 			gen: []*rule.Rule{made("go_library", "own", "a.go"), made("go_test", "z", "z.go", ":own")},
 			notices: []string{
-				`pkg/a.go gets no go_library "own": app "own" also declares "own_b", and existing go_test "own_b" in pkg/BUILD.bazel has that name; rename or delete it to get the target`,
+				`pkg/a.go gets no go_library "own": app "own" also declares "own_b", and existing go_test "own_b" in pkg/BUILD.bazel has that name; rename or delete it to get the target, or change the name in the macro`,
 				`pkg/z.go gets no go_test "z": it needs go_library "own", which dx does not generate`,
 			},
 		},
@@ -127,7 +128,7 @@ func TestNewTargetsYieldToAMappedMacro(t *testing.T) {
 			gen: []*rule.Rule{made("go_library", "own", "a.go"), made("go_test", "own_b", "b.go", ":own"), made("go_test", "z", "z.go", ":own")}, want: []string{"z"},
 			notices: []string{
 				`pkg/BUILD.bazel keeps go_test "own_b" as it is: it needs go_library "own", which dx does not generate`,
-				`pkg/a.go gets no go_library "own": app "own" also declares "own_b", and existing go_test "own_b" in pkg/BUILD.bazel has that name; rename or delete it to get the target`,
+				`pkg/a.go gets no go_library "own": app "own" also declares "own_b", and existing go_test "own_b" in pkg/BUILD.bazel has that name; rename or delete it to get the target, or change the name in the macro`,
 			},
 		},
 	} {

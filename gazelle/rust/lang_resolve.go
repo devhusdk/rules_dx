@@ -1084,7 +1084,8 @@ func unindexedProvider(c *config.Config, pkg, dir string) (label.Label, bool) {
 	if dir == "" || !common.HasBuildFile(c, rel) {
 		return label.NoLabel, false
 	}
-	return providerLabel(rel)
+	target, found := providerLabel(rel)
+	return target, found && !common.IsWithheldTarget(c, target)
 }
 
 func providerLabel(rel string) (label.Label, bool) {

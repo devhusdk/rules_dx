@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/merger"
@@ -115,6 +116,7 @@ func (f *ownerFinder) writtenCall(stmt build.Expr, in starlarkScope) (macro owne
 type nameHolders struct{ targets, macros map[string]string }
 
 func (h nameHolders) add(holder, remedy, name string, declared []string) {
+	remedy += ", or change the name in the macro"
 	h.targets[name] = cmp.Or(h.targets[name], holder+" has that name; "+remedy)
 	for _, also := range declared {
 		h.macros[also] = cmp.Or(h.macros[also], holder+" also declares that name; "+remedy)
@@ -207,6 +209,7 @@ func WithoutMacroNames(args language.GenerateArgs, languageName string, result l
 	yielded := make(map[*rule.Rule]bool)
 	yield := func(r *rule.Rule, holder string) {
 		yielded[r] = true
+		buildGraphOf(args.Config).withheld[label.New("", args.Rel, r.Name())] = true
 		var sources []string
 		for _, src := range ruleSources(args.File, r) {
 			if name, local := LocalSource(args.Rel, src); local {

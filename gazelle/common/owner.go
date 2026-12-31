@@ -830,10 +830,15 @@ func (f *ownerFinder) mappedWrapper(call *build.CallExpr, in starlarkScope) (own
 	if !mapped || aliased && !kept {
 		return ownerSymbol{}, false
 	}
-	if to, found := finalMapping(c.KindMap, name); found && convertedKind(c, name) && !rule.ShouldKeep(call) && slices.Contains(f.args.File.File.Stmt, build.Expr(call)) {
+	to, moves := finalMapping(c.KindMap, name)
+	moves = moves && !rule.ShouldKeep(call) && slices.Contains(f.args.File.File.Stmt, build.Expr(call))
+	if moves && convertedKind(c, name) {
 		return f.mappedMacro(to)
 	}
 	symbol := f.definition(name, file, true)
+	if moves && f.mapped && symbol.class == ourRule {
+		return f.mappedMacro(to)
+	}
 	return symbol, symbol.class == localMacro
 }
 
@@ -934,6 +939,10 @@ func (f *ownerFinder) bind(call *build.CallExpr, symbol ownerSymbol, in starlark
 	if symbol.made != nil {
 		passed = f.attrDefaults(symbol.made, defaults)
 	}
+	params := symbol.def.Params
+	if i := slices.IndexFunc(params, func(param build.Expr) bool { return As[*build.UnaryExpr](param) != nil }); f.mapped && i >= 0 {
+		params = params[:i]
+	}
 	positional, starred := 0, false
 	for _, arg := range call.List {
 		key, value := keyword(arg)
@@ -946,8 +955,8 @@ func (f *ownerFinder) bind(call *build.CallExpr, symbol ownerSymbol, in starlark
 			continue
 		}
 		if key == "" {
-			if positional < len(symbol.def.Params) {
-				key, _ = parameter(symbol.def.Params[positional])
+			if positional < len(params) {
+				key, _ = parameter(params[positional])
 			}
 			positional++
 		}

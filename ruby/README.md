@@ -69,8 +69,9 @@ just compiled does not.
 ### Prebuilt platform gems
 
 Gems such as `nokogiri`, `sqlite3` and `grpc` ship builds for each platform, so
-you don't have to compile them. List your platforms under `PLATFORMS` in
-`Gemfile.lock`:
+you don't have to compile them. When dx writes your first `Gemfile.lock`, it
+lists every platform rules_dx runs on. In a `Gemfile.lock` you already have,
+list your platforms under `PLATFORMS`:
 
 ```text
 PLATFORMS

@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(
             state,
             format!(
-                "GEM\n  remote: https://rubygems.org/\n  specs:\n    rainbow (3.1.1)\n    rspec-core (3.13.7)\n      rspec-support (~> 3.13.0)\n    rspec-support (3.13.8)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rainbow (~> 3.0)\n  rspec-core\n\nCHECKSUMS\n  rainbow (3.1.1) sha256={}\n  rspec-core (3.13.7) sha256={}\n  rspec-support (3.13.8) sha256={}\n",
+                "GEM\n  remote: https://rubygems.org/\n  specs:\n    rainbow (3.1.1)\n    rspec-core (3.13.7)\n      rspec-support (~> 3.13.0)\n    rspec-support (3.13.8)\n\nPLATFORMS\n  aarch64-linux\n  aarch64-mingw-ucrt\n  arm64-darwin\n  ruby\n  x64-mingw-ucrt\n  x86_64-linux\n\nDEPENDENCIES\n  rainbow (~> 3.0)\n  rspec-core\n\nCHECKSUMS\n  rainbow (3.1.1) sha256={}\n  rspec-core (3.13.7) sha256={}\n  rspec-support (3.13.8) sha256={}\n",
                 index.sha("rainbow-3.1.1"),
                 index.sha("rspec-core-3.13.7"),
                 index.sha("rspec-support-3.13.8"),
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(
             written,
             "GEM\n  remote: https://rubygems.org/\n  specs:\n    rainbow (3.0.0)\n    rspec-core (3.13.7)\n      \
-             rspec-support (~> 3.13.0)\n    rspec-support (3.13.8)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  \
+             rspec-support (~> 3.13.0)\n    rspec-support (3.13.8)\n\nPLATFORMS\n  aarch64-linux\n  aarch64-mingw-ucrt\n  arm64-darwin\n  ruby\n  x64-mingw-ucrt\n  x86_64-linux\n\nDEPENDENCIES\n  \
              rainbow (~> 3.0)\n  rspec-core\n\nCHECKSUMS\n  \
              rainbow (3.0.0) sha256=9db31d25a96beb1e5d21b028e3de7b8b26c1fc4e224188fd802f1bd8f2a873c3\n  \
              rspec-core (3.13.7) sha256=31769a2f651913285f704c0c1bf1e7630dbbe85fee24003f3770a2d8046b03a5\n  \
@@ -858,6 +858,33 @@ mod tests {
                 packages: &["app 1.0.0", "bundler 2.0.0", "fast 1.1.0"],
                 tail: "",
                 want: (
+                    &[
+                        "app (1.0.0)",
+                        "  bundler (>= 1.15)",
+                        "fast (1.1.0)",
+                        "fast (1.1.0-aarch64-linux)",
+                        "fast (1.1.0-arm64-darwin)",
+                        "fast (1.1.0-universal-mingw32)",
+                        "fast (1.1.0-x86_64-linux-gnu)",
+                    ],
+                    &[
+                        "aarch64-linux",
+                        "aarch64-mingw-ucrt",
+                        "arm64-darwin",
+                        "ruby",
+                        "x64-mingw-ucrt",
+                        "x86_64-linux",
+                    ],
+                ),
+            },
+            Platforms {
+                case: "a Gemfile.lock that lists no platform but ruby",
+                flags: &[],
+                gems: &["app", "fast"],
+                old: Some((&[], &["ruby"])),
+                packages: &["app 1.0.0", "bundler 2.0.0", "fast 1.1.0"],
+                tail: "",
+                want: (
                     &["app (1.0.0)", "  bundler (>= 1.15)", "fast (1.1.0)"],
                     &["ruby"],
                 ),
@@ -1130,7 +1157,7 @@ mod tests {
         let state = fs::read_to_string(dir.path().join("Gemfile.lock")).expect("state");
         assert_eq!(
             state,
-            "GEM\n  remote: https://rubygems.org/\n  specs:\n    modern (1.0.0)\n\nPLATFORMS\n  ruby\n\n\
+            "GEM\n  remote: https://rubygems.org/\n  specs:\n    modern (1.0.0)\n\nPLATFORMS\n  aarch64-linux\n  aarch64-mingw-ucrt\n  arm64-darwin\n  ruby\n  x64-mingw-ucrt\n  x86_64-linux\n\n\
              DEPENDENCIES\n  modern\n\nCHECKSUMS\n  \
              modern (1.0.0) sha256=eb0501744eb12a95de3671f9cf6c9f7fdfe9dc842cbf3dc5a4f0dccda15589ab\n"
         );

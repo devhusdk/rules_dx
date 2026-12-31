@@ -162,10 +162,10 @@
 				"linux_aarch64_musl": "62aa4d9403ea769b010a7302686df5259d3b0c78aee2c6bd4b8498f470123cdf",
 				"linux_x86_64_gnu.2.28": "1f65386de96c343e6e3ac88eb5526bf345cea4c8d15e922ec25244a4c6c39a9c",
 				"linux_x86_64_musl": "0fd781f1eb4fe09e30ebf10fa8a4971cf03ae4b1f2af6c5de3bea982921830d0",
-				"windows_aarch64_msvc": "1c1fb8d1c179a9dd28f088f7611a144451f249578e711332eb078f666965962a",
-				"windows_aarch64_msvc_static_crt": "f0224a4a958441a996ed0bbede0174053caba70a59c15d7b988a38f90afc4fda",
-				"windows_x86_64_msvc": "50d9b432b462bced8241bc1cdd61ace512f4470129d6c8e9ecd68724c3d567b0",
-				"windows_x86_64_msvc_static_crt": "4ca1e9a710f2d0d115822983b6c1ce440cca8216f7c002c6dba96a0f8125cff3"
+				"windows_aarch64_msvc": "1df1a3fa56e3482d73a87efab5c49c6eba5c62b76fc6e18872bf658b53849083",
+				"windows_aarch64_msvc_static_crt": "e03de80e37b07589069b44e5850e4930d61722e7137aa69de210a32f3ef159c1",
+				"windows_x86_64_msvc": "4600f0a1f7b23962ecd635e35df7881355e170104572cc8878ff52809358f5bc",
+				"windows_x86_64_msvc_static_crt": "67db8585bf63908379f46c9cd987d8048d9cee348b42f8be644822f21aef51b0"
 			},
 			"inputs_sha256": "b916c4d45efe71e0e676d200d0958f740597bed8566acfc25764a0a2906eb195",
 			"release": "prebuilt-llvm_runtimes-cafff4ce0035",

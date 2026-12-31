@@ -728,7 +728,8 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 
 func (f *ownerFinder) unreadGroup(symbol ownerSymbol, name string, in starlarkScope) bool {
 	unread := symbol.class == unreadableCall || symbol.class == externalRule
-	return unread && in.top && mappedKind(f.args.Config.KindMap, filegroupKind) == name
+	group, mapped := finalMapping(f.args.Config.KindMap, filegroupKind)
+	return unread && in.top && mapped && group.KindName == name
 }
 
 func (f *ownerFinder) tagsUnchecked(call *build.CallExpr, in starlarkScope) bool {

@@ -105,24 +105,26 @@ func undeclaredOutputs(args language.GenerateArgs, kinds map[string]rule.KindInf
 	if args.File == nil {
 		return m
 	}
+	rules := make(map[int]*rule.Rule)
+	for _, r := range args.File.Rules {
+		rules[r.Index()] = r
+	}
 	in := newStarlarkFile(args.Rel, args.File.File)
-	for _, stmt := range args.File.File.Stmt {
+	for i, stmt := range args.File.File.Stmt {
 		switch s := stmt.(type) {
 		case *build.Comprehension:
 			m.statement(s, in)
 		case *build.CallExpr:
-			if !m.languageKind(calledKind(args, s)) {
+			r := rules[i]
+			if r == nil || m.languageKind(r.Kind()) {
+				continue
+			}
+			if !m.languageKind((&build.Rule{Call: s}).Kind()) {
 				m.statement(s, in)
+			} else if len(declaredOutputs(r)) == 0 && !declaresOutputs(r.Kind()) {
+				m.patterns = append(m.patterns, anyName)
 			}
 		}
 	}
 	return m
-}
-
-func calledKind(args language.GenerateArgs, call *build.CallExpr) string {
-	kind := (&build.Rule{Call: call}).Kind()
-	if args.Config == nil || slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Kind() == kind }) {
-		return kind
-	}
-	return unaliased(args.Config, kind)
 }

@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/bazel-gazelle)
-Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no target could stay on the plain rule in a folder that maps it, and moved the `load` a kept rule uses to another file or added one over a kept built-in rule. It also left an empty target in place when two mappings lead to its macro, and the rules of such a macro lost their `deps`, because no resolver was found. A kept rule now keeps its kind and its `load`, Gazelle adds no second target next to it, and empty targets and resolvers follow every mapping
+Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no target could stay on the plain rule in a folder that maps it, and moved the `load` a kept rule uses to another file or added one over a kept built-in rule. It also left an empty target in place when two mappings lead to its macro, and the rules of such a macro lost their `deps`, because no resolver was found. A kept rule now keeps its kind and its `load`, Gazelle adds no second target next to it, and empty targets and resolvers follow every mapping. Without a `map_kind` directive, kept rules are handled as before
 --- a/v2/cmd/gazelle/update/metaresolver.go
 +++ b/v2/cmd/gazelle/update/metaresolver.go
 @@ -17,6 +17,7 @@
@@ -34,20 +34,23 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  	}
 --- a/v2/cmd/gazelle/update/update.go
 +++ b/v2/cmd/gazelle/update/update.go
-@@ -463,11 +463,23 @@
+@@ -463,11 +463,25 @@
  			mappedKinds    []config.MappedKind
  			mappedKindInfo = make(map[string]rule.KindInfo)
  		)
 -		// We apply map_kind to all rules, including pre-existing ones.
 -		var allRules []*rule.Rule
 -		allRules = append(allRules, gen...)
+-		if f != nil {
+-			allRules = append(allRules, f.Rules...)
 +		// We apply map_kind to all rules, including pre-existing ones, except
 +		// for rules marked with # keep. A generated rule that matches such a rule
 +		// is not mapped either, since it would no longer match and would be added
 +		// next to it.
 +		allRules := gen
- 		if f != nil {
--			allRules = append(allRules, f.Rules...)
++		if f != nil && !c.MapsKinds {
++			allRules = slices.Concat(gen, f.Rules)
++		} else if f != nil {
 +			allRules = nil
 +			for _, r := range gen {
 +				if old, _ := merger.Match(f.Rules, r, kinds[r.Kind()], c.AliasMap); old == nil || !old.ShouldKeep() {
@@ -62,7 +65,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  		}
  
  		maybeRecordReplacement := func(ruleKind string) (*string, error) {
-@@ -514,11 +526,10 @@
+@@ -514,11 +528,10 @@
  			}
  		}
  		for _, r := range empty {
@@ -78,19 +81,21 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  			}
  		}
  
-@@ -611,7 +622,11 @@
- 		if len(v.mappedKinds) == 0 {
- 			loadFixer.Fix(v.file)
- 		} else {
--			merger.NewLoadFixer(applyKindMappings(v.mappedKinds, loads)).Fix(v.file)
+@@ -608,7 +621,13 @@
+ 	var exit error
+ 	loadFixer := merger.NewLoadFixer(loads)
+ 	for _, v := range visits {
+-		if len(v.mappedKinds) == 0 {
++		if v.c.MapsKinds {
 +			// Loading a mapped kind under the name of a built-in rule would change
 +			// the rules marked with # keep that use the built-in one.
 +			keptBuiltins := merger.KeptBuiltins(v.file)
 +			mappedKinds := slices.DeleteFunc(v.mappedKinds, func(kind config.MappedKind) bool { return keptBuiltins[kind.KindName] })
-+			merger.NewLoadFixer(applyKindMappings(mappedKinds, loads)).Fix(v.file)
- 		}
- 		if err := uc.emit(v.c, v.file); err != nil {
- 			if err == ErrDiff {
++			merger.NewLoadFixer(applyKindMappings(mappedKinds, loads)).FixUnkept(v.file)
++		} else if len(v.mappedKinds) == 0 {
+ 			loadFixer.Fix(v.file)
+ 		} else {
+ 			merger.NewLoadFixer(applyKindMappings(v.mappedKinds, loads)).Fix(v.file)
 --- a/v2/cmd/gazelle/update/update_test.go
 +++ b/v2/cmd/gazelle/update/update_test.go
 @@ -1,6 +1,7 @@
@@ -213,16 +218,52 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  // mapKindTestLanguage generates only mapped_library. The base_library mapping
  // must therefore be taken from configuration rather than from a generated
  // base_library rule.
+--- a/v2/config/config.go
++++ b/v2/config/config.go
+@@ -96,6 +96,10 @@
+ 	// # gazelle:map_kind.
+ 	KindMap map[string]MappedKind
+ 
++	// MapsKinds is whether a # gazelle:map_kind directive applies to this
++	// directory. A language may add to KindMap without one.
++	MapsKinds bool
++
+ 	// AliasMap maps a wrapper macro name to the kind of rule that it wraps.
+ 	// It provides a way for users to define custom macros that generate rules
+ 	// that are understood by gazelle, while still allowing gazelle to update
+@@ -286,6 +290,7 @@
+ 			if args.Config.KindMap == nil {
+ 				args.Config.KindMap = make(map[string]MappedKind)
+ 			}
++			args.Config.MapsKinds = true
+ 			args.Config.KindMap[vals[0]] = MappedKind{
+ 				FromKind: vals[0],
+ 				KindName: vals[1],
 --- a/v2/merger/fix.go
 +++ b/v2/merger/fix.go
-@@ -72,17 +72,21 @@
+@@ -66,23 +66,36 @@
+ // It should be called after FixFile and MergeFile, since those may introduce
+ // symbols that are not loaded. Fix calls File.Sync before processing loads.
+ func (fixer *LoadFixer) Fix(f *rule.File) {
++	fixer.fix(f, nil)
++}
++
++// FixUnkept is like Fix, but it does not add, move or remove loads for symbols
++// that statements marked with # keep use.
++func (fixer *LoadFixer) FixUnkept(f *rule.File) {
++	f.Sync()
++	fixer.fix(f, symbolsInKept(f))
++}
++
++func (fixer *LoadFixer) fix(f *rule.File, keptSymbols map[string]bool) {
+ 	// Sync the file. We need File.Loads and File.Rules to contain inserted
+ 	// statements and not deleted statements.
+ 	f.Sync()
  
  	// Scan load statements in the file. Keep track of loads of known files,
  	// since these may be changed. Keep track of symbols loaded from unknown
 -	// files; we will not add loads for these.
-+	// files or used by a statement marked with # keep; we will not add, move or
-+	// remove loads for these.
-+	keptSymbols := symbolsInKept(f)
++	// files or listed in keptSymbols; we will not add loads for these.
  	var loads []*rule.Load
  	assignedSymbols := make(map[string]bool)
  	otherLoadedKinds := make(map[string]bool)
@@ -241,7 +282,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  		}
  	}
  
-@@ -158,17 +162,17 @@
+@@ -158,17 +171,17 @@
  				continue
  			}
  			if first {
@@ -262,7 +303,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  			if load != nil {
  				index := newLoadIndex(f, known.after)
  				load.Insert(f, index)
-@@ -178,12 +182,40 @@
+@@ -178,12 +191,40 @@
  	}
  }
  
@@ -305,7 +346,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  	if load == nil {
  		if len(symbols) == 0 {
  			return nil
-@@ -195,7 +227,7 @@
+@@ -195,7 +236,7 @@
  		load.Add(k)
  	}
  	for _, k := range load.Symbols() {
@@ -316,11 +357,20 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  	}
 --- a/v2/merger/fix_test.go
 +++ b/v2/merger/fix_test.go
-@@ -323,6 +323,33 @@
+@@ -64,6 +64,7 @@
+ 	type testCase struct {
+ 		input string
+ 		want  string
++		fix   func(*merger.LoadFixer, *rule.File)
+ 	}
+ 	fixer := merger.NewLoadFixer(knownLoads)
+ 	for name, tc := range map[string]testCase{
+@@ -323,6 +324,60 @@
  )
  `,
  		},
 +		"kept rule loaded from another known file": {
++			fix:   (*merger.LoadFixer).FixUnkept,
 +			input: `load("@bar", "foo_binary", "foo_library", "foo_test")
 +
 +# keep
@@ -347,6 +397,44 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
 +[foo_test(name = name) for name in ["d"]]
 +`,
 +		},
++		"kept rule loaded from another known file, no mappings": {
++			input: `load("@bar", "foo_binary", "foo_library", "foo_test")
++
++# keep
++foo_binary(name = "a")
++
++foo_binary(name = "b")
++
++foo_library(name = "c")
++
++# keep
++[foo_test(name = name) for name in ["d"]]
++`,
++			want: `load("@foo", "foo_binary", "foo_library", "foo_test")
++
++# keep
++foo_binary(name = "a")
++
++foo_binary(name = "b")
++
++foo_library(name = "c")
++
++# keep
++[foo_test(name = name) for name in ["d"]]
++`,
++		},
  	} {
  		t.Run(name, func(t *testing.T) {
  			f, err := rule.LoadData("", "", []byte(tc.input))
+@@ -330,7 +385,10 @@
+ 				t.Fatalf("unexpected error: %v", err)
+ 			}
+ 
+-			fixer.Fix(f)
++			if tc.fix == nil {
++				tc.fix = (*merger.LoadFixer).Fix
++			}
++			tc.fix(fixer, f)
+ 			f.Sync()
+ 
+ 			want := strings.TrimSpace(tc.want)

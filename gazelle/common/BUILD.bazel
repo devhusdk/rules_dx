@@ -274,6 +274,7 @@ go_library(
         "@gazelle//resolve",
         "@gazelle//rule",
         "@gazelle//v2/label",
+        "@gazelle//v2/merger",
         "@gazelle//v2/rule",
         "@in_yaml_go_yaml_v3//:yaml",
         "@org_golang_x_mod//modfile",

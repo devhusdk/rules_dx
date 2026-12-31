@@ -96,6 +96,8 @@ my_go_library(name = "x", srcs = ["a.go"])`, configure: func(c *config.Config) {
 exports_files(["a.go"])
 filegroup(name = "x", srcs = ["a.go", "b.go"])
 genrule(name = "y", srcs = ["a.go"], outs = ["o"], cmd = "")`, left: both},
+		{name: "an unchecked filegroup of another project", build: `load("@ext//tools:defs.bzl", "filegroup")
+filegroup(name = "x", srcs = ["a.go"], tags = ["no-format", "no-lint", "no-typecheck"])`, left: both, unchecked: taken("pkg/a.go", reasonThirdParty, `filegroup "x"`)},
 		{name: "a kind dx writes nothing into", build: macro + `load("//tools:defs.bzl", "go_files")
 go_files(name = "y", srcs = ["a.go"])
 app(name = "x", files = ["a.go"])`, left: []string{"b.go"}, unchecked: hidden},

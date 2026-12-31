@@ -489,6 +489,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		unloaded  = "# keep\ncc_library(\n    name = \"own\",\n    srcs = [\"a.cc\"],\n)\n"
 		groups    = "# keep\nfilegroup(name = \"first\")\n\nfilegroup(name = \"second\")\n"
 		deep      = "p/c/deep/BUILD.bazel"
+		foreign   = "load(\"@rules_cc//cc:defs.bzl\", \"cc_library\")\nload(\"@rules_dx//cc:defs.bzl\", \"cc_test\")\n\ncc_library(\n    name = \"z\",\n    srcs = [\"z.cc\"],\n)\n\ncc_test(\n    name = \"own\",\n    srcs = [\n        \"gone.cc\",\n        \"z_test.cc\",\n    ],\n)\n"
 		wrapper   = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ndef %s(**kwargs):\n    cc_library(**kwargs)\n"
 	)
 	macro := func(name string) string { return strings.ReplaceAll(wrapper, "%s", name) }
@@ -1109,6 +1110,33 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				},
 				want:    files{app: "# gazelle:map_kind cc_binary program //p/c:defs.bzl\n" + mapKind("cc_library", "laxer", "//p/c:defs.bzl") + target("//p:defs.bzl", "lax")},
 				notices: []string{"//p/c:own: lax from //p:defs.bzl stays, but # gazelle:map_kind gives this folder program from //p/c:defs.bzl or laxer from //p/c:defs.bzl; to use that, change the target and its load"},
+			}},
+		},
+		{
+			name: "no mapping, a missing source beside a rule of another project",
+			steps: []step{{
+				write: files{"u/z.cc": "", "u/z_test.cc": program, "u/BUILD.bazel": foreign},
+				want:  files{"u/BUILD.bazel": foreign},
+			}},
+		},
+		{
+			name: "no mapping, a kept rule loaded from the wrong file",
+			steps: []step{{
+				write: files{"u/a.cc": "", "u/BUILD.bazel": "load(\"@rules_dx//python:defs.bzl\", \"cc_library\")\n\n" + unloaded},
+				want:  files{"u/BUILD.bazel": "load(\"" + plain + "\", \"cc_library\")\n\n" + unloaded},
+			}},
+		},
+		{
+			name: "no mapping, a kept rule loaded from the wrong file below a nested lockfile",
+			steps: []step{{
+				write: files{
+					"BUILD.bazel":        "# gazelle:lang dx_dispatch,javascript\n",
+					"web/package.json":   "{\"name\": \"web\"}\n",
+					"web/pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+					"web/BUILD.bazel":    "load(\"@rules_dx//python:defs.bzl\", \"javascript_library\")\n\n# keep\njavascript_library(\n    name = \"own\",\n    srcs = [\"a.js\"],\n)\n",
+					"web/a.js":           "export const a = 1;\n",
+				},
+				want: files{"web/BUILD.bazel": "load(\"@npm//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@rules_dx//javascript:defs.bzl\", \"javascript_library\")\n\n# keep\njavascript_library(\n    name = \"own\",\n    srcs = [\"a.js\"],\n)\n\nnpm_link_all_packages(name = \"node_modules\")\n"},
 			}},
 		},
 	} {

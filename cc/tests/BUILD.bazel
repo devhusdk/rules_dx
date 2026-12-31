@@ -857,9 +857,9 @@ test_suite(
         "//cc/tests/gcc_linux_x86_64:artifacts_test",
         "//cc/tests/gcc_linux_x86_64:imports_test",
         "//cc/tests/msvc_x86_64:archive_test",
+        "//cc/tests/msvc_x86_64:header_warnings_test",
         "//cc/tests/msvc_x86_64:imports_test",
         "//cc/tests/msvc_x86_64:producer_test",
-        "//cc/tests/msvc_x86_64:relaxed_header_test",
         "//tools/coverage/collect:gcov_native_test",
     ],
 )

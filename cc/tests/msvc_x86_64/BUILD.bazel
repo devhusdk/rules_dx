@@ -28,8 +28,11 @@ cc_toolchain_binary(
 )
 
 cc_toolchain_files(
-    name = "relaxed_header",
-    srcs = ["//cc/tests/fixtures/header_warnings:relaxed_angle"],
+    name = "header_warnings",
+    srcs = [
+        "//cc/tests/fixtures/header_warnings:pragma_full",
+        "//cc/tests/fixtures/header_warnings:relaxed_angle",
+    ],
     compiler = "msvc",
     platforms = ["//tools/platforms:windows_x86_64"],
     tags = ["manual"],
@@ -37,10 +40,10 @@ cc_toolchain_files(
 )
 
 build_test(
-    name = "relaxed_header_test",
+    name = "header_warnings_test",
     size = "small",
     target_compatible_with = _WINDOWS_X64,
-    targets = [":relaxed_header"],
+    targets = [":header_warnings"],
 )
 
 consumer_archive(

@@ -276,26 +276,32 @@ set nothing:
 #include <legacy/legacy.h>
 ```
 
-- This hides every warning and `clang_tidy` finding in those headers from the
-  targets that include them. `dx lint` and `dx typecheck` still check the headers
-  on the library itself; its `copts` relax that.
+- This hides the warnings and `clang_tidy` findings in those headers from the
+  targets that include them. GCC still reports a few, such as `array-bounds`, in
+  optimized builds.
+- `dx lint` and `dx typecheck` still check the headers on the library itself. Its
+  `copts` relax compiler warnings there; `clang_tidy` checks take
+  [their own config](../docs/cli/commands/quality-tools.md#tool-config-files).
 - An include by full path, such as `"third_party/legacy/include/legacy/legacy.h"`,
   still fails.
-- Don't use it with `includes = ["."]` in the root package: GCC then hides the
-  warnings of every header in the repository.
+- Don't use it with `includes = ["."]` in the root package: GCC and
+  clang-cl then hide the warnings of every header in the repository.
 
 **One warning, or a header included by full path.** Turn the warning off in the
 header. Give a reason after it, or `dx lint` fails:
 
 ```cpp
 #pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wold-style-cast" // shared with C
-inline int truncate(double value) { return (int)value; }
+#pragma GCC diagnostic ignored "-Wfloat-equal" // only exact 0 divides by zero
+inline double inverse(double value) { return value == 0 ? 0 : 1 / value; }
 #pragma GCC diagnostic pop
 ```
 
 GCC, Clang and clang-cl read these lines. For MSVC, use `#pragma warning` behind
 `#if defined(_MSC_VER) && !defined(__clang__)`, and the lines above in the `#else`.
+
+GCC and Clang fail on a warning name they don't know. Put a name only Clang knows
+behind `#ifdef __clang__`, and one only GCC knows behind `#ifndef __clang__`.
 
 A macro is checked where it is used, so a pragma around its definition does not
 help.

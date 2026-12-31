@@ -47,6 +47,12 @@ def scala_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over scala_library."""
     dx_wrap(name, _scala_library, _scala_library_forward, srcs, visibility = visibility, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = _scala_upstream_kwargs(kwargs), **dx_without_warnings_attr(kwargs))
 
+_TWIRL_WCONF = "-Wconf:msg=%s:s" % "|".join([
+    "[Uu]nused import",
+    "possible missing interpolator",
+    "a type was inferred to be",
+])
+
 def twirl_library(name, *, srcs, template_package = "", imports = [], visibility = None, **kwargs):
     """Compiles Twirl templates to a Scala library. deps needs the twirl-api library of your project."""
     twirl_sources(
@@ -58,8 +64,7 @@ def twirl_library(name, *, srcs, template_package = "", imports = [], visibility
         visibility = ["//visibility:private"],
         **{key: kwargs[key] for key in ("compatible_with", "restricted_to", "target_compatible_with", "testonly") if key in kwargs},
     )
-    if kwargs.get("warnings_as_errors") == None:
-        kwargs = dx_prepend_flags(kwargs | {"warnings_as_errors": False}, "scalacopts", ["-nowarn"])
+    kwargs = dx_prepend_flags(kwargs, "scalacopts", [_TWIRL_WCONF])
     dx_wrap(name, _scala_library, _scala_library_forward, [name + "_sources"], visibility = visibility, quality_srcs = srcs, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = _scala_upstream_kwargs(kwargs), **dx_without_warnings_attr(kwargs))
 
 def scala_binary(name, *, srcs = None, visibility = None, **kwargs):

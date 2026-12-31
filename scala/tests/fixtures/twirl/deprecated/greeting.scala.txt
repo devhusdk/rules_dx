@@ -1,0 +1,2 @@
+@(name: String)
+Hello @models.Greeting.old(name)!

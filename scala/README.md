@@ -98,8 +98,9 @@ scala_library(
 Set `template_package` to the package of this folder (omit at the template root),
 and `imports` to your sbt `TwirlKeys.templateImports`. `deps` needs `twirl-api`
 and what the templates use (`scala-xml` on Scala 3). `dx generate` writes this
-for `views` and `src/main/twirl` folders. Template warnings are off unless you set
-`warnings_as_errors = True`.
+for `views` and `src/main/twirl` folders. Warnings in your template code fail the
+build, as in `scala_library`, except those that the code Twirl generates causes:
+unused imports, `$name` in template text, and a type inferred as `Any`.
 
 ## Source layout
 

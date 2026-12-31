@@ -859,6 +859,7 @@ test_suite(
         "//cc/tests/msvc_x86_64:archive_test",
         "//cc/tests/msvc_x86_64:imports_test",
         "//cc/tests/msvc_x86_64:producer_test",
+        "//cc/tests/msvc_x86_64:relaxed_header_test",
         "//tools/coverage/collect:gcov_native_test",
     ],
 )

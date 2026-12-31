@@ -252,6 +252,54 @@ cc_library(
 Your flags come after the defaults, so they win. The others still fail the build.
 Set `warnings_as_errors = False` to only print the warnings of a target.
 
+### Warnings in headers
+
+The `copts` of a library don't reach the targets that include its headers. To
+stop a header from failing them, pick one of two ways.
+
+**Vendored headers.** Set `includes` (or `strip_include_prefix`) and the
+`system_include_paths` feature on the library:
+
+```python
+cc_library(
+    name = "legacy",
+    hdrs = ["include/legacy/legacy.h"],
+    features = ["system_include_paths"],
+    includes = ["include"],
+)
+```
+
+Include it by its short path, with angle brackets. The targets that include it
+set nothing:
+
+```cpp
+#include <legacy/legacy.h>
+```
+
+- This hides every warning and `clang_tidy` finding in those headers from the
+  targets that include them. `dx lint` and `dx typecheck` still check the headers
+  on the library itself; its `copts` relax that.
+- An include by full path, such as `"third_party/legacy/include/legacy/legacy.h"`,
+  still fails.
+- Don't use it with `includes = ["."]` in the root package: GCC then hides the
+  warnings of every header in the repository.
+
+**One warning, or a header included by full path.** Turn the warning off in the
+header. Give a reason after it, or `dx lint` fails:
+
+```cpp
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wold-style-cast" // shared with C
+inline int truncate(double value) { return (int)value; }
+#pragma GCC diagnostic pop
+```
+
+GCC, Clang and clang-cl read these lines. For MSVC, use `#pragma warning` behind
+`#if defined(_MSC_VER) && !defined(__clang__)`, and the lines above in the `#else`.
+
+A macro is checked where it is used, so a pragma around its definition does not
+help.
+
 ## Shared libraries
 
 `cc_shared_library` links your libraries into one `.so`, `.dylib` or `.dll`:

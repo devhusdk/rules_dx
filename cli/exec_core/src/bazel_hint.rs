@@ -75,7 +75,12 @@ impl Printed<'_> {
     }
 
     fn load_error(&self, error: &LoadError, same: impl Fn(&str) -> bool) -> Option<Location> {
-        if let Some(at) = error.location.as_ref() {
+        let mut others = self.errors.iter().filter(|other| same(&other.message));
+        let located = error
+            .location
+            .as_ref()
+            .or_else(|| others.find_map(|other| other.location.as_ref()));
+        if let Some(at) = located {
             return Some(self.source(at));
         }
         let mut lines = self.stderr.lines().enumerate();
@@ -114,7 +119,7 @@ fn classify(stderr: &str, evidence: &FailureEvidence, workspace: &Path) -> Optio
         .or_else(|| failed_call(printed))
         .or_else(|| lockfile_drift(printed))
         .or_else(|| no_toolchain(printed, evidence))
-        .or_else(|| unknown_label(printed, &errors))
+        .or_else(|| unknown_label(&errors))
         .or_else(|| stale_generated(printed, &errors, &built))
         .or_else(|| swift_strict(&built))
         .or_else(|| warnings_as_errors(&built))
@@ -308,14 +313,14 @@ fn module_not_found(printed: &Printed<'_>) -> Option<Hint> {
     ))
 }
 
-fn unknown_label(printed: &Printed<'_>, errors: &[LoadError]) -> Option<Hint> {
-    let (error, label) = errors
+fn unknown_label(errors: &[LoadError]) -> Option<Hint> {
+    let label = errors
         .iter()
         .filter(|error| error.command_line)
-        .find_map(|error| Some((error, bazel_errors::missing_target(&error.message)?)))?;
+        .find_map(|error| bazel_errors::missing_target(&error.message))?;
     Some(Hint::new(
         ErrorCode::InvalidScope,
-        error.location.as_ref().map(|at| printed.source(at)),
+        None,
         format!(
             "next: {label} names no target; check the label, which `bazel query <package>:all` lists, and run the command again."
         ),
@@ -1120,6 +1125,16 @@ mod tests {
             }],
             ..FailureEvidence::default()
         };
+        let absent = |package: &str, command_line, location| LoadError {
+            command_line,
+            location,
+            message: format!("no such package '{package}': BUILD file not found"),
+        };
+        let elsewhere = absent("lost", false, source("/w/a/BUILD", 3));
+        let packages = |load_errors| FailureEvidence {
+            load_errors,
+            ..FailureEvidence::default()
+        };
         let action = FailureEvidence {
             action_output: "a.c:1:1: error: unused [-Werror,-Wunused]\n".to_owned(),
             ..FailureEvidence::default()
@@ -1174,7 +1189,7 @@ mod tests {
             .replace("ERROR: ", "(12:00:00) ERROR: ");
         let crashed = "FATAL: bazel crashed due to an internal error. Printing stack trace:\njava.io.IOException: /dev/shm/x (No space left on device)\n";
         let disk_full =
-            "ERROR: /w/b/BUILD:9:1: Linking //b:b failed: /out/x (No space left on device)\n";
+            "ERROR: /w/b/BUILD:9:1: in r rule //b:b: /out/x (No space left on device)\n";
         let shm_full = "ERROR: /dev/shm/s/x (No space left on device)\n";
         let lock_rule = "ERROR: /w/a/BUILD:3:1: in lock rule //a:lockfile: failed\n";
         let drifted = "ERROR: MODULE.bazel.lock is no longer up-to-date because x\n";
@@ -1296,6 +1311,24 @@ mod tests {
                 loading(false, source("/w/d/BUILD", 4)),
                 ErrorCode::StaleGenerated,
                 at("d", 4),
+                None,
+            ),
+            (
+                vec![],
+                packages(vec![
+                    absent("gone", true, None),
+                    elsewhere.clone(),
+                    absent("gone", false, source("/w/d/BUILD", 4)),
+                ]),
+                ErrorCode::StaleGenerated,
+                at("d", 4),
+                None,
+            ),
+            (
+                vec![],
+                packages(vec![absent("gone", true, None), elsewhere]),
+                ErrorCode::StaleGenerated,
+                None,
                 None,
             ),
             (vec![], action, ErrorCode::WarningsAsErrors, None, None),

@@ -12,9 +12,9 @@ def _key_and_resources(replay):
     """Returns the key file and resource arguments of the fsc check, without the names the resources get."""
     return [
         arg.split(",")[0]
-        for action in replay.actions.to_list()
-        if action.mnemonic == "FSharpFsc"
-        for arg in json.decode(action.record)["argv"]
+        for collected in replay.actions.to_list()
+        if collected.mnemonic == "FSharpFsc"
+        for arg in collected.action.argv
         if arg.startswith("--keyfile:") or arg.startswith("--resource:")
     ]
 

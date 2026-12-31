@@ -597,6 +597,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	orphaned := func(r *rule.Rule) bool { return r.Kind() == lexKind && !present[r.AttrString("src")] }
 	outs := common.RuleOutputs(slices.DeleteFunc(existingRules(args), orphaned)...)
+	for _, file := range dune.unwritten(present) {
+		if !outs[file] && !declaresModule(args, syntax.ModuleName(strings.TrimSuffix(file, sourceExt))) {
+			common.NoticeSkippedFile(path.Join(args.Rel, file), "is written by a dune rule that dx does not translate; add a rule that writes it")
+		}
+	}
 	var owns func(r *rule.Rule) bool
 	gone := func(target string) bool {
 		name, local := common.LocalSource(args.Rel, target)
@@ -627,6 +632,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	result = common.MergeStaleOwned(args, result, kinds, owns)
 	result.Empty = append(result.Empty, lostClashModules(args, kinds, result, owns)...)
 	return result
+}
+
+func declaresModule(args language.GenerateArgs, module string) bool {
+	return slices.ContainsFunc(existingRules(args), func(r *rule.Rule) bool {
+		return r.Kind() == ModuleKind && moduleName(r, r.Name()) == module
+	})
 }
 
 func lostClashModules(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, owns func(*rule.Rule) bool) []*rule.Rule {

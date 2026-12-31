@@ -84,7 +84,7 @@ cc_import(
 
 copy_file(
     name = "ldc2",
-    src = "{built_ldc}",
+    src = "@dx_prebuilt//:ldc2",
     out = "{compiler_dir}/{ldc}",
     is_executable = True,
 )
@@ -205,7 +205,7 @@ def _ldc_impl(rctx):
 
 def d_compiler(repo):
     """Renders the d_compiler of a toolchain on the host whose LDC is in repo: ours, or upstream's to build ours."""
-    return render_select([(str(Label("//d/private/settings:bootstrapping")), repo + "//:bootstrap_dmd")], repo + "//:dmd")
+    return render_select([("@rules_dx//d/private/settings:bootstrapping", repo + "//:bootstrap_dmd")], repo + "//:dmd")
 
 def _driver(cell, name, ldmd2, data):
     """Renders the target that runs ldmd2, which starts the ldc2 beside it."""
@@ -227,7 +227,6 @@ def ldc_build(cell, release = ""):
     return LDC_BUILD.format(
         bootstrap_driver = ldc_bootstrap(cell, release),
         driver = _driver(cell, "dmd", COMPILER_DIR + "/" + cell.compiler, '[":ldc2", ":imports", ":compiler_files"] + ["{}/" + path for path in _CONFIG]'.format(COMPILER_DIR)),
-        built_ldc = Label("@dx_prebuilt//:ldc2"),
         closure_glob = '        "' + CLOSURE_DIR + '/lib/**",\n' if cell.runtime else "",
         compiler = cell.compiler,
         compiler_dir = COMPILER_DIR,
@@ -239,7 +238,7 @@ def ldc_build(cell, release = ""):
         ldc = cell.ldc,
         linkopts = repr(cell.linkopts),
         phobos = cell.phobos,
-        runtime_deps = repr([str(Label(dep)) for dep in cell.runtime_deps]),
+        runtime_deps = repr(cell.runtime_deps),
         runtime_files = repr(LDC_RUNTIME_FILES),
         runtime_globs = repr(LDC_RUNTIME_GLOBS + cell.data_globs),
         version_file = VERSION_FILE,

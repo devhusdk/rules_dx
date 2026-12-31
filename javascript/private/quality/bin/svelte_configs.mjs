@@ -1,5 +1,9 @@
+<<<<<<< Updated upstream
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+=======
+import fs, { syncBuiltinESMExports } from "node:fs";
+>>>>>>> Stashed changes
 import { basename, join, relative, resolve } from "node:path";
 
 const CONFIG = /^(?:svelte|vite)\.config\.[cm]?[jt]s$/;

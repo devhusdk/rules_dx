@@ -32,8 +32,10 @@ pub(crate) fn warnings_as_errors(stderr: &str, actions: &[FailedAction]) -> Opti
     let place = Regex::new(PLACE).ok()?;
     let mut answer = Answer::default();
     for failure in failures(stderr, actions)? {
-        if let Some(row) = row_of(&failure).filter(|row| stopped_by_warning(row, &failure.output)) {
-            answer.add(row, &failure, &place);
+        for row in rows_of(&failure) {
+            if stopped_by_warning(row, &failure.output) {
+                answer.add(row, &failure, &place);
+            }
         }
     }
     answer.hint()
@@ -86,19 +88,19 @@ fn is_external(label: &str) -> bool {
         .is_some_and(|(repo, _)| !repo.trim_start_matches('@').is_empty())
 }
 
-fn row_of(failure: &Failure) -> Option<&'static WarningRow> {
-    warning_rows()
-        .iter()
-        .filter(|row| {
-            row.actions
-                .iter()
-                .any(|start| failure.mnemonic.starts_with(start))
-                && failure
-                    .kind
-                    .as_ref()
-                    .map_or(row.rules.is_empty(), |kind| kind.starts_with(&row.rules))
-        })
+fn rows_of(failure: &Failure) -> Vec<&'static WarningRow> {
+    let rows = warning_rows().iter().filter(|row| {
+        row.actions
+            .iter()
+            .any(|start| failure.mnemonic.starts_with(start))
+    });
+    let Some(kind) = failure.kind.as_ref() else {
+        return rows.collect();
+    };
+    rows.filter(|row| kind.starts_with(&row.rules))
         .max_by_key(|row| row.rules.len())
+        .into_iter()
+        .collect()
 }
 
 fn stopped_by_warning(row: &WarningRow, output: &str) -> bool {

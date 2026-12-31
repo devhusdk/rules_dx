@@ -30,6 +30,11 @@
 			"advice": "for Kotlin, set `x_warning_level = {\"NAME\": \"disabled\"}` in the `kotlinc_options` target that `kotlinc_opts` names, where NAME is Kotlin's name of the warning, such as DEPRECATION"
 		},
 		{
+			"actions": ["KotlinKapt"],
+			"signs": ["-Werror specified"],
+			"advice": "for warnings of a Kotlin annotation processor, set `warnings_as_errors = False` on the target"
+		},
+		{
 			"actions": ["Javac"],
 			"rules": "kt_",
 			"signs": [

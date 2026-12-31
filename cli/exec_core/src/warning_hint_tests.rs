@@ -507,6 +507,12 @@ fun g() = old()
           ^^^",
     ),
     (
+        "KotlinKapt",
+        "kt_jvm_library",
+        "warning: No SupportedSourceVersion annotation on Processor, returning RELEASE_6.
+error: warnings found and -Werror specified",
+    ),
+    (
         "Javac",
         "kt_jvm_library",
         "zz_hints/ctl/Lint.java:11: error: [rawtypes] found raw type: List
@@ -889,7 +895,10 @@ fn a_named_warning_gets_the_flag_that_turns_it_off() {
             "{mnemonic} with timestamps"
         );
         assert_eq!(
-            next("", &[action(mnemonic, "//a:x", output)]),
+            next(
+                &failed(mnemonic, kind, "//a:x", ""),
+                &[action(mnemonic, "//a:x", output)]
+            ),
             want,
             "{mnemonic} in the build events"
         );
@@ -909,6 +918,18 @@ fn a_warning_without_a_flag_gets_the_advice_of_its_language() {
             "{mnemonic} {kind}"
         );
     }
+}
+
+#[test]
+fn an_unknown_rule_kind_gets_the_advice_of_every_kind_that_fits() {
+    let output = "a/J.java:3: error: [rawtypes] found raw type: List";
+    let advice = advice_of("Javac", "kt_jvm_library");
+    assert_eq!(
+        next("", &[action("Javac", "//a:x", output)]),
+        Some(format!(
+            "next: fix the compiler warnings above; or turn some of them off in the BUILD file of their target with `javacopts = [\"-Xlint:-rawtypes\"]`; {advice}; then run the command again."
+        ))
+    );
 }
 
 #[test]

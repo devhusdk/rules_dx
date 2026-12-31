@@ -480,6 +480,15 @@ zz_hints/Multi.java:4: error: [ReturnValueIgnored] Return value of 'replace' mus
   Did you mean 'static void g(String s) { s.trim(); new java.util.ArrayList<String>().add(1, s); s = s.replace('a', 'b'); }' or 'static void g(String s) { s.trim(); new java.util.ArrayList<String>().add(1, s);  }'?",
         r#"javacopts = ["-Xep:FormatString:OFF", "-Xep:ReturnValueIgnored:OFF"]"#,
     ),
+    (
+        "Javac",
+        "java_library",
+        "zz_hints/Obs.java:5: error: [JdkObsolete] Vector performs synchronization that is usually unnecessary; prefer ArrayList.
+class Obs extends Vector<String> {
+^
+    (see https://errorprone.info/bugpattern/JdkObsolete)",
+        r#"javacopts = ["-Xep:JdkObsolete:OFF"]"#,
+    ),
 ];
 
 const ADVICE: &[(&str, &str, &str)] = &[

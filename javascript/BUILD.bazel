@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
+load("//tools/ide:ide_tool.bzl", "ide_node_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
@@ -21,6 +22,11 @@ toolchain_type(
 
 toolchain_type(
     name = "runtime_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+ide_node_tool(
+    name = "node",
     visibility = ["//visibility:public"],
 )
 

@@ -43,6 +43,7 @@ def real_result_cases(name):
     for case in cases:
         real_result_test(
             name = case["name"],
+            capability = case["capability"],
             clean = case.get("clean", []),
             target = case["target"],
             file_class = case["class"],

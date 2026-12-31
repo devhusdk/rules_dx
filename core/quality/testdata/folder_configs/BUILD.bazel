@@ -161,10 +161,10 @@ quality_family(
 
 quality_family(
     name = "qml_family",
-    disabled = ["typecheck"],
     family_id = "qml",
     format = ["qmlformat"],
     lint = ["qmllint"],
+    typecheck = ["qmllint"],
 )
 
 quality_family(
@@ -313,11 +313,9 @@ quality_family(
 
 quality_family(
     name = "sql_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "sql",
+    format = ["sqlfluff"],
     lint = ["sqlfluff"],
 )
 

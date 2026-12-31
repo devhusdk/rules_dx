@@ -252,11 +252,7 @@ pub fn plan_shard(
                 request
                     .sources
                     .iter()
-                    .filter(|pair| {
-                        readable(&pair.0)
-                            && !tool_owned.contains(&pair.0)
-                            && !stage.source_paths.contains(&pair.0)
-                    })
+                    .filter(|pair| readable(&pair.0) && !tool_owned.contains(&pair.0))
                     .cloned(),
             );
         }

@@ -2729,6 +2729,7 @@ yaml_library(
         "cfn_lint_cfg/templates.yaml",
         "detekt_cfg/one_rule.yml",
         "detekt_cfg/plugin.yml",
+        "gersemi_cfg/definitions.yaml",
         "hadolint_cfg/one_ignored.yaml",
         "latexindent_cfg/localSettings.yaml",
         "prettier_cfg/tab4.yaml",

@@ -818,7 +818,9 @@ fn a_stage_can_read_every_source_of_the_target() {
             .iter()
             .map(|pair| pair.0.as_str())
             .collect();
-        assert!(staged.contains("other/file"), "{} {capability}", tool.id);
+        for (path, _) in sources {
+            assert!(staged.contains(path), "{} {capability} {path}", tool.id);
+        }
         assert_eq!(stage.files, [tool.file], "{} {capability}", tool.id);
     }
 }

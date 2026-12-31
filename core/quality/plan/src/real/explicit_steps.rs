@@ -283,6 +283,7 @@ pub(crate) fn reads_every_source(tool_id: &str) -> bool {
             | "gersemi"
             | "lychee"
             | "psscriptanalyzer"
+            | "qmllint"
             | "redocly"
             | "shellcheck"
             | "tflint"

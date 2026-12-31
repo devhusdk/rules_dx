@@ -125,7 +125,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
             },
             "lint",
             None,
-            r#"{"context":{},"max_rounds":10,"schema_version":37,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/shellcheck/shellcheck","--format=gcc","--norc","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"globs":"literal","inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["a.sh"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"shellcheck","tool_files":[]}]}"#,
+            r#"{"context":{},"max_rounds":10,"schema_version":37,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/shellcheck/shellcheck","--format=gcc","--norc","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"globs":"literal","inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["a.sh"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"shellcheck","tool_files":[["a.sh","a.sh"]]}]}"#,
         ),
         (
             Tool {
@@ -135,7 +135,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
             },
             "lint",
             None,
-            r#"{"context":{},"max_rounds":10,"schema_version":37,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/yamllint/yamllint","-f","parsable","-d","default","--","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"globs":"relative","inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["a.yaml"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"yamllint","tool_files":[]}]}"#,
+            r#"{"context":{},"max_rounds":10,"schema_version":37,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/yamllint/yamllint","-f","parsable","-d","default","--","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"globs":"relative","inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["a.yaml"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"yamllint","tool_files":[["a.yaml","a.yaml"]]}]}"#,
         ),
         (
             Tool {

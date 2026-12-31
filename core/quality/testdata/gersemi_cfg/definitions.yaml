@@ -1,0 +1,3 @@
+---
+definitions:
+  - matrix/cmake_defined/macros.cmake

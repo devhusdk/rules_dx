@@ -29,7 +29,7 @@ fn table_head() -> Vec<(&'static str, How)> {
         ("ansible_lint", Staged),
         (
             "ast_grep",
-            Arg(|binary, file, config| ast_grep_check(binary, &[file], config, file)),
+            Arg(|binary, file, config| ast_grep_check(binary, &[file], config)),
         ),
         ("bicep", Staged),
         ("biome", Staged),

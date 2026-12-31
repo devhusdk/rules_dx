@@ -24,7 +24,6 @@ cc_binary(
             "compiler/cpp/src/thrift/logging.cc",
         ],
     ),
-    # Why: upstream sources, so their warnings are not ours to fix.
     copts = ["-w"],
     includes = ["compiler/cpp/src"],
     visibility = ["//visibility:public"],
@@ -90,7 +89,6 @@ cc_library(
             "lib/cpp/src/thrift/qt/**",
         ],
     ) + [":cpp_config"],
-    # Why: upstream sources, so their warnings are not ours to fix.
     copts = ["-w"],
     includes = [
         "cpp_config",

@@ -5,7 +5,6 @@ exports_files(["compiler/src/main/schema/capnp/java.capnp"])
 cc_binary(
     name = "capnpc-java",
     srcs = ["compiler/src/main/cpp/capnpc-java.c++"],
-    # Why: upstream sources, so their warnings are not ours to fix.
     copts = ["-w"],
     visibility = ["//visibility:public"],
     deps = ["@dx_capnproto//src/capnp:capnpc"],

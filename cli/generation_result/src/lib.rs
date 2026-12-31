@@ -669,15 +669,7 @@ mod tests {
                 import: "optional".into(),
                 scope_index: 0,
             }],
-            errors: Vec::new(),
-            ancestor_owned: Vec::new(),
-            names_taken: Vec::new(),
-            missing_mains: Vec::new(),
-            lost_deps: Vec::new(),
-            dep_notices: Vec::new(),
-            skipped_files: Vec::new(),
-            unused_directives: Vec::new(),
-            unchecked_files: Vec::new(),
+            ..Default::default()
         }
     }
 

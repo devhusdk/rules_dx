@@ -34,6 +34,7 @@ mod tests {
         .stdout(Stdio::piped())
         .spawn()
         .expect("start disk_watch.sh");
+        let started = std::time::Instant::now();
         let mut lines = BufReader::new(child.stdout.take().expect("stdout"))
             .lines()
             .map(|line| line.expect("read a line"));
@@ -41,10 +42,14 @@ mod tests {
             .by_ref()
             .take_while(|line| !line.starts_with("largest processes "))
             .collect();
+        eprintln!("PROBE before {:?}", started.elapsed());
         let largest = lines.next().unwrap_or_default();
+        eprintln!("PROBE largest {:?}", started.elapsed());
         fs::write(&gate, "").expect("end the command");
         let after: Vec<String> = lines.collect();
         let status = child.wait().expect("wait for disk_watch.sh");
+        assert!(started.elapsed().is_zero(), "PROBE end {:?}", started.elapsed());
+        
         let out = format!("{before:?}\n{largest}\n{after:?}");
         assert!(status.success(), "{status}: {out}");
         assert!(
@@ -62,9 +67,19 @@ mod tests {
     #[test]
     fn stops_the_command_when_the_disk_is_full() {
         let dir = dx_test_scratch::tempdir("disk-watch-host-floor");
-        let done = watch(dir.path(), &[("DX_DISK_WATCH_FLOOR_GB", "1000000000")])
-            .run_output()
-            .expect("run disk_watch.sh");
+        let started = std::time::Instant::now();
+        let mut child = watch(dir.path(), &[("DX_DISK_WATCH_FLOOR_GB", "1000000000")])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start disk_watch.sh");
+        let mut seen = String::new();
+        for line in BufReader::new(child.stdout.take().expect("stdout")).lines() {
+            seen.push_str(&format!("{:?} {}\n", started.elapsed(), line.expect("line")));
+        }
+        let status = child.wait().expect("wait");
+        assert!(started.elapsed().is_zero(), "PROBE {status} {:?}\n{seen}", started.elapsed());
+        
+        let done = watch(dir.path(), &[]).run_output().expect("x");
         let out = String::from_utf8_lossy(&done.stdout);
         assert!(!done.status.success(), "{out}");
         assert!(out.contains("::error::less than 1000000000 GB"), "{out}");

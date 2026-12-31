@@ -3541,23 +3541,23 @@
       "cpu": "arm64",
       "delivery_class": "standalone",
       "executable": "hadolint-linux-arm64",
-      "executable_sha256": "f6198ef8090f404dbb771abfee086eb8c48ac177f30da7fd3510aca35b344b5d",
+      "executable_sha256": "10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf",
       "interpreter": null,
       "licenses": [
         {
           "name": "GPL-3.0",
-          "source": "https://github.com/hadolint/hadolint/blob/v2.15.1/LICENSE"
+          "source": "https://github.com/hadolint/hadolint/blob/v2.17.0/LICENSE"
         }
       ],
       "linkage": "static",
       "needed_shared_libraries": [],
       "os": "linux",
       "runtime_files": [],
-      "sha256": "f6198ef8090f404dbb771abfee086eb8c48ac177f30da7fd3510aca35b344b5d",
-      "size": 60491096,
+      "sha256": "10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf",
+      "size": 55888456,
       "tool": "hadolint",
-      "upstream_version": "2.15.1",
-      "url": "https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-arm64"
+      "upstream_version": "2.17.0",
+      "url": "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-arm64"
     },
     "linux_x86_64": {
       "abi_floor": {
@@ -3572,23 +3572,23 @@
       "cpu": "x86_64",
       "delivery_class": "standalone",
       "executable": "hadolint-linux-x86_64",
-      "executable_sha256": "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507",
+      "executable_sha256": "f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3",
       "interpreter": null,
       "licenses": [
         {
           "name": "GPL-3.0",
-          "source": "https://github.com/hadolint/hadolint/blob/v2.15.1/LICENSE"
+          "source": "https://github.com/hadolint/hadolint/blob/v2.17.0/LICENSE"
         }
       ],
       "linkage": "static",
       "needed_shared_libraries": [],
       "os": "linux",
       "runtime_files": [],
-      "sha256": "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507",
-      "size": 55661096,
+      "sha256": "f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3",
+      "size": 51439560,
       "tool": "hadolint",
-      "upstream_version": "2.15.1",
-      "url": "https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64"
+      "upstream_version": "2.17.0",
+      "url": "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-x86_64"
     },
     "macos_arm64": {
       "abi_floor": {
@@ -3603,23 +3603,23 @@
       "cpu": "arm64",
       "delivery_class": "standalone",
       "executable": "hadolint-macos-arm64",
-      "executable_sha256": "5c09f3213f8e40406abe048233d985eebef336d4a6a20021be47fadb6cf480a2",
+      "executable_sha256": "bb33421eb8104943f62039656aeb8396a2fbc129a3f83f658217c54ca10c04f2",
       "interpreter": null,
       "licenses": [
         {
           "name": "GPL-3.0",
-          "source": "https://github.com/hadolint/hadolint/blob/v2.15.1/LICENSE"
+          "source": "https://github.com/hadolint/hadolint/blob/v2.17.0/LICENSE"
         }
       ],
       "linkage": "dynamic",
       "needed_shared_libraries": [],
       "os": "macos",
       "runtime_files": [],
-      "sha256": "5c09f3213f8e40406abe048233d985eebef336d4a6a20021be47fadb6cf480a2",
-      "size": 102616248,
+      "sha256": "bb33421eb8104943f62039656aeb8396a2fbc129a3f83f658217c54ca10c04f2",
+      "size": 95743800,
       "tool": "hadolint",
-      "upstream_version": "2.15.1",
-      "url": "https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-macos-arm64"
+      "upstream_version": "2.17.0",
+      "url": "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-macos-arm64"
     },
     "windows_x86_64": {
       "abi_floor": {
@@ -3634,23 +3634,23 @@
       "cpu": "x86_64",
       "delivery_class": "standalone",
       "executable": "hadolint-windows-x86_64.exe",
-      "executable_sha256": "01d927294962b5387f9ead4f18679158452be4f17c765ad0bdffe5264b9c7b0a",
+      "executable_sha256": "c091485e4f0aff4756fb55162f47de3188e052f80dcc2faf01b456ab3bd0795a",
       "interpreter": null,
       "licenses": [
         {
           "name": "GPL-3.0",
-          "source": "https://github.com/hadolint/hadolint/blob/v2.15.1/LICENSE"
+          "source": "https://github.com/hadolint/hadolint/blob/v2.17.0/LICENSE"
         }
       ],
       "linkage": "dynamic",
       "needed_shared_libraries": [],
       "os": "windows",
       "runtime_files": [],
-      "sha256": "01d927294962b5387f9ead4f18679158452be4f17c765ad0bdffe5264b9c7b0a",
-      "size": 85316096,
+      "sha256": "c091485e4f0aff4756fb55162f47de3188e052f80dcc2faf01b456ab3bd0795a",
+      "size": 79853056,
       "tool": "hadolint",
-      "upstream_version": "2.15.1",
-      "url": "https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-windows-x86_64.exe"
+      "upstream_version": "2.17.0",
+      "url": "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-windows-x86_64.exe"
     }
   },
   "helm": {

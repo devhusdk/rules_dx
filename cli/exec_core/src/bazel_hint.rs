@@ -5,6 +5,7 @@ use dx_module_bazel::RULES_DX;
 use dx_plan::resolve::no_targets;
 use dx_process::bazel_place::{entry_around, error_around, first_error, place, toplevel_call};
 use dx_process_core::bazel_errors;
+use dx_process_core::bazel_prints::event_text;
 use dx_tool_sys::text::strip_ansi;
 use dx_worktree::bazelisk::release_pin;
 use std::path::Path;
@@ -62,20 +63,15 @@ impl Printed<'_> {
     }
 
     fn transition(&self, call: usize) -> Option<Location> {
-        let lines = self.stderr.lines().collect::<Vec<_>>();
-        let (before, after) = lines.split_at_checked(call)?;
-        let unplaced = |line: &&&str| is_error(line, "Traceback ");
-        let placed = |line: &&&str| line.contains(IN_TRANSITION);
-        let waiting = before
-            .iter()
-            .filter(unplaced)
-            .count()
-            .checked_sub(before.iter().filter(placed).count())?;
-        let next = after
-            .iter()
-            .position(|line| unplaced(&line) || placed(&line))?;
-        (waiting == 1 && placed(&after.get(next)?))
-            .then(|| error_around(self.stderr, call + next, self.workspace))?
+        let mut places = self
+            .stderr
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.contains(IN_TRANSITION));
+        let (at, _) = places.next()?;
+        let failures = self.stderr.lines().take(at).filter(|line| is_error(line));
+        (places.next().is_none() && call < at && failures.count() == 1)
+            .then(|| error_around(self.stderr, at, self.workspace))?
     }
 
     fn load_error(&self, error: &LoadError, same: impl Fn(&str) -> bool) -> Option<Location> {
@@ -94,11 +90,8 @@ impl Printed<'_> {
     }
 }
 
-fn is_error(line: &str, start: &str) -> bool {
-    strip_ansi(line)
-        .trim_start_matches('\r')
-        .strip_prefix("ERROR: ")
-        .is_some_and(|problem| problem.starts_with(start))
+fn is_error(line: &str) -> bool {
+    event_text(line).starts_with("ERROR: ")
 }
 
 fn has_any(line: &str, signs: &[&str]) -> bool {
@@ -170,7 +163,10 @@ fn load_errors(stderr: &str, evidence: &FailureEvidence) -> Vec<LoadError> {
     if !evidence.load_errors.is_empty() {
         return evidence.load_errors.clone();
     }
-    strip_ansi(stderr).lines().map(printed_error).collect()
+    stderr
+        .lines()
+        .map(|line| printed_error(&event_text(line)))
+        .collect()
 }
 
 fn printed_error(line: &str) -> LoadError {
@@ -249,7 +245,7 @@ fn failing_place(lines: &[&str]) -> Option<String> {
         .iter()
         .rposition(|line| line.ends_with("Traceback (most recent call last):"))?;
     let (before, calls) = lines.split_at(trace + 1);
-    let own_entry = before.last().is_some_and(|line| is_error(line, ""));
+    let own_entry = before.last().is_some_and(|line| is_error(line));
     before
         .iter()
         .nth_back(1)
@@ -263,8 +259,7 @@ fn failing_place(lines: &[&str]) -> Option<String> {
 
 fn rule_place(line: &str) -> Option<String> {
     let (place, rule) = line.split_once("ERROR: ")?.1.split_once(": in ")?;
-    rule.contains(" rule ")
-        .then(|| strip_ansi(place).trim_start_matches('\r').to_owned())
+    rule.contains(" rule ").then(|| event_text(place))
 }
 
 fn toplevel_place(line: &str) -> Option<String> {
@@ -273,19 +268,16 @@ fn toplevel_place(line: &str) -> Option<String> {
 }
 
 fn lockfile_drift(printed: &Printed<'_>) -> Option<Hint> {
+    const SIGNS: &[&str] = &[
+        "lockfile_mode=error",
+        "MODULE.bazel.lock is no longer up-to-date",
+    ];
     let stderr = printed.stderr;
-    let drifted = stderr.contains("lockfile_mode=error")
-        || stderr.contains("no longer up-to-date")
-        || (stderr.contains("lockfile") && stderr.contains("out of date"));
-    let at = |line: &str| {
-        has_any(
-            line,
-            &["lockfile_mode=error", "no longer up-to-date", "lockfile"],
-        )
-    };
+    let drifted =
+        has_any(stderr, SIGNS) || (stderr.contains("lockfile") && stderr.contains("out of date"));
     drifted.then(|| Hint::new(
         ErrorCode::LockfileDrift,
-        printed.place_of(at),
+        printed.place_of(|line| has_any(line, SIGNS)),
         "next: MODULE.bazel.lock is out of date; run `dx update --apply` (or `bazel mod deps --lockfile_mode=update`) and run the command again.".to_owned(),
     ))
 }
@@ -538,9 +530,7 @@ fn error_prone_check(stderr: &str) -> Option<&str> {
 }
 
 fn is_warning(line: &str) -> bool {
-    strip_ansi(line)
-        .trim_start_matches('\r')
-        .starts_with("WARNING: ")
+    event_text(line).starts_with("WARNING: ")
 }
 
 fn untrusted_certificate(printed: &Printed<'_>) -> Option<Hint> {
@@ -963,6 +953,10 @@ mod tests {
                 "ERROR: /w/a/BUILD:3:1: in deps attribute of r rule //a:a: '//a:b' does not produce files\nERROR: Traceback (most recent call last):\n\tFile \"/w/r.bzl\", line 2, column 9, in _impl\n\t\tfail(\"no\")\nError: no\n",
                 None,
             ),
+            (
+                "(12:00:00) ERROR: /w/a/BUILD:3:1: in deps attribute of r rule //a:a: '//a:b' does not produce files\n(12:00:00) ERROR: Traceback (most recent call last):\n\tFile \"/w/r.bzl\", line 2, column 9, in _impl\n\t\tfail(\"no\")\nError: no\n",
+                None,
+            ),
         ] {
             let found = printed(stderr).expect(stderr);
             assert_eq!(found.code, ErrorCode::StarlarkFail, "{stderr}");
@@ -1171,12 +1165,84 @@ mod tests {
             ..FailureEvidence::default()
         };
         let untrusted = "ERROR: no such package '@@+x+gone//': java.io.IOException: Error downloading [https://example.com/x] to /x: PKIX path building failed\n";
+        let wrong_type =
+            "ERROR: /w/r.bzl:9:5: transition function returned int, want dict or list of dicts\n";
+        let aborted = "ERROR: Analysis of target '//a:a' failed; build aborted\n";
+        let timed = [apart, &a_in_transition]
+            .concat()
+            .replace("ERROR: ", "(12:00:00) ERROR: ");
+        let crashed = "FATAL: bazel crashed due to an internal error. Printing stack trace:\njava.io.IOException: /dev/shm/x (No space left on device)\n";
+        let lock_rule = "ERROR: /w/a/BUILD:3:1: in lock rule //a:lockfile: failed\n";
+        let drifted = "ERROR: MODULE.bazel.lock is no longer up-to-date because x\n";
         for (stderr, evidence, code, location, unmatched) in [
+            (
+                vec![apart, &a_in_transition, aborted, broken],
+                transition_event.clone(),
+                ErrorCode::StarlarkFail,
+                at("a", 7),
+                None,
+            ),
+            (
+                vec![timed.as_str()],
+                transition_event.clone(),
+                ErrorCode::StarlarkFail,
+                at("a", 7),
+                None,
+            ),
             (
                 vec![apart, &a_in_transition, apart, &b_in_transition],
                 transition_event.clone(),
                 ErrorCode::StarlarkFail,
-                at("a", 7),
+                None,
+                None,
+            ),
+            (
+                vec![wrong_type, apart, &b_in_transition, &a_in_transition],
+                transition_event.clone(),
+                ErrorCode::StarlarkFail,
+                None,
+                None,
+            ),
+            (
+                vec![wrong_type, apart, &b_in_transition],
+                transition_event.clone(),
+                ErrorCode::StarlarkFail,
+                None,
+                None,
+            ),
+            (
+                vec![
+                    wrong_type,
+                    &b_in_transition,
+                    mistake,
+                    apart,
+                    &b_in_transition,
+                    &a_in_transition,
+                ],
+                transition_event.clone(),
+                ErrorCode::StarlarkFail,
+                None,
+                None,
+            ),
+            (
+                vec!["(12:00:00) ", requested.as_str()],
+                none.clone(),
+                ErrorCode::InvalidScope,
+                None,
+                None,
+            ),
+            (
+                vec![broken, crashed],
+                none.clone(),
+                ErrorCode::DiskFull,
+                None,
+                None,
+            ),
+            (
+                vec![lock_rule, drifted],
+                none.clone(),
+                ErrorCode::LockfileDrift,
+                None,
                 None,
             ),
             (

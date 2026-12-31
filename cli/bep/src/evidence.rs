@@ -105,7 +105,9 @@ pub fn collect_failure_evidence<R: BufRead>(
                 if let Some(Id::Package(package)) = &id
                     && let Some(at) = aborted.failure_detail.as_ref().and_then(place)
                 {
-                    let _first = broken_packages.entry(package.name.clone()).or_insert(at);
+                    let _first = broken_packages
+                        .entry(package.name.clone())
+                        .or_insert_with(|| (aborted.description.clone(), at));
                 }
                 let is_target =
                     matches!(id, Some(Id::TargetConfigured(_) | Id::TargetCompleted(_)));
@@ -215,10 +217,13 @@ fn place(detail: &FailureDetail) -> Option<SourcePlace> {
 
 fn place_of_package(
     own: &FailureDetail,
-    broken_packages: &HashMap<String, SourcePlace>,
+    broken_packages: &HashMap<String, (String, SourcePlace)>,
 ) -> Option<SourcePlace> {
     let (package, _) = own.subject.split_once(':')?;
-    broken_packages.get(package).cloned()
+    let (message, at) = broken_packages.get(package)?;
+    message
+        .contains(&format!("'{}'", own.subject))
+        .then(|| at.clone())
 }
 
 type Users<'details> = HashMap<&'details str, Vec<(&'details Option<Category>, SourcePlace)>>;
@@ -355,6 +360,12 @@ mod tests {
                 "\n",
                 r#"{"id":{"pattern":{"pattern":["//s"]}},"aborted":{"reason":"LOADING_FAILURE","description":"fourth","failureDetail":{"subject":"//s:s","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
                 "\n",
+                r#"{"id":{"package":{"name":"//l"}},"aborted":{"reason":"LOADING_FAILURE","description":"Label '//l:sub/bad' is invalid because 'l/sub' is a subpackage","failureDetail":{"location":{"file":"/w/l/BUILD","line":2},"subject":"l","packageLoading":{"code":"LABEL_CROSSES_PACKAGE_BOUNDARY"}}}}"#,
+                "\n",
+                r#"{"id":{"pattern":{"pattern":["//l:sub/bad"]}},"aborted":{"reason":"LOADING_FAILURE","description":"fifth","failureDetail":{"subject":"//l:sub/bad","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
+                "\n",
+                r#"{"id":{"pattern":{"pattern":["//l:sub"]}},"aborted":{"reason":"LOADING_FAILURE","description":"sixth","failureDetail":{"subject":"//l:sub","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
+                "\n",
                 r#"{"id":{"targetConfigured":{"label":"//a:v"}},"aborted":{"reason":"ANALYSIS_FAILURE","failureDetail":{"location":{"file":"/w/a/BUILD","line":9},"subject":"//a:y","toolchain":{"code":"NO_MATCHING_TOOLCHAIN"}}}}"#,
                 "\n",
                 r#"{"id":{"targetConfigured":{"label":"//a:z"}},"aborted":{"reason":"ANALYSIS_FAILURE","failureDetail":{"location":{"file":"/w/a/BUILD","line":3},"subject":"//a:y","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
@@ -373,7 +384,14 @@ mod tests {
                 (true, None, "first"),
                 (false, Some(("/w/a/BUILD", 3)), "second"),
                 (false, Some(("/w/s/BUILD", 1)), "third"),
-                (true, Some(("/w/s/BUILD", 1)), "fourth"),
+                (true, None, "fourth"),
+                (
+                    false,
+                    Some(("/w/l/BUILD", 2)),
+                    "Label '//l:sub/bad' is invalid because 'l/sub' is a subpackage",
+                ),
+                (true, Some(("/w/l/BUILD", 2)), "fifth"),
+                (true, None, "sixth"),
             ]
             .map(|(command_line, at, message)| LoadError {
                 command_line,

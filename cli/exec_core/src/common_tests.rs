@@ -1749,23 +1749,31 @@ fn a_failed_build_reports_the_place_of_the_failure_its_step_is_about() {
         "//lib:util",
         "TARGET_MISSING",
     );
-    let absent = detail("", "//s:s", "packageLoading", "TARGET_MISSING");
-    let unreadable = (
-        [
-            aborted(
-                r#"{"package":{"name":"//s"}}"#,
-                "syntax error at '='",
-                &detail("s/BUILD:3", "s", "packageLoading", "SYNTAX_ERROR"),
-            ),
-            aborted(
-                r#"{"pattern":{"pattern":["//s"]}}"#,
-                "no such target '//s:s': target 's' not declared in package 's'",
-                &absent,
-            ),
-        ]
-        .join("\n"),
-        finished(&absent),
+    let mistyped = |label: &str, error: &str, code: &str| {
+        let absent = detail("", label, "packageLoading", "TARGET_MISSING");
+        (
+            [
+                aborted(
+                    r#"{"package":{"name":"//s"}}"#,
+                    error,
+                    &detail("s/BUILD:3", "s", "packageLoading", code),
+                ),
+                aborted(
+                    &format!(r#"{{"pattern":{{"pattern":["{label}"]}}}}"#),
+                    &format!("no such target '{label}': not declared in package 's'"),
+                    &absent,
+                ),
+            ]
+            .join("\n"),
+            finished(&absent),
+        )
+    };
+    let crossing = mistyped(
+        "//s:sub/bad",
+        "Label '//s:sub/bad' is invalid because 's/sub' is a subpackage",
+        "LABEL_CROSSES_PACKAGE_BOUNDARY",
     );
+    let unrelated = mistyped("//s:typo", "syntax error at '='", "SYNTAX_ERROR");
     let toolchain = detail(
         "x/BUILD:3",
         "//:type_x",
@@ -1822,51 +1830,64 @@ fn a_failed_build_reports_the_place_of_the_failure_its_step_is_about() {
             true,
             &unmoved,
             ErrorCode::StarlarkFail,
-            "t/BUILD",
+            Some("t/BUILD"),
         ),
         (
             fetch.as_str(),
             true,
             &gone,
             ErrorCode::FetchFailed,
-            "h/BUILD",
+            Some("h/BUILD"),
         ),
         (
             boom.as_str(),
             true,
             &broken_repository,
             ErrorCode::StarlarkFail,
-            "r/BUILD",
+            Some("r/BUILD"),
         ),
-        ("", true, &dependency, ErrorCode::StaleGenerated, "d/BUILD"),
-        ("", true, &unreadable, ErrorCode::InvalidScope, "s/BUILD"),
+        (
+            "",
+            true,
+            &dependency,
+            ErrorCode::StaleGenerated,
+            Some("d/BUILD"),
+        ),
+        (
+            "",
+            true,
+            &crossing,
+            ErrorCode::InvalidScope,
+            Some("s/BUILD"),
+        ),
+        ("", true, &unrelated, ErrorCode::InvalidScope, None),
         (
             fetch.as_str(),
             false,
             &gone,
             ErrorCode::BazelFailed,
-            "h/BUILD",
+            Some("h/BUILD"),
         ),
         (
             fail.as_str(),
             true,
             &unmatched,
             ErrorCode::StarlarkFail,
-            "f/BUILD",
+            Some("f/BUILD"),
         ),
         (
             fail.as_str(),
             false,
             &unmatched,
             ErrorCode::NoToolchain,
-            "x/BUILD",
+            Some("x/BUILD"),
         ),
         (
             fail.as_str(),
             false,
             &broken,
             ErrorCode::BazelFailed,
-            "b/BUILD",
+            Some("b/BUILD"),
         ),
     ] {
         for last in [own, &summed_up] {
@@ -1879,7 +1900,7 @@ fn a_failed_build_reports_the_place_of_the_failure_its_step_is_about() {
                     event["path"].as_str(),
                     event["line"].as_u64()
                 ),
-                (Some(code.name()), Some(path), Some(3)),
+                (Some(code.name()), path, path.map(|_| 3)),
                 "{stderr} {targets} {last}"
             );
         }

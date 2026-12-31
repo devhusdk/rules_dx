@@ -3,7 +3,7 @@
 mod tests;
 use dx_error::Location;
 use dx_path::without_verbatim;
-use dx_tool_sys::text::strip_ansi;
+use dx_process_core::bazel_prints::{event_text, starts_entry};
 use std::path::Path;
 
 const ERROR: &str = "ERROR: ";
@@ -11,9 +11,9 @@ const ERROR: &str = "ERROR: ";
 #[inline]
 #[must_use]
 pub fn first_error(stderr: &str, cwd: &Path) -> Option<Location> {
-    let mut lines = stderr.lines().map(strip_ansi).peekable();
+    let mut lines = stderr.lines().map(event_text).peekable();
     while let Some(line) = lines.next() {
-        let Some(problem) = line.trim_start_matches('\r').strip_prefix(ERROR) else {
+        let Some(problem) = line.strip_prefix(ERROR) else {
             continue;
         };
         if problem.starts_with("Traceback ") {
@@ -49,14 +49,6 @@ pub fn entry_around(stderr: &str, line: usize) -> Option<String> {
             .concat()
             .join("\n"),
     )
-}
-
-fn starts_entry(line: &str) -> bool {
-    let line = strip_ansi(line);
-    let line = line.trim_start_matches('\r');
-    [ERROR, "WARNING: ", "INFO: ", "DEBUG: "]
-        .iter()
-        .any(|tag| line.starts_with(tag))
 }
 
 fn file_and_line(problem: &str) -> Option<(&str, usize, &str)> {

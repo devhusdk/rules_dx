@@ -1,5 +1,8 @@
-#pragma once
+#ifndef CPP_GREET_H
+#define CPP_GREET_H
 
 #include <string>
 
 std::string greet(const std::string &name);
+
+#endif

@@ -1,0 +1,43 @@
+Upstream: held (aran/rules_dart)
+Why: a locked package can depend on the package the lock belongs to, as `test_core` and `coverage` depend on `args` in the workspace of `args`. `pubspec.lock` never lists that package, and `resolve` refuses a name the lock does not list, so the build had no way through. The root module's lock now serves it from `<name>` in the lock's Bazel package
+
+--- a/dart/pub/extensions.bzl
++++ b/dart/pub/extensions.bzl
+@@ -160,6 +160,29 @@
+           "Only the root module may use this tag, at most once.",
+ )
+ 
++def _root_package_name(ctx, lock):
++    if lock.name != "pubspec.lock":
++        return None
++    pubspec = lock.same_package_label("pubspec.yaml")
++    if not ctx.path(pubspec).exists:
++        return None
++    for line in ctx.read(pubspec).splitlines():
++        if line.startswith("name:"):
++            return line.removeprefix("name:").partition("#")[0].strip().strip("\"'") or None
++    return None
++
++def _resolve_root_packages(ctx, locks, plan):
++    for lock in locks:
++        name = _root_package_name(ctx, lock.tag.lock) if lock.module.is_root else None
++        if not name or name in plan.resolved or name in plan.fetched or name in plan.ignored or name in plan.supplied or name in plan.unsupplied:
++            continue
++        plan.resolved[name] = struct(
++            target = lock.tag.lock.same_package_label(name),
++            lock_label = str(lock.tag.lock),
++            published = False,
++        )
++        plan.not_built[name] = "it is the package of %s, so a target of yours builds it" % lock.tag.lock
++
+ def _pub_impl(ctx):
+     # The root's settings, and the packages whose hooks it declared
+     # irrelevant: a package is one repository however many tags name it, so
+@@ -194,6 +217,7 @@
+         print(warning)
+     if plan.errors:
+         fail("\n\n".join(plan.errors))
++    _resolve_root_packages(ctx, locks, plan)
+ 
+     cycles = plan_cycles([module_cycles(mod) for mod in ctx.modules], plan.fetched, plan.not_built)
+     if cycles.error:

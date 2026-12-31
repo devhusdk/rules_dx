@@ -209,14 +209,6 @@ reason = "Unmaintained, with no known defect. selene has no release without it. 
 expires = "2027-06-01"
 
 [[exception]]
-advisory = "GHSA-3g3m-2fjr-6pw4"
-package = "glob"
-set = "dx_npm"
-versions = "=10.5.0"
-reason = "Pinned to an older major by build and lint tool dependencies; the fix is glob 13.0.7, a newer major they do not accept. Not shipped."
-expires = "2027-01-28"
-
-[[exception]]
 advisory = "GHSA-g3hv-75wg-m249"
 package = "minimatch"
 set = "dx_npm"
@@ -233,35 +225,11 @@ reason = "Pinned to an older major by build and lint tool dependencies; the fix 
 expires = "2027-01-28"
 
 [[exception]]
-advisory = "GHSA-qxr8-q827-836c"
-package = "glob"
-set = "dx_npm"
-versions = "=13.0.7"
-reason = "Jest needs glob 13; the fix is glob 14.0.6. The ignore patterns come from the checked repository itself. Not shipped."
-expires = "2027-06-01"
-
-[[exception]]
 advisory = "GHSA-c859-jr93-m5j4"
 package = "minimatch"
 set = "dx_npm"
 versions = "9.0.9 || 10.2.6"
 reason = "Build and test tools need minimatch 9 and 10; the fix is minimatch 11.0.8. Only affects matching escaped file names, and the names come from the checked repository. Not shipped."
-expires = "2027-06-01"
-
-[[exception]]
-advisory = "GHSA-3g3m-2fjr-6pw4"
-package = "glob"
-set = "dx_js_node_app"
-versions = "=10.5.0"
-reason = "Build and test tools need glob 10; the fix is glob 13.0.7. Only affects callers that cancel a search with an AbortSignal. Not shipped."
-expires = "2027-06-01"
-
-[[exception]]
-advisory = "GHSA-qxr8-q827-836c"
-package = "glob"
-set = "dx_js_node_app"
-versions = "=13.0.7"
-reason = "Jest needs glob 13; the fix is glob 14.0.6. The ignore patterns come from the checked repository itself. Not shipped."
 expires = "2027-06-01"
 
 [[exception]]
@@ -278,14 +246,6 @@ package = "minimatch"
 set = "dx_js_node_app"
 versions = "9.0.9 || 10.2.6"
 reason = "Build and test tools need minimatch 9 and 10; the fix is minimatch 11.0.8. Only affects matching escaped file names, and the names come from the checked repository. Not shipped."
-expires = "2027-06-01"
-
-[[exception]]
-advisory = "GHSA-3g3m-2fjr-6pw4"
-package = "glob"
-set = "dx_npm_tools"
-versions = "=10.5.0"
-reason = "Build and test tools need glob 10; the fix is glob 13.0.7. Only affects callers that cancel a search with an AbortSignal. Not shipped."
 expires = "2027-06-01"
 
 [[exception]]

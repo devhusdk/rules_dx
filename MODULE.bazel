@@ -3255,6 +3255,7 @@ single_version_override(
         "//patches:rules_dart/premature_exit.patch",
         "//patches:rules_dart/files_package_metadata.patch",
         "//patches:rules_dart/trimmed_analyzer_source.patch",
+        "//patches:rules_dart/root_package_dependency.patch",
     ],
     version = "0.13.0",
 )

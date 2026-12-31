@@ -5,7 +5,7 @@ mod runfiles_manifest;
 mod tests {
     use super::runfiles_manifest::{launcher_stem, manifest_file};
     use core::fmt::Write as _;
-    use dx_os_sys_core::fs::link_entry;
+    use dx_os_sys_core::fs::{is_link, link_entry};
     use dx_testing::Run;
     use quick_junit::{NonSuccessKind, Report, TestCaseStatus};
     use std::{
@@ -460,12 +460,20 @@ mod tests {
         ] {
             let mirror = with_suffix(staged, suffix);
             fs::create_dir_all(&mirror).expect("runfiles mirror must be creatable");
-            for entry in fs::read_dir(&tree)
-                .expect("runfiles must be readable")
-                .flatten()
-            {
-                link_entry(&entry.path(), &mirror.join(entry.file_name()))
-                    .expect("runfiles entry must link");
+            mirror_dir(Path::new(&tree), &mirror);
+        }
+    }
+
+    // Why: programs see through a junction where Bazel makes a directory, and then name one file by two paths.
+    fn mirror_dir(tree: &Path, mirror: &Path) {
+        for entry in fs::read_dir(tree).expect("runfiles must be readable") {
+            let source = entry.expect("runfiles entry must be readable").path();
+            let dest = mirror.join(source.file_name().expect("runfiles entry must have a name"));
+            if cfg!(windows) && source.is_dir() && !is_link(&source) {
+                fs::create_dir_all(&dest).expect("runfiles dir must be creatable");
+                mirror_dir(&source, &dest);
+            } else {
+                link_entry(&source, &dest).expect("runfiles entry must link");
             }
         }
     }
@@ -488,8 +496,15 @@ mod tests {
             &tmp,
             cfg!(unix) || mode == "runfiles" || collecting,
         );
-        let srcdir = env::var("TEST_SRCDIR").unwrap_or_default();
-        let runfiles = env::var("RUNFILES_DIR").unwrap_or_else(|_| srcdir.clone());
+        let mirror = with_suffix(&subject, ".runfiles");
+        let (srcdir, runfiles) = if cfg!(windows) && mirror.is_dir() {
+            let tree = mirror.to_string_lossy().into_owned();
+            (tree.clone(), tree)
+        } else {
+            let srcdir = env::var("TEST_SRCDIR").unwrap_or_default();
+            let runfiles = env::var("RUNFILES_DIR").unwrap_or_else(|_| srcdir.clone());
+            (srcdir, runfiles)
+        };
         let cov = tmp.join("cov");
         let raw = cov.join("raw");
         let mut envs = vec![

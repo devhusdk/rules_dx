@@ -40,7 +40,7 @@ func (p *ProjectFolders) listsJoinedTest(c *config.Config, project string, files
 		return false
 	}
 	library, err := ProjectLibraryName(language.GenerateArgs{Config: c, Rel: project, File: file})
-	kind := mappedKind(c.KindMap, p.circles.language+"_test")
+	kind := p.circles.language + "_test"
 	return err == nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
 		return r.Kind() == kind && r.Name() == library+joinedTestSuffix && listsAny(file, r, files)
 	})

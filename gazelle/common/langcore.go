@@ -75,19 +75,48 @@ func replaceKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindI
 	written := file.Rules
 	file.Rules = slices.Clone(written)
 	for i, r := range written {
-		wrapped, aliased := c.AliasMap[r.Kind()]
-		if !aliased {
-			wrapped = r.Kind()
+		wrapped := unaliased(c, r.Kind())
+		kind, ok := unmapped(wrapped)
+		if ok {
+			kind = choose(r.Kind(), kind)
+		} else {
+			kind = plainKind(c.KindMap, wrapped)
 		}
-		original, ok := unmapped(wrapped)
-		if !ok {
-			continue
-		}
-		if kind := choose(r.Kind(), original); kind != r.Kind() {
+		if kind != r.Kind() {
 			file.Rules[i] = withKind(r, kind)
 		}
 	}
 	return func() { file.Rules = written }
+}
+
+func unaliased(c *config.Config, kind string) string {
+	if wrapped, aliased := c.AliasMap[kind]; aliased {
+		return wrapped
+	}
+	return kind
+}
+
+func plainKind(kindMap map[string]config.MappedKind, written string) string {
+	kinds := registeredKinds()
+	plain, found := written, false
+	for kind := range kindMap {
+		if _, registered := kinds[kind]; !registered && isWrapper(kindMap, kind) || found && kind >= plain {
+			continue
+		}
+		if mappedKind(kindMap, kind) == written {
+			plain, found = kind, true
+		}
+	}
+	return plain
+}
+
+func isWrapper(kindMap map[string]config.MappedKind, kind string) bool {
+	for from, mapped := range kindMap {
+		if from != kind && mapped.KindName == kind {
+			return true
+		}
+	}
+	return false
 }
 
 func withKind(r *rule.Rule, kind string) *rule.Rule {

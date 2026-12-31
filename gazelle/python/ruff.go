@@ -35,7 +35,6 @@ func generatedRuffRule(r *rule.Rule) bool {
 }
 
 func configureRuff(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
-	defer common.UnmapKinds(c, f, pythonKinds)()
 	state := *ruffAt(c)
 	binds, err := common.BindsRootConfigs(c)
 	if err != nil && rel == "" {

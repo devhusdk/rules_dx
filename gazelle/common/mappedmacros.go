@@ -50,14 +50,25 @@ func inheritMappedMacros(c *config.Config, f *rule.File) []mappedMacro {
 	return seen
 }
 
+func macroLabel(load string) (label.Label, error) {
+	_, target, _ := strings.Cut(load, ":")
+	ascii := strings.Map(func(r rune) rune { return min(r, unicode.MaxASCII) }, target)
+	file, err := label.Parse(strings.TrimSuffix(load, target) + strings.ReplaceAll(ascii, string(rune(unicode.MaxASCII)), "_"))
+	if err == nil && target != "" {
+		file.Name = target
+	}
+	return file, err
+}
+
 func validLoad(load string) bool {
-	file, err := label.Parse(load)
+	file, err := macroLabel(load)
 	clean := path.Clean("/"+file.Pkg) == "/"+file.Pkg && path.Clean("/"+file.Name) == "/"+file.Name
 	return err == nil && clean && slices.Contains([]string{".bzl", ".scl"}, path.Ext(file.Name))
 }
 
 func macroFiles(c *config.Config, pkg, load string) []label.Label {
-	if !validLoad(load) {
+	named, err := macroLabel(load)
+	if err != nil || !validLoad(load) {
 		return []label.Label{{Name: load, Relative: true}}
 	}
 	var files []label.Label
@@ -68,7 +79,7 @@ func macroFiles(c *config.Config, pkg, load string) []label.Label {
 		} else if !StartsWorkspace(c, root) {
 			continue
 		}
-		file := CanonicalLabel(label.New(repo, strings.TrimPrefix(strings.TrimPrefix(pkg, root), "/"), ""), load)
+		file := canonical(label.New(repo, strings.TrimPrefix(strings.TrimPrefix(pkg, root), "/"), ""), named)
 		if file.Repo == "" {
 			file.Pkg = path.Join(root, file.Pkg)
 		}
@@ -96,8 +107,7 @@ func missingMacro(c *config.Config, file label.Label) bool {
 }
 
 func macroProblem(c *config.Config, pkg, load string) string {
-	_, target, _ := strings.Cut(load, ":")
-	if !validLoad(load) && !strings.ContainsFunc(target, func(r rune) bool { return r > unicode.MaxASCII }) {
+	if !validLoad(load) {
 		return "dx cannot use the label " + load + "; write it as //folder:file.bzl"
 	}
 	problem := func(file label.Label) string {
@@ -201,7 +211,7 @@ func FollowMappedMacros(c *config.Config, f *rule.File) {
 }
 
 func (m loadedMacro) taken(c *config.Config, f *rule.File, to config.MappedKind) bool {
-	return slices.ContainsFunc(f.Loads, func(load *rule.Load) bool {
+	return builtInKept(f, to.KindName) || slices.ContainsFunc(f.Loads, func(load *rule.Load) bool {
 		return (load != m.load || m.name != to.KindName || m.needed(f)) && load.Has(to.KindName) && (load.Unalias(to.KindName) != to.KindName || macroFile(c, f.Pkg, load.Name()) != macroFile(c, f.Pkg, to.KindLoad))
 	})
 }
@@ -300,6 +310,10 @@ func (m loadedMacro) keptIn(f *rule.File) bool {
 	return slices.ContainsFunc(f.File.Stmt, func(stmt build.Expr) bool { return m.namedIn(stmt) && rule.ShouldKeep(stmt) })
 }
 
+func builtInKept(f *rule.File, name string) bool {
+	return loadedMacro{name: name}.keptIn(f) && !slices.ContainsFunc(f.Loads, func(load *rule.Load) bool { return load.Has(name) })
+}
+
 func (m loadedMacro) users(f *rule.File) []string {
 	var users []string
 	for _, r := range f.Rules {
@@ -336,19 +350,21 @@ func (r *ManifestRecorder) checkMacroLoads(rec PackageRecord, languageName strin
 			return err
 		}
 	}
-	known, err := r.KnownLoads(rec)
-	if err != nil {
-		return err
+	for _, name := range slices.Sorted(maps.Keys(macroLoads(c))) {
+		if users := (loadedMacro{name: name}).users(f); len(users) > 0 && builtInKept(f, name) {
+			noticeMacro(f, "%s: the built-in %s stays, because a target marked # keep uses it; to use %s from %s, load it through a macro with its own name", strings.Join(users, ", "), name, name, macroLoads(c)[name])
+		}
 	}
 	for _, load := range f.Loads {
 		if slices.ContainsFunc(before.Loads, func(old *rule.Load) bool {
 			return macroFile(c, f.Pkg, old.Name()) == macroFile(c, f.Pkg, load.Name())
 		}) {
-			noticeLoad(c, f, load, known)
+			noticeLoad(c, f, load)
 			continue
 		}
 		problem := macroProblem(c, rec.Rel, load.Name())
 		if problem == "" {
+			noticeLoad(c, f, load)
 			continue
 		}
 		for _, kind := range slices.Sorted(maps.Keys(c.KindMap)) {
@@ -361,10 +377,22 @@ func (r *ManifestRecorder) checkMacroLoads(rec PackageRecord, languageName strin
 	return nil
 }
 
-func noticeLoad(c *config.Config, f *rule.File, load *rule.Load, known []rule.LoadInfo) {
-	notice := func(format string, args ...any) {
-		depNotices.add(BuildNotice{Path: fileBuildPath(f), Message: fmt.Sprintf(format, args...)})
+func noticeMacro(f *rule.File, format string, args ...any) {
+	depNotices.add(BuildNotice{Path: fileBuildPath(f), Message: fmt.Sprintf(format, args...)})
+}
+
+func macroLoads(c *config.Config) map[string]string {
+	loads := make(map[string]string)
+	for _, kind := range slices.Sorted(maps.Keys(c.KindMap)) {
+		if to, ok := finalMapping(c.KindMap, kind); ok {
+			loads[to.KindName] = to.KindLoad
+		}
 	}
+	return loads
+}
+
+func noticeLoad(c *config.Config, f *rule.File, load *rule.Load) {
+	notice := func(format string, args ...any) { noticeMacro(f, format, args...) }
 	if problem := macroProblem(c, f.Pkg, load.Name()); problem != "" {
 		notice("%s loads %s, but %s", fileBuildPath(f), load.Name(), problem)
 		return
@@ -375,13 +403,7 @@ func noticeLoad(c *config.Config, f *rule.File, load *rule.Load, known []rule.Lo
 		if macro.load != load || !slices.ContainsFunc(f.Rules, macro.usedBy) {
 			continue
 		}
-		from := ""
-		for _, info := range known {
-			if slices.Contains(info.Symbols, macro.name) {
-				from = info.Name
-			}
-		}
-		if from != "" && macroFile(c, f.Pkg, from) != macro.from && macro.keptIn(f) {
+		if from, mapped := macroLoads(c)[macro.name]; mapped && macroFile(c, f.Pkg, from) != macro.from && macro.keptIn(f) {
 			notice("%s: %s from %s stays, because a target marked # keep uses it; to use %s from %s, load it through a macro with its own name", strings.Join(macro.users(f), ", "), macro.name, load.Name(), macro.name, from)
 			continue
 		}

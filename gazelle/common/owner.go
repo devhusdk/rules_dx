@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -197,17 +196,30 @@ func (f *ownerFinder) claimElsewhere(in starlarkScope) {
 func (f *ownerFinder) sourcesFrom(pkg string) map[label.Label]Owner {
 	c := f.args.Config
 	return Cached(c, "sources of other packages", pkg+ownerKindsKey(f.kinds), func() map[label.Label]Owner {
-		dir := absPath(c, pkg)
-		for _, name := range c.ValidBuildFileNames {
-			file, err := rule.LoadFile(filepath.Join(dir, name), pkg)
-			if err != nil {
-				continue
-			}
-			other := newOwnerFinder(language.GenerateArgs{Config: c, Dir: dir, File: file, Rel: pkg}, f.kinds)
-			other.run(file.File.Stmt, starlarkScope{file: newStarlarkFile(pkg, file.File), vars: make(map[string]starlarkValue), top: true})
-			return other.owners.others
+		file := loadBuildFile(c, pkg)
+		if file == nil {
+			return nil
 		}
-		return nil
+		there := c.Clone()
+		there.KindMap = nil
+		kindMaps := kindMapsAt(c, pkg)
+		if len(kindMaps) > 0 {
+			there.KindMap = kindMaps[len(kindMaps)-1]
+		}
+		other := newOwnerFinder(language.GenerateArgs{Config: there, Dir: absPath(c, pkg), File: file, Rel: pkg}, f.kinds)
+		for _, kindMap := range slices.Backward(kindMaps) {
+			above := c.Clone()
+			above.KindMap = kindMap
+			for _, kinds := range []map[string]rule.KindInfo{f.kinds, registeredKinds()} {
+				for written, kind := range writtenKinds(above, kinds) {
+					if _, known := other.original[written]; !known {
+						other.original[written] = kind
+					}
+				}
+			}
+		}
+		other.run(file.File.Stmt, starlarkScope{file: newStarlarkFile(pkg, file.File), vars: make(map[string]starlarkValue), top: true})
+		return other.owners.others
 	})
 }
 

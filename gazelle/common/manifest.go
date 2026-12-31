@@ -457,7 +457,7 @@ func (r *ManifestRecorder) applyKindMappings(rec PackageRecord, loads []rule.Loa
 		if err != nil {
 			return nil, err
 		}
-		if repl != nil {
+		if repl != nil && (rec.File == nil || !builtInKept(rec.File, repl.KindName)) {
 			mapped = append(mapped, *repl)
 		}
 	}

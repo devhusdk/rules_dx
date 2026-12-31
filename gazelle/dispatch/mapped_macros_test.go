@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -48,6 +49,152 @@ func applied(before map[string]string, manifest common.IntendedManifest) map[str
 	return after
 }
 
+func runGazelle(t *testing.T, gazelle, root string) common.IntendedManifest {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "intended.json")
+	cmd := exec.CommandContext(t.Context(), gazelle, "update", "-repo_root="+root)
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), common.EnvIntendedManifest+"="+out, common.EnvGenerateMode+"=default", common.EnvGenerateScope+`=[{"element":"//...","dirs":[""],"recursive":true}]`)
+	output, err := cmd.CombinedOutput()
+	if err != nil && !bytes.Contains(output, []byte("Generation failed")) {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	return readManifest(t, out)
+}
+
+func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
+	gazelle, err := runfiles.Rlocation(os.Getenv("GAZELLE_BINARY"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type files = map[string]string
+	rename := func(kinds ...string) string {
+		var directives strings.Builder
+		for _, kind := range kinds {
+			directives.WriteString("# gazelle:map_kind " + kind + " my_" + kind + " //tools:defs.bzl\n")
+		}
+		return directives.String() + "\n"
+	}
+	directives := regexp.MustCompile(`(?m)^# gazelle:map_kind .*\n+`)
+	loads := regexp.MustCompile(`(?m)^load\([^)]*\)\n+`)
+	const (
+		djangoTest = "from django.test import TestCase\n\n\nclass AccountTest(TestCase):\n    def test_sum(self):\n        self.assertEqual(2, 2)\n"
+		page       = "<a href=\"/logo.svg\">home</a>\n"
+		site       = "load(\"@rules_dx//markup:defs.bzl\", \"html_library\")\n\nhtml_library(\n    name = \"html_files\",\n    srcs = [\"index.html\"],\n    site_root = \"site\",\n)\n"
+	)
+	for _, tc := range []struct {
+		name  string
+		files files
+		want  files
+	}{
+		{
+			name: "links below a site root",
+			files: files{
+				"BUILD.bazel":           rename("html_library"),
+				"site/BUILD.bazel":      "",
+				"site/logo.svg":         "<svg/>\n",
+				"site/docs/BUILD.bazel": site,
+				"site/docs/index.html":  page,
+			},
+			want: files{"site/docs/BUILD.bazel": "links = ["},
+		},
+		{
+			name: "links below a site root in a folder with its own mapping",
+			files: files{
+				"BUILD.bazel":           rename("html_library", "filegroup"),
+				"site/BUILD.bazel":      "# gazelle:map_kind html_library site_html_library //tools:defs.bzl\n",
+				"site/logo.svg":         "<svg/>\n",
+				"site/docs/BUILD.bazel": site,
+				"site/docs/index.html":  page,
+			},
+			want: files{"site/docs/BUILD.bazel": "links = ["},
+		},
+		{
+			name: "sources of a bundle",
+			files: files{
+				"BUILD.bazel":   rename("javascript_vite_build", "javascript_types_sources") + "load(\"@rules_dx//javascript:defs.bzl\", \"javascript_vite_build\")\n\njavascript_vite_build(\n    name = \"site\",\n    srcs = [\n        \"index.html\",\n        \":bundle_sources\",\n    ],\n    node_modules = \"//:node_modules\",\n)\n",
+				"index.html":    "<!doctype html>\n<script type=\"module\" src=\"/src/main.ts\"></script>\n",
+				"package.json":  "{\"name\": \"site\", \"private\": true}\n",
+				"tsconfig.json": "{\"compilerOptions\": {\"strict\": true}, \"include\": [\"src\"]}\n",
+				"src/main.ts":   "export const main = 1;\n",
+			},
+			want: files{"BUILD.bazel": "\"bundle_sources\"", "src/BUILD.bazel": "\"types_srcs\""},
+		},
+		{
+			name: "Django tests",
+			files: files{
+				"BUILD.bazel":                          rename("python_test", "python_library") + "# gazelle:resolve python django @pypi//django\n",
+				"site/BUILD.bazel":                     "load(\"@rules_dx//python:defs.bzl\", \"python_test\")\n\npython_test(\n    name = \"django_test\",\n    srcs = [\"manage.py\"],\n    args = [\"test\"],\n    main = \"manage.py\",\n    runner = \"plain\",\n)\n",
+				"site/manage.py":                       "",
+				"site/accounts/BUILD.bazel":            "",
+				"site/accounts/__init__.py":            "",
+				"site/accounts/tests/__init__.py":      "",
+				"site/accounts/tests/test_accounts.py": djangoTest,
+			},
+			want: files{"site/accounts/tests/BUILD.bazel": "test_accounts.py"},
+		},
+		{
+			name: "pytest settings",
+			files: files{
+				"BUILD.bazel":         rename("filegroup", "python_test") + "# gazelle:resolve python pytest @pypi//pytest\n",
+				"pytest.ini":          "[pytest]\n",
+				"tests/test_marks.py": "import pytest\n\n\ndef test_marks() -> None:\n    assert pytest\n",
+			},
+			want: files{"BUILD.bazel": "\"pytest_config\"", "tests/BUILD.bazel": "\"//:pytest_config\""},
+		},
+		{
+			name: "a C module for Swift",
+			files: files{
+				"BUILD.bazel":            rename("cc_library", "swift_interop_hint", "swift_library"),
+				"pkg/app/App.swift":      "import CDigest\n\npublic let one = digest(1)\n",
+				"pkg/digest/BUILD.bazel": "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\nload(\"@rules_dx//swift:defs.bzl\", \"swift_interop_hint\")\n\nswift_interop_hint(\n    name = \"digest_hint\",\n    module_name = \"CDigest\",\n)\n\ncc_library(\n    name = \"digest\",\n    hdrs = [\"digest.h\"],\n    aspect_hints = [\":digest_hint\"],\n    visibility = [\"//visibility:public\"],\n)\n",
+				"pkg/digest/digest.h":    "int digest(int value);\n",
+			},
+			want: files{"pkg/app/BUILD.bazel": "deps = [\"//pkg/digest\"]"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			targets := func(mapped bool) files {
+				root := t.TempDir()
+				treetest.Write(t, root, files{"MODULE.bazel": "", "tools/BUILD.bazel": "", "tools/defs.bzl": ""})
+				written := maps.Clone(tc.files)
+				if !mapped {
+					for name, content := range written {
+						written[name] = directives.ReplaceAllString(content, "")
+					}
+				}
+				treetest.Write(t, root, written)
+				first := runGazelle(t, gazelle, root)
+				after := buildFiles(t, root)
+				second := runGazelle(t, gazelle, root)
+				if len(first.Errors)+len(second.Errors) > 0 {
+					t.Fatalf("mapped = %v: errors = %+v, then %+v", mapped, first.Errors, second.Errors)
+				}
+				if again := buildFiles(t, root); len(second.Files) > 0 || !maps.Equal(again, after) {
+					t.Errorf("mapped = %v: a second run changes %q to %q", mapped, after, again)
+				}
+				for name, content := range after {
+					content = loads.ReplaceAllString(directives.ReplaceAllString(content, ""), "")
+					after[name] = strings.TrimSpace(strings.NewReplacer("site_html_library(", "html_library(", "\nmy_", "\n").Replace("\n" + content))
+				}
+				return after
+			}
+			plain, renamed := targets(false), targets(true)
+			for name, want := range tc.want {
+				if !strings.Contains(plain[name], want) {
+					t.Errorf("%s = \n%s\nwant it to contain %s", name, plain[name], want)
+				}
+			}
+			for name, want := range plain {
+				if renamed[name] != want {
+					t.Errorf("%s with renamed macros = \n%s\nwant\n%s", name, renamed[name], want)
+				}
+			}
+		})
+	}
+}
+
 func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 	gazelle, err := runfiles.Rlocation(os.Getenv("GAZELLE_BINARY"))
 	if err != nil {
@@ -69,6 +216,8 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		named     = "load(\"//p:defs.bzl\", \"lax\", \"wrap\")\n\nwrap(\n    name = \"own\",\n    macros = [lax],\n)\n"
 		program   = "int main() { return 0; }\n"
 		app       = "p/c/BUILD.bazel"
+		unloaded  = "# keep\ncc_library(\n    name = \"own\",\n    srcs = [\"a.cc\"],\n)\n"
+		groups    = "# keep\nfilegroup(name = \"first\")\n\nfilegroup(name = \"second\")\n"
 		deep      = "p/c/deep/BUILD.bazel"
 		wrapper   = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ndef %s(**kwargs):\n    cc_library(**kwargs)\n"
 	)
@@ -529,6 +678,10 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 					want:  files{app: mapKind("cc_library", "lax", "//p:defs.scl") + target("//p:defs.scl", "lax")},
 				},
 				step{
+					write:   files{app: mapKind("cc_library", "lax", "//p:gonæ.bzl") + target("//p:defs.bzl", "lax")},
+					failure: "# gazelle:map_kind cc_library lax //p:gonæ.bzl applies to //p/c, but p/gonæ.bzl does not exist; create it, or correct the label",
+				},
+				step{
 					write: files{"p/é.bzl": macro("lax"), app: mapKind("cc_library", "lax", "//p:é.bzl") + target("//p:defs.bzl", "lax")},
 					want:  files{app: mapKind("cc_library", "lax", "//p:é.bzl") + target("//p:\\303\\251.bzl", "lax")},
 				},
@@ -629,9 +782,20 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 					notices: []string{shared("//p/c", "cc_library", plain, "//p:defs.bzl")},
 				},
 				{
-					write:   files{"p/BUILD.bazel": mapKind("cc_binary", "cc_binary", "//p:defs.bzl"), "p/c/main.cc": program, app: kept(rules, "cc_library")},
-					want:    files{app: kept(strings.Replace(rules, "\"main.cc\"],\n", "\"main.cc\"],\n    deps = [\":c\"],\n", 1), "cc_library") + generated},
-					notices: []string{shared("//p/c", "cc_library", "//p:defs.bzl", plain)},
+					write: files{"p/BUILD.bazel": mapKind("cc_binary", "cc_binary", "//p:defs.bzl"), "p/c/main.cc": program, app: kept(rules, "cc_library")},
+					want:  files{app: kept(strings.Replace(rules, "\"main.cc\"],\n", "\"main.cc\"],\n    deps = [\":c\"],\n", 1), "cc_library") + generated},
+				},
+				{
+					write:   files{"p/BUILD.bazel": mapKind("cc_library", "cc_library", "//p:defs.bzl"), app: unloaded},
+					remove:  []string{"p/c/main.cc"},
+					want:    files{app: "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\n" + unloaded + generated},
+					notices: []string{shared("//p/c", "cc_library", plain, "//p:defs.bzl")},
+				},
+				{
+					write:   files{"p/BUILD.bazel": mapKind("filegroup", "filegroup", "//p:defs.bzl"), "p/defs.bzl": macro("filegroup"), app: groups},
+					remove:  []string{"p/c/a.cc", "p/c/b.cc"},
+					want:    files{app: groups},
+					notices: []string{"//p/c:second: the built-in filegroup stays, because a target marked # keep uses it; to use filegroup from //p:defs.bzl, load it through a macro with its own name"},
 				},
 			},
 		},
@@ -655,6 +819,17 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 			}},
 		},
 		{
+			name: "a chain of mappings and no sources left",
+			steps: []step{{
+				write: files{
+					"p/BUILD.bazel": "# gazelle:map_kind cc_library mid //p:defs.bzl\n" + mapKind("mid", "lax", "//p:defs.bzl"),
+					app:             "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"own\",\n    srcs = [\"a.cc\"],\n)\n",
+				},
+				remove: []string{"p/c/a.cc"},
+				want:   files{app: ""},
+			}},
+		},
+		{
 			name: "one macro for two rules that a folder splits",
 			steps: []step{{
 				write: files{
@@ -671,17 +846,6 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
 			treetest.Write(t, root, base)
-			run := func() common.IntendedManifest {
-				out := filepath.Join(t.TempDir(), "intended.json")
-				cmd := exec.CommandContext(t.Context(), gazelle, "update", "-repo_root="+root)
-				cmd.Dir = root
-				cmd.Env = append(os.Environ(), common.EnvIntendedManifest+"="+out, common.EnvGenerateMode+"=default", common.EnvGenerateScope+`=[{"element":"//...","dirs":[""],"recursive":true}]`)
-				output, runErr := cmd.CombinedOutput()
-				if runErr != nil && !bytes.Contains(output, []byte("Generation failed")) {
-					t.Fatalf("%v\n%s", runErr, output)
-				}
-				return readManifest(t, out)
-			}
 			for i, step := range tc.steps {
 				treetest.Write(t, root, step.write)
 				for _, name := range step.remove {
@@ -690,7 +854,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 					}
 				}
 				before := buildFiles(t, root)
-				manifest := run()
+				manifest := runGazelle(t, gazelle, root)
 				after := buildFiles(t, root)
 				if step.failure != "" {
 					if len(manifest.Errors) != 1 || !strings.Contains(manifest.Errors[0].Message, step.failure) || !maps.Equal(before, after) {
@@ -716,7 +880,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				if !slices.Equal(notices, step.notices) {
 					t.Errorf("step %d: notices = %q, want %q", i, notices, step.notices)
 				}
-				if again := run(); len(again.Files) > 0 || !maps.Equal(buildFiles(t, root), after) {
+				if again := runGazelle(t, gazelle, root); len(again.Files) > 0 || !maps.Equal(buildFiles(t, root), after) {
 					t.Errorf("step %d: a second run changes %+v", i, again.Files)
 				}
 			}

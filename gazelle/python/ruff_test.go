@@ -81,10 +81,10 @@ func TestRuffHintsFollowWhoBindsTheConfig(t *testing.T) {
 			cfg := config.New()
 			cfg.RepoRoot = root
 			cfg.KindMap = map[string]config.MappedKind{ruffKind: {FromKind: ruffKind, KindName: "my_config", KindLoad: "//:defs.bzl"}}
-			configureRuff(cfg, "", load("", tc.root), nil)
+			newLang().Configure(cfg, "", load("", tc.root))
 			nested := cfg.Clone()
 			file := load("pkg", tc.pkg)
-			configureRuff(nested, "pkg", file, nil)
+			newLang().Configure(nested, "pkg", file)
 			existing := rule.NewRule(libraryKind, "lib")
 			existing.SetAttr("aspect_hints", tc.hints)
 			if got := withRuffHint(existing, ruffAt(nested), "pkg"); !slices.Equal(got, tc.want) {

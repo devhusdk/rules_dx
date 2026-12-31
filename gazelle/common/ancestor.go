@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -22,14 +23,7 @@ var fileLibraries = map[fileLibrary]bool{}
 
 func RegisterFileLibrary(kind, name string) { fileLibraries[fileLibrary{kind, name}] = true }
 
-func isFileLibrary(c *config.Config, r *rule.Rule) bool {
-	for library := range fileLibraries {
-		if library.name == r.Name() && mappedKind(c.KindMap, library.kind) == r.Kind() {
-			return true
-		}
-	}
-	return false
-}
+func isFileLibrary(r *rule.Rule) bool { return fileLibraries[fileLibrary{r.Kind(), r.Name()}] }
 
 const runScopeKey = "dx_run_scope"
 
@@ -102,6 +96,62 @@ func WithBuildFile(c *config.Config, file *rule.File) *config.Config {
 }
 
 func BuildFile(c *config.Config, dir string) *rule.File {
+	file := loadBuildFile(c, dir)
+	if file == nil {
+		return nil
+	}
+	var kindMaps []map[string]config.MappedKind
+	if dir != "" {
+		kindMaps = kindMapsAt(c, parentDir(dir))
+	}
+	kindMaps = withKindMap(kindMaps, file)
+	for i, r := range file.Rules {
+		written := unaliased(c, r.Kind())
+		kind := written
+		for _, kindMap := range slices.Backward(kindMaps) {
+			if kind = plainKind(kindMap, written); kind != written {
+				break
+			}
+		}
+		if kind != r.Kind() {
+			file.Rules[i] = withKind(r, kind)
+		}
+	}
+	return file
+}
+
+func kindMapsAt(c *config.Config, dir string) []map[string]config.MappedKind {
+	return Cached(c, "kind maps", dir, func() []map[string]config.MappedKind {
+		var above []map[string]config.MappedKind
+		if dir != "" {
+			above = kindMapsAt(c, parentDir(dir))
+		}
+		return withKindMap(above, loadBuildFile(c, dir))
+	})
+}
+
+func withKindMap(above []map[string]config.MappedKind, file *rule.File) []map[string]config.MappedKind {
+	if file == nil {
+		return above
+	}
+	kindMap := make(map[string]config.MappedKind)
+	for _, d := range file.Directives {
+		if fields := strings.Fields(d.Value); d.Key == "map_kind" && len(fields) == 3 {
+			kindMap[fields[0]] = config.MappedKind{FromKind: fields[0], KindName: fields[1], KindLoad: fields[2]}
+		}
+	}
+	if len(kindMap) == 0 {
+		return above
+	}
+	if len(above) > 0 {
+		inherited := maps.Clone(above[len(above)-1])
+		maps.Copy(inherited, kindMap)
+		kindMap = inherited
+	}
+	return append(slices.Clip(above), kindMap)
+}
+
+func loadBuildFile(c *config.Config, dir string) *rule.File {
 	if planned, ok := c.Exts[plannedBuildsKey].(map[string]plannedBuild); ok {
 		if build, found := planned[dir]; found {
 			if file, err := rule.LoadData(build.path, dir, build.content); err == nil {
@@ -140,7 +190,7 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 	}
 	heldBy := entriesHeld(c, dir, file)
 	for _, r := range file.Rules {
-		if isFileLibrary(c, r) && InRun(c, dir) {
+		if isFileLibrary(r) && InRun(c, dir) {
 			continue
 		}
 		claim := func(src string) { claimFor(r.Name(), src) }

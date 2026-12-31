@@ -184,6 +184,7 @@ func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 		}
 	}
 	if l.spec.ConfigureExt != nil {
+		defer UnmapKinds(c, f, l.spec.Kinds)()
 		l.spec.ConfigureExt(c, rel, f, l)
 	}
 }

@@ -1044,7 +1044,16 @@
 		"commit": "7a2dfb528768f0a2e5680f711dbfb948f1d6c255",
 		"languages": ["dart"],
 		"expect_findings": {
-			"tools": ["dart", "markdown_check", "prettier", "typos", "vale", "yamlfmt", "yamllint", "zizmor"],
+			"tools": [
+				"dart",
+				"markdown_check",
+				"prettier",
+				"typos",
+				"vale",
+				"yamlfmt",
+				"yamllint",
+				"zizmor"
+			],
 			"reason": "problems in the formatting, the workflows, the documents and the Dart files"
 		}
 	}

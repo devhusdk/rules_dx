@@ -64,7 +64,7 @@ fn run() -> Result<String, String> {
     let work_dir = dir.unwrap_or_else(|| scratch.path().to_path_buf());
     let fetch = |target: &Path| {
         if target == scratch.path() {
-            download(&tag, &repo, target)
+            download(&tag, &format!("{repo}_prebuilts"), target)
         } else {
             Ok(())
         }

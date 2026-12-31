@@ -29,7 +29,7 @@ This page fixes how a release-built tool or archive of `tool-prebuilts.md` is bu
 - `tools/prebuilt/build.sh`, the only script that stages files to publish, builds the recipes of the host once without a remote, disk, repository or repository contents cache. Two jobs per host run it on separate runners. The two of `macos_arm64` run one after the other, since GitHub has few of those runners.
   - `first` also runs `recipe_tests`. `second` builds in another output base with another `HOME`, `USER`, `LANG` and `TZ`.
   - Every `release` command takes both builds and fails when a file differs or is missing in one.
-- The tools `rules_dx` writes ship with each version release and are pinned in `pins.bzl`. When `rules_dx` is the root module, they build from source.
+- The tools `rules_dx` writes ship in release `v<version>` of `rules_dx_prebuilts` with each version release, and are pinned in `pins.bzl`. The `rules_dx` release holds only the module: source and docs archives, their provenance and `source.json`. When `rules_dx` is the root module, they build from source.
 - `--@rules_dx//config:prebuilt=false` builds every tool from source. The flag reaches the exec configuration, and every platform branch of a hub select matches only while it is `true`.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.
 - A core default is one alias into `@dx_tools`.

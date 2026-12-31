@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 tag="${RELEASE_TAG:?}"
-bundle=dx-sha256sums.txt.sigstore.json
+source_bundle="rules_dx-${tag#v}.tar.gz.intoto.jsonl"
 errors="${RUNNER_TEMP:?}/release-view-errors"
 if ! assets="$(gh release view "${tag}" --json assets --jq '.assets[].name' 2>"${errors}")"; then
   cat "${errors}" >&2
@@ -10,8 +10,9 @@ if ! assets="$(gh release view "${tag}" --json assets --jq '.assets[].name' 2>"$
   fi
   exit 1
 fi
-if grep -Fxq "${bundle}" <<<"${assets}"; then
-  for file in "${bundle}" "rules_dx-${tag#v}.tar.gz.intoto.jsonl" "rules_dx-${tag#v}.docs.tar.gz.intoto.jsonl"; do
+if grep -Fxq "${source_bundle}" <<<"${assets}"; then
+  gh release download "${tag}" --repo "${GITHUB_REPOSITORY:?}_prebuilts" --pattern dx-sha256sums.txt.sigstore.json --dir out
+  for file in "${source_bundle}" "rules_dx-${tag#v}.docs.tar.gz.intoto.jsonl"; do
     if grep -Fxq "${file}" <<<"${assets}"; then
       gh release download "${tag}" --pattern "${file}" --dir out
     fi

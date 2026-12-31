@@ -24,7 +24,7 @@ A release covers every host platform in `platforms/platforms.json` that has no `
 gh workflow run release.yml --ref main -f dry_run=true -f exclude_platforms=windows_arm64
 ```
 
-No job runs for a platform that is left out, and the release has no `dx` binary, tool or checksum for it. Pass the same value in step 5. `release-consumer.yml` reads the platforms from the published release.
+No job runs for a platform that is left out, and no `dx` binary, tool or checksum for it is released. Pass the same value in step 5. `release-consumer.yml` reads the platforms from the published release.
 
 ## 2. Bump the version
 
@@ -90,7 +90,10 @@ Run from the tag, or the files are not attested:
 gh workflow run release.yml --ref v0.0.1
 ```
 
-It uploads the source and docs archives and the `dx` binaries for each platform, with their checksums and attestations, and rebuilds every prebuilt tool to check it against `cli/prebuilt/prebuilt.json`.
+It rebuilds every prebuilt tool to check it against `cli/prebuilt/prebuilt.json`, then uploads:
+
+- To the draft: the source and docs archives, their attestations and `source.json`.
+- To release `v0.0.1` of `devhusdk/rules_dx_prebuilts`: the `dx` binaries and tools for each platform, with their checksums and attestations. This release is public at once, and a new run replaces it until you publish the draft. The update App needs write access to that repository, and immutable releases must be off there.
 
 If it fails, fix the cause and run it again:
 

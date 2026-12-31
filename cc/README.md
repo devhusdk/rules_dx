@@ -251,6 +251,61 @@ cc_library(
 Your flags come after the defaults, so they win. The others still fail the build.
 `warnings_as_errors = False` lets a target build until you have fixed them.
 
+### Warnings in headers
+
+The `copts` of a library don't reach the targets that include its headers. To
+stop a header from failing them, pick one of two ways.
+
+**Vendored headers.** Set `includes` (or `strip_include_prefix`) and the
+`system_include_paths` feature on the library:
+
+```python
+cc_library(
+    name = "legacy",
+    hdrs = ["include/legacy/legacy.h"],
+    features = ["system_include_paths"],
+    includes = ["include"],
+)
+```
+
+Include it by its short path, with angle brackets. The targets that include it
+set nothing:
+
+```cpp
+#include <legacy/legacy.h>
+```
+
+- This hides the warnings in those headers from the targets that include them. GCC
+  still reports a few, such as `array-bounds`, in optimized builds.
+- `dx lint` and `dx typecheck` still check the headers on the library itself. Its
+  `copts` relax compiler warnings there; `clang_tidy` checks take
+  [their own config](../docs/cli/commands/config.md#config-in-a-subfolder).
+- An include by full path, such as `"third_party/legacy/include/legacy/legacy.h"`,
+  still fails.
+- The feature covers the whole include folder. A target that also uses another
+  library with headers there gets no warnings from those either, so give relaxed
+  headers a folder of their own. With `includes = ["."]` in the root
+  package, GCC and clang-cl hide the warnings of every header in the repository.
+
+**One warning, or a header included by full path.** Turn the warning off in the
+header. Give a reason after it, or `dx lint` fails:
+
+```cpp
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wfloat-equal" // only exact 0 divides by zero
+inline double inverse(double value) { return value == 0 ? 0 : 1 / value; }
+#pragma GCC diagnostic pop
+```
+
+GCC, Clang and clang-cl read these lines. For MSVC, use `#pragma warning` behind
+`#if defined(_MSC_VER) && !defined(__clang__)`, and the lines above in the `#else`.
+
+GCC and Clang fail on a warning name they don't know. Put a name only Clang knows
+behind `#ifdef __clang__`, and one only GCC knows behind `#ifndef __clang__`.
+
+A macro is checked where it is used, so a pragma around its definition does not
+help.
+
 ## Shared libraries
 
 `cc_shared_library` links your libraries into one `.so`, `.dylib` or `.dll`:

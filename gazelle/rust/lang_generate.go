@@ -2099,7 +2099,7 @@ func remainingRules(args language.GenerateArgs, files []string, defaults crateDe
 	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
-		if common.HasComputedSources(existing) || names.rivals[existing] || consumesGenerated(existing) {
+		if common.HasComputedSources(existing) || names.rivals[existing] || consumesGenerated(existing) || entries.BuiltByMacro(existing) {
 			return true
 		}
 		if !taken[existing.Name()] && slices.ContainsFunc(names.leftOut, func(crate leftOutCrate) bool { return crate.wantsByHand(args.Rel, existing) }) {

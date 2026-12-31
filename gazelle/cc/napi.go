@@ -96,7 +96,7 @@ func generateNapi(args language.GenerateArgs, parsed lexCache, rep common.Report
 					r.SetAttr("module_name", module)
 				}
 				add(r, present)
-			case local && len(listed) > 0:
+			case local && len(listed) > 0 && !common.NewEntries(args, ccKinds).BuiltByMacro(written):
 				out.Empty = append(out.Empty, rule.NewRule(common.NodeAddonKind, written.Name()))
 			}
 		}

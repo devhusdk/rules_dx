@@ -505,7 +505,7 @@ func dropExcluded(args language.GenerateArgs, result language.GenerateResult, en
 	}
 	for _, f := range families {
 		existing := common.ExistingRule(args.File, f.kind, f.target)
-		if existing == nil || common.ExistingRule(&rule.File{Rules: result.Gen}, f.kind, f.target) != nil || common.HasComputedSources(existing) || !entries.Unedited(existing) {
+		if existing == nil || common.ExistingRule(&rule.File{Rules: result.Gen}, f.kind, f.target) != nil || common.HasComputedSources(existing) || !entries.Unedited(existing) || entries.BuiltByMacro(existing) {
 			continue
 		}
 		found := false

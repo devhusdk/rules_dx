@@ -405,14 +405,21 @@ func staleOwned(args language.GenerateArgs, kinds map[string]rule.KindInfo, owns
 		if _, owned := kinds[r.Kind()]; !owned || HeldName(r) {
 			return false
 		}
-		if len(ruleSources(args.File, r)) == 0 && FileOwners(args, kinds).filledByMacro(r.Name()) {
-			return false
-		}
 		if hasExcludedSource(args, r) || HasComputedSources(r) || consumesGenerated(r) || consumesUndeclared(r) {
 			return false
 		}
-		return (owns == nil || owns(r)) && (renewed || !entries.outlivesSources(r))
+		return (owns == nil || owns(r)) && (renewed || !entries.outlivesSources(r)) && !entries.BuiltByMacro(r)
 	}
+}
+
+func (e *Entries) BuiltByMacro(r *rule.Rule) bool {
+	owners := FileOwners(e.args, e.kinds)
+	built := owners.builtBeside(r.Name())
+	named := func(attr string) bool { return len(stringsIn(r.Attr(attr))) > 0 }
+	if len(ruleSources(e.args.File, r)) == 0 && !slices.ContainsFunc(slices.Collect(maps.Keys(e.kinds[r.Kind()].NonEmptyAttrs)), named) {
+		maps.Copy(built, owners.filled[r.Name()])
+	}
+	return slices.ContainsFunc(slices.Collect(maps.Keys(built)), func(file string) bool { return !e.Gone(file) })
 }
 
 func HasComputedSources(r *rule.Rule) bool {

@@ -725,20 +725,23 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		{
 			write:  files{"p/defs.bzl": "load(\"@rules_dx//rust:defs.bzl\", \"rust_test\")\n\ndef lax(name, **kwargs):\n    rust_test(name = name, **kwargs)\n    rust_test(name = name + \"_extra\", srcs = [\"src/main.rs\"])\n", app: crateLibrary},
 			remove: []string{"p/c/src/lib.rs"},
-			want:   files{app: "load(\"@rules_dx//rust:defs.bzl\", \"rust_binary\")\n\nrust_binary(\n    name = \"c_bin\",\n    srcs = [\"src/main.rs\"],\n    crate_name = \"c\",\n)\n"},
+			want:   files{app: "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c_test\",\n    crate = \":c\",\n)\n"},
 		},
-
 		{
 			write: files{
 				"BUILD.bazel":   "# gazelle:lang dx_dispatch,go\n",
 				"go.mod":        "module example.com/top\n\ngo 1.24\n",
 				"p/BUILD.bazel": mapKind("go_library", "lax", "//p:defs.bzl"),
-				"p/defs.bzl":    "load(\"@rules_dx//go:defs.bzl\", \"go_library\", \"go_test\")\n\ndef lax(name, **kwargs):\n    go_library(name = name, **kwargs)\n    go_test(name = name + \"_extra\", srcs = [\"a_test.go\"])\n",
+				"p/defs.bzl":    "load(\"@rules_dx//go:defs.bzl\", \"go_library\", \"go_test\")\n\ndef lax(name, **kwargs):\n    go_library(name = name, **kwargs)\n    go_test(name = name + \"_test\", srcs = [\"a_test.go\"])\n",
 				"p/c/a_test.go": "package c\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
 				app:             "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/top/p/c\",\n)\n",
 			},
 			remove: []string{"p/c/src/main.rs"},
-			want:   files{app: "load(\"@rules_dx//go:defs.bzl\", \"go_test\")\n\ngo_test(\n    name = \"c_test\",\n    srcs = [\"a_test.go\"],\n)\n"},
+			want:   files{app: "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/top/p/c\",\n)\n"},
+		},
+		{
+			write: files{"p/c/b.go": "package c\n"},
+			want:  files{app: "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"b.go\"],\n    importpath = \"example.com/top/p/c\",\n    visibility = [\"//visibility:public\"],\n)\n"},
 		},
 		{
 			write: files{
@@ -749,9 +752,49 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				"p/c/lib/c.ex":  "defmodule C do\nend\n",
 				app:             "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c_app\",\n    app_name = \"c\",\n    app_version = \"9.9.9\",\n)\n",
 			},
-			remove: []string{"p/c/a_test.go", "go.mod"},
+			remove: []string{"p/c/a_test.go", "p/c/b.go", "go.mod"},
 			want:   files{app: "load(\"@rules_dx//core:defs.bzl\", \"starlark_library\")\nload(\"@rules_dx//elixir:defs.bzl\", \"elixir_library\")\nload(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c_app\",\n    srcs = [\"lib/c.ex\"],\n    app_name = \"c\",\n    app_version = \"9.9.9\",\n    visibility = [\"//visibility:public\"],\n)\n\nstarlark_library(\n    name = \"starlark_files\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//visibility:public\"],\n)\n\nelixir_library(\n    name = \"elixir_files\",\n    srcs = [\"mix.exs\"],\n    visibility = [\"//visibility:public\"],\n)\n"},
 		},
+		{
+			write: files{
+				"BUILD.bazel":         "# gazelle:lang dx_dispatch,cc,elixir\n",
+				"p/c/n.cc":            "int n() { return 0; }\n",
+				"p/c/test/c_test.exs": "defmodule CTest do\n  use ExUnit.Case\nend\n",
+				app:                   "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c_app\",\n    app_name = \"c\",\n    app_version = \"9.9.9\",\n)\n",
+			},
+			want: files{app: "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\nload(\"@rules_dx//elixir:defs.bzl\", \"elixir_test\")\nload(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c_app\",\n    srcs = [\"lib/c.ex\"],\n    app_name = \"c\",\n    app_version = \"9.9.9\",\n    visibility = [\"//visibility:public\"],\n)\n\ncc_library(\n    name = \"c\",\n    srcs = [\"n.cc\"],\n    visibility = [\"//visibility:public\"],\n)\n\nelixir_test(\n    name = \"c_test\",\n    srcs = [\"test/c_test.exs\"],\n    deps = [\":c_app\"],\n)\n"},
+		},
+	}
+	var emptied []step
+	for _, removed := range []struct {
+		name, language, kind, attrs string
+		files                       files
+		failure                     string
+	}{
+		{name: "crate", language: "rust", kind: "rust_library", attrs: "    srcs = [\"src/lib.rs\"],\n"},
+		{name: "addon", language: "javascript", kind: "javascript_extension", attrs: "    srcs = [\"a.cc\"],\n"},
+		{name: "loaded", language: "php", kind: "php_library", attrs: "    autoload_files = [\"a.php\"],\n", files: files{"composer.json": "{\"autoload\": {\"files\": [\"a.php\"]}}\n"}},
+		{
+			name: "yaml_files", language: "core", kind: "yaml_library", attrs: "    srcs = [\"a.yaml\"],\n",
+			files: files{"a.yaml": "a: 1\n"},
+		},
+		{
+			name: "project", language: "csharp", kind: "csharp_test", attrs: "    srcs = [\"ATests.cs\"],\n",
+			files:   files{"B.cs": "class B {}\n", "Lib.csproj": project},
+			failure: "target name \"project\" is claimed by generated csharp_library(project) and existing csharp_test",
+		},
+	} {
+		content := "# gazelle:exclude a.yaml\n# gazelle:exclude composer.json\n# gazelle:exclude Lib.csproj\n" + mapKind(removed.kind, "lax", "//"+removed.name+":defs.bzl") + "load(\"@rules_dx//core:defs.bzl\", \"starlark_library\")\nload(\"//" + removed.name + ":defs.bzl\", \"lax\")\n\nlax(\n    name = \"" + removed.name + "\",\n" + removed.attrs + ")\n" + strings.Replace(starlarkFiles, "[\"BUILD.bazel\"]", "[\n        \"BUILD.bazel\",\n        \"defs.bzl\",\n    ]", 1)
+		written := files{
+			"BUILD.bazel":                 "# gazelle:lang dx_dispatch,cc,csharp,php,rust,ownership\n",
+			removed.name + "/BUILD.bazel": content,
+			removed.name + "/defs.bzl":    "load(\"@rules_dx//core:defs.bzl\", \"json_library\")\nload(\"@rules_dx//" + removed.language + ":defs.bzl\", \"" + removed.kind + "\")\n\ndef lax(name, **kwargs):\n    " + removed.kind + "(name = name, **kwargs)\n    json_library(name = name + \"_json\", srcs = [\"z.json\"])\n",
+			removed.name + "/z.json":      "{}\n",
+		}
+		for name, text := range removed.files {
+			written[removed.name+"/"+name] = text
+		}
+		emptied = append(emptied, step{write: written, want: files{removed.name + "/BUILD.bazel": content}, failure: removed.failure})
 	}
 	switched := "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/top/p/c\",\n    test = False,\n    visibility = [\"//visibility:public\"],\n)\n"
 	switchedOff := step{
@@ -913,6 +956,17 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				},
 				{
 					write: files{
+						"BUILD.bazel":      "# gazelle:lang dx_dispatch,ocaml\n",
+						"p/defs.bzl":       "load(\"@rules_dx//ocaml:defs.bzl\", \"ocaml_binary\")\n\ndef lax(name, main = None, **kwargs):\n    ocaml_binary(name = name, main = main or name + \"_main.ml\", **kwargs)\n",
+						"p/c/tool_main.ml": "let () = print_endline \"tool\"\n",
+						"p/c/a.md":         "# Title\n",
+						app:                "load(\"//p:defs.bzl\", \"lax\")\n\nlax(name = \"tool\")\n\nlax(\n    name = \"gone\",\n    srcs = [\"a.md\"],\n)\n",
+					},
+					remove: []string{"p/c/tool.ml"},
+					want:   files{app: "load(\"@rules_dx//ocaml:defs.bzl\", \"ocaml_module\")\nload(\"//p:defs.bzl\", \"lax\")\n\nlax(name = \"tool\")\n\nocaml_module(\n    name = \"tool_main\",\n    src = \"tool_main.ml\",\n    visibility = [\"//visibility:public\"],\n)\n"},
+				},
+				{
+					write: files{
 						"BUILD.bazel":           "# gazelle:lang dx_dispatch,php\n",
 						"p/BUILD.bazel":         mapKind("php_library", "lax", "//p:defs.bzl"),
 						"p/defs.bzl":            "load(\"@rules_dx//php:defs.bzl\", \"php_library\")\n\ndef lax(name, srcs = None, **kwargs):\n    php_library(name = name, srcs = srcs or native.glob([\"src/*.php\"]), **kwargs)\n",
@@ -920,12 +974,13 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 						"p/c/src/functions.php": "<?php\n\nnamespace Keep;\n\nfunction helper(): Keep\n{\n    return new Keep();\n}\n",
 						app:                     "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    autoload_files = [\"src/functions.php\"],\n)\n",
 					},
-					remove: []string{"p/c/tool.ml"},
+					remove: []string{"p/c/tool_main.ml", "p/c/a.md"},
 					want:   files{app: "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"src/Keep.php\"],\n    autoload_files = [\"src/functions.php\"],\n    visibility = [\"//visibility:public\"],\n)\n"},
 				},
 			},
 		},
 		{name: "files that a wrapper stops claiming in the same run", steps: ended},
+		{name: "a target without sources whose wrapper makes another target", steps: emptied},
 		{
 			name: "a macro that no mapping names",
 			steps: []step{{

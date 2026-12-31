@@ -391,6 +391,8 @@ Good to know:
 
 When you remove a line, or change the macro name in it, its old targets keep the old macro while its `.bzl` file exists. Change them yourself.
 
+dx treats a call to your macro like the rule it replaces, so it does not see sources that the macro globs itself.
+
 In a directory that maps to a relaxed macro, `# keep` above a target holds it on the strict rule:
 
 ```starlark

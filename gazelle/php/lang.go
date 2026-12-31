@@ -329,7 +329,7 @@ func (p packageSources) withAutoloadLibraries(args language.GenerateArgs, kinds 
 		ours := name == libName || name == libName+supportSuffix
 		hasSources := common.HasComputedSources(r) || !common.AllMatch(common.ExprSources(args.File, r.Attr("srcs")), entries.Gone)
 		stale := autoload.lost || ours && len(autoload.entries) > 0
-		if r.Kind() != LibraryKind || hasSources || !stale || slices.ContainsFunc(result.Gen, generated) {
+		if r.Kind() != LibraryKind || hasSources || entries.BuiltByMacro(r) || !stale || slices.ContainsFunc(result.Gen, generated) {
 			continue
 		}
 		if autoload.gone {

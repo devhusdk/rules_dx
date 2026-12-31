@@ -796,6 +796,35 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		}
 		emptied = append(emptied, step{write: written, want: files{removed.name + "/BUILD.bazel": content}, failure: removed.failure})
 	}
+	for _, removed := range []struct{ name, defs, kind, attrs, load, gone, stays string }{
+		{
+			name: "c_cc_proto", defs: "cc:proto.bzl", kind: "cc_proto_library", attrs: "proto = \":c_proto\"",
+			gone: "load(\"@rules_dx//protobuf:defs.bzl\", \"protobuf_library\")\n\nprotobuf_library(\n    name = \"c_proto\",\n    srcs = [\"c.proto\"],\n    strip_import_prefix = \"/\",\n)\n",
+		},
+		{
+			name: "c_fbs_cc", defs: "flatbuffers:defs.bzl", kind: "flatbuffers_cc_library", attrs: "deps = [\":c_fbs\"]",
+			gone: "load(\"@rules_dx//flatbuffers:defs.bzl\", \"flatbuffers_library\")\n\nflatbuffers_library(\n    name = \"c_fbs\",\n    srcs = [\"c.fbs\"],\n)\n",
+		},
+		{
+			name: "c_test", defs: "zig:defs.bzl", kind: "zig_test", attrs: "module = \":c\"",
+			load: "load(\"@rules_dx//zig:defs.bzl\", \"zig_library\")\n", stays: "zig_library(\n    name = \"c\",\n    main = \"c.zig\",\n    visibility = [\"//visibility:public\"],\n)\n\n",
+		},
+	} {
+		folder := "bound/" + removed.name
+		load := removed.load + "load(\"//bound/" + removed.name + ":defs.bzl\", \"lax\")\n\n"
+		call := "lax(\n    name = \"" + removed.name + "\",\n    " + removed.attrs + ",\n)\n"
+		written := files{
+			"BUILD.bazel":             "# gazelle:lang dx_dispatch,cc,flatbuffers,protobuf,zig\n",
+			"MODULE.bazel":            "bazel_dep(name = \"rules_cc\", version = \"0.0.0\")\n",
+			folder + "/BUILD.bazel":   mapKind(removed.kind, "lax", "//"+folder+":defs.bzl") + removed.gone + load + removed.stays + call,
+			folder + "/defs.bzl":      "load(\"@rules_dx//" + removed.defs + "\", \"" + removed.kind + "\")\nload(\"@rules_dx//cc:defs.bzl\", \"cc_test\")\n\ndef lax(name, **kwargs):\n    " + removed.kind + "(name = name, **kwargs)\n    cc_test(name = name + \"_smoke\", srcs = [\"smoke_test.cc\"])\n",
+			folder + "/smoke_test.cc": program,
+		}
+		if removed.stays != "" {
+			written[folder+"/c.zig"] = "pub const a = 1;\n"
+		}
+		emptied = append(emptied, step{write: written, want: files{folder + "/BUILD.bazel": mapKind(removed.kind, "lax", "//"+folder+":defs.bzl") + load + removed.stays + call}})
+	}
 	switched := "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/top/p/c\",\n    test = False,\n    visibility = [\"//visibility:public\"],\n)\n"
 	switchedOff := step{
 		write: files{

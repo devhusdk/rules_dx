@@ -412,7 +412,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 			}
 		}
 	}
-	return rep.adoptWritten(args, result)
+	return rep.adoptWritten(args, WithoutBuiltByMacro(args, l.spec.Kinds, result))
 }
 
 func (l *SingleLang) places(name string) bool {

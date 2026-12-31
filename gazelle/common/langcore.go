@@ -422,6 +422,16 @@ func (e *Entries) BuiltByMacro(r *rule.Rule) bool {
 	return slices.ContainsFunc(slices.Collect(maps.Keys(built)), func(file string) bool { return !e.Gone(file) })
 }
 
+func WithoutBuiltByMacro(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult) language.GenerateResult {
+	entries := NewEntries(args, kinds)
+	result.Empty = slices.DeleteFunc(result.Empty, func(empty *rule.Rule) bool {
+		renewed := slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Name() == empty.Name() })
+		existing := ExistingRule(args.File, empty.Kind(), empty.Name())
+		return !renewed && existing != nil && entries.BuiltByMacro(existing)
+	})
+	return result
+}
+
 func HasComputedSources(r *rule.Rule) bool {
 	for _, attr := range r.AttrKeys() {
 		if !strings.HasSuffix(attr, "srcs") && !strings.HasSuffix(attr, "hdrs") {

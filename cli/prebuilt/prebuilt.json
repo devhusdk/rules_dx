@@ -109,11 +109,11 @@
 		},
 		"julia_codegen_windows": {
 			"fingerprint": {
-				"windows_x86_64": "5b93652c560b53b83387b6ea12979007e9de8579027bd713f5a22a74d91a8e7a"
+				"windows_x86_64": "d57cce8b9770a242f3a041a49cb2305cccd0d8907924322f658b02f624a615b0"
 			},
-			"release": "prebuilt-julia_codegen_windows-8582b3338397",
+			"release": "prebuilt-julia_codegen_windows-717232835e3a",
 			"sha256": {
-				"windows_x86_64": "a05e26fd1134d38ff01326c8db6867e2ebb652d256d6bdf3b9cb370d99bb2a14"
+				"windows_x86_64": "4743dcdf92e9bf08dffcd3d3e7b085029b171e2fae301475f8b8ba0fb14b7b64"
 			}
 		},
 		"julia_internal": {
@@ -129,11 +129,11 @@
 		},
 		"julia_internal_windows": {
 			"fingerprint": {
-				"windows_x86_64": "88084c8c5c91132ee47cabae86f18a013a62a3636c1c869bb2d1d134a856ae24"
+				"windows_x86_64": "2017a799423e77c1ab12d4cd94e240a9e2a0c73305c10c64260baa2a0ec18ccb"
 			},
-			"release": "prebuilt-julia_internal_windows-3497ae677a13",
+			"release": "prebuilt-julia_internal_windows-6215d4f82eac",
 			"sha256": {
-				"windows_x86_64": "b9d074d6db5e0a6254a6b54bb4a03818ab25439df97c2fbe42c28eba0683e8d8"
+				"windows_x86_64": "e97931142f6398698f439e1c03defa642bedd92deba1c42f6ccc69a6e73abce1"
 			}
 		},
 		"kcov": {

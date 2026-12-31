@@ -13,7 +13,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let split = args
         .iter()
-        .position(|arg| arg.starts_with(['+', '-', '=', '@', '%']))
+        .position(|arg| arg.starts_with(['+', '-', '=', '@', '%', '!']))
         .unwrap_or(args.len());
     let (names, wants) = args.split_at(split);
     let mut files: Vec<(String, Vec<u8>)> = Vec::with_capacity(names.len());
@@ -47,6 +47,16 @@ fn main() -> ExitCode {
                 Ok(Some(tools)) => {
                     writeln!(out, "want a run without findings: {text}, got: {tools:?}")
                         .unwrap_or_default();
+                }
+                Err(error) => writeln!(out, "{error}").unwrap_or_default(),
+            }
+            return ExitCode::FAILURE;
+        }
+        if sign == Some('!') {
+            match findings_on(&files, text) {
+                Ok(0) => continue,
+                Ok(count) => {
+                    writeln!(out, "want no findings: {text}, got: {count}").unwrap_or_default();
                 }
                 Err(error) => writeln!(out, "{error}").unwrap_or_default(),
             }
@@ -118,6 +128,24 @@ fn has_diagnostic(files: &[(String, Vec<u8>)], want: &str) -> Result<bool, Strin
         }
     }
     Ok(false)
+}
+
+fn findings_on(files: &[(String, Vec<u8>)], want: &str) -> Result<usize, String> {
+    let (tool_id, path) = want
+        .split_once(':')
+        .ok_or_else(|| format!("want {want} is not tool:path"))?;
+    let mut count = 0_usize;
+    for entry in result_files(files) {
+        let result =
+            decode_validated(&entry.1).map_err(|error| format!("decode {}: {error}", entry.0))?;
+        let found = result
+            .terminal_diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.tool_id == tool_id && diagnostic.path == path)
+            .count();
+        count = count.saturating_add(found);
+    }
+    Ok(count)
 }
 
 fn reported_paths(

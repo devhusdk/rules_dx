@@ -355,7 +355,7 @@ mod tests {
                 "\n",
                 r#"{"id":{"pattern":{"pattern":["//s"]}},"aborted":{"reason":"LOADING_FAILURE","description":"fourth","failureDetail":{"subject":"//s:s","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
                 "\n",
-                r#"{"id":{"targetConfigured":{"label":"//a:v"}},"aborted":{"reason":"ANALYSIS_FAILURE","failureDetail":{"location":{"file":"/w/a/BUILD","line":9},"subject":"//t:y","toolchain":{"code":"NO_MATCHING_TOOLCHAIN"}}}}"#,
+                r#"{"id":{"targetConfigured":{"label":"//a:v"}},"aborted":{"reason":"ANALYSIS_FAILURE","failureDetail":{"location":{"file":"/w/a/BUILD","line":9},"subject":"//a:y","toolchain":{"code":"NO_MATCHING_TOOLCHAIN"}}}}"#,
                 "\n",
                 r#"{"id":{"targetConfigured":{"label":"//a:z"}},"aborted":{"reason":"ANALYSIS_FAILURE","failureDetail":{"location":{"file":"/w/a/BUILD","line":3},"subject":"//a:y","packageLoading":{"code":"TARGET_MISSING"}}}}"#,
                 "\n",

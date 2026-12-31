@@ -59,13 +59,23 @@ impl Printed<'_> {
             })
             .map(|at| self.source(at))
             .or_else(|| first_error(&entry, self.workspace))
-            .or_else(|| self.transition())
     }
 
-    fn transition(&self) -> Option<Location> {
-        let applied = |message: &str| message.contains(IN_TRANSITION);
-        let error = self.errors.iter().find(|error| applied(&error.message))?;
-        self.load_error(error, applied)
+    fn transition(&self, call: usize) -> Option<Location> {
+        let lines = self.stderr.lines().collect::<Vec<_>>();
+        let (before, after) = lines.split_at_checked(call)?;
+        let unplaced = |line: &&&str| is_error(line, "Traceback ");
+        let placed = |line: &&&str| line.contains(IN_TRANSITION);
+        let waiting = before
+            .iter()
+            .filter(unplaced)
+            .count()
+            .checked_sub(before.iter().filter(placed).count())?;
+        let next = after
+            .iter()
+            .position(|line| unplaced(&line) || placed(&line))?;
+        (waiting == 1 && placed(&after.get(next)?))
+            .then(|| error_around(self.stderr, call + next, self.workspace))?
     }
 
     fn load_error(&self, error: &LoadError, same: impl Fn(&str) -> bool) -> Option<Location> {
@@ -82,6 +92,13 @@ impl Printed<'_> {
         let line = usize::try_from(at.line).unwrap_or_default();
         place(&at.file, line, self.workspace)
     }
+}
+
+fn is_error(line: &str, start: &str) -> bool {
+    strip_ansi(line)
+        .trim_start_matches('\r')
+        .strip_prefix("ERROR: ")
+        .is_some_and(|problem| problem.starts_with(start))
 }
 
 fn has_any(line: &str, signs: &[&str]) -> bool {
@@ -209,7 +226,9 @@ fn failed_call(printed: &Printed<'_>) -> Option<Hint> {
     let line = fail_line(&printed.stderr.lines().collect::<Vec<_>>())?;
     let hint = starlark_fail(printed.stderr)?;
     Some(Hint {
-        location: printed.call_or_fetch(line),
+        location: printed
+            .call_or_fetch(line)
+            .or_else(|| printed.transition(line)),
         ..hint
     })
 }
@@ -230,9 +249,11 @@ fn failing_place(lines: &[&str]) -> Option<String> {
         .iter()
         .rposition(|line| line.ends_with("Traceback (most recent call last):"))?;
     let (before, calls) = lines.split_at(trace + 1);
+    let own_entry = before.last().is_some_and(|line| is_error(line, ""));
     before
         .iter()
         .nth_back(1)
+        .filter(|_| !own_entry)
         .and_then(|line| rule_place(line))
         .or_else(|| {
             let line = calls.first()?;
@@ -938,6 +959,10 @@ mod tests {
                 "ERROR: /w/repo.bzl:6:13: An error occurred during the fetch of repository 'tool':\n   Traceback (most recent call last):\n\tFile \"/w/repo.bzl\", line 6, column 13, in _tool_impl\n\t\tfail(\"no build for this host\")\nError: no build for this host",
                 None,
             ),
+            (
+                "ERROR: /w/a/BUILD:3:1: in deps attribute of r rule //a:a: '//a:b' does not produce files\nERROR: Traceback (most recent call last):\n\tFile \"/w/r.bzl\", line 2, column 9, in _impl\n\t\tfail(\"no\")\nError: no\n",
+                None,
+            ),
         ] {
             let found = printed(stderr).expect(stderr);
             assert_eq!(found.code, ErrorCode::StarlarkFail, "{stderr}");
@@ -947,7 +972,7 @@ mod tests {
                     "{}\n{stderr}",
                     found.next
                 ),
-                None => assert!(!found.next.contains(".bzl"), "{}\n{stderr}", found.next),
+                None => assert_eq!(found.next, ErrorCode::StarlarkFail.next(), "{stderr}"),
             }
         }
     }
@@ -1130,7 +1155,51 @@ mod tests {
         let x = Some("//t:x on platform //p:p");
         let y = Some("//t:y on platform //p:p");
         let rule = || Some(Location::new("/ob/external/bazel_tools/x.bzl").with_line(Some(6)));
+        let in_transition = |file: &str| {
+            format!("ERROR: /w/{file}: Errors encountered while applying Starlark transition\n")
+        };
+        let a_in_transition = in_transition("a/BUILD:7:1");
+        let b_in_transition = in_transition("b/BUILD:9:1");
+        let apart = "ERROR: Traceback (most recent call last):\n\tFile \"/w/r.bzl\", line 2, column 9, in _impl\n\t\tfail(\"no\")\nError: no\n";
+        let mistake = "ERROR: Traceback (most recent call last):\n\tFile \"/w/r.bzl\", line 5, column 9, in _impl\n\t\treturn 1 + \"a\"\nError: unsupported binary operation: int + string\n";
+        let transition_event = FailureEvidence {
+            load_errors: vec![LoadError {
+                command_line: false,
+                location: source("/w/t/BUILD", 3),
+                message: "Errors encountered while applying Starlark transition".to_owned(),
+            }],
+            ..FailureEvidence::default()
+        };
+        let untrusted = "ERROR: no such package '@@+x+gone//': java.io.IOException: Error downloading [https://example.com/x] to /x: PKIX path building failed\n";
         for (stderr, evidence, code, location, unmatched) in [
+            (
+                vec![apart, &a_in_transition, apart, &b_in_transition],
+                transition_event.clone(),
+                ErrorCode::StarlarkFail,
+                at("a", 7),
+                None,
+            ),
+            (
+                vec![apart, apart, &b_in_transition, &a_in_transition],
+                transition_event.clone(),
+                ErrorCode::StarlarkFail,
+                None,
+                None,
+            ),
+            (
+                vec![mistake, apart, &b_in_transition],
+                transition_event.clone(),
+                ErrorCode::StarlarkFail,
+                None,
+                None,
+            ),
+            (
+                vec![untrusted, apart, &a_in_transition],
+                transition_event.clone(),
+                ErrorCode::FetchFailed,
+                None,
+                None,
+            ),
             (
                 vec![],
                 loading(true, None),

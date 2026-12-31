@@ -110,6 +110,7 @@ pub(crate) fn config(root: &Path, bazel: &Path) -> Config {
         bazel: bazel.to_path_buf(),
         heap: DEFAULT_HEAP.to_owned(),
         limit: shared::DEFAULT_LIMIT,
+        outputs: None,
         remote: None,
         root: root.to_path_buf(),
         shared: None,

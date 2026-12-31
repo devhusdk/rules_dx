@@ -1,6 +1,7 @@
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
+use std::path::Path;
 use std::process::ExitCode;
 
 fn fail(message: &str) -> ExitCode {
@@ -58,10 +59,27 @@ fn aggregate() -> ExitCode {
     }
 }
 
+fn nested_profiles() -> ExitCode {
+    let profiles = get(input_validation::PROFILE_DIR_ENV);
+    if profiles.is_empty() {
+        return fail(&format!("{} is unset", input_validation::PROFILE_DIR_ENV));
+    }
+    match input_validation::collect_nested_profiles(Path::new("."), Path::new(&profiles)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problems) => {
+            for problem in &problems {
+                println!("::warning title=nested profiles::{problem}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     match env::args().nth(1).as_deref() {
         Some("deployables") => return deployables(),
         Some("aggregate") => return aggregate(),
+        Some("nested-profiles") => return nested_profiles(),
         _ => {}
     }
     let validated = match input_validation::validate(get) {

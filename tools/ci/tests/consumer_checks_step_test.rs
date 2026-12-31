@@ -25,6 +25,11 @@ launcher(
 )
 "#;
 
+    const CI_TOOL_BUILD: &str = r#"load("@dx//dx/launch:launcher.bzl", "launcher")
+
+launcher(name = "input_validation_bin")
+"#;
+
     const MODULE: &str = r#"module(name = "consumer")
 
 bazel_dep(name = "rules_dx", dev_dependency = True, repo_name = "dx")
@@ -64,17 +69,18 @@ local_path_override(
         case.write("rules_dx/MODULE.bazel", "module(name = \"rules_dx\")\n");
         case.write("rules_dx/dx/launch/BUILD.bazel", LAUNCHER_BUILD);
         case.write("rules_dx/dx/launch/launcher.bzl", LAUNCHER);
+        case.write("tools/ci/input_validation/BUILD.bazel", CI_TOOL_BUILD);
         let locked = case.bazel(&["mod", "deps", "--lockfile_mode=update"]);
         assert!(locked.status.success(), "{}", locked.combined());
         case
     }
 
-    #[test]
-    fn the_checks_step_builds_and_starts_dx_under_the_bazelrc_of_its_job() {
-        let steps = checks_steps();
-        let case = consumer();
-        let temp = case.join("runner_temp");
+    fn run_checks(case: &nested::Case, steps: &[Value], temp: &str, ci_tool: &str) -> String {
         let summary = case.join("summary.md");
+        let github_env = case.join("github_env");
+        for file in [&summary, &github_env] {
+            dx_testing::write(file, "");
+        }
         let path = dx_testing::path_with_system_tools(&case.join("no_fakes"));
         let mut command = case.command(
             &dx_testing::script_shell(),
@@ -85,24 +91,52 @@ local_path_override(
             .find_map(|(key, value)| (key == "HOME").then_some(value).flatten())
             .map(PathBuf::from)
             .expect("the harness sets HOME");
-        dx_testing::write(&home.join(".bazelrc"), setup_bazelrc(&steps));
+        dx_testing::write(&home.join(".bazelrc"), setup_bazelrc(steps));
         let _configured = command
             .current_dir(case.root())
             .args(["--noprofile", "--norc", "-eo", "pipefail", "-c"])
-            .arg(checks_script(&steps))
+            .arg(checks_script(steps))
             .env("BAZEL_CONFIG", "")
             .env("BB_ARGS", "")
             .env("DX_CHECK_LINES", "check|check|")
+            .env("DX_CI_TOOL_TARGET", ci_tool)
             .env("DX_LINK_CHECK_ONLINE", "false")
+            .env("GITHUB_ENV", &github_env)
             .env("GITHUB_STEP_SUMMARY", &summary)
             .env("RULES_DX_REPO", "dx")
-            .env("RUNNER_TEMP", temp);
+            .env("RUNNER_OS", "Linux")
+            .env("RUNNER_TEMP", case.join(temp));
         let run = case.capture(command, "checks step");
         let output = run.combined();
         assert!(run.status.success(), "{output}");
         assert!(output.contains("launched dx check "), "{output}");
         let summary = dx_testing::read(&summary);
         assert!(summary.starts_with("check: passed "), "{summary}");
+        dx_testing::read(&github_env)
+    }
+
+    #[test]
+    fn the_checks_step_builds_and_starts_dx_under_the_bazelrc_of_its_job() {
+        let steps = checks_steps();
+        let case = consumer();
+        assert_eq!(run_checks(&case, &steps, "consumer_temp", ""), "");
+        let exported = run_checks(
+            &case,
+            &steps,
+            "own_temp",
+            "//tools/ci/input_validation:input_validation_bin",
+        );
+        let tool = exported
+            .trim_end()
+            .strip_prefix("DX_CI_TOOL=")
+            .map(PathBuf::from)
+            .expect("the step names the tool for the later steps");
+        assert!(
+            tool.starts_with(case.join("own_temp")),
+            "a later build can delete {}",
+            tool.display()
+        );
+        assert!(dx_testing::read(&tool).contains("launched dx"));
     }
 
     #[test]

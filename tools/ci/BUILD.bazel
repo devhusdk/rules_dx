@@ -827,6 +827,17 @@ rust_test(
 )
 
 rust_test(
+    name = "nested_profiles_test",
+    srcs = ["tests/nested_profiles_test.rs"],
+    data = ["//tools/ci/input_validation:input_validation_bin"],
+    env = {"DX_INPUT_VALIDATION": "$(rlocationpath //tools/ci/input_validation:input_validation_bin)"},
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "unchecked_commit_test",
     srcs = ["tests/unchecked_commit_test.rs"],
     data = [

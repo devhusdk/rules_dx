@@ -7,6 +7,7 @@ use crate::layout::{
     output_user_root, reset, resets_home, wrapper_at, write,
 };
 use crate::processes::{end, kill_slot_servers, servers_in_workspaces, slot_servers, watch};
+use crate::profiles;
 use crate::reaper::{pid_list, reaper_log, spawn_reaper};
 use crate::shared;
 use crate::shim::{install_shim, shim_args};
@@ -149,6 +150,14 @@ impl Server {
             .join(REPOSITORY_CACHE)
     }
 
+    pub(crate) fn save_profiles(&self) {
+        if let Some(outputs) = self.config.outputs.as_deref() {
+            for problem in profiles::save(&self.user_root, outputs) {
+                shared::warn(&problem);
+            }
+        }
+    }
+
     #[must_use]
     #[inline]
     pub fn servers(&self) -> Vec<u32> {
@@ -212,6 +221,7 @@ impl Drop for Server {
             drop(reaper.kill());
             drop(reaper.wait());
         }
+        self.save_profiles();
         if let Some(root) = self.config.shared.as_ref() {
             if self.user_root.starts_with(root) {
                 shared::remove(&self.user_root);

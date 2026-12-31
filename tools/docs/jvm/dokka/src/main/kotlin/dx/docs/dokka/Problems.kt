@@ -2,6 +2,7 @@ package dx.docs.dokka
 
 import org.jetbrains.dokka.model.Documentable
 import org.jetbrains.dokka.model.DocumentableSource
+import org.jetbrains.dokka.model.Projection
 import org.jetbrains.dokka.model.WithSources
 
 internal class Problems(private val files: SourceMap) {
@@ -11,12 +12,11 @@ internal class Problems(private val files: SourceMap) {
         get() = found
 
     fun checkType(
-        name: String?,
+        type: Projection?,
         where: String,
     ) {
-        if (name != null) {
-            found.add("$where uses the unresolved type '$name'")
-        }
+        val name = Types.unresolved(type) ?: return
+        found.add("$where uses the unresolved type '$name'")
     }
 
     fun locate(

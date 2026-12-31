@@ -2,5 +2,5 @@ package consumer
 
 /** Prints a greeting. */
 fun main() {
-    println(Greet.greet("world"))
+    System.out.println(Greet.greet("world"))
 }

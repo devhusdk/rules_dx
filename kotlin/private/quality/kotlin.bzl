@@ -1,6 +1,7 @@
 """Kotlin real quality aspects."""
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook", "jvm_classpath")
 load(":kotlinc_check.bzl", "KotlincCheckInfo", "kotlinc_check_aspect")
@@ -28,17 +29,30 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
+    "real_kotlin_lint": {
+        "extra_attrs": {
+            "_detekt_jdk_classes": helper_attr(
+                "jdk_classes",
+                doc = "JDK classes for the classpath of detekt, which cannot resolve JDK types without them.",
+            ),
+            "_detekt_stdlib": helper_attr(
+                "detekt_stdlib",
+                doc = "The detekt jar, for the Kotlin stdlib it bundles: detekt cannot resolve the declarations of a newer stdlib.",
+            ),
+        },
+    },
     "real_kotlin_typecheck": {
         "doc": "Additive Kotlin typecheck family aspect (delegated kotlinc over rules_kotlin targets).",
         "requires": [kotlinc_check_aspect],
     },
 }
 
-def _detekt_hook(target, _ctx, _resolved, _capability, _what, _shared):
+def _detekt_hook(target, ctx, _resolved, _capability, _what, _shared):
     if JavaInfo not in target:
         return real_context()
     owned = [output.compile_jar for output in target[JavaInfo].java_outputs if output.compile_jar != None]
-    return real_context(classpath = jvm_classpath(target[JavaInfo], owned))
+    fallback = [helper_target(attr)[DefaultInfo].files for attr in [ctx.attr._detekt_jdk_classes, ctx.attr._detekt_stdlib]]
+    return real_context(classpath = jvm_classpath(target[JavaInfo], owned, fallback = fallback))
 
 HOOK_ORDER = ["detekt", "kotlinc"]
 

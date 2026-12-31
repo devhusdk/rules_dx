@@ -130,7 +130,10 @@ pub fn parse_clang_tidy(
     let mut left_to_owner = false;
     let mut context: Vec<&str> = Vec::new();
     if files.iter().any(|f| f.contains("tidy_pragma_once") || f.contains("tidy_header")) {
-        eprintln!("PROBE files={files:?} code={code:?}\n{}", String::from_utf8_lossy(stderr));
+        return Err(ParseError::Incomplete {
+            detail: format!("PROBE files={files:?} code={code:?}\n{}", String::from_utf8_lossy(stderr)),
+            tool: TOOL,
+        });
     }
     for line in lines(TOOL, stderr)? {
         if include_entry(line).is_some() {

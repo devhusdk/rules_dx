@@ -73,7 +73,7 @@ _RELAXED_CASES = {
     "ocaml_opts": struct(
         default = ({"src": "unused_argument.ml"}, "unused variable unused"),
         mnemonic = "CompileOCamlModule",
-        other = ({"src": "unused_open.ml"}, "unused open Stdlib.List"),
+        other = ({"src": "unused_rec.ml"}, "unused rec flag"),
         relaxed = {"src": "unused_argument.ml"},
         relaxing = {"opts": ["-w", "-27"]},
         rule = ocaml_module,

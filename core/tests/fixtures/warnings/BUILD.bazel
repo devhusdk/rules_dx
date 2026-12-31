@@ -33,7 +33,7 @@ filegroup(
         "unused.cc",
         "unused.rs",
         "unused_argument.ml",
-        "unused_open.ml",
+        "unused_rec.ml",
         "unused_script.rs",
         "unused_variable.erl",
     ],

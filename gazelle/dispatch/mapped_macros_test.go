@@ -68,12 +68,22 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	type files = map[string]string
-	rename := func(kinds ...string) string {
+	renameTo := func(prefix string, kinds ...string) string {
 		var directives strings.Builder
 		for _, kind := range kinds {
-			directives.WriteString("# gazelle:map_kind " + kind + " my_" + kind + " //tools:defs.bzl\n")
+			directives.WriteString("# gazelle:map_kind " + kind + " " + prefix + kind + " //tools:defs.bzl\n")
 		}
 		return directives.String() + "\n"
+	}
+	rename := func(kinds ...string) string { return renameTo("my_", kinds...) }
+	nested := func(name, content string, kinds ...string) files {
+		return files{
+			"BUILD.bazel":     rename(kinds...),
+			"go.mod":          "module example.com/top\n\ngo 1.24\n",
+			"top.yaml":        "a: 1\n",
+			"app/BUILD.bazel": renameTo("own_", kinds...),
+			name:              content,
+		}
 	}
 	directives := regexp.MustCompile(`(?m)^# gazelle:map_kind .*\n+`)
 	loads := regexp.MustCompile(`(?m)^load\([^)]*\)\n+`)
@@ -83,9 +93,10 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 		site       = "load(\"@rules_dx//markup:defs.bzl\", \"html_library\")\n\nhtml_library(\n    name = \"html_files\",\n    srcs = [\"index.html\"],\n    site_root = \"site\",\n)\n"
 	)
 	for _, tc := range []struct {
-		name  string
-		files files
-		want  files
+		name   string
+		files  files
+		remove string
+		want   files
 	}{
 		{
 			name: "links below a site root",
@@ -152,6 +163,71 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 			},
 			want: files{"pkg/app/BUILD.bazel": "deps = [\"//pkg/digest\"]"},
 		},
+		{
+			name:  "YAML files under nested mappings",
+			files: nested("app/src/lib/m.yaml", "a: 1\n", "yaml_library"),
+			want:  files{"BUILD.bazel": "\"top.yaml\"", "app/BUILD.bazel": "\"src/lib/m.yaml\""},
+		},
+		{
+			name:  "C++ files under nested mappings",
+			files: nested("app/src/lib/m.cc", "int m() { return 1; }\n", "yaml_library", "cc_library"),
+			want:  files{"BUILD.bazel": "\"top.yaml\"", "app/src/lib/BUILD.bazel": "\"m.cc\""},
+		},
+		{
+			name:  "Python files under nested mappings",
+			files: nested("app/src/lib/m.py", "A = 1\n", "yaml_library", "python_library"),
+			want:  files{"BUILD.bazel": "\"top.yaml\"", "app/src/lib/BUILD.bazel": "\"m.py\""},
+		},
+		{
+			name:  "Go files under nested mappings",
+			files: nested("app/src/lib/m.go", "package m\n", "yaml_library", "go_library"),
+			want:  files{"BUILD.bazel": "\"top.yaml\"", "app/src/lib/BUILD.bazel": "\"m.go\""},
+		},
+		{
+			name:  "Zig files under nested mappings",
+			files: nested("app/src/lib/m.zig", "pub const a = 1;\n", "yaml_library", "zig_library"),
+			want:  files{"BUILD.bazel": "\"top.yaml\"", "app/src/lib/BUILD.bazel": "\"m.zig\""},
+		},
+		{
+			name: "dependencies behind two mappings",
+			files: files{
+				"BUILD.bazel": "# gazelle:map_kind cc_library mid_cc_library //tools:defs.bzl\n# gazelle:map_kind mid_cc_library my_cc_library //tools:defs.bzl\n\n",
+				"p/a.cc":      "#include \"q/q.h\"\n",
+				"q/q.h":       "int q();\n",
+			},
+			want: files{"p/BUILD.bazel": "deps = [\"//q\"]"},
+		},
+		{
+			name: "a dependency on a library without sources",
+			files: files{
+				"BUILD.bazel":   rename("cc_library", "cc_binary"),
+				"p/main.cc":     "int main() { return 0; }\n",
+				"p/gone.cc":     "int gone() { return 0; }\n",
+				"p/BUILD.bazel": "load(\"@rules_dx//cc:defs.bzl\", \"cc_binary\", \"cc_library\")\n\ncc_binary(\n    name = \"main\",\n    srcs = [\"main.cc\"],\n    deps = [\":gone\"],\n)\n\ncc_library(\n    name = \"gone\",\n    srcs = [\"gone.cc\"],\n)\n",
+			},
+			remove: "p/gone.cc",
+			want:   files{"p/BUILD.bazel": "\"main.cc\""},
+		},
+		{
+			name: "a source that nothing includes anymore",
+			files: files{
+				"BUILD.bazel": rename("cc_library", "filegroup"),
+				"p/x.cc":      "int x() { return 1; }\n",
+				"q/y.cc":      "#include \"../p/x.cc\"\n",
+			},
+			remove: "q/y.cc",
+			want:   files{"p/BUILD.bazel": "\"x.cc\""},
+		},
+		{
+			name: "written Twirl imports",
+			files: files{
+				"BUILD.bazel":        rename("twirl_library"),
+				"maven_install.json": "{\"version\": \"2\", \"packages\": {\"org.playframework.twirl:twirl-api_2.13\": [\"play.twirl.api\"], \"org.scala-lang.modules:scala-xml_2.13\": [\"scala.xml\"]}}\n",
+				"p/a.scala.html":     "<p>a</p>\n",
+				"p/BUILD.bazel":      "load(\"@rules_dx//scala:defs.bzl\", \"twirl_library\")\n\ntwirl_library(\n    name = \"p\",\n    srcs = [\"a.scala.html\"],\n    imports = [\"scala.xml._\"],\n)\n",
+			},
+			want: files{"p/BUILD.bazel": "scala_xml"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -165,18 +241,32 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 					}
 				}
 				treetest.Write(t, root, written)
-				first := runGazelle(t, gazelle, root)
-				after := buildFiles(t, root)
-				second := runGazelle(t, gazelle, root)
-				if len(first.Errors)+len(second.Errors) > 0 {
-					t.Fatalf("mapped = %v: errors = %+v, then %+v", mapped, first.Errors, second.Errors)
+				runTwice := func() files {
+					before := buildFiles(t, root)
+					first := runGazelle(t, gazelle, root)
+					after := buildFiles(t, root)
+					if planned := applied(before, first); !maps.Equal(planned, after) {
+						t.Errorf("mapped = %v: plan = %q, files = %q", mapped, planned, after)
+					}
+					second := runGazelle(t, gazelle, root)
+					if len(first.Errors)+len(second.Errors) > 0 {
+						t.Fatalf("mapped = %v: errors = %+v, then %+v", mapped, first.Errors, second.Errors)
+					}
+					if again := buildFiles(t, root); len(second.Files) > 0 || !maps.Equal(again, after) {
+						t.Errorf("mapped = %v: a second run changes %q to %q", mapped, after, again)
+					}
+					return after
 				}
-				if again := buildFiles(t, root); len(second.Files) > 0 || !maps.Equal(again, after) {
-					t.Errorf("mapped = %v: a second run changes %q to %q", mapped, after, again)
+				after := runTwice()
+				if tc.remove != "" {
+					if failed := os.Remove(filepath.Join(root, tc.remove)); failed != nil {
+						t.Fatal(failed)
+					}
+					after = runTwice()
 				}
 				for name, content := range after {
 					content = loads.ReplaceAllString(directives.ReplaceAllString(content, ""), "")
-					after[name] = strings.TrimSpace(strings.NewReplacer("site_html_library(", "html_library(", "\nmy_", "\n").Replace("\n" + content))
+					after[name] = strings.TrimSpace(strings.NewReplacer("site_html_library(", "html_library(", "\nmy_", "\n", "\nown_", "\n").Replace("\n" + content))
 				}
 				return after
 			}

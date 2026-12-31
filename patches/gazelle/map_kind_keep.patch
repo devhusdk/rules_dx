@@ -1,5 +1,37 @@
 Upstream: held (bazel-contrib/bazel-gazelle)
-Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no target could stay on the plain rule in a folder that maps it, and moved the `load` a kept rule uses to another file or added one over a kept built-in rule. It also left an empty target in place when two mappings lead to its macro. A kept rule now keeps its kind and its `load`, Gazelle adds no second target next to it, and empty targets follow every mapping
+Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no target could stay on the plain rule in a folder that maps it, and moved the `load` a kept rule uses to another file or added one over a kept built-in rule. It also left an empty target in place when two mappings lead to its macro, and the rules of such a macro lost their `deps`, because no resolver was found. A kept rule now keeps its kind and its `load`, Gazelle adds no second target next to it, and empty targets and resolvers follow every mapping
+--- a/v2/cmd/gazelle/update/metaresolver.go
++++ b/v2/cmd/gazelle/update/metaresolver.go
+@@ -17,6 +17,7 @@
+ 
+ import (
+ 	"context"
++	"slices"
+ 
+ 	"github.com/bazel-contrib/bazel-gazelle/v2/config"
+ 	"github.com/bazel-contrib/bazel-gazelle/v2/resolve"
+@@ -99,9 +100,18 @@
+ 	// e.g other_macro should use the go_library resolver here:
+ 	//   # gazelle:map_kind my_go_library go_library //:foo.bzl
+ 	//   # gazelle:alias_kind other_macro my_go_library
+-	for _, mappedKind := range mr.mappedKinds[pkgRel] {
+-		if mappedKind.KindName == ruleKind {
+-			ruleKind = mappedKind.FromKind
++	//
++	// A mapped kind may itself come from another mapping, so keep going until a
++	// kind has a resolver. The number of mappings bounds the walk, since they can
++	// form a loop.
++	mappedKinds := mr.mappedKinds[pkgRel]
++	for range mappedKinds {
++		i := slices.IndexFunc(mappedKinds, func(mappedKind config.MappedKind) bool { return mappedKind.KindName == ruleKind })
++		if i < 0 {
++			break
++		}
++		ruleKind = mappedKinds[i].FromKind
++		if mr.builtins[ruleKind] != nil {
+ 			break
+ 		}
+ 	}
 --- a/v2/cmd/gazelle/update/update.go
 +++ b/v2/cmd/gazelle/update/update.go
 @@ -463,11 +463,23 @@
@@ -69,10 +101,34 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  	"context"
  	"flag"
  	"os"
-@@ -41,6 +42,87 @@
+@@ -41,6 +42,111 @@
  	}
  }
  
++// TestChainedMappedKindResolves verifies that a kind reached through two
++// map_kind directives uses the resolver of the kind at the start.
++func TestChainedMappedKindResolves(t *testing.T) {
++	indexed := false
++	dir := t.TempDir()
++	if err := os.WriteFile(filepath.Join(dir, "WORKSPACE"), nil, 0o666); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(dir, "BUILD.bazel"), []byte(`
++# gazelle:map_kind base_library other_library //tools:defs.bzl
++# gazelle:map_kind other_library mapped_library //tools:defs.bzl
++`), 0o666); err != nil {
++		t.Fatal(err)
++	}
++
++	langs := []language.Language{compat.LanguageV2(mapKindTestLanguage{indexed: &indexed})}
++	if err := Run(context.Background(), langs, dir, nil); err != nil {
++		t.Fatal(err)
++	}
++	if !indexed {
++		t.Fatal("rule behind two mappings was not indexed by its source-kind resolver")
++	}
++}
++
 +// TestMapKindLeavesKeptRules verifies that map_kind changes neither the kind of
 +// a rule marked with # keep nor adds a generated rule that matches it, and
 +// that it does change the kind of every other rule.

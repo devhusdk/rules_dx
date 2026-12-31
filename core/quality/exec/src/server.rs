@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 const SERVE: &str = "--dx-serve";
+const PACKAGES: &str = "node_modules";
 const REQUEST_ENV: &str = "DX_";
 const CALLS_PER_SERVER: u32 = 64;
 const MOST_IDLE: usize = 4;
@@ -45,11 +46,16 @@ impl Server {
         })
     }
 
-    fn stale(&self, inputs: &Inputs) -> bool {
-        inputs
-            .iter()
-            .any(|(path, digest)| self.seen.get(path).is_some_and(|loaded| loaded != digest))
+    fn stale(&self, inputs: &Inputs, reloads: &[String]) -> bool {
+        inputs.iter().any(|(path, digest)| {
+            !reloaded(path, reloads) && self.seen.get(path).is_some_and(|loaded| loaded != digest)
+        })
     }
+}
+
+fn reloaded(path: &str, reloads: &[String]) -> bool {
+    !path.split('/').any(|part| part == PACKAGES)
+        && reloads.iter().any(|suffix| path.ends_with(suffix.as_str()))
 }
 
 fn keep(servers: &mut Vec<Server>, server: Server) {
@@ -88,10 +94,10 @@ impl<'request> Servers<'request> {
         Self { exec_root, inputs }
     }
 
-    fn take(&self, launch: Launch) -> io::Result<Server> {
+    fn take(&self, launch: Launch, reloads: &[String]) -> io::Result<Server> {
         let found = {
             let mut servers = idle();
-            servers.retain(|server| !server.stale(self.inputs));
+            servers.retain(|server| !server.stale(self.inputs, reloads));
             servers
                 .iter()
                 .position(|server| server.launch == launch)
@@ -119,7 +125,7 @@ impl Host for Servers<'_> {
                 .collect(),
             program: program.clone(),
         };
-        let mut server = self.take(launch)?;
+        let mut server = self.take(launch, call.serve.unwrap_or_default())?;
         let answer = server.pipes.call(&Call {
             argv: args,
             ..*call

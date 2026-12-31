@@ -18,7 +18,7 @@ pub(crate) struct Call<'call> {
     pub(crate) cwd: &'call Path,
     pub(crate) env: &'call [(OsString, OsString)],
     pub(crate) limit: Duration,
-    pub(crate) serve: bool,
+    pub(crate) serve: Option<&'call [String]>,
 }
 
 pub(crate) trait Host {
@@ -33,8 +33,8 @@ pub(crate) struct Backends<'host> {
 impl Host for Backends<'_> {
     fn call(&self, call: &Call<'_>) -> Answer {
         match (&self.servers, self.hosted) {
-            (Some(servers), _) if call.serve => servers.call(call),
-            (_, Some(hosted)) if !call.serve => hosted.call(&Call { env: &[], ..*call }),
+            (Some(servers), _) if call.serve.is_some() => servers.call(call),
+            (_, Some(hosted)) if call.serve.is_none() => hosted.call(&Call { env: &[], ..*call }),
             _ => Ok(None),
         }
     }

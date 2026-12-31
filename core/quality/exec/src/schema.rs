@@ -4,7 +4,7 @@ use core::{fmt, str};
 use serde_json::{Map, Value};
 use std::path::Path;
 
-pub const SCHEMA_VERSION: u64 = 36;
+pub const SCHEMA_VERSION: u64 = 37;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -74,7 +74,7 @@ pub struct Command {
     pub resolve_program: bool,
     pub runfiles: Runfiles,
     pub scrub: Vec<String>,
-    pub serve: bool,
+    pub serve: Option<Vec<String>>,
     pub short_tmp: bool,
     pub sort_json: bool,
 }
@@ -659,7 +659,8 @@ impl Command {
             resolve_program: flag(field(doc, "resolve_program")?, "resolve_program")?,
             serve: doc
                 .get("serve")
-                .map_or(Ok(false), |serve| flag(serve, "serve"))?,
+                .map(|reloads| texts(reloads, "serve"))
+                .transpose()?,
             lock: doc
                 .get("lock")
                 .map_or_else(|| Ok(String::new()), |lock| text(lock, "lock"))?,
@@ -667,7 +668,10 @@ impl Command {
     }
 
     fn to_value(&self) -> Value {
-        let served = self.serve.then_some(("serve", Value::Bool(true)));
+        let served = self
+            .serve
+            .as_ref()
+            .map(|reloads| ("serve", string_array(reloads)));
         let mut fields = vec![
             ("argv", string_array(&self.argv)),
             (

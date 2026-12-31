@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_QT_MOC_SOURCE_LISTENER_H
+#define DX_QT_MOC_SOURCE_LISTENER_H
 
 #include <QObject>
 
@@ -14,3 +15,5 @@ public:
 };
 
 Q_DECLARE_INTERFACE(Listener, "dx.tests.Listener")
+
+#endif

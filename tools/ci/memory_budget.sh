@@ -9,8 +9,7 @@ fi
 case "${RUNNER_OS}/${RUNNER_ARCH:-}" in
 macOS/ARM64) spawn_pct=20 cap_mb=4096 ;;
 macOS/*) spawn_pct=25 cap_mb=$((total_mb * 3 / 4)) ;;
-Linux/*) spawn_pct=33 cap_mb=$((total_mb * 3 / 8)) ;;
-*) spawn_pct=33 cap_mb=$((total_mb * 3 / 4)) ;;
+*) spawn_pct=33 cap_mb=$((total_mb * 3 / 8)) ;;
 esac
 spawn_mb=$((total_mb * spawn_pct / 100))
 heap_mb=$((total_mb - spawn_mb - reserve_mb))
@@ -19,6 +18,8 @@ if ((heap_mb > cap_mb)); then
 fi
 echo "${RUNNER_OS} ${RUNNER_ARCH:-}: ${total_mb} MB RAM, ${spawn_mb} MB for local actions, ${heap_mb} MB Bazel heap, ${reserve_mb} MB left for the rest"
 {
+  echo "bazelrc<<END_OF_BAZELRC"
+  echo "startup --host_jvm_args=-Xmx${heap_mb}m"
   if [[ "${RUNNER_OS}/${RUNNER_ARCH:-}" == macOS/ARM64 ]]; then
     echo "common --notrack_incremental_state"
     echo "common --nokeep_state_after_build"
@@ -30,5 +31,5 @@ echo "${RUNNER_OS} ${RUNNER_ARCH:-}: ${total_mb} MB RAM, ${spawn_mb} MB for loca
     echo "build --experimental_total_worker_memory_limit_mb=$((total_mb - spawn_mb - heap_mb - reserve_mb))"
   fi
   echo "common --local_resources=memory=${spawn_mb}"
-} >>user.bazelrc
-echo "DX_BAZEL_HEAP=${heap_mb}m" >>"${GITHUB_ENV:?}"
+  echo "END_OF_BAZELRC"
+} >>"${GITHUB_OUTPUT:?}"

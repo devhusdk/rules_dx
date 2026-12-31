@@ -1,5 +1,6 @@
 // Source-built SQLite shape stub.
-#pragma once
+#ifndef DX_CC_LINUX_CORPUS_SQLITE_H
+#define DX_CC_LINUX_CORPUS_SQLITE_H
 
 // Opaque handle stands in for sqlite3*; the shape proves source-built C
 // amalgamation through declared Bazel inputs, not a prebuilt binary.
@@ -15,4 +16,6 @@ int dx_sqlite_close(dx_sqlite_db handle);
 
 #ifdef __cplusplus
 }
+#endif
+
 #endif

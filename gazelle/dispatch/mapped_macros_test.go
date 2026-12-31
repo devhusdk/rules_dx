@@ -573,11 +573,58 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 			})
 		}
 	}
+	missing := []string{"p/c/BUILD.bazel loads //gone:x.bzl, but gone/x.bzl does not exist; create it, or correct the label"}
+	wraps := func(language, kind string, names ...string) string {
+		content := "load(\"@rules_dx//" + language + ":defs.bzl\", wrapped = \"" + kind + "\")\n"
+		for _, name := range names {
+			content += "\ndef " + name + "(**kwargs):\n    wrapped(**kwargs)\n"
+		}
+		return content
+	}
+	embedded := func(directives, folder, file, name string, notices []string) step {
+		content := folder + "load(\"@rules_dx//go:defs.bzl\", \"go_test\")\nload(\"" + file + "\", \"" + name + "\")\n\n# keep\n" + name + "(\n    name = \"c\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/top/p/c\",\n)\n\ngo_test(\n    name = \"c_test\",\n    srcs = [\"a_test.go\"],\n    embed = [\":c\"],\n)\n"
+		return step{
+			write: files{
+				"BUILD.bazel":   "# gazelle:lang dx_dispatch,go\n" + directives,
+				"go.mod":        "module example.com/top\n\ngo 1.24\n",
+				"p/BUILD.bazel": "",
+				"p/defs.bzl":    wraps("go", "go_library", "go_library", "lax", "laxer", "mid"),
+				"p/c/a.go":      "package c\n\nfunc A() {}\n",
+				"p/c/a_test.go": "package c\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) { A() }\n",
+				app:             content,
+			},
+			want:    files{app: content},
+			notices: notices,
+		}
+	}
+	demo := mapKind("julia_library", "lax", "//p:defs.bzl") + "load(\"@rules_dx//julia:defs.bzl\", \"julia_test\")\nload(\"//p:defs.bzl\", \"julia_library\")\n\n# keep\njulia_library(\n    name = \"Demo\",\n    srcs = [\"src/Demo.jl\"],\n    data = [\"Project.toml\"],\n)\n\njulia_test(\n    name = \"Demo_test\",\n    srcs = [\"test/runtests.jl\"],\n    tags = [\"mine\"],\n    deps = [\":Demo\"],\n)\n"
+	keptNames := []step{
+		embedded("", mapKind("go_library", "laxer", "//p:defs.bzl"), "//p:defs.bzl", "go_library", nil),
+		embedded("", mapKind("go_library", "laxer", "//p:defs.bzl"), "//gone:x.bzl", "go_library", missing),
+		embedded(mapKind("go_library", "go_library", "//p:defs.bzl"), mapKind("go_library", "laxer", "//p:defs.bzl"), "//p:defs.bzl", "go_library", nil),
+		embedded(mapKind("go_library", "go_library", "//p:defs.bzl"), mapKind("go_library", "laxer", "//p:defs.bzl"), "//gone:x.bzl", "go_library", missing),
+		embedded(mapKind("go_library", "lax", "//p:defs.bzl"), mapKind("go_library", "laxer", "//p:defs.bzl"), "//p:defs.bzl", "lax", nil),
+		embedded("# gazelle:map_kind go_library mid //p:defs.bzl\n"+mapKind("mid", "lax", "//p:defs.bzl"), "", "//p:defs.bzl", "mid", nil),
+	}
+	keptJulia := step{
+		write: files{
+			"BUILD.bazel":          "# gazelle:lang dx_dispatch,julia\n",
+			"p/BUILD.bazel":        "",
+			"p/defs.bzl":           wraps("julia", "julia_library", "julia_library", "lax"),
+			"p/c/Project.toml":     "name = \"Demo\"\nuuid = \"00000000-0000-0000-0000-000000000001\"\nversion = \"0.1.0\"\n",
+			"p/c/src/Demo.jl":      "module Demo\nend\n",
+			"p/c/test/runtests.jl": "using Demo\n",
+			app:                    demo,
+		},
+		want: files{app: demo},
+	}
 	for _, tc := range []struct {
 		name  string
 		steps []step
 	}{
 		{name: "rules a local or missing file gives the name of a mapped rule become the macro", steps: sameNames},
+		{name: "a test of a kept target whose name a mapping moves", steps: keptNames},
+		{name: "a handwritten test of a kept Julia library", steps: []step{keptJulia}},
 		{
 			name: "a macro of the same name from another file, added and removed",
 			steps: []step{

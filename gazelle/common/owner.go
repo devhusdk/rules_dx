@@ -708,8 +708,8 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		if f.unreadGroup(symbol, fn.Name, in) && f.tagsUnchecked(call, in) {
 			return ownerSymbol{class: uncheckedGroup, kind: filegroupKind}, fn.Name
 		}
-		if f.converted(call, fn.Name) {
-			symbol = f.dxRule(fn.Name)
+		if kind, found := f.mappedAway(call, fn.Name, in.file); found {
+			return f.dxRule(kind), kind
 		}
 		return symbol, fn.Name
 	case *build.DotExpr:
@@ -730,8 +730,21 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 	return ownerSymbol{class: unreadableCall}, build.FormatString(call.X)
 }
 
-func (f *ownerFinder) converted(call *build.CallExpr, kind string) bool {
-	return f.languageKind(kind) && convertedKind(f.args.Config, kind) && !rule.ShouldKeep(call) && slices.Contains(f.args.File.File.Stmt, build.Expr(call))
+func (f *ownerFinder) mappedAway(call *build.CallExpr, name string, in *starlarkFile) (string, bool) {
+	c := f.args.Config
+	kind, macro := keptMacros(c)[name]
+	if !macro {
+		kind = name
+	}
+	if !f.languageKind(kind) || !macro && !convertedKind(c, kind) || !slices.Contains(f.args.File.File.Stmt, build.Expr(call)) {
+		return "", false
+	}
+	if !macro && !rule.ShouldKeep(call) {
+		return kind, true
+	}
+	_, known := f.original[kind]
+	symbol, loaded := in.loads[name]
+	return kind, !known && (!loaded || !upstreamRule(c, symbol.from, symbol.name))
 }
 
 func (f *ownerFinder) unreadGroup(symbol ownerSymbol, name string, in starlarkScope) bool {

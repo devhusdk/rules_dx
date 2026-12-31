@@ -133,7 +133,7 @@ A root `.csharpierrc`, `localSettings.yaml` or `.prettierrc` replaces the shippe
 
 ### Config in a subfolder
 
-For the tools with `yes` under "Works in a subfolder" in the [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files), a config in `sub/` replaces the root file for the files in `sub/` and below. The nearest config above a file wins, also when one target has files from several folders. A `dx_tool_config` in the target's `aspect_hints` still comes first. `clang_tidy` checks a header with the config of the source that includes it.
+For the tools with `yes` under "Works in a subfolder" in the [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files), a config in `sub/` replaces the root file for the files in `sub/` and below. The nearest config above a file wins, also when one target has files from several folders. A `dx_tool_config` in the target's `aspect_hints` still comes first. `clang_tidy` checks a header with the config of the source that includes it; a header checked on its own uses the config closest to it.
 
 For `docstrfmt`, `fortitude` and `taplo`, path patterns start at the config's folder; for `typos`, `yamlfmt` and `yamllint`, at the workspace root.
 

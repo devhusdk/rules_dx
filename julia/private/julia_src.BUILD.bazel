@@ -37,7 +37,8 @@ _CPPFLAGS = ["-DJULIA_NUM_THREADS=1"] + select({
 })
 
 _SHARED_FLAGS = select({
-    "@platforms//os:windows": [],
+    # Why: Julia's CFI_NORETURN switches to .text in the middle of a function, so a function in its own section loses its body.
+    "@platforms//os:windows": ["-fno-function-sections"],
     "//conditions:default": [
         "-fPIC",
         "-fdata-sections",

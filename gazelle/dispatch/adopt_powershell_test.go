@@ -114,5 +114,7 @@ func TestDepsOfPowerShellTargetsWithTheirOwnNames(t *testing.T) {
 			depCase{name: "test, " + tc.name, build: build + "powershell_test(\n    name = \"suite\",\n    srcs = [\"Ui.Tests.ps1\"],\n", kind: "powershell_test", target: "suite", files: sources("Ui.Tests.ps1"), mentioned: tc.mentioned, computed: tc.computed},
 		)
 	}
-	checkWrittenDeps(t, "powershell", cases)
+	for _, tc := range cases {
+		checkWrittenDeps(t, pkgDemoDeps("powershell"), tc)
+	}
 }

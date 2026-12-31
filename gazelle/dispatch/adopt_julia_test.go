@@ -4,7 +4,6 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -105,10 +104,7 @@ func TestJuliaTargetsWithTheirOwnNames(t *testing.T) {
 }
 
 func TestDepsOfJuliaTargetsWithTheirOwnNames(t *testing.T) {
-	const (
-		one = "    deps = [\":core_lib\"],\n"
-		two = "    deps = [\n        \":Extra\",\n        \":core_lib\",\n    ],\n"
-	)
+	const ()
 	library := func(name, src, attrs string) string {
 		return "julia_library(\n    name = \"" + name + "\",\n    srcs = [\"" + src + "\"],\n" + attrs
 	}
@@ -145,30 +141,6 @@ func TestDepsOfJuliaTargetsWithTheirOwnNames(t *testing.T) {
 		}
 		files := maps.Clone(base)
 		files[tc.file] = tc.source
-		notice := []string{tc.kind + ` "` + tc.target + `" in pkg/demo/BUILD.bazel lists :Extra in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}
-		for _, step := range []struct {
-			name, deps, want string
-			drop             bool
-			notices          []string
-		}{
-			{name: "missing", want: one},
-			{name: "unneeded", deps: two, want: two, notices: notice},
-			{name: "unneeded, drop", deps: two, want: one, drop: true},
-		} {
-			if step.deps == "" && (tc.mentioned || tc.computed) {
-				continue
-			}
-			if tc.computed {
-				step.want, step.notices = step.deps, nil
-			}
-			t.Run(tc.name+": "+step.name, func(t *testing.T) {
-				if step.drop {
-					t.Setenv(common.EnvDropDeps, "1")
-				}
-				fixture.Rerun(t, composedByName()["julia"], tc.build+step.deps+")\n", fixture.Step{
-					Write: files, Resolved: tc.build + step.want + ")\n", Notices: step.notices,
-				})
-			})
-		}
+		checkWrittenDeps(t, depLang{name: "julia", rel: "pkg/demo", provider: ":core_lib", extra: ":Extra"}, depCase{name: tc.name, build: tc.build, kind: tc.kind, target: tc.target, files: files, mentioned: tc.mentioned, computed: tc.computed})
 	}
 }

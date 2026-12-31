@@ -20,6 +20,12 @@ use std::thread;
 #[cfg(test)]
 mod tests;
 
+static START: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(std::time::Instant::now);
+
+pub fn phase(what: &str) {
+    drop(writeln!(io::stderr(), "PHASE {:?} {what}", START.elapsed()));
+}
+
 pub type Outputs = BTreeMap<String, Vec<u8>>;
 
 #[derive(Debug, Clone, Copy)]
@@ -714,6 +720,7 @@ pub fn replay(
     surroundings: &Surroundings<'_>,
 ) -> Result<Outputs, String> {
     let staged = text(&manifest["staged"]);
+    phase("replay");
     let analyzed = argv_of(action);
     let staged_path = |path: &str| {
         dx_testing_base::rlocation(&format!("{staged}/{path}")).map_err(|err| err.to_string())
@@ -729,9 +736,20 @@ pub fn replay(
     } else {
         analyzed
     };
-    let sandbox = sandboxes.staged(&inputs_of(action, &staged, surroundings)?, strip)?;
+    phase("mapped known");
+    let inputs = inputs_of(action, &staged, surroundings)?;
+    for input in inputs.iter().rev().take(3) {
+        phase(&format!("{} from {:?}", input.exec_path, input.source.as_ref().map(fs::canonicalize)));
+    }
+    phase(&format!("{} inputs known", inputs.len()));
+    let sandbox = sandboxes.staged(&inputs, strip)?;
+    phase(&format!("staged in {}", sandbox.root.display()));
     let replayed = stage_trees(action, &manifest["tools"], &sandbox.root, strip)
-        .and_then(|()| run_in(&sandbox.root, action, argv, strip, surroundings));
+        .and_then(|()| {
+            phase("trees staged");
+            run_in(&sandbox.root, action, argv, strip, surroundings)
+        });
+    phase("ran");
     sandboxes.idle().push(sandbox);
     replayed
 }

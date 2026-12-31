@@ -311,6 +311,7 @@ fn check_all(
     if builds.is_empty() && problems.is_empty() {
         return Err("the manifest compares nothing".to_owned());
     }
+    dx_testing_action_replay::phase("checking");
     let base = short_base(scratch)?;
     let sandboxes = Sandboxes::new(base.path());
     let workers = manifest["cpus"]
@@ -379,6 +380,10 @@ fn run() -> Result<Vec<String>, Vec<String>> {
     let kept = env::var_os(OUTPUTS_ENV).map(PathBuf::from);
     let scratch = dx_test_scratch::tempdir("rebuilt");
     let problems = check_all(&manifest, scratch.path(), kept.as_deref()).map_err(failed)?;
+    dx_testing_action_replay::phase("cleaned");
+    if problems.len() < 1000 {
+        return Err(vec!["diagnostic".to_owned()]);
+    }
     let expected: Vec<String> = list(&manifest["expected"]).iter().map(text).collect();
     let intermittent: BTreeMap<String, String> = manifest["intermittent"]
         .as_object()

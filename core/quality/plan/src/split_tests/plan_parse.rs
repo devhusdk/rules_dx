@@ -1,13 +1,13 @@
 use super::fixtures::{
-    Fixture, RequestDoc, Tool, batch_args, batched_fixture, capture, check_argv, edited, fixture,
-    parse, parse_plan_of, parsed, plan, planned_from, request_flags, run, scratch_path, staged_run,
-    tool_fixture, tool_request, tool_staged_args,
+    Fixture, RequestDoc, Tool, batch_args, batched_fixture, batched_request, capture, check_argv,
+    edited, fixture, parse, parse_plan_of, parsed, plan, plan_fixture, planned_from, request_flags,
+    run, scratch_path, stage_tool_files, staged_run, tool_fixture, tool_request, tool_staged_args,
 };
 use super::tools::{MISSPELLING, RUFF, TYPOS};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{
     Capture, CleanReport, Convergence, FILE_DIRS, FILES, ParsePlan, ParseStage, Plan, Run,
-    Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_URL,
+    Runfiles, SCRATCH, SCRATCH_URL,
 };
 use serde_json::json;
 use std::fs;
@@ -217,6 +217,43 @@ fn single_spawn_tools_plan_and_parse_a_clean_check() {
         assert_eq!(result.initial_diagnostics, Vec::new(), "{id}");
         assert_eq!(result.replacements, Vec::new(), "{id}");
     }
+}
+
+#[test]
+fn each_stage_of_a_tool_plans_with_its_own_config() {
+    let tool = Tool {
+        class: "lua",
+        file: "a.lua",
+        id: "stylua",
+    };
+    let request = batched_request(&tool, "format", &[("a.lua", "x\n"), ("sub/b.lua", "x\n")]);
+    let configs = ["stylua.toml", "sub/stylua.toml"];
+    stage_tool_files(
+        &request.1,
+        &request.2,
+        tool.id,
+        &configs.map(|rel| (rel, "")),
+    );
+    edited(&request.2, |doc| {
+        doc["tools"][tool.id]["config"] = json!(configs[0]);
+        doc["stages"] = json!([
+            {"tool": tool.id, "classes": [tool.class], "sources": ["a.lua"]},
+            {"tool": tool.id, "classes": [tool.class], "sources": ["sub/b.lua"], "config": configs[1]},
+        ]);
+    });
+    let (_fixture, planned) = plan_fixture(request);
+    let named: Vec<Vec<&str>> = planned
+        .stages
+        .iter()
+        .map(|stage| {
+            let argv = &stage.checks[0].command.argv;
+            configs
+                .into_iter()
+                .filter(|config| argv.contains(&scratch_path(SCRATCH, config)))
+                .collect()
+        })
+        .collect();
+    assert_eq!(named, [[configs[0]], [configs[1]]]);
 }
 
 #[test]
@@ -499,7 +536,7 @@ fn parse_reads_the_batches_exec_ran() {
     );
     let typo = json!({
         "type": "typo",
-        "path": scratch_path(SCRATCH_JSON, "b.txt"),
+        "path": "b.txt",
         "line_num": 1i32,
         "byte_offset": 0i32,
         "typo": MISSPELLING,

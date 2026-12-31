@@ -1,0 +1,6 @@
+---
+ignore:
+  - core/quality/testdata/folder_configs/relaxed/below/dirty.yaml
+  - core/quality/testdata/folder_configs/relaxed/dirty.yaml
+rules:
+  truthy: enable

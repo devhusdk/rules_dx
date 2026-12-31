@@ -16,6 +16,7 @@ pub(super) fn plain_tool() -> RealTool {
         dll_dirs: Vec::new(),
         edition: None,
         extra_env: Vec::new(),
+        nested: false,
         path_tools: Vec::new(),
         search_paths: Vec::new(),
         tool_files: Vec::new(),

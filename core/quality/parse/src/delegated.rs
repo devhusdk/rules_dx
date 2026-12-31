@@ -33,6 +33,7 @@ use quality_adapter::parsers::zig_compile::parse_zig_compile;
 use quality_adapter::parsers::{jvm_unused_deps, rust_unused_deps};
 use quality_exec_schema::schema::UpstreamReports;
 use quality_exec_schema::scratch::Scratch;
+use quality_finding::ToolSeverity;
 use quality_finding::common::{FileFinding, ParseError};
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_parsers_markup::djlint::parse_djlint;
@@ -380,11 +381,22 @@ pub fn findings(
 fn without_repeats(findings: Vec<FileFinding>) -> Vec<FileFinding> {
     let mut unique: Vec<FileFinding> = Vec::with_capacity(findings.len());
     for finding in findings {
-        if !unique.contains(&finding) {
-            unique.push(finding);
+        match unique
+            .iter_mut()
+            .find(|known| same_but_severity(known, &finding))
+        {
+            Some(known) if finding.finding.severity == ToolSeverity::Error => *known = finding,
+            Some(_) => {}
+            None => unique.push(finding),
         }
     }
     unique
+}
+
+fn same_but_severity(left: &FileFinding, right: &FileFinding) -> bool {
+    let mut leveled = left.clone();
+    leveled.finding.severity = right.finding.severity;
+    leveled == *right
 }
 
 fn supplied(tool_id: &str, upstream: &Upstream<'_>) -> Result<(), Failure> {

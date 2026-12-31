@@ -917,13 +917,13 @@ mod tests {
         workspace(root);
         write(root, "pkg/ruff.toml", "").unwrap();
         write(root, "pkg/clippy.toml", "").unwrap();
-        write(root, "pkg/typos.toml", "").unwrap();
+        write(root, "pkg/selene.toml", "").unwrap();
         assert_eq!(
             bound_config_files(
                 &strings(&[
                     "pkg/clippy.toml",
                     "pkg/ruff.toml",
-                    "pkg/typos.toml",
+                    "pkg/selene.toml",
                     "ruff.toml"
                 ]),
                 root

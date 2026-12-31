@@ -5,6 +5,7 @@ use crate::real::{self, REAL_TOOLS, RealBackend, RealTool};
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan, Stage};
 use quality_plan_types::entry::{RunnerError, read_resolves, read_sources};
+use quality_plan_types::outcome::StageSpec;
 use quality_request::entry::{
     invocations, listed_dll_dirs, listed_files, listed_names, listed_resolves, listed_search_paths,
     read_tool_list, unique, upstream_reports,
@@ -62,6 +63,7 @@ pub(crate) fn split_tool(
                 }
             })
             .collect(),
+        nested: false,
         path_tools: entry.path_tools.clone(),
         search_paths: listed_search_paths(entry)
             .into_iter()
@@ -78,17 +80,38 @@ pub(crate) fn split_tool(
     })
 }
 
-fn split_backend(request: &RealRequest) -> Result<RealBackend, RunnerError> {
-    let sources = SourcePaths::of(&request.sources);
-    let mut tools = BTreeMap::new();
-    for (tool_id, entry) in &request.tools {
-        let _unused = tools.insert(tool_id.clone(), split_tool(tool_id, entry, &sources)?);
-    }
+fn stage_backend(
+    request: &RealRequest,
+    stage: &StageSpec,
+    sources: &SourcePaths<'_>,
+) -> Result<RealBackend, RunnerError> {
+    let requested = requested_tool(request, stage)?;
+    let entry = RequestTool {
+        config_rel: stage.config.clone(),
+        ..requested.clone()
+    };
+    let tool = RealTool {
+        nested: stage.config != requested.config_rel,
+        ..split_tool(&stage.tool_id, &entry, sources)?
+    };
+    let tools = BTreeMap::from([(stage.tool_id.clone(), tool)]);
     let scratch_parent = request
         .scratch_parent
         .as_ref()
         .map_or_else(env::temp_dir, PathBuf::from);
     Ok(RealBackend::new(tools, scratch_parent).with_unsafe_fixes(request.unsafe_fixes))
+}
+
+fn requested_tool<'request>(
+    request: &'request RealRequest,
+    stage: &StageSpec,
+) -> Result<&'request RequestTool, RunnerError> {
+    request
+        .tools
+        .get(&stage.tool_id)
+        .ok_or_else(|| RunnerError::PipelineFailed {
+            detail: format!("unknown tool: {}", stage.tool_id),
+        })
 }
 
 pub(crate) fn tool_paths(
@@ -185,8 +208,12 @@ pub fn plan_shard(
     request: &RealRequest,
     preread: Option<&[FileInput]>,
 ) -> Result<(Plan, ParsePlan), RunnerError> {
-    let backend = split_backend(request)?;
     let sources = SourcePaths::of(&request.sources);
+    let backends = request
+        .stages
+        .iter()
+        .map(|stage| stage_backend(request, stage, &sources))
+        .collect::<Result<Vec<_>, _>>()?;
     let not_utf8 = not_utf8_sources(request, preread)?;
     let readable = |rel: &String| !not_utf8.contains(rel);
     let mut context_pairs = listed_resolves(request)?;
@@ -215,16 +242,20 @@ pub fn plan_shard(
         .chain(context.keys().cloned())
         .collect();
     let mut stages = Vec::with_capacity(request.stages.len());
-    for stage in &request.stages {
-        let tool =
-            request
-                .tools
-                .get(&stage.tool_id)
-                .ok_or_else(|| RunnerError::PipelineFailed {
-                    detail: format!("unknown tool: {}", stage.tool_id),
-                })?;
+    for (stage, backend) in request.stages.iter().zip(&backends) {
+        let tool = requested_tool(request, stage)?;
         let mut files = tool_paths(&stage.tool_id, tool, &sources)?;
         files.retain(|pair| readable(&pair.0));
+        if real::config_names_sources(&stage.tool_id) {
+            let tool_owned: BTreeSet<String> = files.iter().map(|pair| pair.0.clone()).collect();
+            files.extend(
+                request
+                    .sources
+                    .iter()
+                    .filter(|pair| readable(&pair.0) && !tool_owned.contains(&pair.0))
+                    .cloned(),
+            );
+        }
         let mut source_paths = stage.source_paths.clone();
         source_paths.retain(readable);
         if source_paths.is_empty() {
@@ -255,7 +286,7 @@ pub fn plan_shard(
             read.extend(read_resolves(&resolve_pairs)?);
         }
         let mut planned = real::split_stage(
-            &backend,
+            backend,
             &stage.tool_id,
             &request.capability,
             source_paths,
@@ -271,7 +302,7 @@ pub fn plan_shard(
             },
         )
         .map_err(|error| RunnerError::PipelineFailed {
-            detail: tool.config_rel.as_ref().map_or_else(
+            detail: stage.config.as_ref().map_or_else(
                 || error.to_string(),
                 |config| format!("{error} (config {config})"),
             ),
@@ -290,9 +321,10 @@ pub fn plan_shard(
         .stages
         .iter()
         .zip(&stages)
-        .map(|(stage, planned)| {
+        .zip(&backends)
+        .map(|((stage, planned), backend)| {
             real::step_parsers(
-                &backend,
+                backend,
                 &stage.tool_id,
                 &request.capability,
                 &planned.checks,

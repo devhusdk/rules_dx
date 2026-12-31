@@ -14,6 +14,7 @@ TOOLS = [
             files = [".cmakelintrc"],
             ext = "cmakelintrc",
             ships_config = True,
+            nearest = True,
         ),
         severity = severity(default = "warning"),
         support = [
@@ -34,6 +35,7 @@ TOOLS = [
             files = [".gersemirc"],
             ext = "yaml",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(

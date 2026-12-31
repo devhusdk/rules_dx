@@ -162,9 +162,11 @@ def check_only_sources(stage, direct_files, classes):
     paths = {f.short_path: True for class_id in classes for f in direct_files.get(class_id, [])}
     return [path for path in stage["sources"] if path in paths]
 
-def real_request_stage(tool, classes, sources, check_only = []):
-    """Builds one stage entry of the versioned runner request document; check_only, the sources the tool reports on but never rewrites, is written only when set."""
+def real_request_stage(tool, classes, sources, check_only = [], config = None):
+    """Builds one stage entry of the versioned runner request document; check_only, the sources the tool reports on but never rewrites, and config, the staged config that replaces the tool's own, are written only when set."""
     stage = {"classes": classes, "sources": sources, "tool": tool}
+    if config:
+        stage["config"] = config
     if check_only:
         stage["check_only"] = check_only
     return stage

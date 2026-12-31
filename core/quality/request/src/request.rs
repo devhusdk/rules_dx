@@ -25,8 +25,8 @@ pub enum RequestError {
     },
     #[error("duplicate {role} {path:?}")]
     DuplicateMapping { role: String, path: String },
-    #[error("duplicate stage for tool {tool:?}")]
-    DuplicateStage { tool: String },
+    #[error("duplicate stage for tool {tool:?} on {path:?}")]
+    DuplicateStage { path: String, tool: String },
     #[error("empty class ids at stage {stage}")]
     EmptyClassIds { stage: usize },
     #[error("empty exec path for {role} {workspace:?}")]
@@ -194,6 +194,8 @@ struct StageDoc {
     #[serde(default)]
     check_only: Vec<String>,
     classes: Vec<String>,
+    #[serde(default)]
+    config: Option<String>,
     sources: Vec<String>,
     tool: String,
 }
@@ -552,28 +554,38 @@ pub fn parse_real_request(bytes: &[u8], lists: &Lists) -> Result<RealRequest, Re
     }
     let mut stages = Vec::with_capacity(doc.stages.len());
     let mut staged_tools = BTreeSet::new();
+    let mut staged_sources = BTreeSet::new();
     for (index, stage) in doc.stages.iter().enumerate() {
         if stage.tool.is_empty() {
             return Err(RequestError::EmptyToolId { stage: index });
         }
-        if !staged_tools.insert(stage.tool.clone()) {
-            return Err(RequestError::DuplicateStage {
-                tool: stage.tool.clone(),
-            });
-        }
+        let _unused = staged_tools.insert(stage.tool.clone());
         if stage.classes.is_empty() || stage.classes.iter().any(String::is_empty) {
             return Err(RequestError::EmptyClassIds { stage: index });
         }
         if stage.sources.is_empty() {
             return Err(RequestError::EmptyStageSources { stage: index });
         }
+        if let Some(ref config) = stage.config {
+            check_workspace("stage config", config)?;
+        }
         for path in &stage.sources {
             check_workspace("stage source", path)?;
+            if !staged_sources.insert((stage.tool.as_str(), path.as_str())) {
+                return Err(RequestError::DuplicateStage {
+                    path: path.clone(),
+                    tool: stage.tool.clone(),
+                });
+            }
         }
         stages.push(StageSpec {
             check_only: stage.check_only.clone(),
             tool_id: stage.tool.clone(),
             class_ids: stage.classes.clone(),
+            config: stage
+                .config
+                .clone()
+                .or_else(|| doc.tools.get(&stage.tool)?.config.clone()),
             source_paths: stage.sources.clone(),
         });
     }
@@ -687,9 +699,40 @@ mod tests {
         assert_eq!(
             parse_skeleton(doubled, sources, dup_tools).expect_err("duplicate stage"),
             RequestError::DuplicateStage {
+                path: "a.py".to_owned(),
                 tool: "ruff".to_owned()
             }
         );
+    }
+
+    #[test]
+    fn a_tool_runs_on_one_config_per_stage() {
+        let mut stages = json!([
+            stage("ruff", &["python"], &["a.py".to_owned()]),
+            stage("ruff", &["python"], &["sub/b.py".to_owned()]),
+        ]);
+        stages[1]["config"] = json!("sub/ruff.toml");
+        let sources = json!([
+            mapping("a.py", "exec/a.py"),
+            mapping("sub/b.py", "exec/b.py")
+        ]);
+        let mut tools = json!({"ruff": binary_tool("bin/ruff")});
+        tools["ruff"]["config"] = json!("ruff.toml");
+        let request = parse_skeleton(stages.clone(), sources.clone(), tools.clone())
+            .expect("two stages of one tool");
+        assert_eq!(
+            request
+                .stages
+                .iter()
+                .map(|parsed| parsed.config.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("ruff.toml"), Some("sub/ruff.toml")]
+        );
+        stages[1]["config"] = json!("../ruff.toml");
+        assert!(matches!(
+            parse_skeleton(stages, sources, tools).expect_err("escaping config"),
+            RequestError::BadPath { path, .. } if path == "../ruff.toml"
+        ));
     }
 
     #[test]

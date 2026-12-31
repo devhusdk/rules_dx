@@ -11,9 +11,10 @@ TOOLS = [
         adapters = {"format": ["ansible", "github_workflow", "kubernetes", "yaml"]},
         config = config(
             suffixes = [".yaml", ".yml", ".yamlfmt"],
-            files = [".yamlfmt"],
+            files = [".yamlfmt", "yamlfmt.yml", "yamlfmt.yaml", ".yamlfmt.yaml", ".yamlfmt.yml"],
             ext = "yaml",
             ships_config = True,
+            nearest = True,
         ),
         support = [
             row(
@@ -48,9 +49,10 @@ TOOLS = [
         adapters = {"lint": ["yaml"]},
         config = config(
             suffixes = [".yaml", ".yml", ".yamllint"],
-            files = [".yamllint"],
+            files = [".yamllint", ".yamllint.yaml", ".yamllint.yml"],
             ext = "yaml",
             ships_config = True,
+            nearest = True,
             rule_keys = ["rules"],
         ),
         severity = severity(

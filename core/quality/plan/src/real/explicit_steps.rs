@@ -275,6 +275,13 @@ pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
     matches!(tool_id, "fsharplint" | "helm" | "sqlfluff" | "trivy_config")
 }
 
+pub(crate) fn config_names_sources(tool_id: &str) -> bool {
+    matches!(
+        tool_id,
+        "gersemi" | "psscriptanalyzer" | "tflint" | "yamllint"
+    )
+}
+
 pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
     matches!(tool_id, "dialyzer" | "weeder")
 }
@@ -534,6 +541,7 @@ fn fortitude(input: &CheckInput<'_>, files: &[String]) -> Explicit {
             &input.tool.binary,
             &refs,
             input.config,
+            &input.tool.nested_dir(),
         )],
         ..Explicit::default()
     }

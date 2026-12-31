@@ -16,6 +16,17 @@ function Get-Pro#be {
 }
 Export-ModuleMember -Function Get-Pro#be
 '@
+$noisy = Join-Path $env:TEST_TMPDIR 'noisy.ps1'
+Set-Content -LiteralPath $noisy -Value @'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Write-Host 'x'
+gci
+'@
+$oneExcluded = Join-Path $env:TEST_TMPDIR 'one.psd1'
+Set-Content -LiteralPath $oneExcluded -Value "@{ ExcludeRules = @('PSAvoidUsingWriteHost') }"
+$twoExcluded = Join-Path $env:TEST_TMPDIR 'two.psd1'
+Set-Content -LiteralPath $twoExcluded -Value "@{ ExcludeRules = @('PSAvoidUsingWriteHost', 'PSAvoidUsingCmdletAliases') }"
 $recorder = Join-Path $env:TEST_TMPDIR 'record.ps1'
 Set-Content -LiteralPath $recorder -Value @'
 function global:Invoke-ScriptAnalyzer {
@@ -33,7 +44,7 @@ exit $code
 '@
 
 $mustRunAlone = @('PSProvideCommentHelp', 'PSReservedCmdletChar', 'PSUseCmdletCorrectly', 'PSUseCorrectCasing')
-$paths = @($fixture, $exporting)
+$paths = @($fixture, $exporting, $noisy)
 $failures = [System.Collections.Generic.List[string]]::new()
 
 function Test-Match {
@@ -41,7 +52,13 @@ function Test-Match {
     return @($Patterns | Where-Object { $_ -and $Rule -like $_ }).Count -gt 0
 }
 
-foreach ($start in @{ Name = 'repo settings'; Settings = $settings }, @{ Name = 'no settings'; Settings = $null }) {
+$starts = @(
+    @{ Name = 'repo settings'; Settings = $settings; Noisy = 'PSAvoidUsingCmdletAliases,PSAvoidUsingWriteHost' },
+    @{ Name = 'one excluded rule'; Settings = $oneExcluded; Noisy = 'PSAvoidUsingCmdletAliases' },
+    @{ Name = 'two excluded rules'; Settings = $twoExcluded; Noisy = '' },
+    @{ Name = 'no settings'; Settings = $null }
+)
+foreach ($start in $starts) {
     $env:DX_CALLS = Join-Path $env:TEST_TMPDIR "$($start.Name) calls.jsonl"
     $env:DX_RULES = Join-Path $env:TEST_TMPDIR "$($start.Name) rules.txt"
     $arguments = @(if ($start.Settings) { '--settings', $start.Settings }) + $paths
@@ -79,11 +96,11 @@ foreach ($start in @{ Name = 'repo settings'; Settings = $settings }, @{ Name = 
     }
     if ($start.Settings) {
         $files = @(($output | ConvertFrom-Json).files)
-        $want = @('', 'PSProvideCommentHelp,PSReservedCmdletChar')
+        $want = @('', 'PSProvideCommentHelp,PSReservedCmdletChar', $start.Noisy)
         for ($i = 0; $i -lt $paths.Count; $i++) {
             $got = @($files[$i].diagnostics | ForEach-Object { $_.rule } | Sort-Object) -join ','
             if ($got -ne $want[$i]) {
-                $failures.Add("$($paths[$i]): want the rules '$($want[$i])', got '$got'")
+                $failures.Add("$($start.Name): $($paths[$i]): want the rules '$($want[$i])', got '$got'")
             }
         }
     }

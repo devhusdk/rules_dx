@@ -82,8 +82,8 @@ load(
     "php_lint_subject",
     "php_typecheck_subject",
     "qml_lint_subject",
-    "qml_sources",
     "qml_subject",
+    "quality_sources",
     "ruby_typecheck_subject",
     "tool_override_subject",
     "tool_override_suite",
@@ -1661,32 +1661,37 @@ quality_family(
     typecheck = ["sorbet"],
 )
 
-qml_sources(
+quality_sources(
     name = "qml_clean",
     srcs = ["Clean.qml"],
+    source_class = "qml",
 )
 
-qml_sources(
+quality_sources(
     name = "qml_dirty",
     srcs = ["Dirty.qml"],
+    source_class = "qml",
     tags = ["manual"],
 )
 
-qml_sources(
+quality_sources(
     name = "qml_type_dirty",
     srcs = ["TypeDirty.qml"],
+    source_class = "qml",
     tags = ["manual"],
 )
 
-qml_sources(
+quality_sources(
     name = "qml_void",
     srcs = ["VoidDirty.qml"],
+    source_class = "qml",
     tags = ["manual"],
 )
 
-qml_sources(
+quality_sources(
     name = "qml_unformatted",
     srcs = ["Unformatted.qml"],
+    source_class = "qml",
     tags = ["manual"],
 )
 

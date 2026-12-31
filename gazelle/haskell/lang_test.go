@@ -196,8 +196,21 @@ func TestCabalBuildOutputDoesNotStandInForAPathsModule(t *testing.T) {
 		"Main.hs":                          "import Paths_app\n\nmain :: IO ()\nmain = pure ()\n",
 		"dist-newstyle/build/Paths_app.hs": "module Paths_app where\n",
 	}
-	result := fixture.Generate(t, NewLanguage(), files, []string{"Main.hs", "app.cabal"})
+	result := fixture.GenerateAt(t, NewLanguage(), "", files, []string{"Main.hs", "app.cabal"})
 	if !slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == CabalPathsKind }) {
 		t.Errorf("no %s rule in %v", CabalPathsKind, result.Gen)
+	}
+}
+
+func TestAPackageNamedByNoImportOfItsOwnGetsNoPathsRule(t *testing.T) {
+	files := map[string]string{
+		"app.cabal":          "name: app\n",
+		"Main.hs":            "import Paths_app\n\nmain :: IO ()\nmain = pure ()\n",
+		"fixture/app.cabal":  "name: app\n",
+		"fixture/src/Lib.hs": "module Lib where\n",
+	}
+	result := fixture.GenerateAt(t, NewLanguage(), "fixture", files, []string{"app.cabal"})
+	if slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == CabalPathsKind }) {
+		t.Errorf("unwanted %s rule in %v", CabalPathsKind, result.Gen)
 	}
 }

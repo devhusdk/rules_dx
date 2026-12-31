@@ -216,7 +216,38 @@ func Parse(content []byte) common.ParsedSource {
 			main = true
 		}
 	}
-	return common.ParsedSource{Main: main, Imports: slices.Sorted(maps.Keys(set)), Facts: src.module}
+	return common.ParsedSource{Main: main, Imports: slices.Sorted(maps.Keys(set)), Facts: src.module, Conditional: conditionalImports(content)}
+}
+
+func conditionalImports(content []byte) map[string]bool {
+	depth := 0
+	inside, outside := make(map[string]bool), make(map[string]bool)
+	for _, line := range codeLines(content) {
+		line = strings.TrimSpace(line)
+		if directive, found := strings.CutPrefix(line, "#"); found {
+			switch directive = strings.TrimSpace(directive); {
+			case strings.HasPrefix(directive, "if"):
+				depth++
+			case strings.HasPrefix(directive, "endif"):
+				depth--
+			}
+			continue
+		}
+		for statement := range strings.SplitSeq(line, ";") {
+			if m := importRe.FindStringSubmatch(strings.TrimSpace(statement)); m != nil {
+				if depth > 0 {
+					inside[m[1]] = true
+				} else {
+					outside[m[1]] = true
+				}
+			}
+		}
+	}
+	maps.DeleteFunc(inside, func(name string, _ bool) bool { return outside[name] })
+	if len(inside) == 0 {
+		return nil
+	}
+	return inside
 }
 
 func ParseModule(content []byte) string { return parse(content).module }

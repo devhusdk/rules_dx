@@ -35,7 +35,7 @@ func TestAnHspecDiscoverDriverRunsItsSpecs(t *testing.T) {
 	result := fixture.GenerateAt(t, NewLanguage(), "test", map[string]string{
 		"test/Spec.hs":               "{-# OPTIONS_GHC -F -pgmF hspec-discover #-}\n",
 		"test/Shop/CartSpec.hs":      "module Shop.CartSpec (spec) where\n\nimport Shop.Cart\nimport Test.Hspec\n",
-		"test/Shop/Deep/SumSpec.hs":  "module Shop.Deep.SumSpec (spec) where\n\nimport Test.Hspec\n",
+		"test/Shop/Deep/SumSpec.hs":  "module Shop.Deep.SumSpec (spec) where\n\nimport Shop.CartSpec (spec)\nimport Test.Hspec\n",
 		"test/fixtures/OtherSpec.hs": "module OtherSpec where\n",
 	}, []string{"Spec.hs", "Shop/CartSpec.hs", "Shop/Deep/SumSpec.hs", "fixtures/OtherSpec.hs"})
 	i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Name() == "Spec" })

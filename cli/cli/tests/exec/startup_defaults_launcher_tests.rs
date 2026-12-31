@@ -116,8 +116,7 @@ type StartupCase = (
 
 #[test]
 fn startup_argument_failures_report_structured_json() {
-    let scratch = dx_test_scratch::tempdir("dx-startup-json-usage-");
-    fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
+    let scratch = sample_workspace("dx-startup-json-usage-");
     let root = scratch.path();
     let cases: [StartupCase; 2] = [
         (&["lint", ":oops", "--output=json"], &[], "json flag"),
@@ -137,7 +136,7 @@ fn startup_argument_failures_report_structured_json() {
 
 #[test]
 fn a_completion_request_is_answered_before_the_arguments_are_parsed() {
-    let scratch = dx_test_scratch::tempdir("dx-completion-request-");
+    let scratch = sample_workspace("dx-completion-request-");
     let root = scratch.path();
     let (status, out, err) = run_dx(
         root,
@@ -463,7 +462,7 @@ fn log_level_flag_exits_two_before_running() {
 }
 
 fn rust_log_does_not_change_dx_diagnostics(filter: &str) {
-    let scratch = dx_test_scratch::tempdir("dx-rust-log-");
+    let scratch = sample_workspace("dx-rust-log-");
     let root = scratch.path();
     let (status, _, err) = run_dx(root, &["completion", "bash"], &[("RUST_LOG", filter)]);
     assert_eq!(
@@ -515,7 +514,7 @@ fn no_color_controls_auto_color_and_explicit_modes_win(
     color: &str,
     ansi: bool,
 ) {
-    let scratch = dx_test_scratch::tempdir("dx-no-color-");
+    let scratch = sample_workspace("dx-no-color-");
     let root = scratch.path();
     let verbose = ["completion", "bash", "--verbose"];
     let escape = '\u{1b}';

@@ -140,15 +140,12 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 	if args.File == nil || args.File.File == nil || args.Config == nil {
 		return &Owners{}
 	}
-	cache := "owners"
-	there, elsewhere := otherFolderMacros(args.Config, args.Rel)
-	if elsewhere {
+	cache, there := "owners", withFolderKinds(args.Config, args.Rel)
+	if there != args.Config {
 		cache = "owners seen from other folders"
 	}
 	return Cached(args.Config, cache, args.Rel+ownerKindsKey(kinds), func() *Owners {
-		if elsewhere {
-			args.Config = there.apply(args.Config)
-		}
+		args.Config = there
 		f := newOwnerFinder(args, kinds)
 		in := starlarkScope{file: newStarlarkFile(args.Rel, args.File.File), vars: make(map[string]starlarkValue), top: true}
 		f.run(args.File.File.Stmt, in)

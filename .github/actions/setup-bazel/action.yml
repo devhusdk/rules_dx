@@ -63,6 +63,7 @@ runs:
     - uses: ./.github/actions/linux-runner
       with:
         free-disk: ${{ inputs.free-disk }}
+    - uses: ./.github/actions/windows-runner
     - env:
         ACTION_PATH: ${{ github.action_path }}
         FREE_DISK: ${{ inputs.free-disk }}

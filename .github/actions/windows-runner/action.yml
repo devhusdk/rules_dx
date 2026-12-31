@@ -1,0 +1,12 @@
+---
+name: windows-runner
+description: Give a Windows runner a page file and a temporary folder on the drive with free space.
+runs:
+  using: composite
+  steps:
+    - if: ${{ runner.os == 'Windows' }}
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      name: Add a page file and move the temporary folder
+      run: '& "$env:ACTION_PATH/../../../tools/ci/windows_runner/prepare.ps1"'
+      shell: pwsh

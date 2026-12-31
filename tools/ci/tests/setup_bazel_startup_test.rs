@@ -310,7 +310,7 @@ mod tests {
             assert_eq!(
                 roots.env,
                 format!(
-                    "DX_DISK_WATCH_PATHS={drive}/bz {} {tests}\nTEMP={drive}\\dx-temp\nTMP={drive}\\dx-temp\n",
+                    "DX_DISK_WATCH_PATHS={drive}/bz {} {tests}\n",
                     contents_cache(&roots)
                 )
             );
@@ -354,12 +354,7 @@ mod tests {
                 .into_iter()
                 .filter(|path| !path.is_empty())
                 .collect();
-            let made: Vec<&str> = used
-                .iter()
-                .copied()
-                .chain((os == "Windows").then_some("D:/dx-temp"))
-                .collect();
-            assert_eq!(roots.made, made, "{os}");
+            assert_eq!(roots.made, used, "{os}");
             assert!(
                 roots
                     .rc
@@ -382,10 +377,7 @@ mod tests {
                     "DX_DISK_WATCH_PATHS=/home/runner/.cache/bazel {}\n",
                     used.join(" ")
                 ),
-                "Windows" => format!(
-                    "DX_DISK_WATCH_PATHS=D:/bz {}\nTEMP=D:\\dx-temp\nTMP=D:\\dx-temp\n",
-                    used.join(" ")
-                ),
+                "Windows" => format!("DX_DISK_WATCH_PATHS=D:/bz {}\n", used.join(" ")),
                 _ => String::new(),
             };
             assert_eq!(roots.env, env, "{os}");

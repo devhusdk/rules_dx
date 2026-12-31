@@ -163,6 +163,17 @@ fn run(request: &Request) -> Result<u8, String> {
         run_command_streamed(Command::new(&request.php).args(php_args(request, &sources, &clover)))
             .map_err(|err| format!("cannot run {}: {err}", Path::new(&request.php).display()))?;
     let written = fs::metadata(&clover).is_ok_and(|meta| meta.len() > 0);
+    let mut walk = sources.dirs.clone();
+    while let Some(dir) = walk.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let kind = entry.file_type().map(|kind| (kind.is_dir(), kind.is_symlink()));
+            drop(writeln!(io::stderr(), "PROBE entry {} {kind:?} {:?}", path.display(), fs::read_link(&path)));
+            if path.is_dir() && !path.ends_with("vendor") {
+                walk.push(path);
+            }
+        }
+    }
     drop(writeln!(
         io::stderr(),
         "PROBE autoload={} tree={} sources={sources:?}\nPROBE args={:?}\nPROBE clover={}",

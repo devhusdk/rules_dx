@@ -250,6 +250,8 @@ function pest(array $argv, string $vendor): int
         fail("pestphp/pest has no Pest\\Kernel::handle");
     }
     $code = $handle($argv, $argv);
+    fwrite(STDERR, "PROBE included " . implode("\nPROBE included ", array_filter(get_included_files(), static fn(string $f): bool => !str_contains($f, "vendor"))) . "\n");
+    fwrite(STDERR, "PROBE sum " . (class_exists("PestFixture\\Sum") ? (new \ReflectionClass("PestFixture\\Sum"))->getFileName() : "none") . " root=" . $root . " tests=" . $tests . "\n");
 
     return is_int($code) ? $code : 1;
 }

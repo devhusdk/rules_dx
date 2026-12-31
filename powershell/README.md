@@ -111,7 +111,9 @@ Invoke-DxPester -Path (Join-Path $PSScriptRoot 'Greeter.Describe.ps1')
 
 `Invoke-DxPester` exits 1 on a failure or an empty run. If you call
 `Invoke-Pester` directly, exit 1 yourself when `Result` is `Failed` or
-`TotalCount` is 0. A script without Pester is a single test, and also fails on an
+`TotalCount` is 0. A script that dot-sources Pester files fails when one of them has
+a failed test or no tests, but writes no report or coverage for them and ignores
+`--test_filter`. A script without Pester is a single test, and also fails on an
 unknown command or dot-sourced file.
 
 ## Quality

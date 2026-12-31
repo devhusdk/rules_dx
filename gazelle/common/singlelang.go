@@ -120,6 +120,7 @@ type SingleLangSpec struct {
 	CompilesSource func(name string) bool
 	Directives     []string
 	External       string
+	AnyHubKinds    []string
 	LowerObjects   bool
 	Source         func(path string) ([]string, SourceAPI, error)
 	PackageClass   func(name string) string
@@ -663,7 +664,11 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	var external func(name string) ([]label.Label, string)
 	if eco := l.spec.External; eco != "" {
 		external = func(name string) ([]label.Label, string) {
-			return writtenExternal(c, eco, name, l.spec.LowerObjects, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
+			found, hint := writtenExternal(c, eco, name, l.spec.LowerObjects, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
+			if len(found) > 1 && slices.Contains(l.spec.AnyHubKinds, r.Kind()) {
+				found = found[:1]
+			}
+			return found, hint
 		}
 	}
 	var conjoined func(name string) bool

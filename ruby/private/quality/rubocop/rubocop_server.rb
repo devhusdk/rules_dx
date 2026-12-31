@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "long_paths"
 require "json"
 require "rubocop"
 require "stringio"

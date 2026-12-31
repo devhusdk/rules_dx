@@ -190,6 +190,7 @@ _GCC_PATCHES = [
     "//patches:gcc_toolchain/external_include_paths.patch",
     "//patches:gcc_toolchain/unused_files.patch",
     "//patches:gcc_toolchain/without_bazel_lib.patch",
+    "//patches:gcc_toolchain/repository_name.patch",
 ]
 
 _LLVM_RUNTIMES_PATCHES = [

@@ -1,0 +1,290 @@
+Upstream: held (hermeticbuild/rules_zig)
+Why: zig translate-c compiles its translator on every run with an empty cache, 40 to 90 seconds, and for the CPU of the machine it runs on, so a cache of it is of no use to another machine; the toolchain builds the translator once for the baseline CPU and the actions run it without the compiler
+
+diff --git a/zig/private/common/translate_c.bzl b/zig/private/common/translate_c.bzl
+index e5ac129..8b23d47 100644
+--- a/zig/private/common/translate_c.bzl
++++ b/zig/private/common/translate_c.bzl
+@@ -42,6 +42,35 @@ _FILTERED_ARGS = [
+     "-Xclang",
+ ]
+ 
++_MODE_DEFINES = {
++    "debug": [],
++    "release_safe": ["-D_FORTIFY_SOURCE=2"],
++    "release_small": ["-DNDEBUG"],
++    "release_fast": ["-DNDEBUG"],
++}
++
++def _translate_c_tool_args(ctx, *, zigtoolchaininfo, settings, output):
++    """Returns the arguments that `zig translate-c -lc` gives to its translate-c tool."""
++    zigtargetinfo = ctx.toolchains["//zig/target:toolchain_type"].zigtargetinfo
++    os = zigtargetinfo.triple.os.partition(".")[0]
++    abi = (zigtargetinfo.triple.abi or "").partition(".")[0]
++    lib_dir = zig_toolchain_lib_dir_path(zigtoolchaininfo)
++
++    args = ctx.actions.args()
++    args.add(lib_dir, format = "--zig-lib=%s")
++    args.add(zigtargetinfo.target, format = "--target=%s")
++    args.add("-lc")
++    args.add(output, format = "-o=%s")
++    args.add_all(["--", "-w", "-nobuiltininc"])
++    args.add("-ffreestanding" if os == "freestanding" else "-fhosted")
++    if os == "openbsd" or (os == "linux" and abi.startswith("gnu")):
++        args.add("-fPIC")
++    if settings:
++        args.add_all(_MODE_DEFINES[settings.mode])
++        args.add_all([arg for arg in settings.args if arg.startswith("-mcpu=")])
++    args.add_all(["compiler/aro/include", "include"], before_each = "-isystem", format_each = lib_dir + "/%s")
++    return args
++
+ def _sanitize_commandline(args):
+     ret = []
+     for arg in args:
+@@ -93,7 +122,7 @@ def _include_path_for_file(file):
+ def _is_local_config_apple_cc(cc_toolchain):
+     return cc_toolchain and "local_config_apple_cc" in cc_toolchain.compiler_executable
+ 
+-def _builtin_translate_c(*, ctx, zigtoolchaininfo, global_args, compilation_context, copts, copts_inputs, output_prefix):
++def _builtin_translate_c(*, ctx, zigtoolchaininfo, settings, global_args, compilation_context, copts, copts_inputs, output_prefix):
+     inputs = list(copts_inputs)
+     transitive_inputs = [compilation_context.headers]
+ 
+@@ -104,9 +133,15 @@ def _builtin_translate_c(*, ctx, zigtoolchaininfo, global_args, compilation_cont
+     ]))
+     inputs.append(hdr)
+ 
++    # Zig searches its own C library headers before the system include
++    # directories, and the translate-c tool after those given by -isystem.
++    translate_c = zigtoolchaininfo.translate_c
++    system_include = "-idirafter" if translate_c else "-isystem"
++
+     args = ctx.actions.args()
+     args.add(hdr)
+-    args.add("-lc")
++    if not translate_c:
++        args.add("-lc")
+     args.add_all(compilation_context.defines, format_each = "-D%s")
+     args.add("-I.")
+     args.add_all(compilation_context.includes, format_each = "-I%s")
+@@ -114,10 +149,10 @@ def _builtin_translate_c(*, ctx, zigtoolchaininfo, global_args, compilation_cont
+     # Note, Zig does not support `-iquote` as of Zig 0.12.0
+     # args.add_all(compilation_context.quote_includes, format_each = "-iquote%s")
+     args.add_all(compilation_context.quote_includes, format_each = "-I%s")
+-    args.add_all(compilation_context.system_includes, before_each = "-isystem")
++    args.add_all(compilation_context.system_includes, before_each = system_include)
+ 
+     # Added in Bazel 7, see https://github.com/bazelbuild/bazel/commit/a6ef0b341a8ffe8ab27e5ace79d8eaae158c422b
+-    args.add_all(getattr(compilation_context, "external_includes", []), before_each = "-isystem")
++    args.add_all(getattr(compilation_context, "external_includes", []), before_each = system_include)
+     args.add_all(compilation_context.framework_includes, format_each = "-F%s")
+ 
+     # If there is a CC toolchain, add builtin directories.
+@@ -126,7 +161,7 @@ def _builtin_translate_c(*, ctx, zigtoolchaininfo, global_args, compilation_cont
+     cc_toolchain, _ = find_cc_toolchain(ctx, mandatory = False)
+     if cc_toolchain:
+         transitive_inputs.append(cc_toolchain.all_files)
+-        args.add_all(cc_toolchain.built_in_include_directories, before_each = "-isystem")
++        args.add_all(cc_toolchain.built_in_include_directories, before_each = system_include)
+ 
+     args.add_all(copts)
+ 
+@@ -135,17 +170,38 @@ def _builtin_translate_c(*, ctx, zigtoolchaininfo, global_args, compilation_cont
+     if zigtoolchaininfo.zig_lib.file != None:
+         inputs.append(zigtoolchaininfo.zig_lib.file)
+ 
++    inputs = depset(direct = inputs, transitive = transitive_inputs)
++    execution_requirements = {tag: "" for tag in ctx.attr.tags}
++
++    if translate_c:
++        ctx.actions.run(
++            executable = translate_c,
++            inputs = inputs,
++            outputs = [zig_out],
++            arguments = [
++                _translate_c_tool_args(
++                    ctx,
++                    zigtoolchaininfo = zigtoolchaininfo,
++                    settings = settings,
++                    output = zig_out,
++                ),
++                args,
++            ],
++            mnemonic = "ZigTranslateC",
++            progress_message = "zig translate-c %{label}",
++            execution_requirements = execution_requirements,
++            **zig_exec_group_action_kwargs()
++        )
++        return zig_out, []
++
+     ctx.actions.run_shell(
+         command = "${{@}} > {}".format(zig_out.path),
+-        inputs = depset(
+-            direct = inputs,
+-            transitive = transitive_inputs,
+-        ),
++        inputs = inputs,
+         outputs = [zig_out],
+         arguments = [zig_toolchain_executable_path(zigtoolchaininfo), "translate-c", global_args, args],
+         mnemonic = "ZigTranslateC",
+         progress_message = "zig translate-c %{label}",
+-        execution_requirements = {tag: "" for tag in ctx.attr.tags},
++        execution_requirements = execution_requirements,
+         env = {
+             "ZIG_GLOBAL_CACHE_DIR": zigtoolchaininfo.zig_cache,
+             "ZIG_LIB_DIR": zig_toolchain_lib_dir_path(zigtoolchaininfo),
+@@ -303,7 +359,7 @@ def _external_translate_c(*, ctx, zigtoolchaininfo, translatectoolchaininfo, com
+ 
+     return zig_out, translatectoolchaininfo.runtime_modules
+ 
+-def zig_translate_c(*, ctx, name, zigtoolchaininfo, global_args, cc_infos, copts = [], copts_inputs = [], output_prefix = "", canonical_name = None, translatectoolchaininfo = None):
++def zig_translate_c(*, ctx, name, zigtoolchaininfo, global_args, cc_infos, settings = None, copts = [], copts_inputs = [], output_prefix = "", canonical_name = None, translatectoolchaininfo = None):
+     """Handle translate-c build action.
+ 
+     Sets the appropriate command-line flags for the Zig compiler to expose
+@@ -316,6 +372,7 @@ def zig_translate_c(*, ctx, name, zigtoolchaininfo, global_args, cc_infos, copts
+       zigtoolchaininfo: ZigToolchainInfo.
+       global_args: Args; mutable, Append the global Zig command-line flags to this object.
+       cc_infos: List of CcInfo, The CcInfo providers for the C dependencies.
++      settings: ZigSettingsInfo or None, the settings that the translated headers depend on.
+       copts: List of String, C compiler flags passed after those derived from `cc_infos`.
+       copts_inputs: List of File, files that `copts` reference.
+       output_prefix: String, a prefix to be used for generated files. Used for zig_docs.
+@@ -342,6 +399,7 @@ def zig_translate_c(*, ctx, name, zigtoolchaininfo, global_args, cc_infos, copts
+         zig_out, translate_c_deps = _builtin_translate_c(
+             ctx = ctx,
+             zigtoolchaininfo = zigtoolchaininfo,
++            settings = settings,
+             global_args = global_args,
+             compilation_context = compilation_context,
+             copts = copts,
+diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
+index 7e06177..219e487 100644
+--- a/zig/private/common/zig_build.bzl
++++ b/zig/private/common/zig_build.bzl
+@@ -724,6 +724,7 @@ def zig_build_impl(ctx, *, kind):
+             name = "c",
+             canonical_name = "c",
+             zigtoolchaininfo = zigtoolchaininfo,
++            settings = settings,
+             global_args = translate_c_args,
+             cc_infos = [root_module.cc_info],
+             translatectoolchaininfo = translatectoolchaininfo,
+diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/providers/zig_toolchain_info.bzl
+index 21fc33e..808c956 100644
+--- a/zig/private/providers/zig_toolchain_info.bzl
++++ b/zig/private/providers/zig_toolchain_info.bzl
+@@ -11,6 +11,7 @@ FIELDS = {
+     "zig_version": "String, The Zig toolchain's version.",
+     "zig_cache": "String, The Zig cache directory prefix used for the global and local cache.",
+     "validation": "File, Validation output ensuring that the configured Zig version matches.",
++    "translate_c": "File or None, The translate-c tool built for the execution platform.",
+ }
+ 
+ ZigToolchainInfo = provider(
+@@ -18,7 +19,7 @@ ZigToolchainInfo = provider(
+     fields = FIELDS,
+ )
+ 
+-def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache, validation):
++def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache, validation, translate_c):
+     return ZigToolchainInfo(
+         mode = "file",
+         zig_exe = struct(
+@@ -33,6 +34,7 @@ def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache,
+         zig_version = zig_version,
+         zig_cache = zig_cache,
+         validation = validation,
++        translate_c = translate_c,
+     )
+ 
+ def zig_path_toolchain_info(*, zig_exe_path, zig_lib_path, zig_version, zig_cache, validation):
+@@ -50,6 +52,7 @@ def zig_path_toolchain_info(*, zig_exe_path, zig_lib_path, zig_version, zig_cach
+         zig_version = zig_version,
+         zig_cache = zig_cache,
+         validation = validation,
++        translate_c = None,
+     )
+ 
+ def zig_toolchain_executable(zigtoolchaininfo):
+diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
+index 19dec5c..d707419 100644
+--- a/zig/private/zig_toolchain.bzl
++++ b/zig/private/zig_toolchain.bzl
+@@ -1,12 +1,16 @@
+ """Implementation of the zig_toolchain rule."""
+ 
+ load("//zig/private/common:escape_label.bzl", "escape_label")
++load("//zig/private/common:semver.bzl", "semver")
+ load(
+     "//zig/private/providers:zig_toolchain_info.bzl",
+     "zig_file_toolchain_info",
+     "zig_path_toolchain_info",
+ )
+ 
++# The first version whose translate-c tool runs without the Zig compiler.
++_TRANSLATE_C_TOOL_MIN_ZIG_VERSION = "0.17.0"
++
+ _ExecPlatformInfo = provider(
+     doc = "The platform of the execution configuration.",
+     fields = {"label": "Label of the platform."},
+@@ -159,6 +163,51 @@ def _validate_zig_version(ctx, *, zig_exe, tools, zig_version):
+     )
+     return output
+ 
++def _translate_c(ctx, *, zig_exe, zig_lib, zig_version):
++    """Builds the translate-c tool from the sources in the Zig library.
++
++    `zig translate-c` builds the same tool for the CPU of the machine it runs on.
++    This one is built for the baseline CPU, so that every machine can use it.
++    """
++    if not semver.gte(zig_version, _TRANSLATE_C_TOOL_MIN_ZIG_VERSION):
++        return None
++
++    # Toolchain instances share the target configuration's output directory,
++    # even when Bazel resolves them for different execution platforms.
++    exec_platform = ctx.attr._validation_exec_platform[_ExecPlatformInfo].label
++    output = ctx.actions.declare_file("{}/{}.translate_c/translate-c{}".format(
++        ctx.label.name,
++        escape_label(label = exec_platform),
++        ".exe" if zig_exe.extension == "exe" else "",
++    ))
++    args = ctx.actions.args()
++    args.add_all([zig_exe, zig_lib, output], expand_directories = False)
++    ctx.actions.run_shell(
++        outputs = [output],
++        inputs = [zig_lib],
++        tools = [zig_exe],
++        arguments = [args],
++        env = {"SOURCE_DATE_EPOCH": "0"},
++        execution_requirements = {"supports-path-mapping": "1"},
++        command = "\n".join([
++            "set -eu",
++            'work="$3.work"',
++            'rm -rf "$work"',
++            'mkdir -p "$work/src"',
++            'cp -RL "$2/compiler/translate-c" "$2/compiler/util.zig" "$work/src"',
++            'chmod -R u+w "$work/src"',
++            "echo 'pub const main = @import(\"translate-c/main.zig\").main;' > \"$work/src/root.zig\"",
++            'export ZIG_GLOBAL_CACHE_DIR="$work/cache" ZIG_LOCAL_CACHE_DIR="$work/cache"',
++            'target="$("$1" env --zig-lib-dir "$2" | sed -n \'s/^ *[.]target = "\\([a-z0-9_]*-[a-z0-9]*\\).*/\\1/p\')"',
++            '"$1" build-exe --zig-lib-dir "$2" -target "$target" -mcpu=baseline -O ReleaseFast -fstrip \\',
++            '  --name translate-c "-femit-bin=$3" --dep aro "-Mroot=$work/src/root.zig" "-Maro=$2/compiler/aro/aro.zig"',
++            'rm -rf "$work"',
++        ]),
++        mnemonic = "ZigTranslateCTool",
++        progress_message = "build the Zig translate-c tool for toolchain %{label}",
++    )
++    return output
++
+ def _zig_toolchain_impl(ctx):
+     zig_exe = ctx.executable.zig_exe
+     zig_h = ctx.file.zig_h
+@@ -184,6 +233,7 @@ def _zig_toolchain_impl(ctx):
+         zig_version = zig_version,
+         zig_cache = zig_cache,
+         validation = validation,
++        translate_c = _translate_c(ctx, zig_exe = zig_exe, zig_lib = zig_lib, zig_version = zig_version),
+     )
+ 
+     # Make the $(tool_BIN) variable available in places like genrules.

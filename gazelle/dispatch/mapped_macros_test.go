@@ -605,6 +605,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		embedded(mapKind("go_library", "go_library", "//p:defs.bzl"), mapKind("go_library", "laxer", "//p:defs.bzl"), "//gone:x.bzl", "go_library", missing),
 		embedded(mapKind("go_library", "lax", "//p:defs.bzl"), mapKind("go_library", "laxer", "//p:defs.bzl"), "//p:defs.bzl", "lax", nil),
 		embedded("# gazelle:map_kind go_library mid //p:defs.bzl\n"+mapKind("mid", "lax", "//p:defs.bzl"), "", "//p:defs.bzl", "mid", nil),
+		embedded("# gazelle:map_kind go_library mid //p:defs.bzl\n"+mapKind("mid", "lax", "//p:defs.bzl"), "", "//gone:x.bzl", "mid", missing),
 	}
 	keptJulia := step{
 		write: files{

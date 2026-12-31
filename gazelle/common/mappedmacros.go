@@ -162,10 +162,14 @@ func (m loadedMacro) firstArg(r *rule.Rule) *build.Ident {
 }
 
 func (m loadedMacro) kinds(c *config.Config, f *rule.File, seen []mappedMacro) []string {
+	return kindsMappedTo(seen, func(to config.MappedKind) bool { return m.is(c, f, to) })
+}
+
+func kindsMappedTo(seen []mappedMacro, is func(config.MappedKind) bool) []string {
 	var kinds []string
 	for _, macro := range seen {
 		between := slices.ContainsFunc(seen, func(other mappedMacro) bool { return other.name == macro.kind && other.kind != macro.kind })
-		if !between && !slices.Contains(kinds, macro.kind) && m.is(c, f, config.MappedKind{KindName: macro.name, KindLoad: macro.load}) {
+		if !between && !slices.Contains(kinds, macro.kind) && is(config.MappedKind{KindName: macro.name, KindLoad: macro.load}) {
 			kinds = append(kinds, macro.kind)
 		}
 	}
@@ -248,7 +252,11 @@ func aliasKeptMacros(c *config.Config, f *rule.File, seen []mappedMacro) {
 		if _, aliased := c.AliasMap[macro.name]; aliased || !macro.keptIn(f) {
 			continue
 		}
-		if kinds := macro.kinds(c, f, seen); len(kinds) == 1 && mappedKind(c.KindMap, kinds[0]) != macro.name {
+		kinds := macro.kinds(c, f, seen)
+		if len(kinds) == 0 && missingMacro(c, macro.from) {
+			kinds = kindsMappedTo(seen, func(to config.MappedKind) bool { return to.KindName == macro.name })
+		}
+		if len(kinds) == 1 && mappedKind(c.KindMap, kinds[0]) != macro.name {
 			kept[macro.name] = kinds[0]
 		}
 	}

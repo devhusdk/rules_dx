@@ -1,3 +1,4 @@
+use core::time::Duration;
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process_group};
 use std::io;
@@ -16,6 +17,10 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
+    pub(crate) fn cpu_time(&self) -> io::Result<Duration> {
+        dx_os_sys_core::process::group_cpu_time(self.group.as_raw_pid())
+    }
+
     // Why: macOS answers PERM for a group that holds only processes that already ended.
     pub(crate) fn end(&self) -> io::Result<()> {
         match kill_process_group(self.group, Signal::KILL) {

@@ -28,7 +28,6 @@ struct Launch {
 struct Server {
     launch: Launch,
     pipes: Piped<ChildStdin>,
-    _process: spawn::Service,
     seen: Inputs,
     calls: u32,
 }
@@ -39,8 +38,7 @@ impl Server {
         let (process, stdin, stdout) = spawn::start(&argv, &launch.cwd, &launch.env)?;
         Ok(Self {
             launch,
-            pipes: Piped::new(BufReader::new(stdout), stdin),
-            _process: process,
+            pipes: Piped::new(BufReader::new(stdout), stdin).served_by(process),
             seen: Inputs::new(),
             calls: 0,
         })

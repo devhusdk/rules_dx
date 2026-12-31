@@ -60,6 +60,7 @@ fn an_empty_job_lists_nothing() {
     let job = JobObject::new(Limit::KillOnClose).expect("job");
     assert_eq!(job.process_ids().expect("ids"), Vec::<u32>::new());
     assert_eq!(job.active_processes().expect("count"), 0);
+    assert_eq!(job.cpu_time().expect("cpu time"), Duration::ZERO);
 }
 
 #[test]

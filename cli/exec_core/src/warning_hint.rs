@@ -3,6 +3,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_bep::FailedAction;
 use dx_error::code::ErrorCode;
 use dx_families::{WarningRow, warning_rows};
+use dx_process_core::bazel_prints::event_text;
 use dx_tool_sys::text::strip_ansi;
 use regex::Regex;
 
@@ -40,14 +41,13 @@ pub(crate) fn warnings_as_errors(stderr: &str, actions: &[FailedAction]) -> Opti
 
 fn failures(stderr: &str, actions: &[FailedAction]) -> Option<Vec<Failure>> {
     let header = Regex::new(HEADER).ok()?;
-    let printed = strip_ansi(stderr);
     let mut kinds = BTreeMap::new();
     let mut found = Vec::<Failure>::new();
     let mut reading = false;
-    for line in printed.lines() {
+    for line in stderr.lines().map(event_text) {
         if let Some(captures) = line
             .starts_with("ERROR: ")
-            .then(|| header.captures(line))
+            .then(|| header.captures(&line))
             .flatten()
         {
             let part = |at| captures.get(at).map(|text| text.as_str().to_owned());
@@ -67,7 +67,7 @@ fn failures(stderr: &str, actions: &[FailedAction]) -> Option<Vec<Failure>> {
         {
             reading = false;
         } else if let Some(failure) = found.last_mut().filter(|_| reading) {
-            failure.output.push_str(line);
+            failure.output.push_str(&line);
             failure.output.push('\n');
         }
     }
@@ -196,9 +196,12 @@ impl Answer {
         if self.external {
             steps.push("update or patch the external dependency that has warnings".to_owned());
         }
-        (!steps.is_empty()).then(|| Hint {
-            code: ErrorCode::WarningsAsErrors,
-            next: format!("next: {}; then run the command again.", steps.join("; ")),
+        (!steps.is_empty()).then(|| {
+            Hint::new(
+                ErrorCode::WarningsAsErrors,
+                None,
+                format!("next: {}; then run the command again.", steps.join("; ")),
+            )
         })
     }
 }

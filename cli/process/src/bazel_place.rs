@@ -3,7 +3,7 @@
 mod tests;
 use dx_error::Location;
 use dx_path::without_verbatim;
-use dx_tool_sys::text::strip_ansi;
+use dx_process_core::bazel_prints::{event_text, starts_entry};
 use std::path::Path;
 
 const ERROR: &str = "ERROR: ";
@@ -11,9 +11,9 @@ const ERROR: &str = "ERROR: ";
 #[inline]
 #[must_use]
 pub fn first_error(stderr: &str, cwd: &Path) -> Option<Location> {
-    let mut lines = stderr.lines().map(strip_ansi).peekable();
+    let mut lines = stderr.lines().map(event_text).peekable();
     while let Some(line) = lines.next() {
-        let Some(problem) = line.trim_start_matches('\r').strip_prefix(ERROR) else {
+        let Some(problem) = line.strip_prefix(ERROR) else {
             continue;
         };
         if problem.starts_with("Traceback ") {
@@ -26,6 +26,29 @@ pub fn first_error(stderr: &str, cwd: &Path) -> Option<Location> {
         }
     }
     None
+}
+
+#[inline]
+#[must_use]
+pub fn error_around(stderr: &str, line: usize, cwd: &Path) -> Option<Location> {
+    first_error(&entry_around(stderr, line)?, cwd)
+}
+
+#[inline]
+#[must_use]
+pub fn entry_around(stderr: &str, line: usize) -> Option<String> {
+    let lines = stderr.lines().collect::<Vec<_>>();
+    let (before, after) = lines.split_at_checked(line.checked_add(1)?)?;
+    let start = before.iter().rposition(|text| starts_entry(text))?;
+    let end = after
+        .iter()
+        .position(|text| starts_entry(text))
+        .unwrap_or(after.len());
+    Some(
+        [before.get(start..)?, after.get(..end)?]
+            .concat()
+            .join("\n"),
+    )
 }
 
 fn file_and_line(problem: &str) -> Option<(&str, usize, &str)> {

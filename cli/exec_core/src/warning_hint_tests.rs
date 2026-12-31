@@ -881,6 +881,14 @@ fn a_named_warning_gets_the_flag_that_turns_it_off() {
             "{mnemonic} on stderr"
         );
         assert_eq!(
+            next(
+                &format!("(12:34:56) {}", failed(mnemonic, kind, "//a:x", output)),
+                &[]
+            ),
+            want,
+            "{mnemonic} with timestamps"
+        );
+        assert_eq!(
             next("", &[action(mnemonic, "//a:x", output)]),
             want,
             "{mnemonic} in the build events"

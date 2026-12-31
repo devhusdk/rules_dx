@@ -1,7 +1,9 @@
 package haskell
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -79,6 +81,14 @@ func TestDefinesMain(t *testing.T) {
 		if got := Parse([]byte(src)).Main; got != want {
 			t.Errorf("Parse(%q).Main = %v, want %v", src, got, want)
 		}
+	}
+}
+
+func TestImportsOnlyUnderAPreprocessorConditionAreConditional(t *testing.T) {
+	src := "module A where\n#if X\nimport Old\nimport Both\n#else\nimport New\nimport Both\n#endif\nimport Both\nimport Plain\n"
+	got := slices.Sorted(maps.Keys(Parse([]byte(src)).Conditional))
+	if want := []string{"New", "Old"}; !slices.Equal(got, want) {
+		t.Errorf("Conditional = %v, want %v", got, want)
 	}
 }
 

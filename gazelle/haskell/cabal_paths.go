@@ -2,6 +2,7 @@ package haskell
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -36,7 +37,7 @@ func addCabalPaths(args language.GenerateArgs, result *language.GenerateResult, 
 			rep.Fail(common.InPackage(args.Rel), "%s: %s: find the imports of %s: %v", languageName, args.Rel, module, found.err)
 			return
 		}
-		if len(found.files[module]) == 0 || found.paths[module] {
+		if !importedByPackage(args, found.files[module], module) || found.paths[module] {
 			continue
 		}
 		name := strings.TrimSuffix(path.Base(file), cabalExt)
@@ -56,6 +57,24 @@ func addCabalPaths(args language.GenerateArgs, result *language.GenerateResult, 
 			result.Empty = append(result.Empty, rule.NewRule(CabalPathsKind, r.Name()))
 		}
 	}
+}
+
+func importedByPackage(args language.GenerateArgs, importers map[string]bool, module string) bool {
+	for file := range importers {
+		if owner, found := packageOfModule(args.Config, strings.TrimPrefix(path.Dir(file), "."), module); !found || owner == args.Rel {
+			return true
+		}
+	}
+	return false
+}
+
+func packageOfModule(c *config.Config, rel, module string) (string, bool) {
+	for dir := range common.Ancestors(rel) {
+		if slices.ContainsFunc(common.FilesWithExt(c, dir, cabalExt), func(file string) bool { return cabalPathsModule(file) == module }) {
+			return dir, true
+		}
+	}
+	return "", false
 }
 
 func (l *haskellLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {

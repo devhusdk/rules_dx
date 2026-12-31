@@ -426,6 +426,18 @@ cc_library(
     tags = ["manual"],
 )
 
+cc_library(
+    name = "tidy_header",
+    srcs = [
+        "tidy_header_first.c",
+        "tidy_header_second.c",
+    ],
+    hdrs = ["tidy_header.h"],
+    aspect_hints = [":tidy_config"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

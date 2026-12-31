@@ -232,6 +232,7 @@ _LLVM_RUNTIMES_PATCHES = [
     "//patches/llvm:clang_cl_runtime_flags.patch",
     "//patches/llvm:wide_stdio_record.patch",
     "//patches/llvm:prebuilt_runtimes_musl.patch",
+    "//patches/llvm:libcxx_wrap_iter_difference.patch",
 ]
 
 # floor: equals tested

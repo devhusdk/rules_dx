@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire, Module } from "node:module";
 import { availableParallelism, totalmem } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { format } from "node:util";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
@@ -12,6 +12,7 @@ const MOST_OF_HEAP = 2;
 const MOST_WORKERS = 4;
 const PER_MILLE = 1000;
 const DECLARATION = /\.d(\.[^./\\]+)?\.[cm]?ts$/;
+const IN_BINDIR = /[/\\]bazel-out[/\\][^/\\]+[/\\]bin[/\\](.*)$/;
 
 const parsed = new Map();
 let settings;
@@ -75,6 +76,20 @@ function dxCreateProgram(_rootNamesOrOptions, _options, _host, _oldProgram, _con
 	],
 ];
 
+// Why: on Windows the sandbox of a worker holds links to the outputs in the exec root, and rules_js leaves its node fs patches off there. The real path of an extended tsconfig then leads out of the sandbox, and its rootDirs match no source.
+const inSandbox = (realpath) => (path) => {
+	const real = realpath(path);
+	const [, inside] = IN_BINDIR.exec(real) ?? [];
+	if (inside === undefined) {
+		return real;
+	}
+	const staged = join(process.cwd(), inside);
+	if (staged === real) {
+		return real;
+	}
+	return existsSync(staged) && realpath(staged) === real ? staged : real;
+};
+
 const persists = () => process.argv.includes("--persistent_worker");
 
 export function loadTypeScript(from) {
@@ -98,6 +113,8 @@ export function loadTypeScript(from) {
 	loaded.filename = file;
 	loaded.paths = Module._nodeModulePaths(dirname(file));
 	loaded._compile(source, file);
+	const { sys } = loaded.exports;
+	sys.realpath = inSandbox(sys.realpath);
 	return loaded.exports;
 }
 

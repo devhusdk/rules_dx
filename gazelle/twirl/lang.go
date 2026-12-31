@@ -97,6 +97,7 @@ func (l *twirlLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []reso
 
 func (l *twirlLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	result := l.SingleLang.GenerateRules(args)
+	defer common.UnmapKinds(args.Config, args.File, l.Kinds())()
 	for i, r := range result.Gen {
 		set, ok := result.Imports[i].(common.ImportSet)
 		if r.Kind() != libraryKind || !ok {

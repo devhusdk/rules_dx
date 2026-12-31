@@ -181,6 +181,6 @@ def bound_config_targets(rule_attr, policy_configs, what, folder_configs = FAMIL
                  "for tool '" + tool_id + "'")
         if folder_configs and tool_id in _FOLDER_FORMATTERS:
             fail("native_config (" + what + "): aspect_hints cannot bind a config of the formatter '" + tool_id + "'. " +
-                 "Remove " + str(hint_target.label) + " from aspect_hints, and put its file in the folder of the sources or tag the target no-format")
+                 "Remove " + str(hint_target.label) + " from aspect_hints, and put its file, under the name the tool looks for, in the folder of the sources or tag the target no-format")
         hinted[tool_id] = hint_target
     return policy_configs | hinted

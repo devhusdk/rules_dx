@@ -69,6 +69,7 @@ yaml_library(
         "actions/free-disk-report/action.yml",
         "actions/ios-simulator/action.yml",
         "actions/linux-runner/action.yml",
+        "actions/memory-budget/action.yml",
         "actions/remote-cache-helper/action.yml",
         "actions/setup-bazel/action.yml",
         "actions/setup-check/action.yml",

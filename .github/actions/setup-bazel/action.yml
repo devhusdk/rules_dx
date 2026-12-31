@@ -74,9 +74,8 @@ runs:
       shell: bash
     - name: Configure the remote cache credential helper
       uses: ./.github/actions/remote-cache-helper
-    - name: Split runner memory between the Bazel server, its workers and local actions
-      run: bash tools/ci/memory_budget.sh
-      shell: bash
+    - id: memory
+      uses: ./.github/actions/memory-budget
     - env:
         ACTION_PATH: ${{ github.action_path }}
       if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
@@ -89,6 +88,7 @@ runs:
         # run fetched (680-800 MB a host), takes 6-13 s to restore and 2-27 s
         # to save, while bazelisk downloads the one pinned binary in ~2 s.
         bazelisk-cache: false
+        bazelrc: ${{ steps.memory.outputs.bazelrc }}
         bazelisk-version: ${{ steps.pin.outputs.version }}
         disk-cache: false
         external-cache: false

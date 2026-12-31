@@ -140,9 +140,12 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 	if args.File == nil || args.File.File == nil || args.Config == nil {
 		return &Owners{}
 	}
-	key := args.Rel + ownerKindsKey(kinds)
-	return Cached(args.Config, "owners", key, func() *Owners {
-		args.Config = withFolderKinds(args.Config, args.Rel)
+	cache, there := "owners", withFolderKinds(args.Config, args.Rel)
+	if there != args.Config {
+		cache = "owners seen from other folders"
+	}
+	return Cached(args.Config, cache, args.Rel+ownerKindsKey(kinds), func() *Owners {
+		args.Config = there
 		f := newOwnerFinder(args, kinds)
 		in := starlarkScope{file: newStarlarkFile(args.Rel, args.File.File), vars: make(map[string]starlarkValue), top: true}
 		f.run(args.File.File.Stmt, in)
@@ -201,15 +204,9 @@ func (f *ownerFinder) sourcesFrom(pkg string) map[label.Label]Owner {
 		if file == nil {
 			return nil
 		}
-		there := c.Clone()
-		there.KindMap = nil
-		kindMaps := kindMapsAt(c, pkg)
-		if len(kindMaps) > 0 {
-			there.KindMap = kindMaps[len(kindMaps)-1]
-		}
-		useKeptMacrosOf(there, pkg)
-		other := newOwnerFinder(language.GenerateArgs{Config: there, Dir: absPath(c, pkg), File: file, Rel: pkg}, f.kinds)
-		for _, kindMap := range slices.Backward(kindMaps) {
+		there := folderMacrosAt(c, pkg)
+		other := newOwnerFinder(language.GenerateArgs{Config: there.apply(c), Dir: absPath(c, pkg), File: file, Rel: pkg}, f.kinds)
+		for _, kindMap := range slices.Backward(there.kindMaps) {
 			above := c.Clone()
 			above.KindMap = kindMap
 			for _, kinds := range []map[string]rule.KindInfo{f.kinds, registeredKinds()} {
@@ -456,6 +453,8 @@ type ownerFinder struct {
 	target   Owner
 	written  *build.CallExpr
 	scope    starlarkScope
+	named    map[string]bool
+	beside   bool
 }
 
 func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) *ownerFinder {
@@ -575,6 +574,11 @@ func (f *ownerFinder) resolve(name string, in *starlarkFile, top bool) ownerSymb
 			return f.dxRule(kind)
 		}
 	}
+	return f.definition(name, in, top)
+}
+
+func (f *ownerFinder) definition(name string, in *starlarkFile, top bool) ownerSymbol {
+	c := f.args.Config
 	for depth, followed := 0, false; depth < maxMacroDepth; depth++ {
 		if symbol, loaded := in.loads[name]; loaded {
 			external := f.external(symbol.from)
@@ -665,7 +669,7 @@ func (f *ownerFinder) visitCall(call *build.CallExpr, in starlarkScope) {
 		return
 	}
 	if in.top {
-		f.written, f.scope, f.target = call, in, Owner{Kind: name}
+		f.written, f.scope, f.target, f.named = call, in, Owner{Kind: name}, make(map[string]bool)
 		f.target.target, _ = f.dict(call, in).keys["name"].single()
 		if slices.Contains(f.args.File.File.Stmt, build.Expr(call)) {
 			f.target.Name = f.target.target
@@ -683,6 +687,38 @@ func (f *ownerFinder) visitCall(call *build.CallExpr, in starlarkScope) {
 		return
 	}
 	f.own(call, symbol, in)
+	if wrapper, found := f.mappedWrapper(call, in); found {
+		f.beside = true
+		f.follow(call, wrapper, in)
+		f.beside = false
+	}
+}
+
+func (f *ownerFinder) mappedWrapper(call *build.CallExpr, in starlarkScope) (ownerSymbol, bool) {
+	c := f.args.Config
+	fn, named := call.X.(*build.Ident)
+	if !named || !in.top || in.depth > 0 || !c.MapsKinds {
+		return ownerSymbol{}, false
+	}
+	name, file := fn.Name, in.file
+	_, kept := keptMacros(c)[name]
+	_, aliased := c.AliasMap[name]
+	mapped := slices.ContainsFunc(As[[]mappedMacro](c.Exts[mappedMacrosKey]), func(macro mappedMacro) bool { return macro.kind == name || macro.name == name })
+	if !mapped || aliased && !kept {
+		return ownerSymbol{}, false
+	}
+	if to, found := finalMapping(c.KindMap, name); found && convertedKind(c, name) && !rule.ShouldKeep(call) && slices.Contains(f.args.File.File.Stmt, build.Expr(call)) {
+		from := macroFile(c, f.args.Rel, to.KindLoad)
+		if f.external(from) || from.Relative {
+			return ownerSymbol{}, false
+		}
+		name, file = to.KindName, f.load(from)
+	}
+	if file == nil {
+		return ownerSymbol{}, false
+	}
+	symbol := f.definition(name, file, true)
+	return symbol, symbol.class == localMacro
 }
 
 func (f *ownerFinder) renamed(name, kind string) bool {
@@ -837,6 +873,10 @@ func (f *ownerFinder) attrDefaults(made *build.CallExpr, in starlarkScope) starl
 
 func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
 	if in.depth == 0 && symbol.class == ourRule && slices.Contains(configKinds, symbol.kind) {
+		for _, src := range f.dict(call, in).keys["src"].items {
+			name, _ := LocalSource(f.args.Rel, src)
+			f.named[path.Clean(name)] = true
+		}
 		return
 	}
 	owner := f.target
@@ -907,8 +947,11 @@ func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
 			f.claimOther(item, owner)
 			continue
 		}
-		if slices.Contains(f.owners.files[name], owner) {
+		if f.beside && f.named[name] || slices.Contains(f.owners.files[name], owner) {
 			continue
+		}
+		if !f.beside {
+			f.named[name] = true
 		}
 		f.owners.files[name] = append(f.owners.files[name], owner)
 	}
@@ -937,7 +980,7 @@ func (f *ownerFinder) nameUnread(call *build.CallExpr, in starlarkScope) {
 	owner.class = unreadableCall
 	args := f.dict(call, in)
 	for key, value := range args.keys {
-		if !slices.Contains([]string{"data", "deps", "name"}, key) {
+		if !slices.Contains([]string{"data", "deps", "name"}, key) && (!f.beside || holdsFiles(key)) {
 			f.claim(value, owner)
 		}
 	}

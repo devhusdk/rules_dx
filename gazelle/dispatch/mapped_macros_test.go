@@ -619,10 +619,95 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		},
 		want: files{app: demo},
 	}
+	const project = "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n"
+	documents := []struct{ language, kind, name, file, content string }{
+		{"core", "json_library", "json_files", "a.json", "{}\n"},
+		{"markdown", "markdown_library", "markdown_files", "a.md", "# Title\n"},
+		{"core", "xml_library", "xml_files", "Lib.csproj", project},
+		{"core", "yaml_library", "yaml_files", "a.yaml", "a: 1\n"},
+	}
+	documentKinds := func(prefix string) string {
+		var directives strings.Builder
+		for _, document := range documents {
+			directives.WriteString("# gazelle:map_kind " + document.kind + " " + prefix + document.kind + " //p:defs.bzl\n")
+		}
+		return directives.String() + "\n"
+	}
+	const starlarkFiles = "\nstarlark_library(\n    name = \"starlark_files\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//visibility:public\"],\n)\n"
+	documentTargets := func(prefix string) string {
+		var symbols, targets strings.Builder
+		for _, document := range documents {
+			symbols.WriteString(", \"" + prefix + document.kind + "\"")
+			targets.WriteString("\n" + prefix + document.kind + "(\n    name = \"" + document.name + "\",\n    srcs = [\"" + document.file + "\"],\n    tags = [\"mine\"],\n    visibility = [\"//visibility:public\"],\n)\n")
+		}
+		return documentKinds("sub_") + "load(\"@rules_dx//core:defs.bzl\", \"starlark_library\")\nload(\"//p:defs.bzl\"" + symbols.String() + ")\n" + targets.String() + starlarkFiles
+	}
+	var referenced []step
+	for _, from := range []struct{ folder, gone string }{{"app", ""}, {"web", "app/Main.csproj"}} {
+		written := files{
+			"BUILD.bazel":                "# gazelle:lang dx_dispatch,csharp,ownership\n" + documentKinds("my_"),
+			"lib/BUILD.bazel":            documentTargets("my_"),
+			from.folder + "/Main.cs":     "class Main {}\n",
+			from.folder + "/Main.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <ProjectReference Include=\"..\\lib\\Lib.csproj\" />\n  </ItemGroup>\n</Project>\n",
+		}
+		var macros strings.Builder
+		for _, document := range documents {
+			written["lib/"+document.file] = document.content
+			macros.WriteString(strings.ReplaceAll(wraps(document.language, document.kind, "my_"+document.kind, "sub_"+document.kind), "wrapped", "_"+document.kind))
+		}
+		written["p/defs.bzl"] = macros.String()
+		next := step{write: written, want: files{"lib/BUILD.bazel": documentTargets("sub_")}}
+		if from.gone != "" {
+			next.remove = []string{from.gone}
+		}
+		referenced = append(referenced, next)
+	}
+	var wrappers []step
+	for _, language := range []struct{ name, source, test, attrs string }{
+		{"cc", "int a() { return 0; }\n", program, ""},
+		{"go", "package c\n\nfunc A() {}\n", "package c\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) { A() }\n", "    importpath = \"example.com/top/p/c\",\n"},
+	} {
+		kind := language.name + "_library"
+		written := func(directives, keep, file, name string) string {
+			return directives + "load(\"" + file + "\", \"" + name + "\")\n\n" + keep + name + "(\n    name = \"own\",\n    srcs = [\"a." + language.name + "\"],\n" + language.attrs + "    visibility = [\"//visibility:public\"],\n)\n"
+		}
+		for _, body := range []string{
+			"    " + kind + "(name = name, **kwargs)\n    " + language.name + "_test(name = \"a_test\", srcs = [\"a_test." + language.name + "\", \"b." + language.name + "\"])\n",
+			"    kwargs.pop(\"srcs\")\n    " + kind + "(name = name, srcs = native.glob([\"*." + language.name + "\"]), **kwargs)\n",
+		} {
+			macros := "load(\"@rules_dx//" + language.name + ":defs.bzl\", \"" + kind + "\", \"" + language.name + "_test\")\n"
+			for _, name := range []string{"strict", "lax"} {
+				macros += "\ndef " + name + "(name, **kwargs):\n" + body
+			}
+			outer, inner := mapKind(kind, "strict", "//p:defs.bzl"), mapKind(kind, "lax", "//p:defs.bzl")
+			for _, use := range []struct{ before, after string }{
+				{written(inner, "# keep\n", "//p:defs.bzl", "strict"), written(inner, "# keep\n", "//p:defs.bzl", "strict")},
+				{written("", "# keep\n", "//p:defs.bzl", "strict"), written("", "# keep\n", "//p:defs.bzl", "strict")},
+				{written(inner, "", "//p:defs.bzl", "strict"), written(inner, "", "//p:defs.bzl", "lax")},
+				{written(inner, "", "@rules_dx//"+language.name+":defs.bzl", kind), written(inner, "", "//p:defs.bzl", "lax")},
+			} {
+				wrappers = append(wrappers, step{
+					write: files{
+						"BUILD.bazel":                 "# gazelle:lang dx_dispatch," + language.name + "\n",
+						"go.mod":                      "module example.com/top\n\ngo 1.24\n",
+						"p/BUILD.bazel":               outer,
+						"p/defs.bzl":                  macros,
+						"p/c/a." + language.name:      language.source,
+						"p/c/b." + language.name:      strings.ReplaceAll(strings.ReplaceAll(language.source, "a()", "b()"), "A()", "B()"),
+						"p/c/a_test." + language.name: language.test,
+						app:                           use.before,
+					},
+					want: files{app: use.after},
+				})
+			}
+		}
+	}
 	for _, tc := range []struct {
 		name  string
 		steps []step
 	}{
+		{name: "targets that a folder visited before or after references", steps: referenced},
+		{name: "a wrapper that creates a test or globs its sources", steps: wrappers},
 		{name: "rules a local or missing file gives the name of a mapped rule become the macro", steps: sameNames},
 		{name: "a test of a kept target whose name a mapping moves", steps: keptNames},
 		{name: "a handwritten test of a kept Julia library", steps: []step{keptJulia}},

@@ -199,10 +199,10 @@ func (m loadedMacro) sameName(c *config.Config, seen []mappedMacro) []config.Map
 	return now
 }
 
-func FollowMappedMacros(c *config.Config, f *rule.File) {
+func FollowMappedMacros(c *config.Config, f *rule.File) (moved bool) {
 	seen := inheritMappedMacros(c, f)
 	if len(seen) == 0 {
-		return
+		return false
 	}
 	move := func(macro loadedMacro) bool {
 		if !slices.ContainsFunc(f.Rules, macro.usedBy) {
@@ -218,26 +218,18 @@ func FollowMappedMacros(c *config.Config, f *rule.File) {
 		macro.replace(c, f, now[0])
 		return true
 	}
-	moved := false
 	for slices.ContainsFunc(loadedMacros(c, f), move) {
 		moved = true
 	}
-	if moved {
-		planBuildFile(c, f)
-	}
 	aliasKeptMacros(c, f, seen)
-}
-
-type keptAliases struct {
-	here     map[string]string
-	byFolder map[string]map[string]string
+	return moved
 }
 
 func keptMacros(c *config.Config) map[string]string {
 	if c == nil {
 		return nil
 	}
-	return As[keptAliases](c.Exts[keptMacrosKey]).here
+	return As[map[string]string](c.Exts[keptMacrosKey])
 }
 
 func aliasKeptMacros(c *config.Config, f *rule.File, seen []mappedMacro) {
@@ -260,27 +252,11 @@ func aliasKeptMacros(c *config.Config, f *rule.File, seen []mappedMacro) {
 			kept[macro.name] = kinds[0]
 		}
 	}
-	byFolder := map[string]map[string]string{f.Pkg: kept}
-	for folder, macros := range As[keptAliases](c.Exts[keptMacrosKey]).byFolder {
-		if folder != f.Pkg {
-			byFolder[folder] = macros
-		}
-	}
-	setKeptMacros(c, keptAliases{kept, byFolder})
-}
-
-func setKeptMacros(c *config.Config, kept keptAliases) {
 	c.Exts[keptMacrosKey] = kept
 	if c.AliasMap == nil {
 		c.AliasMap = make(map[string]string)
 	}
-	maps.Copy(c.AliasMap, kept.here)
-}
-
-func useKeptMacrosOf(c *config.Config, folder string) {
-	kept := As[keptAliases](c.Exts[keptMacrosKey])
-	maps.DeleteFunc(c.AliasMap, func(name, _ string) bool { return kept.here[name] != "" })
-	setKeptMacros(c, keptAliases{kept.byFolder[folder], kept.byFolder})
+	maps.Copy(c.AliasMap, kept)
 }
 
 func (m loadedMacro) taken(c *config.Config, f *rule.File, to config.MappedKind) bool {

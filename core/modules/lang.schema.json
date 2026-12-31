@@ -29,8 +29,7 @@
 				"dependentRequired": {
 					"attribute": ["flags"],
 					"flags": ["attribute"],
-					"attributes": ["attribute"],
-					"reason": ["attribute"]
+					"attributes": ["attribute"]
 				},
 				"properties": {
 					"actions": { "$ref": "#/$defs/strings", "minItems": 1 },
@@ -49,7 +48,6 @@
 						"minProperties": 1,
 						"additionalProperties": { "type": "string", "minLength": 1 }
 					},
-					"reason": { "const": true },
 					"advice": { "type": "string", "minLength": 1 }
 				}
 			}

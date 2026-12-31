@@ -61,11 +61,7 @@
 			"signs": ["\\[-Werror"],
 			"warning": "\\[-Werror",
 			"attribute": "copts",
-			"attributes": {
-				"\\.(?:cc|cpp|cxx|mm)$": "cxxopts",
-				"\\.(?:c|go|m)$": "copts"
-			},
-			"reason": true,
+			"attributes": { "\\.(?:cc|cpp|cxx|mm)$": "cxxopts" },
 			"flags": {
 				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
 				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"

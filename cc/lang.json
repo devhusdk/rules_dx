@@ -83,12 +83,11 @@
 			"actions": ["CppCompile", "ObjcCompile"],
 			"signs": ["\\[-Werror", "error C2220"],
 			"warning": "\\[-Werror|error C2220",
-			"attribute": "cxxopts",
+			"attribute": "copts",
 			"attributes": {
 				"\\.c$": "conlyopts",
-				"\\.[mS]$": "copts"
+				"\\.(?:C|cc|cpp|cxx|cu|h|hh|hpp|hxx|inc|inl|ipp|mm)$": "cxxopts"
 			},
-			"reason": true,
 			"flags": {
 				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
 				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"

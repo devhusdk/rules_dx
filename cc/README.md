@@ -238,14 +238,12 @@ with MSVC and clang-cl, plus a strict set such as `-Wpedantic`, `-Wshadow` and
 `-Wconversion`. Headers from other modules don't count.
 
 Turn off one warning on a target with `cxxopts` for C++ or `conlyopts` for C. GCC
-rejects a flag of the other language, so `copts` fits only a flag both accept.
-Give the reason in a comment on the line above, or `dx lint` fails:
+rejects a flag of the other language, so `copts` fits only a flag both accept:
 
 ```python
 cc_library(
     name = "legacy",
     srcs = ["legacy.cc"],
-    # Shared with C, which has no static_cast.
     cxxopts = ["-Wno-old-style-cast"],
 )
 ```

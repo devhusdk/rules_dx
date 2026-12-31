@@ -185,7 +185,7 @@
 	],
 	"warnings": [
 		{
-			"actions": ["Rustc"],
+			"actions": ["Rustc", "RustcMetadata"],
 			"signs": ["implied by `-D warnings`"],
 			"attribute": "rustc_flags",
 			"flags": {

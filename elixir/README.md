@@ -102,7 +102,6 @@ load("@rules_dx//erlang:defs.bzl", "erlang_nif")
 erlang_nif(
     name = "bcrypt_nif",
     srcs = glob(["c_src/*.c", "c_src/*.h"]),
-    # Third-party code.
     copts = ["-w"],
 )
 

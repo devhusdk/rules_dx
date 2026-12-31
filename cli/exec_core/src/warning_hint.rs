@@ -7,7 +7,8 @@ use dx_tool_sys::text::strip_ansi;
 use regex::Regex;
 
 const HEADER: &str = r"error executing (\S+) command(?: \(from (\S+) rule target ([^\s\])]+))?";
-const PLACE: &str = r#"^(?:\s*--> |In file included from |\s+from |File "|-- .*Error: )?((?:[A-Za-z]:)?[^\s:"(]+\.\w+)["(:]"#;
+const INCLUDE: &str = "In file included from ";
+const PLACE: &str = r"^(?:In file included from |\s+from )?((?:[A-Za-z]:)?[^\s:(]+\.\w+)[:(]";
 const SHOWN_FLAGS: usize = 5;
 
 struct Failure {
@@ -22,10 +23,8 @@ struct Answer {
     advice: BTreeSet<&'static str>,
     external: bool,
     flags: BTreeMap<&'static str, BTreeSet<String>>,
-    generated: bool,
     own: bool,
     partly: bool,
-    reasons: BTreeSet<&'static str>,
 }
 
 pub(crate) fn warnings_as_errors(stderr: &str, actions: &[FailedAction]) -> Option<Hint> {
@@ -118,7 +117,7 @@ fn warnings_in(row: &WarningRow, output: &str) -> usize {
         .map_or(0, |regex| regex.find_iter(output).count())
 }
 
-fn flags_of(row: &WarningRow, output: &str) -> Vec<(usize, String)> {
+fn flags_of(row: &WarningRow, output: &str) -> Vec<String> {
     let mut found = Vec::new();
     for (pattern, template) in &row.flags {
         let Ok(regex) = Regex::new(pattern) else {
@@ -127,34 +126,26 @@ fn flags_of(row: &WarningRow, output: &str) -> Vec<(usize, String)> {
         for captures in regex.captures_iter(output) {
             let mut flag = String::new();
             captures.expand(template, &mut flag);
-            found.push((captures.get_match().end(), flag));
+            found.push(flag);
         }
     }
     found
 }
 
-fn files_before<'text>(
-    output: &'text str,
-    end: usize,
-    place: &Regex,
-) -> impl Iterator<Item = &'text str> {
-    output
-        .get(..end)
-        .unwrap_or_default()
+fn compiled_file<'text>(output: &'text str, place: &Regex) -> Option<&'text str> {
+    let mut named = output
         .lines()
-        .rev()
-        .filter_map(|line| Some(place.captures(line)?.get(1)?.as_str()))
+        .filter_map(|line| Some((line, place.captures(line)?.get(1)?.as_str())));
+    let (first, file) = named.next()?;
+    let outer = named
+        .take_while(|(line, _)| first.starts_with(INCLUDE) && line.starts_with(char::is_whitespace))
+        .last();
+    Some(outer.map_or(file, |(_, includer)| includer))
 }
 
-fn in_generated_file(output: &str, end: usize, place: &Regex) -> bool {
-    files_before(output, end, place)
-        .next()
-        .is_some_and(|path| path.replace('\\', "/").contains("bazel-out/"))
-}
-
-fn attribute_of(row: &'static WarningRow, output: &str, end: usize, place: &Regex) -> &'static str {
-    files_before(output, end, place)
-        .find_map(|path| {
+fn attribute_of(row: &'static WarningRow, output: &str, place: &Regex) -> &'static str {
+    compiled_file(output, place)
+        .and_then(|path| {
             row.attributes
                 .iter()
                 .find(|(source, _)| Regex::new(source).is_ok_and(|regex| regex.is_match(path)))
@@ -168,21 +159,17 @@ impl Answer {
             self.external = true;
             return;
         }
+        self.own = true;
         let flags = flags_of(row, &failure.output);
         if flags.is_empty() || flags.len() < warnings_in(row, &failure.output) {
-            self.own = true;
             self.partly = true;
             self.advice.extend(row.advice.as_deref());
         }
-        for (end, flag) in flags {
-            if in_generated_file(&failure.output, end, place) {
-                self.generated = true;
-            } else {
-                self.own = true;
-                let attribute = attribute_of(row, &failure.output, end, place);
-                let _new = self.flags.entry(attribute).or_default().insert(flag);
-                self.reasons.extend(row.reason.then_some(attribute));
-            }
+        if !flags.is_empty() {
+            self.flags
+                .entry(attribute_of(row, &failure.output, place))
+                .or_default()
+                .extend(flags);
         }
     }
 
@@ -195,9 +182,7 @@ impl Answer {
             let settings = self
                 .flags
                 .iter()
-                .map(|(attribute, flags)| {
-                    setting(attribute, flags, self.reasons.contains(attribute))
-                })
+                .map(|(attribute, flags)| setting(attribute, flags))
                 .collect::<Vec<_>>();
             let which = if self.partly { "some of them" } else { "them" };
             steps.push(format!(
@@ -209,9 +194,6 @@ impl Answer {
         if self.external {
             steps.push("update or patch the external dependency that has warnings".to_owned());
         }
-        if self.generated {
-            steps.push("fix what generates the file that has warnings".to_owned());
-        }
         (!steps.is_empty()).then(|| Hint {
             code: ErrorCode::WarningsAsErrors,
             next: format!("next: {}; then run the command again.", steps.join("; ")),
@@ -219,7 +201,7 @@ impl Answer {
     }
 }
 
-fn setting(attribute: &str, flags: &BTreeSet<String>, reason: bool) -> String {
+fn setting(attribute: &str, flags: &BTreeSet<String>) -> String {
     let shown = flags
         .iter()
         .take(SHOWN_FLAGS)
@@ -230,12 +212,7 @@ fn setting(attribute: &str, flags: &BTreeSet<String>, reason: bool) -> String {
         0 => String::new(),
         left => format!(" and {left} more"),
     };
-    let comment = if reason {
-        " (give the reason in a comment on the line above)"
-    } else {
-        ""
-    };
-    format!("`{attribute} = [{shown}]`{more}{comment}")
+    format!("`{attribute} = [{shown}]`{more}")
 }
 
 #[cfg(test)]

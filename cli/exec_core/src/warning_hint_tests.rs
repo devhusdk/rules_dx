@@ -318,6 +318,69 @@ zz_hints/port.f90:8:1: DO loop currently ends at statement:
   ^^^^^^^^^^^^^^^",
         r#"copts = ["-Wno-old-label-do-end-statements"]"#,
     ),
+    (
+        "CppCompile",
+        "cc_library",
+        "In file included from zz_hints/t.cc:2:
+./zz_hints/impl.c:1:36: error: use of old-style cast [-Werror,-Wold-style-cast]
+    1 | static int dx_i(double x) { return (int)x; }
+      |                                    ^    ~
+1 error generated.",
+        r#"cxxopts = ["-Wno-old-style-cast"]"#,
+    ),
+    (
+        "CppCompile",
+        "cc_library",
+        "In file included from zz_hints/nested.h:1,
+                 from zz_hints/n.cc:1:
+zz_hints/impl.c: In function ‘int dx_i(double)’:
+zz_hints/impl.c:1:41: error: use of old-style cast to ‘int’ [-Werror=old-style-cast]
+    1 | static int dx_i(double x) { return (int)x; }
+      |                                         ^
+      |                                    ------
+      |                                    static_cast<int> (x)
+cc1plus: all warnings being treated as errors",
+        r#"cxxopts = ["-Wno-old-style-cast"]"#,
+    ),
+    (
+        "CppCompile",
+        "cc_library",
+        "error: unknown warning option '-Wno-dx-nope' [-Werror,-Wunknown-warning-option]
+error: unknown warning option '-Wno-dx-nope' [-Werror,-Wunknown-warning-option]
+2 errors generated.",
+        r#"copts = ["-Wno-unknown-warning-option"]"#,
+    ),
+    (
+        "RustcMetadata",
+        "rust_library",
+        "error: unused import: `std::fmt`
+ --> zz_hints/r.rs:1:5
+  |
+1 | use std::fmt;
+  |     ^^^^^^^^
+  |
+  = note: `-D unused-imports` implied by `-D warnings`
+  = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error: aborting due to 1 previous error",
+        r#"rustc_flags = ["-Aunused-imports"]"#,
+    ),
+    (
+        "Javac",
+        "java_library",
+        "zz_hints/J.java:3: error: [rawtypes] found raw type: List
+class J { static int f(List<String> x) { List raw = x; return missing; } }
+                                         ^
+  missing type arguments for generic class List<E>
+  where E is a type-variable:
+    E extends Object declared in interface List
+zz_hints/J.java:3: error: cannot find symbol
+class J { static int f(List<String> x) { List raw = x; return missing; } }
+                                                              ^
+  symbol:   variable missing
+  location: class J",
+        r#"javacopts = ["-Xlint:-rawtypes"]"#,
+    ),
 ];
 
 const ADVICE: &[(&str, &str, &str)] = &[
@@ -388,6 +451,40 @@ a.f90:7:10: portability: deprecated usage
   5 format(3Habc)
            ^
 a.f90:7:3: in the context: FORMAT statement",
+    ),
+    (
+        "SwiftCompile",
+        "swift_library",
+        "zz_hints/sw.swift:2:19: error: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]
+1 | @available(*, deprecated) public func old() {}
+2 | public func f() { old() }
+  |                   `- error: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]
+3 | public func h() -> Int { \"x\" }
+4 |
+
+zz_hints/sw.swift:3:26: error: cannot convert return expression of type 'String' to return type 'Int'
+1 | @available(*, deprecated) public func old() {}
+2 | public func f() { old() }
+3 | public func h() -> Int { \"x\" }
+  |                          `- error: cannot convert return expression of type 'String' to return type 'Int'
+4 |
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>",
+    ),
+    (
+        "Javac",
+        "kt_jvm_library",
+        "zz_hints/J.java:3: error: [rawtypes] found raw type: List
+class J { static int f(List<String> x) { List raw = x; return missing; } }
+                                         ^
+  missing type arguments for generic class List<E>
+  where E is a type-variable:
+    E extends Object declared in interface List
+zz_hints/J.java:3: error: cannot find symbol
+class J { static int f(List<String> x) { List raw = x; return missing; } }
+                                                              ^
+  symbol:   variable missing
+  location: class J",
     ),
 ];
 
@@ -487,7 +584,22 @@ zz_hints/both.f90:7:9: error: No explicit type declared for 'missing'
     (
         "Javac",
         "java_library",
-        "zz_hints/J.java:3: error: [rawtypes] found raw type: List
+        "zz_hints/J.java:3: warning: [rawtypes] found raw type: List
+class J { static int f(List<String> x) { List raw = x; return missing; } }
+                                         ^
+  missing type arguments for generic class List<E>
+  where E is a type-variable:
+    E extends Object declared in interface List
+zz_hints/J.java:3: error: cannot find symbol
+class J { static int f(List<String> x) { List raw = x; return missing; } }
+                                                              ^
+  symbol:   variable missing
+  location: class J",
+    ),
+    (
+        "Javac",
+        "kt_jvm_library",
+        "zz_hints/J.java:3: warning: [rawtypes] found raw type: List
 class J { static int f(List<String> x) { List raw = x; return missing; } }
                                          ^
   missing type arguments for generic class List<E>
@@ -514,7 +626,9 @@ zz_hints/sw.swift:3:26: error: cannot convert return expression of type 'String'
 2 | public func f() { old() }
 3 | public func h() -> Int { \"x\" }
   |                          `- error: cannot convert return expression of type 'String' to return type 'Int'
-4 | ",
+4 |
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>",
     ),
 ];
 
@@ -537,16 +651,8 @@ fn next(stderr: &str, actions: &[FailedAction]) -> Option<String> {
 }
 
 fn turn_off(settings: &str) -> String {
-    let comment = if ["copts", "conlyopts", "cxxopts"]
-        .iter()
-        .any(|name| settings.starts_with(&format!("{name} = ")))
-    {
-        " (give the reason in a comment on the line above)"
-    } else {
-        ""
-    };
     format!(
-        "next: fix the compiler warnings above; or turn them off in the BUILD file of their target with `{settings}`{comment}; then run the command again."
+        "next: fix the compiler warnings above; or turn them off in the BUILD file of their target with `{settings}`; then run the command again."
     )
 }
 
@@ -648,26 +754,24 @@ fn many_failures_give_one_short_hint() {
     assert_eq!(
         next(&stderr, &[]).as_deref(),
         Some(
-            "next: fix the compiler warnings above; or turn them off in the BUILD file of their target with `conlyopts = [\"-Wno-name-00\", \"-Wno-name-01\", \"-Wno-name-02\", \"-Wno-name-03\", \"-Wno-name-04\"]` and 2 more (give the reason in a comment on the line above) and `rustc_flags = [\"-Adead-code\"]`; then run the command again."
+            "next: fix the compiler warnings above; or turn them off in the BUILD file of their target with `conlyopts = [\"-Wno-name-00\", \"-Wno-name-01\", \"-Wno-name-02\", \"-Wno-name-03\", \"-Wno-name-04\"]` and 2 more and `rustc_flags = [\"-Adead-code\"]`; then run the command again."
         )
     );
 }
 
 #[test]
-fn a_dependency_or_a_generated_file_gets_no_flag() {
+fn only_the_warnings_of_a_dependency_get_no_flag() {
     const UNDEF: &str = "error: 'DX_MISSING' is not defined, evaluates to 0 [-Werror,-Wundef]";
     let own = format!("zz_hints/a.c:3:5: {UNDEF}");
     let header = format!("In file included from zz_hints/a.c:1:\nexternal/+dep/a.h:3:5: {UNDEF}");
     let made = format!("bazel-out/cfg/bin/zz_hints/gen/gen.c:1:5: {UNDEF}");
     let dependency = "next: update or patch the external dependency that has warnings; then run the command again.";
-    let generator =
-        "next: fix what generates the file that has warnings; then run the command again.";
     let flag = turn_off("conlyopts = [\"-Wno-undef\"]");
     for (label, output, want) in [
         ("@@+dep//lib:x", &own, dependency),
         ("@@//a:x", &own, &flag),
         ("//a:x", &header, &flag),
-        ("//a:x", &made, generator),
+        ("//a:x", &made, &flag),
     ] {
         let stderr = failed("CppCompile", "cc_library", label, output);
         assert_eq!(

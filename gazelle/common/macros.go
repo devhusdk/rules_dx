@@ -69,8 +69,14 @@ func newStarlarkFile(pkg string, file *build.File) *starlarkFile {
 }
 
 type starlarkReader struct {
-	args  language.GenerateArgs
-	kinds map[string]rule.KindInfo
+	args   language.GenerateArgs
+	kinds  map[string]rule.KindInfo
+	strict bool
+}
+
+type starlarkRead struct {
+	file *starlarkFile
+	err  error
 }
 
 type macroOutputs struct {
@@ -97,22 +103,29 @@ func (m starlarkReader) external(from label.Label) bool {
 
 func (m starlarkReader) load(from label.Label) *starlarkFile {
 	rel := path.Join(from.Pkg, from.Name)
-	return Cached(m.args.Config, "starlark", rel, func() *starlarkFile {
+	read := Cached(m.args.Config, "starlark", rel, func() starlarkRead {
 		content, err := ReadOptional(absPath(m.args.Config, rel))
 		if err != nil {
 			ReportUnread("starlark", from.Pkg, from.Name, err)
 		}
 		if content == nil {
-			return nil
+			return starlarkRead{}
 		}
 		file, err := build.ParseBzl(rel, content)
 		if err != nil {
-			return nil
+			return starlarkRead{err: err}
 		}
 		loaded := newStarlarkFile(from.Pkg, file)
 		loaded.name = from.Name
-		return loaded
+		return starlarkRead{file: loaded}
 	})
+	if m.strict && read.err != nil {
+		Cached(m.args.Config, "starlark that does not parse", rel, func() bool {
+			ReportUnread("starlark", from.Pkg, from.Name, read.err)
+			return true
+		})
+	}
+	return read.file
 }
 
 func (m *macroOutputs) statement(stmt build.Expr, in *starlarkFile) {

@@ -468,7 +468,7 @@ func newOwners() *Owners {
 func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) *ownerFinder {
 	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: newOwners()}
 	maps.Copy(f.original, writtenKinds(args.Config, kinds))
-	f.starlarkRunner = &starlarkRunner{starlarkReader{args, kinds}, f.visitCall}
+	f.starlarkRunner = &starlarkRunner{starlarkReader{args: args, kinds: kinds}, f.visitCall}
 	return f
 }
 
@@ -825,16 +825,22 @@ func (f *ownerFinder) mappedWrapper(call *build.CallExpr, in starlarkScope) (own
 		return ownerSymbol{}, false
 	}
 	if to, found := finalMapping(c.KindMap, name); found && convertedKind(c, name) && !rule.ShouldKeep(call) && slices.Contains(f.args.File.File.Stmt, build.Expr(call)) {
-		from := macroFile(c, f.args.Rel, to.KindLoad)
-		if f.external(from) || from.Relative {
-			return ownerSymbol{}, false
-		}
-		name, file = to.KindName, f.load(from)
+		return f.mappedMacro(to)
 	}
+	symbol := f.definition(name, file, true)
+	return symbol, symbol.class == localMacro
+}
+
+func (f *ownerFinder) mappedMacro(to config.MappedKind) (ownerSymbol, bool) {
+	from := macroFile(f.args.Config, f.args.Rel, to.KindLoad)
+	if f.external(from) || from.Relative {
+		return ownerSymbol{}, false
+	}
+	file := f.load(from)
 	if file == nil {
 		return ownerSymbol{}, false
 	}
-	symbol := f.definition(name, file, true)
+	symbol := f.definition(to.KindName, file, true)
 	return symbol, symbol.class == localMacro
 }
 

@@ -1663,3 +1663,49 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		})
 	}
 }
+
+func TestNewFilesLeaveTheNamesOfAMappedMacro(t *testing.T) {
+	gazelle, err := runfiles.Rlocation(os.Getenv("GAZELLE_BINARY"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		macro    = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\", \"cc_test\")\n\ndef legacy_cc_library(name, **kwargs):\n    cc_library(name = name, **kwargs)\n    cc_test(name = name + \"_smoke\")\n"
+		library  = "load(\"//legacy:defs.bzl\", \"legacy_cc_library\")\n\nlegacy_cc_library(\n    name = \"parser\",\n    srcs = [\"parser.cc\"],\n    visibility = [\"//visibility:public\"],\n)\n"
+		existing = `existing legacy_cc_library "parser" in parser/BUILD.bazel also declares that name; rename or delete it to get the target`
+	)
+	for _, tc := range []struct {
+		name, build, file, content, want string
+	}{
+		{"a program", library, "parser_smoke.cc", "int main() { return 0; }\n", `parser/parser_smoke.cc gets no cc_binary "parser_smoke": ` + existing},
+		{"a library of another language", library, "parser_smoke.py", "X = 1\n", `parser/parser_smoke.py gets no python_library "parser_smoke": ` + existing},
+		{"a new call", "", "parser_smoke.cc", "int main() { return 0; }\n", `parser/parser_smoke.cc gets no cc_binary "parser_smoke": generated legacy_cc_library "parser" also declares that name; rename one of the files`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			treetest.Write(t, root, map[string]string{
+				"MODULE.bazel":       "",
+				"BUILD.bazel":        "# gazelle:lang dx_dispatch,cc,python\n# gazelle:map_kind cc_library legacy_cc_library //legacy:defs.bzl\n",
+				"legacy/BUILD.bazel": "",
+				"legacy/defs.bzl":    macro,
+				"parser/BUILD.bazel": tc.build,
+				"parser/parser.cc":   "int parse() { return 0; }\n",
+				"parser/" + tc.file:  tc.content,
+			})
+			manifest := runGazelle(t, gazelle, root)
+			if len(manifest.Errors) > 0 {
+				t.Fatalf("errors = %+v", manifest.Errors)
+			}
+			if got := buildFiles(t, root)["parser/BUILD.bazel"]; got != library {
+				t.Errorf("BUILD.bazel = \n%s\nwant\n%s", got, library)
+			}
+			if len(manifest.NamesTaken) != 1 || manifest.NamesTaken[0].Message != tc.want {
+				t.Errorf("notices = %+v, want %q", manifest.NamesTaken, tc.want)
+			}
+			if again := runGazelle(t, gazelle, root); len(again.Files) > 0 || len(again.NamesTaken) != 1 {
+				t.Errorf("a second run changes %+v with notices %+v", again.Files, again.NamesTaken)
+			}
+		})
+	}
+}

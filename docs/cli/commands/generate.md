@@ -393,6 +393,8 @@ When you remove a line, or change the macro name in it, its old targets keep the
 
 dx treats a call to your macro like the rule it replaces, so it does not see sources that the macro globs itself.
 
+A macro can declare more targets, such as `cc_test(name = name + "_smoke")`. dx gives no new file a name that the macro builds from `name` and plain text. It prints a notice instead, so rename the file. dx cannot see names that the macro builds in another way, such as under an `if`, in a loop or from a variable.
+
 In a directory that maps to a relaxed macro, `# keep` above a target holds it on the strict rule:
 
 ```starlark

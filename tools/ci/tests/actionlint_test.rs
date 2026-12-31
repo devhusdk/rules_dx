@@ -306,7 +306,10 @@ mod tests {
             &tool("DX_YAMLFMT"),
             &files,
             Some(&config),
-            true,
+            quality_commands::commands::YamlfmtDefaults {
+                line_ending: false,
+                document_start: true,
+            },
         );
         let (program, args) = check.argv.split_first().expect("yamlfmt command");
         let run = Command::new(program)

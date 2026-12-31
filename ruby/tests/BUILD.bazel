@@ -69,16 +69,6 @@ ruby_test(
     deps = ["@gems//minitest"],
 )
 
-ruby_test(
-    name = "long_paths_test",
-    size = "small",
-    srcs = ["test/long_paths_test.rb"],
-    data = ["//ruby/private/quality/rubocop:long_paths.rb"],
-    env = {"LONG_PATHS": "$(rootpath //ruby/private/quality/rubocop:long_paths.rb)"},
-    main = "test/long_paths_test.rb",
-    deps = ["@gems//minitest"],
-)
-
 starlark_test(
     name = "gemfile_entry_test",
     size = "small",

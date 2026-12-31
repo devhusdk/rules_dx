@@ -143,4 +143,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
-      - run: bash tools/ci/probe.sh
+      - id: setup
+        uses: ./.github/actions/setup-check
+        with:
+          windows-symlinks: ${{ inputs.windows_symlinks }}
+      - name: dx check
+        env:
+          DX_JOB_TIMEOUT_MINUTES: "360"
+          SCOPE: --output=json ${{ inputs.targets }}
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: dx test
+        env:
+          DX_VERB: test
+          DX_JOB_TIMEOUT_MINUTES: "360"
+          SCOPE: --output=json ${{ inputs.targets }}
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh

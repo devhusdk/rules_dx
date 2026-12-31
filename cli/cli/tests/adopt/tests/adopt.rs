@@ -337,8 +337,15 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
     let module_file = root.join("MODULE.bazel");
     let module = read(&module_file);
     let built = pinned_version(&root);
-    let older = "0.0.0-older";
-    write(&module_file, module.replace(&built, older));
+    let older_module = [("\"", "\""), ("rules_dx-", ""), ("/v", "/")]
+        .into_iter()
+        .fold(module.clone(), |text, (before, after)| {
+            text.replace(
+                &format!("{before}{built}{after}"),
+                &format!("{before}0.0.0-older{after}"),
+            )
+        });
+    write(&module_file, older_module);
     let check = dx_with_env(&root, &home, &["upgrade", "--to", &built], &env);
     assert_eq!(check.code, 1i32, "{}", check.stderr);
     assert!(check.stderr.contains("upgrade_pending"), "{}", check.stderr);

@@ -1,5 +1,6 @@
 use crate::shared;
 use alloc::collections::BTreeMap;
+use dx_digest::is_sha256_hex;
 use serde_json::{Map, Value};
 use std::fs;
 use std::path::Path;
@@ -42,7 +43,7 @@ fn try_learn(root: &Path, workspace: &Path) -> Result<(), String> {
             .flatten()
             .filter(|(url, _)| url.starts_with(REGISTRY))
             .filter_map(|(url, hash)| Some((url.clone(), hash.as_str()?.to_owned())))
-            .filter(|(_, hash)| is_sha256(hash)),
+            .filter(|(_, hash)| is_sha256_hex(hash)),
     );
     if merged == known {
         return Ok(());
@@ -86,21 +87,12 @@ pub(crate) fn stored(root: &Path) -> Result<Hashes, String> {
     let Some(bytes) = shared::found(&path, fs::read(&path))? else {
         return Ok(Hashes::new());
     };
-    let hashes: Hashes = serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-        shared::warn(&format!("nested bazel: {}: {error}", path.display()));
-        Hashes::new()
-    });
+    let hashes: Hashes = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("{}: {error}; delete this file", path.display()))?;
     Ok(hashes
         .into_iter()
-        .filter(|(_, hash)| is_sha256(hash))
+        .filter(|(_, hash)| is_sha256_hex(hash))
         .collect())
-}
-
-fn is_sha256(text: &str) -> bool {
-    text.len() == 64
-        && text
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn write(path: &Path, value: &Value) -> Result<(), String> {

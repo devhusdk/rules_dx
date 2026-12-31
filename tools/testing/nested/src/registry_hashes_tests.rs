@@ -105,14 +105,20 @@ fn an_absent_store_is_empty_and_an_unreadable_one_is_an_error() {
 }
 
 #[test]
-fn a_broken_store_adds_nothing_and_is_replaced() {
+fn a_broken_store_changes_nothing_until_it_is_deleted() {
     let root = dx_test_scratch::tempdir("nested-hashes-root-");
     let workspace = dx_test_scratch::tempdir("nested-hashes-ws-");
-    fs::write(root.path().join(STORE), "{\"").expect("write");
+    let store = root.path().join(STORE);
+    fs::write(&store, "{\"").expect("write");
     write_lock(workspace.path(), &json!({A: sha("a")}));
     let lock = read(workspace.path(), "MODULE.bazel.lock");
+    let error = stored(root.path()).expect_err("broken");
+    assert!(error.contains(&store.display().to_string()), "{error}");
     add(Some(root.path()), workspace.path());
     assert_eq!(read(workspace.path(), "MODULE.bazel.lock"), lock);
+    learn(Some(root.path()), workspace.path());
+    assert_eq!(fs::read(&store).expect("read"), b"{\"");
+    fs::remove_file(&store).expect("delete");
     learn(Some(root.path()), workspace.path());
     assert_eq!(read(root.path(), STORE), json!({A: sha("a")}));
 }

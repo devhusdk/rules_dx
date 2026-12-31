@@ -149,7 +149,7 @@ The flag is `tool_<name>`, except that `errcheck`, `govet` and `staticcheck` sha
 
 - `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects; `nvcc_syntax` is slow. Turn one off with `typecheck = []` for `cc` or `cuda` in a [`dx.tools` tag](config.md#dxtools).
 - Headers are checked through the sources that include them. In a header-only library, each header is checked on its own, except `cuda_library` (skipped by `nvcc_syntax`). A library of only `.inc`, `.inl`, `.ipp` or `.tcc` files is skipped.
-- `clang_tidy` reports findings only in your sources, not in the headers they include, except in header-only libraries.
+- `clang_tidy` reports findings in a target's sources and in the headers it lists in `hdrs`, `srcs` or `textual_hdrs`.
 - `clang_tidy` fails on a compiler flag it can't model and names it.
 
 ### Rust

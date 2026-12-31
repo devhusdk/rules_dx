@@ -16,6 +16,7 @@ mod layout;
 mod processes;
 mod profiles;
 mod reaper;
+mod registry_hashes;
 mod server;
 mod session;
 mod shim;
@@ -70,6 +71,8 @@ mod macos_tests;
 mod process_tests;
 #[cfg(test)]
 mod reaper_tests;
+#[cfg(test)]
+mod registry_hashes_tests;
 #[cfg(test)]
 #[cfg(unix)]
 mod server_tests;

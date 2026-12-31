@@ -9,6 +9,7 @@ use crate::layout::{
 use crate::processes::{end, kill_slot_servers, servers_in_workspaces, slot_servers, watch};
 use crate::profiles;
 use crate::reaper::{pid_list, reaper_log, spawn_reaper};
+use crate::registry_hashes;
 use crate::shared;
 use crate::shim::{install_shim, shim_args};
 use dx_path::host::Os;
@@ -117,6 +118,7 @@ impl Server {
         self.kept = None;
         let root = self.workspace();
         self.stop_servers_below(&root);
+        registry_hashes::learn(self.config.shared.as_deref(), &root);
         reset(&root)?;
         Ok(root)
     }
@@ -222,6 +224,7 @@ impl Drop for Server {
             drop(reaper.wait());
         }
         self.save_profiles();
+        registry_hashes::learn(self.config.shared.as_deref(), &self.workspace());
         if let Some(root) = self.config.shared.as_ref() {
             if self.user_root.starts_with(root) {
                 shared::remove(&self.user_root);

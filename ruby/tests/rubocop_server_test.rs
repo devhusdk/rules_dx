@@ -58,7 +58,7 @@ mod tests {
 
     fn rubocop(root: &Path) -> Command {
         let mut command = command_for(&env_rlocation("SERVER"), &[]).expect("rubocop command");
-        let _command = command.current_dir(root);
+        let _command = command.current_dir(root).env_remove("COVERAGE");
         command
     }
 

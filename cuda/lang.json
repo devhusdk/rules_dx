@@ -69,7 +69,7 @@
 		{
 			"actions": ["CudaCompile"],
 			"signs": ["\\[-Werror", "error #\\d+(?:-D)?:"],
-			"advice": "dx does not accept the nvcc flags that turn off a warning; until you can fix the code, set `warnings_as_errors = False` on the target"
+			"advice": "or turn one off with `--diag-suppress=<number>`, or `-Xcompiler=-Wno-<name>` for a warning marked `[-Werror,-W<name>]` or `[-Werror=<name>]`, in the `copts` of a cuda_library or the `cuda_copts` of a cuda_binary or cuda_test; for a warning with no number or name, set `warnings_as_errors = False` on the target"
 		}
 	],
 	"quality": {

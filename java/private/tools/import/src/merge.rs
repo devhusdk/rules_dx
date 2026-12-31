@@ -366,6 +366,13 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "use a Bazel rule for the ones you still need",
         ));
     }
+    if project.native_build {
+        unmoved.push(note(
+            file,
+            "externalNativeBuild was not imported".to_owned(),
+            "write cc_library targets for its C and C++ code",
+        ));
+    }
     if !project.unwired_processors.is_empty() {
         let names: Vec<&str> = project
             .unwired_processors

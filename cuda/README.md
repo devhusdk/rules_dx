@@ -49,9 +49,26 @@ __global__ void __launch_bounds__(256) saxpy(int n, float a, const float* x, flo
 saxpy<<<static_cast<unsigned int>((n + 255) / 256), 256, 0, stream>>>(n, a, x, y);
 ```
 
-Warnings fail the build. `copts`, `host_copts` and `cuda_copts` (nvcc flags on
-`cuda_binary` and `cuda_test`) can't silence warnings or relax device code, so fix
-the code. `warnings_as_errors = False` lets a target build until you have.
+To turn off one warning, use the number or name in its message:
+
+```python
+load("@rules_dx//cuda:defs.bzl", "cuda_library")
+
+cuda_library(
+    name = "legacy",
+    srcs = ["legacy.cu"],
+    copts = [
+        "--diag-suppress=177",
+        "-Xcompiler=-Wno-shadow",
+    ],
+    gpu_archs = ["sm_89"],
+)
+```
+
+`--diag-suppress` takes an nvcc number, such as `error #177-D`. `-Xcompiler`
+passes a flag to the host compiler. On `cuda_binary` and `cuda_test`, put both in
+`cuda_copts`. `warnings_as_errors = False` keeps every warning from failing the
+build. `--use_fast_math` and `--expt-relaxed-constexpr` are not allowed.
 
 `clang_tidy` also fails when you ignore the status returned by a CUDA, cuBLAS,
 cuFFT or cuRAND call, except calls a CUDA header renames by macro, such as
@@ -187,17 +204,17 @@ Until you accept it, CUDA targets are incompatible: `bazel build //...` and
 
 ### Errors
 
-| Message                                                                                                                                                                       | Fix                                                                             |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `dx_cuda: the CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/index.html) is not accepted; add dx_licenses.accept(ids = ["cuda-eula"]) to the root MODULE.bazel`         | Add the license tag to the root `MODULE.bazel`.                                 |
-| `dx_licenses: unknown license id <id>; the ids are ...`                                                                                                                       | Accept `cuda-eula`.                                                             |
-| `dx_cuda: gpu_archs is empty; set gpu_archs, for example gpu_archs = ["sm_89"]`                                                                                               | Set `gpu_archs`.                                                                |
-| `dx_cuda: arch '<arch>' is not supported by nvcc 13.4; supported: ...`                                                                                                        | Use an arch from the list.                                                      |
-| `dx_cuda: copt '<flag>' silences warnings or relaxes device code; fix the code instead`                                                                                       | Remove the flag from `copts`, `host_copts` or `cuda_copts` and fix the warning. |
-| `dx_cuda: @rules_cuda//cuda:compiler is '<compiler>'; dx CUDA targets compile with nvcc only`                                                                                 | Remove the `@rules_cuda//cuda:compiler` setting.                                |
-| `dx_cuda: the CUDA toolkit is not the pinned redistributable (nvcc at '<path>'); ...` or `dx_cuda: component '<name>' is not the pinned redistributable (file '<path>'); ...` | Remove your own rules_cuda `cuda.redist_json` and `cuda.toolkit` tags.          |
-| `dx_cuda: the CUDA toolkit is <version>; dx CUDA targets need 13.4`                                                                                                           | Remove your own rules_cuda `cuda.redist_json` and `cuda.toolkit` tags.          |
-| `dx_cuda: no nvcc toolchain for this target; dx CUDA targets build for linux_x86_64, linux_arm64, windows_x86_64, windows_arm64`                                              | Build for one of the listed platforms.                                          |
+| Message                                                                                                                                                                       | Fix                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `dx_cuda: the CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/index.html) is not accepted; add dx_licenses.accept(ids = ["cuda-eula"]) to the root MODULE.bazel`         | Add the license tag to the root `MODULE.bazel`.                        |
+| `dx_licenses: unknown license id <id>; the ids are ...`                                                                                                                       | Accept `cuda-eula`.                                                    |
+| `dx_cuda: gpu_archs is empty; set gpu_archs, for example gpu_archs = ["sm_89"]`                                                                                               | Set `gpu_archs`.                                                       |
+| `dx_cuda: arch '<arch>' is not supported by nvcc 13.4; supported: ...`                                                                                                        | Use an arch from the list.                                             |
+| `dx_cuda: copt '<flag>' relaxes device code; fix the code instead`                                                                                                            | Remove the flag from `copts` or `cuda_copts`.                          |
+| `dx_cuda: @rules_cuda//cuda:compiler is '<compiler>'; dx CUDA targets compile with nvcc only`                                                                                 | Remove the `@rules_cuda//cuda:compiler` setting.                       |
+| `dx_cuda: the CUDA toolkit is not the pinned redistributable (nvcc at '<path>'); ...` or `dx_cuda: component '<name>' is not the pinned redistributable (file '<path>'); ...` | Remove your own rules_cuda `cuda.redist_json` and `cuda.toolkit` tags. |
+| `dx_cuda: the CUDA toolkit is <version>; dx CUDA targets need 13.4`                                                                                                           | Remove your own rules_cuda `cuda.redist_json` and `cuda.toolkit` tags. |
+| `dx_cuda: no nvcc toolchain for this target; dx CUDA targets build for linux_x86_64, linux_arm64, windows_x86_64, windows_arm64`                                              | Build for one of the listed platforms.                                 |
 
 ## Platforms
 

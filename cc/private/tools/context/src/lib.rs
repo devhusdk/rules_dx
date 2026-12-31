@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 
 pub const COMPILE_MNEMONIC: &str = "CppCompile";
 
+const HEADER_CHECK_OUTPUT: &str = ".processed";
+
 pub const DATABASE_FILE: &str = "compile_commands.json";
 
 pub const POLICY_FILE: &str = ".clang-tidy";
@@ -217,19 +219,13 @@ pub struct Entry {
 }
 
 impl AqueryGraph {
-    #[inline]
-    pub fn compile_commands(
-        &self,
-        execroot: &Path,
-        identities: &[CompilerIdentity],
-    ) -> Result<Vec<CompileCommand>, Error> {
+    fn artifact_paths(&self) -> BTreeMap<i64, String> {
         let fragments: BTreeMap<i64, &PathFragment> = self
             .path_fragments
             .iter()
             .map(|fragment| (fragment.id, fragment))
             .collect();
-        let artifact_paths: BTreeMap<i64, String> = self
-            .artifacts
+        self.artifacts
             .iter()
             .map(|artifact| {
                 let path = if artifact.path.is_empty() {
@@ -239,7 +235,30 @@ impl AqueryGraph {
                 };
                 (artifact.id, path)
             })
-            .collect();
+            .collect()
+    }
+
+    fn compiles<'a>(
+        &'a self,
+        paths: &'a BTreeMap<i64, String>,
+    ) -> impl Iterator<Item = &'a Action> {
+        self.actions.iter().filter(move |action| {
+            action.mnemonic == COMPILE_MNEMONIC
+                && !action
+                    .output_ids
+                    .iter()
+                    .filter_map(|id| paths.get(id))
+                    .any(|path| path.ends_with(HEADER_CHECK_OUTPUT))
+        })
+    }
+
+    #[inline]
+    pub fn compile_commands(
+        &self,
+        execroot: &Path,
+        identities: &[CompilerIdentity],
+    ) -> Result<Vec<CompileCommand>, Error> {
+        let artifact_paths = self.artifact_paths();
         let artifacts: BTreeMap<i64, &str> = artifact_paths
             .iter()
             .map(|(id, path)| (*id, path.as_str()))
@@ -270,11 +289,7 @@ impl AqueryGraph {
             .map(|dep_set| (dep_set.id, dep_set))
             .collect();
         let mut commands = Vec::new();
-        for action in self
-            .actions
-            .iter()
-            .filter(|item| item.mnemonic == COMPILE_MNEMONIC)
-        {
+        for action in self.compiles(&artifact_paths) {
             let target = targets
                 .get(&action.target_id)
                 .copied()
@@ -366,9 +381,7 @@ impl AqueryGraph {
     #[must_use]
     pub fn without_compile<'a>(&self, labels: &'a [String]) -> Vec<&'a str> {
         let compiled: BTreeSet<i64> = self
-            .actions
-            .iter()
-            .filter(|item| item.mnemonic == COMPILE_MNEMONIC)
+            .compiles(&self.artifact_paths())
             .map(|item| item.target_id)
             .collect();
         labels

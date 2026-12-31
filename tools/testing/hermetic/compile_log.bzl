@@ -6,7 +6,7 @@ load("//cc/private/toolchain:xcode.bzl", "XCODE_REPLAY_ATTRS", "xcode_replay")
 load("//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
 load("//rust:defs.bzl", "rust_test")
 
-visibility(["//cc/tests/...", "//cli/subcommand", "//core/tests/fixtures/warnings", "//flutter/tests/...", "//haskell/tests/...", "//java/tests/...", "//julia/tests/...", "//ocaml/tests/...", "//rust/tests/...", "//scala/tests/..."])
+visibility(["//cc/tests/...", "//cli/subcommand", "//core/tests/fixtures/warnings", "//cuda/tests/...", "//flutter/tests/...", "//haskell/tests/...", "//java/tests/...", "//julia/tests/...", "//ocaml/tests/...", "//rust/tests/...", "//scala/tests/..."])
 
 _ActionsInfo = provider(doc = "The actions of one target.", fields = {"actions": "List of actions.", "cl_env": "Variables cl.exe needs that action.env of a compile leaves out."})
 
@@ -32,6 +32,8 @@ def _output_dir(file):
 def _compile_log_impl(ctx):
     target = ctx.attr.target[0]
     actions = [action for action in target[_ActionsInfo].actions if action.mnemonic == ctx.attr.mnemonic]
+    if len(actions) > 1:
+        actions = [action for action in actions if not any([".pic." in file.basename for file in action.outputs.to_list()])]
     if len(actions) != 1:
         fail("%s: want one %s action, got %d" % (target.label, ctx.attr.mnemonic, len(actions)))
     action = actions[0]
@@ -67,7 +69,7 @@ compile_log = rule(
         "mnemonic": attr.string(doc = "Mnemonic of the action to run.", mandatory = True),
         "platforms": attr.string_list(doc = "Target platform label to build for, or empty to keep the command line value."),
         "target": attr.label(
-            doc = "Target with exactly one such action.",
+            doc = "Target with exactly one such action, not counting a second one for position independent code.",
             aspects = [_actions_aspect],
             cfg = toolchain_transition,
             mandatory = True,

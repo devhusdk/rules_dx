@@ -47,14 +47,6 @@ java_check_classes_test = target_test(
     config_settings = _JAVA_17_ON_DEFAULT_JDK,
 )
 
-def _lint_impl(env, _target):
-    actions = actions_with_mnemonic(env, "Javac")
-    asserts.equals(env, 1, len(actions), "expected one Javac action")
-    flags = [flag for flag in ["-Xlint:all", "-Werror"] if flag in actions[0].argv]
-    asserts.equals(env, ["-Xlint:all", "-Werror"] if env.ctx.attr.strict else [], flags)
-
-java_lint_test = target_test(_lint_impl, attrs = {"strict": attr.bool(mandatory = True)})
-
 def _patched_jar_runtime_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "PatchJar")

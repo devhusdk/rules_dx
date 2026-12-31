@@ -154,38 +154,14 @@ def component_errors(name, paths):
             return ["dx_cuda: component '" + name + "' is not the pinned redistributable (file '" + path + "'); remove your own rules_cuda cuda.redist_json and cuda.toolkit tags"]
     return []
 
-_BANNED_COPTS = ["-w", "--disable-warnings", "--expt-relaxed-constexpr", "-expt-relaxed-constexpr", "--use_fast_math", "-use_fast_math", "/w", "/W0", "-W0"]
-_BANNED_COPT_PREFIXES = ["-Wno-", "--diag-suppress", "-diag-suppress", "--diag_suppress", "-diag_suppress", "/wd", "-wd"]
-_PASSTHROUGH_COPTS = ["-Xcompiler", "--compiler-options", "-Xcudafe", "-Xptxas", "--ptxas-options"]
+_BANNED_COPTS = ["--expt-relaxed-constexpr", "-expt-relaxed-constexpr", "--use_fast_math", "-use_fast_math"]
 
-def _banned_flag(flag):
-    return flag in _BANNED_COPTS or any([flag.startswith(prefix) for prefix in _BANNED_COPT_PREFIXES])
-
-def _banned_payload(payload):
-    return any([_banned_flag(part) for part in payload.replace(" ", ",").replace("\t", ",").split(",")])
-
-def _banned_copt(flag, passthrough):
-    """Returns whether one copt, or a flag it passes on to the host compiler, cudafe or ptxas, is banned."""
-    if passthrough:
-        return _banned_payload(flag)
-    for prefix in _PASSTHROUGH_COPTS:
-        if flag.startswith(prefix + "="):
-            return _banned_payload(flag[len(prefix) + 1:])
-    return _banned_flag(flag)
-
-def copt_errors(copts, host_copts = []):
-    """Returns one error per nvcc copt or host copt that silences warnings or relaxes device-code checks."""
-    banned = []
-    passthrough = False
-    for flag in copts:
-        if _banned_copt(flag, passthrough):
-            banned.append(flag)
-        passthrough = flag in _PASSTHROUGH_COPTS
-    banned.extend([flag for flag in host_copts if _banned_payload(flag)])
-    return ["dx_cuda: copt '" + flag + "' silences warnings or relaxes device code; fix the code instead" for flag in banned]
+def copt_errors(copts):
+    """Returns one error per nvcc copt that relaxes device-code checks."""
+    return ["dx_cuda: copt '" + flag + "' relaxes device code; fix the code instead" for flag in copts if flag in _BANNED_COPTS]
 
 def _check_impl(ctx):
-    errors = compiler_errors(ctx.attr._compiler[BuildSettingInfo].value) + arch_errors(ctx.attr.archs) + copt_errors(ctx.attr.copts, ctx.attr.host_copts)
+    errors = compiler_errors(ctx.attr._compiler[BuildSettingInfo].value) + arch_errors(ctx.attr.archs) + copt_errors(ctx.attr.copts)
     if errors:
         fail("\n".join(errors))
     return [DefaultInfo()]
@@ -196,7 +172,6 @@ cuda_check = rule(
     attrs = {
         "archs": attr.string_list(doc = "Arch specs of the checked target."),
         "copts": attr.string_list(doc = "nvcc copts of the checked target."),
-        "host_copts": attr.string_list(doc = "Host compiler copts of the checked target."),
         "_compiler": attr.label(default = "@rules_cuda//cuda:compiler"),
     },
 )

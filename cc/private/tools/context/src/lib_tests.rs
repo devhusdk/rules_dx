@@ -315,6 +315,25 @@ fn a_compile_action_without_a_source_flag_fails_closed() {
 }
 
 #[test]
+fn a_header_check_is_not_a_compile() {
+    let text = graph_json(
+        &["header-parser", "-fsyntax-only", "pkg/probe.h"],
+        "probe.h",
+        "//pkg:probe",
+    )
+    .replace("probe.pic.o", "probe.h.processed");
+    let graph = AqueryGraph::parse(&text).expect("record decodes");
+    let commands = graph
+        .compile_commands(Path::new("/execroot"), &[gnu()])
+        .expect("compile commands");
+    assert_eq!(commands, []);
+    assert_eq!(
+        graph.without_compile(&["//pkg:probe".to_owned()]),
+        ["//pkg:probe"]
+    );
+}
+
+#[test]
 fn policy_validation_fails_closed() {
     let scratch = dx_test_scratch::tempdir("no_source_flag");
     let root = scratch.path();

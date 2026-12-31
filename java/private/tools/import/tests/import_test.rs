@@ -850,6 +850,49 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
     }
 
     #[test]
+    fn an_android_build_needs_no_sdk_and_no_ndk() {
+        let build = "plugins { id 'java-library' }
+class Native {
+    File path
+    void setPath(File path) { this.path = path }
+    void setPath(Object path) { this.path = new File(path.toString()) }
+}
+class Natives { Native cmake = new Native(); Native ndkBuild = new Native() }
+class Android { Natives externalNativeBuild = new Natives() }
+def android = new Android()
+android.externalNativeBuild.cmake.path = 'CMakeLists.txt'
+extensions.add('android', android)
+afterEvaluate {
+    def sdk = System.getenv('ANDROID_HOME')
+    if (!sdk || !new File(sdk).directory) {
+        throw new GradleException('SDK location not found')
+    }
+    if (android.externalNativeBuild.cmake.path) {
+        throw new GradleException('the NDK licence is not accepted')
+    }
+}
+group = 'com.example'
+dependencies { implementation 'junit:junit:4.13.2' }
+";
+        let imported = run(&[
+            ("settings.gradle", "includeBuild 'inner'\n".to_owned()),
+            (
+                "build.gradle",
+                "plugins { id 'java-library' }\ndependencies { implementation 'com.example:inner:1' }\n"
+                    .to_owned(),
+            ),
+            ("inner/settings.gradle", "rootProject.name = 'inner'\n".to_owned()),
+            ("inner/build.gradle", build.to_owned()),
+        ])
+        .expect("imported");
+        assert!(imported.manifest.contains("junit:junit"));
+        assert_eq!(
+            subjects(&imported),
+            ["inner/build.gradle: externalNativeBuild was not imported"]
+        );
+    }
+
+    #[test]
     fn gradle_runs_on_the_first_tier_compiler_and_keeps_the_java_options() {
         let build = "def used = java.lang.management.ManagementFactory.runtimeMXBean.inputArguments
 def missing = ['-XX:TieredStopAtLevel=1', '-XX:ReservedCodeCacheSize=240m', '-XX:+UseSerialGC'] - used

@@ -1,6 +1,11 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load(":defs.bzl", "java_warning_tests")
 
+exports_files(
+    ["RawType.java"],
+    visibility = ["//java/tests:__pkg__"],
+)
+
 java_warning_tests(name = "java_warnings")
 
 starlark_library(

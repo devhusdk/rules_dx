@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//quality_tools_jvm:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library", "toml_library")
@@ -723,6 +724,25 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
+)
+
+java_library(
+    name = "relaxed_warning",
+    testonly = True,
+    srcs = ["//java/tests/fixtures/java_warnings:RawType.java"],
+    tags = [
+        "manual",
+        "negative-fixture",
+        "no-lint",
+        "no-typecheck",
+    ],
+    warnings_as_errors = False,
+)
+
+build_test(
+    name = "relaxed_warning_test",
+    size = "small",
+    targets = [":relaxed_warning"],
 )
 
 module_srcs(name = "module_srcs")

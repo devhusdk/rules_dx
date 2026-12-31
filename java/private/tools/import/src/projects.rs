@@ -25,6 +25,7 @@ pub(crate) struct Project {
     pub(crate) makes_plugins: bool,
     pub(crate) managed: Vec<String>,
     pub(crate) module: Option<String>,
+    pub(crate) native_build: bool,
     pub(crate) opt_ins: Vec<String>,
     pub(crate) plugins: Vec<String>,
     pub(crate) processors: Vec<String>,

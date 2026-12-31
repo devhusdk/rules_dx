@@ -99,7 +99,7 @@ use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::perl_guard::perl_guard;
 use quality_adapter::suppression_guard::{bans_ignores, suppression_guard, without_reasoned};
 use quality_adapter::zig_guard::zig_guard;
-use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_finding_with};
+use quality_adapter::{PlacementText, column_width, place_finding_with};
 use quality_exec_schema::paths::lexical_normal;
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
@@ -704,7 +704,13 @@ fn buildifier(
     for mut found in reported {
         if found.finding.severity == ToolSeverity::Error {
             if let Some((_, text)) = texts.iter().find(|(name, _)| *name == found.file) {
-                clamp_to_text(&mut found.finding, &String::from_utf8_lossy(text));
+                let source = String::from_utf8_lossy(text);
+                let placement =
+                    PlacementText::new(&source).map_err(|err| Failure::Unplaceable {
+                        detail: format!("{}: {err}", found.file),
+                        tool_id: tool_id.to_owned(),
+                    })?;
+                clamp_to_text(&mut found.finding, &source, &placement);
             }
             kept.push(found);
         } else if (parser == "buildifier_format") == found.finding.rule_id.is_empty() {
@@ -714,12 +720,15 @@ fn buildifier(
     Ok(Reading::kept_from(reported_count, kept))
 }
 
-fn clamp_to_text(finding: &mut Finding, text: &str) {
+fn clamp_to_text(finding: &mut Finding, text: &str, placement: &PlacementText<'_>) {
     let Place::Range { start, .. } = finding.place() else {
         return;
     };
     let encoding = finding.encoding;
-    if line_col_to_byte(text, start.line, start.column, encoding).is_some() {
+    if placement
+        .line_col_to_byte(start.line, start.column, encoding)
+        .is_some()
+    {
         return;
     }
     let lines = u64::try_from(text.split_inclusive('\n').count().max(1)).unwrap_or(u64::MAX);
@@ -729,12 +738,15 @@ fn clamp_to_text(finding: &mut Finding, text: &str) {
     finding.start.column = column_width(body, encoding) + 1;
 }
 
-fn clamp_to_line(finding: &mut Finding, text: &str) {
+fn clamp_to_line(finding: &mut Finding, text: &str, placement: &PlacementText<'_>) {
     let Place::Range { start, .. } = finding.place() else {
         return;
     };
     let encoding = finding.encoding;
-    if line_col_to_byte(text, start.line, start.column, encoding).is_some() {
+    if placement
+        .line_col_to_byte(start.line, start.column, encoding)
+        .is_some()
+    {
         return;
     }
     let line = usize::try_from(start.line - 1)
@@ -2172,8 +2184,8 @@ pub fn place(
         let mut finding = Cow::Borrowed(&each.finding);
         if let Some(source) = files.get(workspace) {
             match tool_id {
-                "actionlint" => clamp_to_line(finding.to_mut(), source),
-                "cue" => clamp_to_text(finding.to_mut(), source),
+                "actionlint" => clamp_to_line(finding.to_mut(), source, text),
+                "cue" => clamp_to_text(finding.to_mut(), source, text),
                 _ => {}
             }
         }

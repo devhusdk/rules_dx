@@ -243,7 +243,7 @@ type replacedTest struct {
 
 func lostProjectTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, kind, name string) *replacedTest {
 	old := ExistingRule(args.File, kind, name)
-	if old == nil || old.ShouldKeep() || HasComputedSources(old) {
+	if old == nil || old.ShouldKeep() || HasComputedSources(old) || NewEntries(args, kinds).BuiltByMacro(old) {
 		return nil
 	}
 	if !slices.ContainsFunc(LocalSources(args.File, old, "srcs"), func(src string) bool { return !sourceOnDisk(args.Dir, src) }) {

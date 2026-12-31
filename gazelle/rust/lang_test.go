@@ -2744,13 +2744,15 @@ func TestCoverageLibFollowsAdoptedLibrary(t *testing.T) {
 		t.Errorf("coverage_lib = %q, want :handmade", got)
 	}
 	mapped := map[string]config.MappedKind{testKind: {FromKind: testKind, KindName: "my_rust_test", KindLoad: "//:defs.bzl"}}
-	if got := generate(mapped).Attr("coverage_lib"); got != nil {
-		t.Errorf("map_kind'ed rust_test got coverage_lib")
+	if got := generate(mapped).AttrString("coverage_lib"); got != ":handmade" {
+		t.Errorf("map_kind'ed coverage_lib = %q, want :handmade", got)
 	}
-	kept := rule.NewRule("my_rust_test", unit.Name())
-	kept.SetAttr("coverage_lib", ":custom")
-	if got := generate(mapped, kept).AttrString("coverage_lib"); got != ":custom" {
-		t.Errorf("map_kind'ed coverage_lib = %q, want the existing :custom", got)
+	for existing, want := range map[string]string{":custom": ":custom", "//:custom": "//:custom", "//other:gone": "//other:gone", ":gone": ":handmade", "//:gone": ":handmade"} {
+		test := rule.NewRule("my_rust_test", unit.Name())
+		test.SetAttr("coverage_lib", existing)
+		if got := generate(mapped, rule.NewRule("alias", "custom"), test).AttrString("coverage_lib"); got != want {
+			t.Errorf("map_kind'ed coverage_lib = %q for the existing %q, want %q", got, existing, want)
+		}
 	}
 }
 

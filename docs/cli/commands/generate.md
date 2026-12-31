@@ -385,6 +385,30 @@ Good to know:
 - Template fragments that a tool copies into a new project, such as the `template` folder of `create-vue`, cannot build on their own. Leave them out with `ignore_directories(["template"])` in `REPO.bazel`.
 - A page with no template tag skips `djlint`. To keep it, list it in your own `html_template_library`, which also works for names such as `base.jinja`.
 
+### Macros in place of rules
+
+`# gazelle:map_kind cc_library my_cc_library //app:defs.bzl` makes dx write `my_cc_library` for `cc_library` in that directory and below. A line in a subdirectory replaces it there, and existing targets move to the nearest line. The run fails and writes nothing when dx would add a load of a `.bzl` file that Bazel cannot load: the label is malformed, the file does not exist, or its folder has no `BUILD.bazel` or `BUILD` file.
+
+When you remove a line, or change the macro name in it, its old targets keep the old macro while its `.bzl` file exists. Change them yourself.
+
+dx treats a call to your macro like the rule it replaces, so it does not see sources that the macro globs itself.
+
+In a directory that maps to a relaxed macro, `# keep` above a target holds it on the strict rule:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+# keep
+cc_library(
+    name = "strict",
+    srcs = ["strict.cc"],
+)
+```
+
+To keep a target strict beside relaxed ones in the same file, give the relaxed macro its own name, such as `my_cc_library`.
+
+In these directories, dx prints a notice and goes on when your file already has a load of a `.bzl` file that Bazel cannot load.
+
 ### Rules you write yourself
 
 dx writes no `text_library`; add one for `*.txt` files you want checked:
@@ -417,7 +441,7 @@ Reports: none.
 
 With `--output json`: `command_started` (`mode` `check`, or `default` with `--apply`), one `change` per file (`path`, `kind` `create` or `modify`, `edit_count`, `effect` `proposed`, `applied` or `refused` with a `reason`) and `command_finished` with `results_complete`, `exit_code` and `changes`.
 
-`info` notices with a `path`: `ignored_import`, `ancestor_owned`, `name_taken`, `missing_main`, `lost_deps`, `dep_notice` (unneeded, unplaced or cycle dependencies; unplaced ones carry `fix`), `skipped_file`, `third_party_file`, `foreign_schema`. Others are `unreadable_sources` and `unused_directive` (`warning` when it fails the run) and the lock steps `wiring`, `wiring_pending` and `wiring_failed`. Errors are `bazel_failed` and one `generation_failed` per extension error, with `language`; an unresolved or ambiguous import also has `kind`, `import` and `fix`.
+`info` notices with a `path`: `ignored_import`, `ancestor_owned`, `name_taken`, `missing_main`, `lost_deps`, `dep_notice` (unneeded, unplaced or cycle dependencies, a target that keeps a macro other than the `map_kind` one, or a load of a `.bzl` file that Bazel cannot load; unplaced dependencies carry `fix`), `skipped_file`, `third_party_file`, `foreign_schema`. Others are `unreadable_sources` and `unused_directive` (`warning` when it fails the run) and the lock steps `wiring`, `wiring_pending` and `wiring_failed`. Errors are `bazel_failed` and one `generation_failed` per extension error, with `language`; an unresolved or ambiguous import also has `kind`, `import` and `fix`.
 
 ## Unused directives
 

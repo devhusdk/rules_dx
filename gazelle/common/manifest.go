@@ -11,9 +11,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/merger"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/rule"
 	difflib "github.com/pmezard/go-difflib/difflib"
 )
@@ -184,15 +184,27 @@ func (r *ManifestRecorder) Record(args language.GenerateArgs, res language.Gener
 		rec.Gen = UniqueRules(res.Gen)
 	}
 	for _, g := range rec.Gen {
-		rec.GenKinds = append(rec.GenKinds, g.Kind())
+		if !args.Config.MapsKinds || !matchesKept(args, g) {
+			rec.GenKinds = append(rec.GenKinds, g.Kind())
+		}
 	}
 	if args.File != nil {
 		rec.Content = args.File.Content
 		for _, old := range args.File.Rules {
-			rec.OldKinds = append(rec.OldKinds, old.Kind())
+			if !args.Config.MapsKinds || !old.ShouldKeep() {
+				rec.OldKinds = append(rec.OldKinds, old.Kind())
+			}
 		}
 	}
 	r.Visited = append(r.Visited, rec)
+}
+
+func matchesKept(args language.GenerateArgs, gen *rule.Rule) bool {
+	if args.File == nil {
+		return false
+	}
+	old, err := merger.Match(args.File.Rules, gen, registeredKinds()[gen.Kind()], args.Config.AliasMap)
+	return err == nil && old != nil && old.ShouldKeep()
 }
 
 func (r *ManifestRecorder) ScopeIndex(rel string) int {
@@ -370,7 +382,7 @@ func (r *ManifestRecorder) Witness(rec PackageRecord) (IntendedFile, bool, error
 		if err != nil {
 			return file, false, err
 		}
-		merger.FixLoads(built, loads)
+		merger.NewLoadFixer(loads).Fix(built)
 		file.Path = manifestPath(rec.Rel, rec.Cfg.DefaultBuildFileName())
 		file.CreateContent = built.Format()
 		return file, true, nil
@@ -380,7 +392,11 @@ func (r *ManifestRecorder) Witness(rec PackageRecord) (IntendedFile, bool, error
 	if err != nil {
 		return file, false, err
 	}
-	merger.FixLoads(rec.File, loads)
+	if fixer := merger.NewLoadFixer(loads); rec.Cfg.MapsKinds {
+		fixer.FixUnkept(rec.File)
+	} else {
+		fixer.Fix(rec.File)
+	}
 	intended := matchLineEndings(original, rec.File.Format())
 	if bytes.Equal(original, intended) {
 		return file, false, nil
@@ -445,7 +461,7 @@ func (r *ManifestRecorder) applyKindMappings(rec PackageRecord, loads []rule.Loa
 		if err != nil {
 			return nil, err
 		}
-		if repl != nil {
+		if repl != nil && (!rec.Cfg.MapsKinds || rec.File == nil || !builtInKept(rec.File, repl.KindName)) {
 			mapped = append(mapped, *repl)
 		}
 	}

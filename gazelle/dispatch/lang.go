@@ -85,6 +85,7 @@ type dispatchLang struct {
 	configs  []*config.Config
 	snapshot common.BuildSnapshot
 	deleted  []func()
+	packages common.ManifestRecorder
 	updated  []string
 	filter   Filter
 }
@@ -125,6 +126,7 @@ func (l *dispatchLang) Before(context.Context) {
 		l.manifest.IncludeOtherGen = true
 		l.manifest.ApparentLoads = unionApparentLoads
 	}
+	l.packages = common.ManifestRecorder{IncludeOtherGen: true, ApparentLoads: unionApparentLoads}
 }
 
 func (*dispatchLang) DoneGeneratingRules() {}
@@ -167,6 +169,9 @@ func skipGitIgnored(c *config.Config, rel string, f *rule.File, fail common.Fail
 func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	if c != nil {
 		skipGitIgnored(c, rel, f, l.fail)
+		if f != nil {
+			common.FollowMappedMacros(c, f)
+		}
 	}
 	l.trackDirectives(c, rel, f)
 	if l.manifest != nil && rel == "" {
@@ -325,6 +330,7 @@ func (l *dispatchLang) collectUsedIgnores() []common.IgnoredImport {
 }
 
 func (l *dispatchLang) AfterResolvingDeps(context.Context) {
+	l.packages.CheckMacroLoads(languageName, l.fail)
 	common.Errors.Add(l.errors...)
 	if l.filter != nil {
 		common.Errors.Add(l.filter(l.updated, common.Errors.Drain())...)
@@ -403,6 +409,7 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 			l.fail(common.InPackage(args.Rel), "%v", err)
 		}
 	}
+	l.packages.Record(args, result)
 	if l.manifest != nil {
 		l.manifest.Record(args, result)
 	}

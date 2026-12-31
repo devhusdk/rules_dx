@@ -185,6 +185,7 @@ func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 		}
 	}
 	if l.spec.ConfigureExt != nil {
+		defer UnmapMacros(c, f, l.spec.Kinds)()
 		l.spec.ConfigureExt(c, rel, f, l)
 	}
 }
@@ -411,7 +412,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 			}
 		}
 	}
-	return rep.adoptWritten(args, result)
+	return rep.adoptWritten(args, WithoutBuiltByMacro(args, l.spec.Kinds, result))
 }
 
 func (l *SingleLang) places(name string) bool {

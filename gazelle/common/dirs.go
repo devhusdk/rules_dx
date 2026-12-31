@@ -95,6 +95,12 @@ func Ancestors(rel string) iter.Seq[string] {
 	}
 }
 
+var WorkspaceFiles = []string{"MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"}
+
+func StartsWorkspace(c *config.Config, dir string) bool {
+	return slices.ContainsFunc(WorkspaceFiles, func(name string) bool { return Exists(c, path.Join(dir, name)) })
+}
+
 func NearestDir(c *config.Config, rel, file string) (string, bool) {
 	for dir := range Ancestors(rel) {
 		if IsFile(c, path.Join(dir, file)) {
@@ -254,7 +260,15 @@ func MarkPackage(c *config.Config, rel string) {
 }
 
 func IsPackage(c *config.Config, rel string) bool {
-	return HasBuildFile(c, rel) || Cached(c, packageKind, rel, func() bool { return false })
+	return HasBuildFile(c, rel) || markedPackage(c, rel)
+}
+
+func BazelPackage(c *config.Config, rel string) bool {
+	return IsFile(c, path.Join(rel, "BUILD.bazel")) || IsFile(c, path.Join(rel, "BUILD")) || markedPackage(c, rel)
+}
+
+func markedPackage(c *config.Config, rel string) bool {
+	return Cached(c, packageKind, rel, func() bool { return false })
 }
 
 func WalkDir(c *config.Config, rel string, fn fs.WalkDirFunc) error {

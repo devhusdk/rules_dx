@@ -116,14 +116,20 @@ func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResu
 		args.RegularFiles, args.GenFiles, args.Subdirs = nil, nil, nil
 	}
 	result := l.SingleLang.GenerateRules(args)
+	var written []*rule.Rule
+	if args.File != nil {
+		written = args.File.Rules
+	}
+	defer common.UnmapMacros(args.Config, args.File, l.Kinds())()
 	exportIncluded(args, &result)
 	l.noteUndeclaredModules(args)
-	l.noteRemoved(args, result)
+	l.noteRemoved(args, written, result)
 	settleOwnHeaders(args, result, l)
 	return result
 }
 
 func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	defer common.UnmapMacros(c, f, l.Kinds())()
 	return slices.Concat(l.headerImports(c, r, f), l.implementedHeaders(c, r, f), swiftModules(r, f), nodeAddonImports(r, f))
 }
 
@@ -162,7 +168,7 @@ func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Remot
 	l.dropRemoved(r, from)
 }
 
-func (l *ccLang) noteRemoved(args language.GenerateArgs, result language.GenerateResult) {
+func (l *ccLang) noteRemoved(args language.GenerateArgs, written []*rule.Rule, result language.GenerateResult) {
 	repo := ""
 	if args.Config != nil {
 		repo = args.Config.RepoName
@@ -177,9 +183,10 @@ func (l *ccLang) noteRemoved(args language.GenerateArgs, result language.Generat
 	if args.File == nil || len(l.removed) == 0 {
 		return
 	}
-	for _, r := range slices.Concat(args.File.Rules, result.Gen) {
+	rewritten := slices.Concat(written, result.Gen)
+	for i, r := range slices.Concat(args.File.Rules, result.Gen) {
 		if _, ours := ccKinds[r.Kind()]; ours && !r.ShouldKeep() && r.Attr("deps") != nil && !rule.ShouldKeep(r.Attr("deps")) {
-			l.dropRemoved(r, label.New(repo, args.Rel, r.Name()))
+			l.dropRemoved(rewritten[i], label.New(repo, args.Rel, r.Name()))
 		}
 	}
 }

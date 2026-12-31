@@ -363,7 +363,7 @@ func packageHolding(c *config.Config, file string) (string, bool) {
 
 func inNestedWorkspace(c *config.Config, pkg string) bool {
 	for dir := range common.Ancestors(pkg) {
-		if dir != "" && slices.ContainsFunc(workspaceFiles, func(name string) bool { return common.Exists(c, path.Join(dir, name)) }) {
+		if dir != "" && common.StartsWorkspace(c, dir) {
 			return true
 		}
 	}

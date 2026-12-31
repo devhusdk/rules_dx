@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -22,14 +23,7 @@ var fileLibraries = map[fileLibrary]bool{}
 
 func RegisterFileLibrary(kind, name string) { fileLibraries[fileLibrary{kind, name}] = true }
 
-func isFileLibrary(c *config.Config, r *rule.Rule) bool {
-	for library := range fileLibraries {
-		if library.name == r.Name() && mappedKind(c.KindMap, library.kind) == r.Kind() {
-			return true
-		}
-	}
-	return false
-}
+func isFileLibrary(r *rule.Rule) bool { return fileLibraries[fileLibrary{r.Kind(), r.Name()}] }
 
 const runScopeKey = "dx_run_scope"
 
@@ -90,21 +84,153 @@ type plannedBuild struct {
 }
 
 func WithBuildFile(c *config.Config, file *rule.File) *config.Config {
-	planned := map[string]plannedBuild{}
-	if before, ok := c.Exts[plannedBuildsKey].(map[string]plannedBuild); ok {
-		maps.Copy(planned, before)
-	}
-	planned[file.Pkg] = plannedBuild{file.Path, file.Format()}
 	with := c.Clone()
-	with.Exts[plannedBuildsKey] = planned
+	planBuildFile(with, file)
 	with.Exts[dirCacheKey] = listingsOf(c)
 	return with
 }
 
+func planBuildFile(c *config.Config, file *rule.File) {
+	builds := map[string]plannedBuild{}
+	if before, ok := c.Exts[plannedBuildsKey].(map[string]plannedBuild); ok {
+		maps.Copy(builds, before)
+	}
+	builds[file.Pkg] = *planned(file)
+	c.Exts[plannedBuildsKey] = builds
+}
+
+func planned(file *rule.File) *plannedBuild {
+	file.Sync()
+	return &plannedBuild{file.Path, build.FormatWithoutRewriting(file.File)}
+}
+
+func (b plannedBuild) load(dir string) *rule.File {
+	file, err := rule.LoadData(b.path, dir, b.content)
+	if err != nil {
+		return nil
+	}
+	return file
+}
+
 func BuildFile(c *config.Config, dir string) *rule.File {
-	if planned, ok := c.Exts[plannedBuildsKey].(map[string]plannedBuild); ok {
-		if build, found := planned[dir]; found {
-			if file, err := rule.LoadData(build.path, dir, build.content); err == nil {
+	file := loadBuildFile(c, dir)
+	if file == nil {
+		return nil
+	}
+	var kindMaps []map[string]config.MappedKind
+	if dir != "" {
+		kindMaps = folderMacrosAt(c, parentDir(dir)).kindMaps
+	}
+	kindMaps = withKindMap(kindMaps, file)
+	for i, r := range file.Rules {
+		written := r.Kind()
+		kind := written
+		for _, kindMap := range slices.Backward(kindMaps) {
+			if kind = plainKind(kindMap, written); kind != written {
+				break
+			}
+		}
+		if kind != r.Kind() {
+			file.Rules[i] = withKind(r, kind)
+		}
+	}
+	return file
+}
+
+type folderMacros struct {
+	config   *config.Config
+	kindMaps []map[string]config.MappedKind
+	moved    *plannedBuild
+}
+
+func folderMacrosAt(c *config.Config, dir string) folderMacros {
+	return Cached(c, "folder macros", dir, func() folderMacros {
+		var there folderMacros
+		if dir == "" {
+			there.config = c.Clone()
+			there.config.KindMap, there.config.AliasMap, there.config.MapsKinds = nil, nil, false
+			delete(there.config.Exts, mappedMacrosKey)
+			delete(there.config.Exts, keptMacrosKey)
+		} else {
+			above := folderMacrosAt(c, parentDir(dir))
+			there = folderMacros{config: above.config.Clone(), kindMaps: above.kindMaps}
+		}
+		file := readBuildFile(c, dir)
+		if file == nil {
+			return there
+		}
+		for _, d := range file.Directives {
+			if fields := strings.Fields(d.Value); d.Key == "alias_kind" && len(fields) == 2 {
+				if there.config.AliasMap == nil {
+					there.config.AliasMap = make(map[string]string)
+				}
+				there.config.AliasMap[fields[0]] = fields[1]
+			}
+		}
+		there.kindMaps = withKindMap(there.kindMaps, file)
+		if len(there.kindMaps) == 0 {
+			return there
+		}
+		there.config.KindMap, there.config.MapsKinds = maps.Clone(there.kindMaps[len(there.kindMaps)-1]), true
+		if FollowMappedMacros(there.config, file) {
+			there.moved = planned(file)
+		}
+		return there
+	})
+}
+
+func (there folderMacros) apply(c *config.Config) *config.Config {
+	if len(there.kindMaps) == 0 && len(c.KindMap) == 0 {
+		return c
+	}
+	in := c.Clone()
+	in.KindMap, in.AliasMap, in.MapsKinds = there.config.KindMap, there.config.AliasMap, there.config.MapsKinds
+	in.Exts[mappedMacrosKey], in.Exts[keptMacrosKey] = there.config.Exts[mappedMacrosKey], there.config.Exts[keptMacrosKey]
+	return in
+}
+
+func withFolderKinds(c *config.Config, rel string) *config.Config {
+	if c == nil {
+		return nil
+	}
+	if configured, ok := c.Exts[excludesKey].(excludeConfig); !ok || configured.rel == rel {
+		return c
+	}
+	return folderMacrosAt(c, rel).apply(c)
+}
+
+func withKindMap(above []map[string]config.MappedKind, file *rule.File) []map[string]config.MappedKind {
+	if file == nil {
+		return above
+	}
+	kindMap := make(map[string]config.MappedKind)
+	for _, d := range file.Directives {
+		if fields := strings.Fields(d.Value); d.Key == "map_kind" && len(fields) == 3 {
+			kindMap[fields[0]] = config.MappedKind{FromKind: fields[0], KindName: fields[1], KindLoad: fields[2]}
+		}
+	}
+	if len(kindMap) == 0 {
+		return above
+	}
+	if len(above) > 0 {
+		inherited := maps.Clone(above[len(above)-1])
+		maps.Copy(inherited, kindMap)
+		kindMap = inherited
+	}
+	return append(slices.Clip(above), kindMap)
+}
+
+func loadBuildFile(c *config.Config, dir string) *rule.File {
+	if moved := folderMacrosAt(c, dir).moved; moved != nil {
+		return moved.load(dir)
+	}
+	return readBuildFile(c, dir)
+}
+
+func readBuildFile(c *config.Config, dir string) *rule.File {
+	if builds, ok := c.Exts[plannedBuildsKey].(map[string]plannedBuild); ok {
+		if build, found := builds[dir]; found {
+			if file := build.load(dir); file != nil {
 				return file
 			}
 		}
@@ -140,7 +266,7 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 	}
 	heldBy := entriesHeld(c, dir, file)
 	for _, r := range file.Rules {
-		if isFileLibrary(c, r) && InRun(c, dir) {
+		if isFileLibrary(r) && InRun(c, dir) {
 			continue
 		}
 		claim := func(src string) { claimFor(r.Name(), src) }

@@ -177,7 +177,7 @@ func (p *ProjectFolders) claimedAt(c *config.Config, dir string, files []string)
 	if err != nil {
 		return claimed, false
 	}
-	kind := mappedKind(c.KindMap, p.circles.language+"_library")
+	kind := p.circles.language + "_library"
 	for _, r := range file.Rules {
 		if strings.HasSuffix(r.Kind(), "_test") {
 			continue

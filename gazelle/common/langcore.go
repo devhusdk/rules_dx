@@ -55,8 +55,9 @@ func fileBuildPath(f *rule.File) string {
 }
 
 func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (restore func()) {
-	return replaceKinds(args.Config, args.File, kinds, func(written, original string) string {
-		if foreign, taken := foreignKind(args.Config, args.File, written); taken {
+	c := withFolderKinds(args.Config, args.Rel)
+	return replaceKinds(c, args.File, kinds, func(written, original string) string {
+		if foreign, taken := foreignKind(c, args.File, written); taken {
 			return foreign
 		}
 		return original
@@ -64,7 +65,19 @@ func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (
 }
 
 func UnmapKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindInfo) (restore func()) {
+	if file != nil {
+		c = withFolderKinds(c, file.Pkg)
+	}
 	return replaceKinds(c, file, kinds, func(_, original string) string { return original })
+}
+
+func UnmapMacros(c *config.Config, file *rule.File, kinds map[string]rule.KindInfo) (restore func()) {
+	if c == nil {
+		return func() {}
+	}
+	c = c.Clone()
+	c.AliasMap = nil
+	return UnmapKinds(c, file, kinds)
 }
 
 func replaceKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindInfo, choose func(written, original string) string) (restore func()) {
@@ -75,19 +88,57 @@ func replaceKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindI
 	written := file.Rules
 	file.Rules = slices.Clone(written)
 	for i, r := range written {
-		wrapped, aliased := c.AliasMap[r.Kind()]
-		if !aliased {
-			wrapped = r.Kind()
-		}
-		original, ok := unmapped(wrapped)
+		wrapped := unaliased(c, r.Kind())
+		kind, ok := unmapped(wrapped)
 		if !ok {
-			continue
+			kind = plainKind(c.KindMap, wrapped)
+			if _, ok = kinds[kind]; !ok && wrapped != r.Kind() {
+				kind = r.Kind()
+			}
 		}
-		if kind := choose(r.Kind(), original); kind != r.Kind() {
+		if ok && (r.ShouldKeep() || !convertedKind(c, r.Kind())) {
+			kind = choose(r.Kind(), kind)
+		}
+		if kind != r.Kind() {
 			file.Rules[i] = withKind(r, kind)
 		}
 	}
 	return func() { file.Rules = written }
+}
+
+func convertedKind(c *config.Config, kind string) bool {
+	_, aliased := c.AliasMap[kind]
+	return c.MapsKinds && !aliased && mappedKind(c.KindMap, kind) != kind
+}
+
+func unaliased(c *config.Config, kind string) string {
+	if wrapped, aliased := c.AliasMap[kind]; aliased {
+		return wrapped
+	}
+	return kind
+}
+
+func plainKind(kindMap map[string]config.MappedKind, written string) string {
+	kinds := registeredKinds()
+	plain, found := written, false
+	for kind := range kindMap {
+		if _, registered := kinds[kind]; !registered && isWrapper(kindMap, kind) || found && kind >= plain {
+			continue
+		}
+		if mappedKind(kindMap, kind) == written {
+			plain, found = kind, true
+		}
+	}
+	return plain
+}
+
+func isWrapper(kindMap map[string]config.MappedKind, kind string) bool {
+	for from, mapped := range kindMap {
+		if from != kind && mapped.KindName == kind {
+			return true
+		}
+	}
+	return false
 }
 
 func withKind(r *rule.Rule, kind string) *rule.Rule {
@@ -97,13 +148,20 @@ func withKind(r *rule.Rule, kind string) *rule.Rule {
 }
 
 func mappedKind(kindMap map[string]config.MappedKind, kind string) string {
+	if mapped, ok := finalMapping(kindMap, kind); ok {
+		return mapped.KindName
+	}
+	return kind
+}
+
+func finalMapping(kindMap map[string]config.MappedKind, kind string) (last config.MappedKind, found bool) {
 	for seen := make(map[string]bool); !seen[kind]; {
 		seen[kind] = true
 		if mapped, ok := kindMap[kind]; ok {
-			kind = mapped.KindName
+			kind, last, found = mapped.KindName, mapped, true
 		}
 	}
-	return kind
+	return last, found
 }
 
 const heldNameAttr = "dx_held_name"
@@ -350,8 +408,28 @@ func staleOwned(args language.GenerateArgs, kinds map[string]rule.KindInfo, owns
 		if hasExcludedSource(args, r) || HasComputedSources(r) || consumesGenerated(r) || consumesUndeclared(r) {
 			return false
 		}
-		return (owns == nil || owns(r)) && (renewed || !entries.outlivesSources(r))
+		return (owns == nil || owns(r)) && (renewed || !entries.outlivesSources(r)) && !entries.BuiltByMacro(r)
 	}
+}
+
+func (e *Entries) BuiltByMacro(r *rule.Rule) bool {
+	owners := FileOwners(e.args, e.kinds)
+	built := owners.builtBeside(r.Name())
+	named := func(attr string) bool { return len(stringsIn(r.Attr(attr))) > 0 }
+	if len(ruleSources(e.args.File, r)) == 0 && !slices.ContainsFunc(slices.Collect(maps.Keys(e.kinds[r.Kind()].NonEmptyAttrs)), named) {
+		maps.Copy(built, owners.filled[r.Name()])
+	}
+	return slices.ContainsFunc(slices.Collect(maps.Keys(built)), func(file string) bool { return !e.Gone(file) })
+}
+
+func WithoutBuiltByMacro(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult) language.GenerateResult {
+	entries := NewEntries(args, kinds)
+	result.Empty = slices.DeleteFunc(result.Empty, func(empty *rule.Rule) bool {
+		renewed := slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Name() == empty.Name() })
+		existing := ExistingRule(args.File, empty.Kind(), empty.Name())
+		return !renewed && existing != nil && entries.BuiltByMacro(existing)
+	})
+	return result
 }
 
 func HasComputedSources(r *rule.Rule) bool {

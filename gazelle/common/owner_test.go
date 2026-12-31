@@ -96,6 +96,8 @@ my_go_library(name = "x", srcs = ["a.go"])`, configure: func(c *config.Config) {
 exports_files(["a.go"])
 filegroup(name = "x", srcs = ["a.go", "b.go"])
 genrule(name = "y", srcs = ["a.go"], outs = ["o"], cmd = "")`, left: both},
+		{name: "an unchecked filegroup of another project", build: `load("@ext//tools:defs.bzl", "filegroup")
+filegroup(name = "x", srcs = ["a.go"], tags = ["no-format", "no-lint", "no-typecheck"])`, left: both, unchecked: taken("pkg/a.go", reasonThirdParty, `filegroup "x"`)},
 		{name: "a kind dx writes nothing into", build: macro + `load("//tools:defs.bzl", "go_files")
 go_files(name = "y", srcs = ["a.go"])
 app(name = "x", files = ["a.go"])`, left: []string{"b.go"}, unchecked: hidden},
@@ -155,6 +157,75 @@ go_library(name = "x", srcs = [":files"])`, left: both},
 			}
 		})
 	}
+}
+
+func TestMappedMacrosClaimOnlyPlainTargets(t *testing.T) {
+	const (
+		srcs   = "srcs = [\"a.go\"]"
+		create = "    _lib(name = name, **kwargs)\n"
+		second = "_lib(name = name + \"_b\", srcs = [\"b.go\"])\n"
+		glob   = "srcs = native.glob([\"*.go\"])"
+	)
+	written, both := []string{"a.go"}, []string{"a.go", "b.go"}
+	for _, tc := range []struct {
+		name, attrs, body string
+		want              []string
+	}{
+		{"literal sources", srcs, create + "    " + second, both},
+		{"a literal name", srcs, create + "    _lib(name = \"other\", srcs = [\"b.go\"])\n", both},
+		{"joined sources", srcs, "    _lib(name = \"%s_b\" % name, srcs = [name + \".go\"])\n", both},
+		{"formatted sources", srcs, "    _lib(name = \"{}_b\".format(name), srcs = [\"%s.go\" % name])\n", both},
+		{"other attributes that cannot be read", srcs, "    _lib(name = name + \"_b\", srcs = [\"b.go\"], tags = kwargs.get(\"tags\"), **kwargs)\n", both},
+		{"one source that cannot be read", srcs, "    _lib(name = name + \"_b\", srcs = [\"b.go\", kwargs[\"main\"]])\n", written},
+		{"headers that cannot be read", srcs, "    _lib(name = name + \"_b\", srcs = [\"b.go\"], hdrs = kwargs.get(\"hdrs\"))\n", written},
+		{"a glob", srcs, create + "    _lib(name = name + \"_all\", " + glob + ")\n", written},
+		{"a glob in place of the sources", srcs, "    kwargs.pop(\"srcs\")\n    _lib(name = name, " + glob + ", **kwargs)\n", written},
+		{"a glob on a negated comparison", srcs, "    if not kwargs.get(\"srcs\") == None:\n        kwargs[\"srcs\"] = native.glob([\"*.go\"])\n" + create, written},
+		{"a source or none", srcs, "    _lib(name = name + \"_b\", src = \"b.go\" if kwargs.get(\"test\") else None)\n", written},
+		{"another call for the target itself", srcs, "    _lib(name = name, srcs = [\"b.go\"])\n", written},
+		{"a condition", srcs, "    if True:\n        " + second, written},
+		{"a loop", srcs, "    for _ in [1]:\n        " + second, written},
+		{"a comprehension", srcs, "    [_lib(name = src, srcs = [src]) for src in [\"b.go\"]]\n", written},
+		{"a conditional source", srcs, "    _lib(name = name + \"_b\", srcs = [\"b.go\"] if kwargs else [])\n", written},
+		{"after a return", srcs, "    if kwargs:\n        return\n    " + second, written},
+		{"a changed name", srcs, "    name = name + \"_x\"\n    " + second, written},
+		{"a parameter in place of the rule", srcs, "    _lib = kwargs.pop(\"rule\")\n    " + second, written},
+		{"no sources", "", "    _lib(name = name, " + glob + ", **kwargs)\n", nil},
+		{"an empty list", "srcs = []", "    kwargs.pop(\"srcs\")\n    _lib(name = name, " + glob + ", **kwargs)\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := ownerArgs(t, "# gazelle:map_kind go_library app //pkg:defs.bzl\n\nload(\"//pkg:defs.bzl\", \"app\")\n\napp(name = \"b\", "+tc.attrs+")\n", map[string]string{
+				"defs.bzl": "load(\"@rules_go//go:def.bzl\", _lib = \"go_library\")\n\ndef app(name, **kwargs):\n" + tc.body,
+			})
+			args.Config.KindMap = map[string]config.MappedKind{"go_library": {FromKind: "go_library", KindName: "app", KindLoad: "//pkg:defs.bzl"}}
+			if claimed := claims(args); !slices.Equal(claimed, tc.want) {
+				t.Errorf("claimed = %q, want %q", claimed, tc.want)
+			}
+		})
+	}
+}
+
+func TestMappedAliasIsDecidedByItsAttributes(t *testing.T) {
+	args := ownerArgs(t, "# gazelle:map_kind app strict //pkg:defs.bzl\n\nload(\"//pkg:defs.bzl\", \"app\")\n\napp(name = \"b\", srcs = [\"a.go\"])\n", map[string]string{
+		"defs.bzl": "load(\"@rules_go//go:def.bzl\", _lib = \"go_library\")\n\ndef app(name, **kwargs):\n    _lib(name = name, **kwargs)\n    _lib(name = name + \"_b\", srcs = [\"b.go\"])\n",
+	})
+	args.Config.KindMap = map[string]config.MappedKind{"app": {FromKind: "app", KindName: "strict", KindLoad: "//pkg:defs.bzl"}}
+	args.Config.AliasMap = map[string]string{"app": "go_library"}
+	if claimed, want := claims(args), []string{"a.go"}; !slices.Equal(claimed, want) {
+		t.Errorf("claimed = %q, want %q", claimed, want)
+	}
+}
+
+func claims(args language.GenerateArgs) (claimed []string) {
+	args.Config.MapsKinds = true
+	FollowMappedMacros(args.Config, args.File)
+	owners := FileOwners(args, ownedKinds)
+	for _, name := range args.RegularFiles {
+		if len(owners.files[name]) > 0 {
+			claimed = append(claimed, name)
+		}
+	}
+	return claimed
 }
 
 func TestOwnersLeaveOutBundleRules(t *testing.T) {

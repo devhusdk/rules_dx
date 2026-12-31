@@ -23,6 +23,10 @@ func CanonicalLabel(from label.Label, value string) label.Label {
 	if err != nil {
 		return label.Label{Name: value, Relative: true}
 	}
+	return canonical(from, target)
+}
+
+func canonical(from, target label.Label) label.Label {
 	if target.Repo == "@" || target.Repo == from.Repo && !target.Canonical {
 		target.Repo, target.Canonical = "", false
 	}

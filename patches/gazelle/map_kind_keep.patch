@@ -384,7 +384,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  	}
  	fixer := merger.NewLoadFixer(knownLoads)
  	for name, tc := range map[string]testCase{
-@@ -323,6 +324,83 @@
+@@ -323,6 +324,85 @@
  )
  `,
  		},
@@ -430,8 +430,10 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
 +foo_binary(name = "a")
 +`,
 +			want: `# gazelle:exclude a
-+load("@foo", "foo_binary", "foo_library")
++load("@foo", "foo_library")
 +# gazelle:exclude b
++
++load("@foo", "foo_binary")
 +
 +foo_library(name = "c")
 +
@@ -468,7 +470,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  	} {
  		t.Run(name, func(t *testing.T) {
  			f, err := rule.LoadData("", "", []byte(tc.input))
-@@ -330,7 +408,10 @@
+@@ -330,7 +410,10 @@
  				t.Fatalf("unexpected error: %v", err)
  			}
  

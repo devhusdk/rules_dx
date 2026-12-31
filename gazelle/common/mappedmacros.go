@@ -230,6 +230,9 @@ type keptAliases struct {
 }
 
 func keptMacros(c *config.Config) map[string]string {
+	if c == nil {
+		return nil
+	}
 	return As[keptAliases](c.Exts[keptMacrosKey]).here
 }
 

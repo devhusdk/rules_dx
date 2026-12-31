@@ -479,19 +479,19 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		failure string
 	}
 	const (
-		generated = "\ncc_library(\n    name = \"c\",\n    srcs = [\"b.cc\"],\n    visibility = [\"//visibility:public\"],\n)\n"
-		alias     = "load(\"//p/c:defs.bzl\", laxer = \"mine\")\n"
-		plain     = "@rules_dx//cc:defs.bzl"
-		stays     = "//p/c:own: lax from //p:defs.bzl stays, but # gazelle:map_kind gives this folder lax from //n:x.bzl; to use that, change the target and its load"
-		named     = "load(\"//p:defs.bzl\", \"lax\", \"wrap\")\n\nwrap(\n    name = \"own\",\n    macros = [lax],\n)\n"
-		program   = "int main() { return 0; }\n"
-		app       = "p/c/BUILD.bazel"
-		unloaded  = "# keep\ncc_library(\n    name = \"own\",\n    srcs = [\"a.cc\"],\n)\n"
-		groups    = "# keep\nfilegroup(name = \"first\")\n\nfilegroup(name = \"second\")\n"
-		deep      = "p/c/deep/BUILD.bazel"
-		foreign   = "load(\"@rules_cc//cc:defs.bzl\", \"cc_library\")\nload(\"@rules_dx//cc:defs.bzl\", \"cc_test\")\n\ncc_library(\n    name = \"z\",\n    srcs = [\"z.cc\"],\n)\n\ncc_test(\n    name = \"own\",\n    srcs = [\n        \"gone.cc\",\n        \"z_test.cc\",\n    ],\n)\n"
+		generated  = "\ncc_library(\n    name = \"c\",\n    srcs = [\"b.cc\"],\n    visibility = [\"//visibility:public\"],\n)\n"
+		alias      = "load(\"//p/c:defs.bzl\", laxer = \"mine\")\n"
+		plain      = "@rules_dx//cc:defs.bzl"
+		stays      = "//p/c:own: lax from //p:defs.bzl stays, but # gazelle:map_kind gives this folder lax from //n:x.bzl; to use that, change the target and its load"
+		named      = "load(\"//p:defs.bzl\", \"lax\", \"wrap\")\n\nwrap(\n    name = \"own\",\n    macros = [lax],\n)\n"
+		program    = "int main() { return 0; }\n"
+		app        = "p/c/BUILD.bazel"
+		unloaded   = "# keep\ncc_library(\n    name = \"own\",\n    srcs = [\"a.cc\"],\n)\n"
+		groups     = "# keep\nfilegroup(name = \"first\")\n\nfilegroup(name = \"second\")\n"
+		deep       = "p/c/deep/BUILD.bazel"
+		foreign    = "load(\"@rules_cc//cc:defs.bzl\", \"cc_library\")\nload(\"@rules_dx//cc:defs.bzl\", \"cc_test\")\n\ncc_library(\n    name = \"z\",\n    srcs = [\"z.cc\"],\n)\n\ncc_test(\n    name = \"own\",\n    srcs = [\n        \"gone.cc\",\n        \"z_test.cc\",\n    ],\n)\n"
 		keptHeader = "load(\"//p:defs.bzl\", \"lax\")\n\n# keep\nlax(\n    name = \"own\",\n    hdrs = [\"a.h\"],\n)\n"
-		wrapper   = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ndef %s(**kwargs):\n    cc_library(**kwargs)\n"
+		wrapper    = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ndef %s(**kwargs):\n    cc_library(**kwargs)\n"
 	)
 	macro := func(name string) string { return strings.ReplaceAll(wrapper, "%s", name) }
 	mapKind := func(kind, name, file string) string {

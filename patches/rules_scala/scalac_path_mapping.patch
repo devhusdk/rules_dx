@@ -1,5 +1,5 @@
 Upstream: bazel-contrib/rules_scala#1664, held (bazel-contrib/rules_scala)
-Why: Scalac writes the paths of its jars to the `.sdeps` file, so two configurations of one target had different outputs and shared no cache entry. All paths in its arguments are `File`s, except those in compiler options, where the target root of SemanticDB is one.
+Why: Scalac writes the paths of its jars to the `.sdeps` file, so two configurations of one target had different outputs and shared no cache entry. All paths in its arguments are `File`s, except those in compiler options, where the target root of SemanticDB is one. The mapped path of the compiler is the same for every Scala version, so a startup argument names the version, or versions would stop each other's workers.
 --- a/scala/private/rule_impls.bzl
 +++ b/scala/private/rule_impls.bzl
 @@ -99,7 +99,16 @@
@@ -44,12 +44,13 @@ Why: Scalac writes the paths of its jars to the `.sdeps` file, so two configurat
          #  when we run with a worker, the `@argfile.path` is removed and passed
          #  line by line as arguments in the protobuf. In that case,
          #  the rest of the arguments are passed to the process that
-@@ -146,7 +161,7 @@
+@@ -146,7 +161,8 @@
          # consume the flags on startup.
++        # Why: the version keys the worker, because path mapping makes the path of every version's scalac the same.
          arguments = [
              "--jvm_flag=%s" % f
 -            for f in expand_location(ctx, final_scalac_jvm_flags)
-+            for f in final_scalac_jvm_flags
++            for f in ["-Drules_scala.scala_version=" + toolchain.scala_version] + final_scalac_jvm_flags
          ] + [args],
      )
  

@@ -119,7 +119,7 @@ fn cli_reads_its_arguments_from_a_params_file() {
     ];
     fs::write(&params, lines.join("\n")).expect("params");
     let flagfile = format!("@{}", params.to_str().expect("utf8"));
-    assert_eq!(run_cli(&[flagfile]), 0i32);
+    assert_eq!(run_cli(&["--tools=bin/tool".to_owned(), flagfile]), 0i32);
     let capture = Capture::from_json(&fs::read(&capture_path).expect("capture")).expect("parse");
     assert_eq!(capture.runs.len(), 1usize);
 }

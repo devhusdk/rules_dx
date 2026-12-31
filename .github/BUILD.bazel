@@ -76,6 +76,7 @@ yaml_library(
         "actions/setup-check/action.yml",
         "actions/update-app-token/action.yml",
         "actions/upload-scanned/action.yml",
+        "actions/windows-runner/action.yml",
         "workflows/audit.yml",
         "workflows/ci.yml",
         "workflows/docs.yml",

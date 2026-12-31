@@ -38,7 +38,7 @@
 			"fingerprint": {
 				"linux_arm64": "56333d0fcc7559f18a69e90858096e13e8d7d1ac8269f9daff20cc734846409d",
 				"linux_x86_64": "4c5de0f7cfaa325a81b225ca7cc6894c3af918ca28857b34a4435e0509e54f25",
-				"windows_x86_64": "9eefb234720e7d9c6efc5a4efc0ab01f233d3ca3475708253fe2b72c1ba7e8a2"
+				"windows_x86_64": "7dfab4af631940c4bcc6a415e2ec712d4ea114ccb94293df01deeefc805b674e"
 			},
 			"release": "prebuilt-deadnix-2f4f6dbea2c6",
 			"sha256": {
@@ -133,7 +133,7 @@
 			"fingerprint": {
 				"linux_arm64": "000bed94c26bc9fc993a60c01b939ae844c3cce35b53dd61feaa204328fdff8a",
 				"linux_x86_64": "7721b791e962a93ce21794c14cb01644a3a3b73e9b7bfa4f5023f488c7f656f1",
-				"windows_x86_64": "87f37e80f220baf7fd1be52caeafcfb87b926bf2c54b7a9159264aefcf0902a2"
+				"windows_x86_64": "a7bff660d9c2823e295e16c6e3d9d552c0c6a6bac4ec1edc966b87ace1c54c02"
 			},
 			"release": "prebuilt-ldc2-3f308ccbab96",
 			"sha256": {
@@ -269,7 +269,7 @@
 			"fingerprint": {
 				"linux_arm64": "0e90c20ac59e1553e71e4de6598c73f935f112ae479148849e5ac2afb1affabc",
 				"linux_x86_64": "a389ef40fbad7bfd688ac1e472b9e884fec917e33f310e2f872117e67605e245",
-				"windows_x86_64": "5b369e4db88df160aefa8c125b09917461d0317061b91ff0bce14051df4ad116"
+				"windows_x86_64": "c7077edf656ab2ac5a46dda52dc2702dfe93d00904f77d6b592276eb50438683"
 			},
 			"release": "prebuilt-progenitor-1f74cb07e0dd",
 			"sha256": {
@@ -282,7 +282,7 @@
 			"fingerprint": {
 				"linux_arm64": "0e24d529ec29639f7ae710fa6b9cf2caea96c17dcde934eaec8f526a5af3420a",
 				"linux_x86_64": "a61c6e4371a31f9ba5ab2d82ce1933a306afde776a53f8457c42cc12c3179c92",
-				"windows_x86_64": "6bb8044bf24823ecde48608c83fc5170e5b01ed064429a5151537dd26f37a178"
+				"windows_x86_64": "1545ae2546a5c0ca91cbad9bafd8e3f9e8b8c61d8384309f035a911c1e38fbdc"
 			},
 			"release": "prebuilt-selene-6e317cc26cb0",
 			"sha256": {
@@ -334,7 +334,7 @@
 			"fingerprint": {
 				"linux_arm64": "98f450553b6641ddaa6ea81383ffc6c8697afb1fdea26a49c4788bec6b8e4513",
 				"linux_x86_64": "2bb2ebc3184f2d70badbc79700625b963c3597691dd60cdfb087a2406a43d709",
-				"windows_x86_64": "bfcdb5fd52de59d8790081dda5c023adf118a281b3b95cdf8155436041b19f7d"
+				"windows_x86_64": "82041280b364989be05d3714a50606f642579cf33bae73ba98beb8b7356f6ea4"
 			},
 			"release": "prebuilt-topiary-69497893cbc7",
 			"sha256": {

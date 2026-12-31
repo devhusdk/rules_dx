@@ -63,7 +63,6 @@ mod tests {
         ("TWO_CONFIGURATIONS", &["_random_in_opt.txt (", REPLAY]),
         ("UNMAPPED", &["_unmapped_random.txt (", UNMAPPED]),
         ("UNMAPPED_INPUT", &["_unmapped_random.txt (", UNMAPPED]),
-        #[cfg(not(windows))]
         (
             "UNSTABLE_MAPPED",
             &["both builds share the unstable RebuiltIdenticalToy of "],
@@ -103,11 +102,7 @@ mod tests {
         }
     }
 
-    const STABLE_WITHOUT_PATH_MAPPING: &[&str] = if cfg!(windows) {
-        &["OUTPUT_PATH", "UNSTABLE_MAPPED"]
-    } else {
-        &[]
-    };
+    const STABLE_WITHOUT_PATH_MAPPING: &[&str] = if cfg!(windows) { &["OUTPUT_PATH"] } else { &[] };
 
     #[test]
     fn a_stable_target_passes() {

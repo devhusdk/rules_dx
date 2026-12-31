@@ -922,6 +922,23 @@ func taggedConfig(t *testing.T, files map[string]string) *config.Config {
 	return cfg
 }
 
+func TestAKindThatTakesAnyHubGetsTheFirstThatLocksTheName(t *testing.T) {
+	const lock = "packages:\n  lints:\n    dependency: \"direct dev\"\n    source: hosted\n    version: \"1.0.0\"\n"
+	const module = `pub = use_extension("@rules_dx//dart:extensions.bzl", "pub")
+pub.from_lock(name = "one", lock = "//a:pubspec.lock")
+pub.from_lock(name = "two", lock = "//b:pubspec.lock")
+use_repo(pub, "one", "two")
+`
+	cfg := taggedConfig(t, map[string]string{"MODULE.bazel": module, "a/pubspec.lock": lock, "b/pubspec.lock": lock})
+	lang := NewSingleLang(SingleLangSpec{LanguageName: "dart", LibraryKind: "lib", ExtraKinds: []string{"options"}, External: "pub", AnyHubKinds: []string{"options"}})
+	for kind, want := range map[string]string{"options": "@one//:lints", "lib": "@one//:lints,@two//:lints"} {
+		spec := lang.ResolveSpecFor(cfg, rule.NewRule(kind, "x"), label.New("", "", "x"))
+		if got, _ := spec.External("lints"); labelStrings(got) != want {
+			t.Errorf("%s: labels = %q, want %q", kind, labelStrings(got), want)
+		}
+	}
+}
+
 func TestTaggedLockResolution(t *testing.T) {
 	const guava = `{"packages": {"com.google.guava:guava": ["com.google.common.collect"]}}`
 	const joda = `{"packages": {"joda-time:joda-time": ["org.joda.time"]}}`

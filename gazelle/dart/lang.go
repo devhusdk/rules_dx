@@ -96,6 +96,7 @@ func NewLanguage() language.Language {
 		ImportAttr:     "srcs",
 		IsImportSource: func(name string) bool { return common.HasExt(name, []string{".dart"}) },
 		External:       "pub",
+		AnyHubKinds:    []string{configKind},
 		UnresolvedHint: "declare the package in the pub manifest, run pub get, and name the pub lock in a from_lock tag in MODULE.bazel; or add an exact # gazelle:resolve dart mapping",
 		Find:           findImport,
 		Generate: func(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {

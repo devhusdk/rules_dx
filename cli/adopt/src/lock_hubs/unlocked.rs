@@ -21,8 +21,9 @@ use std::path::Path;
 
 type Wants = fn(&Path, &str) -> Result<bool, AdoptError>;
 
-const FOLDER_LOCKS: [(&str, Wants); 3] = [
+const FOLDER_LOCKS: [(&str, Wants); 4] = [
     ("cargo", wants_cargo_folder),
+    ("pub", wants_pub_folder),
     ("uv", wants_uv_folder),
     ("npm", wants_pnpm_folder),
 ];
@@ -142,7 +143,7 @@ pub fn unlocked_manifests(tree: &SourceTree) -> Result<Unlocked, AdoptError> {
     for (ecosystem, wants) in FOLDER_LOCKS {
         let manifest = manifest_of(ecosystem)?;
         for dir in folders_with(root, &listing, manifest, manifest)? {
-            if dir.is_empty() {
+            if dir.is_empty() || (ecosystem == "pub" && has_declared_set(tree, ecosystem, &dir)?) {
                 continue;
             }
             let wanted = wants(root, &dir).and_then(|wanted| {
@@ -163,6 +164,16 @@ pub fn unlocked_manifests(tree: &SourceTree) -> Result<Unlocked, AdoptError> {
     }
     found.notes.extend(npm.notes(root)?);
     Ok(found)
+}
+
+fn has_declared_set(tree: &SourceTree, ecosystem: &str, dir: &str) -> Result<bool, AdoptError> {
+    let registry = tree
+        .dependency_sets()
+        .map_err(|error| sets_refused(&error))?;
+    Ok(registry
+        .iter()
+        .flat_map(|found| &found.sets)
+        .any(|set| set.ecosystem.name() == ecosystem && set.dir() == dir))
 }
 
 fn lacks_cargo_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
@@ -190,6 +201,25 @@ fn lists_cargo_members(table: &toml::Table) -> bool {
         .get("workspace")
         .and_then(|workspace| workspace.get("members")?.as_array())
         .is_some_and(|members| !members.is_empty())
+}
+
+fn wants_pub_folder(root: &Path, dir: &str) -> Result<bool, AdoptError> {
+    if root.join(in_dir(dir, lock_of("pub")?)).exists() {
+        return Ok(false);
+    }
+    let manifest = in_dir(dir, manifest_of("pub")?);
+    let Some(text) = read_listed(root, &manifest)? else {
+        return Ok(false);
+    };
+    if text
+        .lines()
+        .any(|line| line.trim_end() == "resolution: workspace")
+    {
+        return Ok(false);
+    }
+    let declares = dx_depcheck::parse_dart_manifest_packages(&root.join(&manifest))
+        .is_ok_and(|deps| !deps.is_empty());
+    Ok(declares || flutter_pubspec(root, &manifest).map_err(|error| sets_refused(&error))?)
 }
 
 fn wants_uv_folder(root: &Path, dir: &str) -> Result<bool, AdoptError> {

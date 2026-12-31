@@ -4677,6 +4677,9 @@ dependencies = [
 [[package]]
 name = "pub_lock"
 version = "0.0.0"
+dependencies = [
+ "yaml_serde",
+]
 
 [[package]]
 name = "pulldown-cmark"

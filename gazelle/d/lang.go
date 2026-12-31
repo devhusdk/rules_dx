@@ -424,15 +424,17 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 		IsStdLib: IsStdLib,
 		OrderSrcs: func(_ string, sources []string, contents map[string][]byte, _ map[string]common.ParsedSource) ([]string, error) {
 			declared := make(map[string]string, len(sources))
+			mains := make(map[string]bool)
 			for _, src := range sources {
 				info, err := srcs.analyze(contents[src])
 				if err != nil {
 					return nil, fmt.Errorf("%s: %v; fix it, or write this d_library by hand and add # gazelle:exclude %s", src, err, src)
 				}
 				declared[src] = info.Module
+				mains[src] = info.DefinesMain
 			}
 			var err error
-			root, err = PackageRoot(args.Rel, declared)
+			root, err = PackageRoot(args.Rel, declared, mains)
 			if err == nil && underDub {
 				err = checkDubRoot(args.Rel, dubRoot, root)
 			}

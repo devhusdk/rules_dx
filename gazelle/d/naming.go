@@ -88,7 +88,7 @@ func mismatch(module, pkgRel, file string) error {
 	return fmt.Errorf("module %s in %s does not match its path; move the file or fix the module declaration", module, path.Join(pkgRel, file))
 }
 
-func PackageRoot(pkgRel string, declared map[string]string) (string, error) {
+func PackageRoot(pkgRel string, declared map[string]string, mains map[string]bool) (string, error) {
 	files := slices.Sorted(maps.Keys(declared))
 	root, rootFile := "", ""
 	owners := make(map[string]string)
@@ -102,6 +102,9 @@ func PackageRoot(pkgRel string, declared map[string]string) (string, error) {
 		}
 		owners[module] = f
 		r, err := ImportRoot(pkgRel, f, declared[f])
+		if err != nil && mains[f] {
+			continue
+		}
 		if err != nil {
 			return "", err
 		}
@@ -112,6 +115,9 @@ func PackageRoot(pkgRel string, declared map[string]string) (string, error) {
 		if r != root {
 			return "", fmt.Errorf("%s needs import root %q but %s needs %q; split the directory so one library has one import root", f, r, rootFile, root)
 		}
+	}
+	if rootFile == "" {
+		return ".", nil
 	}
 	return root, nil
 }

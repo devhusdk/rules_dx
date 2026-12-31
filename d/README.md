@@ -64,8 +64,8 @@ directories of a `dub.json` import root import each other, it writes one
 `d_library` for the whole import root, because Bazel allows no dependency cycle.
 
 - The `module` line must match the file path (`module app.util;` in
-  `app/util.d`). A file with `main` that becomes its own `d_binary` can use any
-  name.
+  `app/util.d`). A file with `main` can use any name, both as its own
+  `d_binary` and in an executable `dub.json` package.
 - Files you read with `import("file")` go to `string_srcs`. A file found in a
   `dub.json` `stringImportPaths` folder (`views` by default) also sets
   `string_imports`. A folder outside the sources gets a `string_imports`

@@ -128,7 +128,7 @@ JVM_CASES = [
         "tool": "scalac",
         "capability": "typecheck",
         "class": "scala",
-        "contains": [],
+        "contains": ["ScalaUnusedSilenced.scala", "wartremover:AsInstanceOf"],
         "absent": ["Unused import", "Fatal error"],
         "linux_arm64": True,
         "macos_arm64": True,
@@ -146,7 +146,7 @@ JVM_CASES = [
     split_case("scalafix", "lint", "scala", "dirty", "//core/quality/tests/testdata/scalafix_aux:unused_lib", "core/quality/tests/testdata/scalafix_aux/Unused.scala", "Patch"),
     split_case("scalafmt", "format", "scala", "clean", "//scala/tests/conformance:conformance", "scala/tests/conformance/src/main/scala/conformance/Greet.scala", "file is not formatted", config = "default"),
     split_case("scalafmt", "format", "scala", "unformatted", "//scala/tests/conformance:format_dirty", "scala/tests/conformance/FormatDirty.scala", "file is not formatted", config = "default"),
-    split_case("detekt", "lint", "kotlin", "dirty", "//kotlin/tests/conformance:lint_dirty", "kotlin/tests/conformance/LintDirty.kt", "UnusedImports"),
+    split_case("detekt", "lint", "kotlin", "dirty", "//kotlin/tests/conformance:lint_dirty", "kotlin/tests/conformance/LintDirty.kt", "ForbiddenMethodCall"),
 ] + [
     _scala_dialect_case("syntax" + version_suffix(version), "Scala%s.scala" % version.split(".")[0])
     for version in SCALA_RELEASES

@@ -6,7 +6,7 @@ load("//core:fetch.bzl", "fetch_pinned")
 visibility(["//..."])
 
 _REPLACED = 'export LD_LIBRARY_PATH="${MYDIR}/lib:${MYDIR}/sys/lib"'
-_EXTENDED = 'export LD_LIBRARY_PATH="${MYDIR}/lib:${MYDIR}/sys/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"'
+_EXTENDED = 'export LD_LIBRARY_PATH="${MYDIR}/lib:${MYDIR}/sys/lib${DX_PLAYWRIGHT_CLOSURE:+:${DX_PLAYWRIGHT_CLOSURE}}"'
 _EGL_VENDOR = "libEGL_mesa.so.0"
 
 def _browser_impl(rctx):
@@ -60,7 +60,7 @@ browser_repo = repository_rule(
     attrs = {
         "closure": attr.string(mandatory = True, doc = "The directory the libraries of the packages go to."),
         "folder": attr.string(doc = "The directory Playwright looks for this browser in."),
-        "library_path_scripts": attr.string_list(doc = "Launch scripts of the browser that must keep the given library path."),
+        "library_path_scripts": attr.string_list(doc = "Launch scripts of the browser that must add DX_PLAYWRIGHT_CLOSURE to the library path they set."),
         "missing": attr.string(doc = "Why there is nothing to download; the fetch fails with it."),
         "packages": attr.string(doc = "JSON list of the .deb packages the browser loads libraries from."),
         "sha256": attr.string(),

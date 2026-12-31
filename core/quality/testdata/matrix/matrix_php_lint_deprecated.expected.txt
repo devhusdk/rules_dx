@@ -1,0 +1,9 @@
+producer //core/quality/testdata:matrix_php_lint_deprecated
+capability LINT
+stages 1
+stage phpcs classes=php sources=matrix/phpcs_deprecated.php
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING phpcs phpcs/Generic.PHP.DeprecatedFunctions.Deprecated matrix/phpcs_deprecated.php 142 142 fixable=false "Function utf8_encode() has been deprecated"
+replacements 0

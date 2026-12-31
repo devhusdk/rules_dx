@@ -88,7 +88,10 @@ rust_library(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing/base:dx_testing_base",
+        "@dx_crates//h2",
+        "@dx_crates//http",
         "@dx_crates//serde_json",
+        "@dx_crates//tokio",
     ] + on_windows(
         [],
         ["//cli/os_sys_core:dx_os_sys_core"],
@@ -140,7 +143,10 @@ rust_test(
         "//cli/test_wait:dx_test_wait",
         "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing/base:dx_testing_base",
+        "@dx_crates//h2",
+        "@dx_crates//http",
         "@dx_crates//serde_json",
+        "@dx_crates//tokio",
     ] + on_windows(
         [],
         ["//cli/os_sys_core:dx_os_sys_core"],

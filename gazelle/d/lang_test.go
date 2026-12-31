@@ -324,23 +324,49 @@ func TestDubRootMismatchFails(t *testing.T) {
 	}
 }
 
-func TestAStringImportFromADubViewsFolderNamesTheFile(t *testing.T) {
-	for manifest, found := range map[string]string{
-		`{"name": "app"}`: "views/index.html",
-		`{"name": "app", "stringImportPaths": ["templates"]}`: "templates/index.html",
+func TestAStringImportFromADubStringImportPathIsGenerated(t *testing.T) {
+	for _, tc := range []struct {
+		name, manifest, found, rel, srcs, imports string
+	}{
+		{"default views", `{"name": "app"}`, "views/index.html", "source", "//views:string_imports", "../views"},
+		{"named folder", `{"name": "app", "stringImportPaths": ["templates"]}`, "templates/index.html", "source", "//templates:string_imports", "../templates"},
+		{"inside the package", `{"name": "app", "stringImportPaths": ["source/templates"]}`, "source/templates/index.html", "source", "templates/index.html", "templates"},
 	} {
-		root := t.TempDir()
-		treetest.Write(t, root, map[string]string{"dub.json": manifest, found: "x\n"})
-		dir := filepath.Join(root, "source")
-		regular := treetest.Write(t, dir, map[string]string{"app.d": "enum page = import(\"index.html\");\n"})
-		c := config.New()
-		c.RepoRoot = root
-		lang := NewLanguage()
-		lang.Configure(c, "", nil)
-		lang.GenerateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "source", RegularFiles: regular})
-		if !failed(lang) || !strings.Contains(errorsOf(lang), "string import path at "+found) {
-			t.Errorf("%s: errors = %q", manifest, errorsOf(lang))
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			treetest.Write(t, root, map[string]string{"dub.json": tc.manifest, tc.found: "x\n"})
+			dir := filepath.Join(root, tc.rel)
+			regular := treetest.Write(t, dir, map[string]string{"app.d": "module app;\nenum page = import(\"index.html\");\n"})
+			c := config.New()
+			c.RepoRoot = root
+			lang := NewLanguage()
+			lang.Configure(c, "", nil)
+			result := lang.GenerateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: tc.rel, RegularFiles: regular})
+			if failed(lang) || len(result.Gen) == 0 {
+				t.Fatalf("gen = %v, errors: %s", result.Gen, errorsOf(lang))
+			}
+			file := rule.EmptyFile("BUILD.bazel", tc.rel)
+			result.Gen[0].Insert(file)
+			written := string(file.Format())
+			if !strings.Contains(written, `string_imports = ["`+tc.imports+`"]`) || !strings.Contains(written, `string_srcs = ["`+tc.srcs+`"]`) {
+				t.Errorf("BUILD = %s", written)
+			}
+		})
+	}
+}
+
+func TestADubStringImportPathOutsideTheSourcesGetsAFileGroup(t *testing.T) {
+	root := t.TempDir()
+	treetest.Write(t, root, map[string]string{"dub.json": `{"name": "app"}`})
+	dir := filepath.Join(root, "views")
+	regular := treetest.Write(t, dir, map[string]string{"index.html": "x\n"})
+	c := config.New()
+	c.RepoRoot = root
+	lang := NewLanguage()
+	lang.Configure(c, "", nil)
+	result := lang.GenerateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "views", RegularFiles: regular})
+	if failed(lang) || len(result.Gen) != 1 || result.Gen[0].Kind() != "filegroup" || result.Gen[0].Name() != "string_imports" {
+		t.Fatalf("gen = %v, errors: %s", result.Gen, errorsOf(lang))
 	}
 }
 

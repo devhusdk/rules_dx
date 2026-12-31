@@ -104,7 +104,7 @@ use quality_exec_schema::paths::lexical_normal;
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
-use quality_finding::common::{FileFinding, ParseError, known_lexical};
+use quality_finding::common::{FileFinding, ParseError, known_lexical, rubocop_shown_stderr};
 use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::problem::Problem;
@@ -2322,7 +2322,11 @@ pub fn diagnose(
         };
         parse_output(tool_id, parser, &out, &batch).map_err(|failure| Failed {
             failure,
-            stderr: out.stderr.clone(),
+            stderr: if tool_id == "rubocop" {
+                rubocop_shown_stderr(&out.stderr, root)
+            } else {
+                out.stderr.clone()
+            },
         })
     };
     if tool_id == "helm" {

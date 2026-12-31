@@ -7,7 +7,9 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 var SupportedExts = []string{".py", ".pyi"}
@@ -71,3 +73,13 @@ func sourceTargetName(src string) (string, error) {
 }
 
 type Claimant = common.Claimant
+
+func apartFromOtherLanguages(args language.GenerateArgs, name string) string {
+	if slices.ContainsFunc(args.OtherGen, func(r *rule.Rule) bool {
+		_, own := pythonKinds[r.Kind()]
+		return r.Name() == name && !own
+	}) {
+		return name + "_" + languageName
+	}
+	return name
+}

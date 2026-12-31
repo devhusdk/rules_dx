@@ -42,6 +42,78 @@ def _rule(tool, forms, language, banned):
         "severity: error",
     ]
 
+_GUARDS = r"""---
+id: skipped_test
+language: cpp
+message: Do not skip a test without a reason. Write the reason in a comment on the line above.
+severity: error
+rule:
+  not:
+    any:
+      - follows: {kind: comment, stopBy: neighbor}
+      - inside:
+          stopBy: {any: [{kind: function_definition}, {kind: compound_statement}]}
+          follows: {kind: comment, stopBy: neighbor}
+  any:
+    - kind: function_definition
+      all:
+        - has: {field: declarator, has: {field: declarator, regex: "^(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)$"}}
+        - has: {field: declarator, has: {field: parameters, has: {kind: parameter_declaration, regex: "^DISABLED_"}}}
+    - kind: expression_statement
+      regex: "^(GTEST_)?SKIP *[(] *[)] *;$"
+    - kind: call_expression
+      regex: "^doctest::skip *[(] *(true)? *[)]$"
+    - kind: string_literal
+      regex: "\\[([.][^\\]]*|!mayfail|!shouldfail)\\]"
+      inside: {stopBy: end, regex: "^(TEMPLATE_)?TEST_CASE"}
+---
+id: skipped_test
+language: java
+message: Do not skip a test without a reason. Give it to the annotation, or write it in a comment on the line above.
+severity: error
+rule:
+  any: [{kind: marker_annotation}, {kind: annotation}]
+  regex: "^@([A-Za-z_][A-Za-z0-9_]*[.])*(Ignore|Disabled)([(][[:space:]]*[)])?$"
+  not:
+    any:
+      - follows: {any: [{kind: line_comment}, {kind: block_comment}], stopBy: neighbor}
+      - inside:
+          stopBy: {any: [{kind: method_declaration}, {kind: class_declaration}, {kind: record_declaration}, {kind: interface_declaration}, {kind: enum_declaration}]}
+          follows: {any: [{kind: line_comment}, {kind: block_comment}], stopBy: neighbor}
+---
+id: skipped_test
+language: kotlin
+message: Do not skip a test without a reason. Give it to the annotation, or write it in a comment on the line above.
+severity: error
+rule:
+  any: [{kind: annotation}]
+  regex: "^@([A-Za-z_][A-Za-z0-9_]*[.])*(Ignore|Disabled)([(][[:space:]]*[)])?$"
+  not:
+    any:
+      - follows: {any: [{kind: line_comment}, {kind: multiline_comment}], stopBy: neighbor}
+      - inside:
+          stopBy: {any: [{kind: function_declaration}, {kind: class_declaration}, {kind: object_declaration}]}
+          follows: {any: [{kind: line_comment}, {kind: multiline_comment}], stopBy: neighbor}
+---
+id: disabled_warning
+language: python
+message: Do not turn off compiler warnings without a reason. Fix the cause, or write the reason in a comment on the line above.
+severity: error
+rule:
+  kind: string
+  regex: "^[\"']-(w|Wno-[^\"']*)[\"']$"
+  inside:
+    stopBy: end
+    kind: keyword_argument
+    has: {field: name, regex: "^(host_)?c(xx|only)?opts$"}
+  not:
+    any:
+      - follows: {kind: comment, stopBy: neighbor}
+      - inside:
+          stopBy: {kind: keyword_argument}
+          follows: {kind: comment, stopBy: neighbor}
+"""
+
 def ast_grep_pack(banned):
     """Returns the lines of the rule pack: of the one that bans every ignore, or of the one that leaves out what the tools report."""
     lines = []
@@ -49,7 +121,7 @@ def ast_grep_pack(banned):
         forms = [form for form in tool.suppressions.ignores if banned or not form.enforced_by]
         for language in parsed_languages([suffix for form in forms for suffix in form.suffixes]):
             lines += _rule(tool, [form for form in forms if language in parsed_languages(form.suffixes)], language, banned)
-    return lines
+    return lines + _GUARDS.strip().split("\n")
 
 AST_GREP_PACKS = {
     name: "\n".join(ast_grep_pack(banned) + [""])

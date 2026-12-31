@@ -2,6 +2,7 @@ package zig
 
 import (
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -141,7 +142,7 @@ func nearestBuildScript(args language.GenerateArgs, fail common.FailFunc) buildS
 			return buildScript{}
 		}
 		within = path.Join(path.Base(pkg), within)
-		dir, pkg = path.Dir(dir), path.Dir(pkg)
+		dir, pkg = filepath.Dir(dir), path.Dir(pkg)
 		if pkg == "." {
 			pkg = ""
 		}

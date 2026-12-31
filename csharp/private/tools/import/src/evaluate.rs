@@ -8,7 +8,7 @@ use dx_lock::{Error, Scratch};
 use serde::Deserialize;
 
 const ITEMS: &str = "-getItem:Compile,PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content,InternalsVisibleTo,AssemblyAttribute";
-const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,DocumentationFile,LangVersion,MaxSupportedLangVersion,Nullable,RestoreProjectStyle,RootNamespace,TreatWarningsAsErrors,SignAssembly,AssemblyOriginatorKeyFile,PublicSign,DelaySign";
+const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,DocumentationFile,LangVersion,MaxSupportedLangVersion,Nullable,RestoreProjectStyle,RootNamespace,TreatWarningsAsErrors,NoWarn,WarningsNotAsErrors,SignAssembly,AssemblyOriginatorKeyFile,PublicSign,DelaySign";
 const JOBS: usize = 8;
 
 #[derive(Debug, Deserialize)]
@@ -80,6 +80,7 @@ pub(crate) struct Properties {
     pub(crate) fsharp_core: String,
     pub(crate) lang_version: String,
     pub(crate) max_supported_lang_version: String,
+    pub(crate) no_warn: String,
     pub(crate) nullable: String,
     pub(crate) public_sign: String,
     pub(crate) restore_project_style: String,
@@ -89,6 +90,7 @@ pub(crate) struct Properties {
     pub(crate) target_framework_version: String,
     pub(crate) target_frameworks: String,
     pub(crate) treat_warnings_as_errors: String,
+    pub(crate) warnings_not_as_errors: String,
 }
 
 impl Properties {

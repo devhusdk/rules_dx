@@ -87,7 +87,11 @@ def multicall_link(ctx, name, program, windows):
         return struct(link = link, files = [link])
     descriptor = ctx.actions.declare_file(native_launch_descriptor_path(link.basename), sibling = link)
     up = "../" * len(link.dirname.split("/"))
-    ctx.actions.write(descriptor, "multicall={}{}\n".format(up, program.path))
+    paths = [program.path]
+    if not program.is_source:
+        # Why: a path mapped action stages outputs below bazel-out/cfg, and the text of a written file is not mapped.
+        paths.append("bazel-out/cfg" + program.path[len("/".join(program.root.path.split("/")[:2])):])
+    ctx.actions.write(descriptor, "".join(["multicall={}{}\n".format(up, path) for path in paths]))
     ctx.actions.symlink(output = link, target_file = ctx.executable._exec_launcher, is_executable = True)
     return struct(link = link, files = [link, descriptor, program])
 

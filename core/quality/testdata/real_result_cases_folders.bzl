@@ -4,7 +4,7 @@ load(":folder_configs.bzl", "FOLDER_TOOLS", "folder_paths")
 
 visibility("private")
 
-def _case(tool, kind, target, reported, clean, config = "folder_configs", capability = None):
+def _case(tool, kind, target, reported, clean, config = "folder_configs", capability = None, file = None):
     row = FOLDER_TOOLS[tool]
     return {
         "name": "real_result_%s_folder_%s" % (tool, kind),
@@ -15,8 +15,8 @@ def _case(tool, kind, target, reported, clean, config = "folder_configs", capabi
         "class": row.source_class,
         "contains": [],
         "absent": ["Fatal error"],
-        "reported": [{"tool": tool, "path": path} for path in folder_paths(reported, row.file)],
-        "clean": [{"tool": tool, "path": path} for path in folder_paths(clean, row.file)],
+        "reported": [{"tool": tool, "path": path} for path in folder_paths(reported, file or row.file)],
+        "clean": [{"tool": tool, "path": path} for path in folder_paths(clean, file or row.file)],
     }
 
 FOLDER_CASES = [
@@ -28,4 +28,6 @@ FOLDER_CASES = [
 ] + [
     _case("psscriptanalyzer", "formatted", "powershell", reported = ["outside", "relaxed/strict"], clean = ["relaxed", "relaxed/below"], capability = "format"),
     _case("clang_tidy", "profiled", "profiled_c", reported = ["relaxed/strict"], clean = ["outside"], config = "workspace"),
+    _case("clang_tidy", "strict_header", "strict_header_c", reported = ["relaxed"], clean = [], file = "sign.h"),
+    _case("clang_tidy", "relaxed_header", "relaxed_header_c", reported = [], clean = ["relaxed"], file = "sign.h"),
 ]

@@ -1,0 +1,42 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+zig_library(
+    name = "options",
+    build_options = {"build": [
+        "answer: u32 = 42",
+        "greeting: []const u8 = \"hello\"",
+    ]},
+    main = "options.zig",
+)
+
+zig_test(
+    name = "module_test",
+    size = "small",
+    module = ":options",
+)
+
+zig_test(
+    name = "options_test",
+    size = "small",
+    build_options = {"build": ["answer: u32 = 7"]},
+    main = "options_test.zig",
+    deps = [":options"],
+)
+
+zig_binary(
+    name = "main",
+    build_options = {"build": ["quiet: bool = true"]},
+    main = "main.zig",
+    deps = [":options"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

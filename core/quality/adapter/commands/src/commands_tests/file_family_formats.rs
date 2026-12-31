@@ -773,28 +773,41 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
     assert_argv(
         &yamlfmt_check(Path::new(BIN), &[yaml], None, false),
         &["-lint", "-q"],
-        &[("-formatter", "line_ending=lf")],
+        &[
+            ("-formatter", "scan_folded_as_literal=true"),
+            ("-formatter", "line_ending=lf"),
+        ],
     );
     assert_argv(
         &yamlfmt_fix(Path::new(BIN), &[yaml], None, false),
         &[],
-        &[("-formatter", "line_ending=lf")],
+        &[
+            ("-formatter", "scan_folded_as_literal=true"),
+            ("-formatter", "line_ending=lf"),
+        ],
     );
     let conf = Path::new("/scratch/conf.yaml");
     assert_argv(
         &yamlfmt_check(Path::new(BIN), &[yaml], Some(conf), false),
         &["-lint", "-q"],
-        &[("-conf", "/scratch/conf.yaml")],
+        &[
+            ("-conf", "/scratch/conf.yaml"),
+            ("-formatter", "scan_folded_as_literal=true"),
+        ],
     );
     assert_argv(
         &yamlfmt_fix(Path::new(BIN), &[yaml], Some(conf), false),
         &[],
-        &[("-conf", "/scratch/conf.yaml")],
+        &[
+            ("-conf", "/scratch/conf.yaml"),
+            ("-formatter", "scan_folded_as_literal=true"),
+        ],
     );
     assert_argv(
         &yamlfmt_check(Path::new(BIN), &[yaml], None, true),
         &["-lint", "-q"],
         &[
+            ("-formatter", "scan_folded_as_literal=true"),
             ("-formatter", "line_ending=lf"),
             ("-formatter", "include_document_start=true"),
         ],
@@ -804,6 +817,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
         &[],
         &[
             ("-conf", "/scratch/conf.yaml"),
+            ("-formatter", "scan_folded_as_literal=true"),
             ("-formatter", "include_document_start=true"),
         ],
     );

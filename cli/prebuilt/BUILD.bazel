@@ -20,6 +20,7 @@ exports_files(
 exports_files(
     ["prebuilt.json"],
     visibility = [
+        "//android/private/sdk:__pkg__",
         "//fortran/private/toolchain:__pkg__",
         "//ruby/private:__pkg__",
         "//tools/ci/off_state:__pkg__",

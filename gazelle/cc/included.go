@@ -28,7 +28,6 @@ func includedIndex(c *config.Config, pkg string) map[string][]string {
 	return common.Cached(c, "cc included sources", "", func() map[string][]string {
 		found := make(map[string][]string)
 		parsed := lexCache{}
-		unread := func(rel string, err error) { common.ReportUnread(languageName, pkg, rel, err) }
 		fail := func(ref common.PackageRef, format string, args ...any) {
 			common.Errors.Add(common.GenerationError{Language: languageName, Package: ref, Message: fmt.Sprintf(format, args...)})
 		}
@@ -38,7 +37,7 @@ func includedIndex(c *config.Config, pkg string) map[string][]string {
 			}
 			content, err := common.ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(rel)))
 			if err != nil {
-				unread(rel, err)
+				common.ReportUnread(languageName, strings.TrimPrefix(path.Dir(rel), "."), path.Base(rel), err)
 				return nil
 			}
 			if !bytes.Contains(content, []byte("../")) {
@@ -60,7 +59,7 @@ func includedIndex(c *config.Config, pkg string) map[string][]string {
 			return nil
 		})
 		if err != nil {
-			unread(".", err)
+			common.ReportUnread(languageName, pkg, ".", err)
 		}
 		for _, names := range found {
 			slices.Sort(names)

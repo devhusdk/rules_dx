@@ -1,5 +1,6 @@
 use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::config_tools::ZIZMOR_DEFAULTS;
@@ -331,6 +332,20 @@ fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
         i += 1;
     }
     out
+}
+
+pub(super) fn staged_bicep_configs<'a>(
+    staged: impl Iterator<Item = (&'a String, &'a String)>,
+    root: &Path,
+) -> Result<Vec<(String, Vec<u8>)>, RunnerError> {
+    staged
+        .filter(|entry| Path::new(entry.0).ends_with(BICEP_CONFIG_REL))
+        .map(|(rel, exec)| {
+            let bytes =
+                fs::read(exec).map_err(|err| execution("bicep", format!("read {rel}: {err}")))?;
+            Ok((rel.clone(), pin_bicep_cache(Some(bytes), root)))
+        })
+        .collect()
 }
 
 fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {

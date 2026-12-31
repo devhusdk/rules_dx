@@ -176,10 +176,12 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		},
 	}, rep)
 	libc := libcRoots(script.content, script.within)
-	for _, r := range result.Gen {
+	options := buildOptions(script.content, script.within)
+	for i, r := range result.Gen {
 		if libc[r.AttrString("main")] {
 			r.SetAttr(libcAttr, true)
 		}
+		result.Imports[i] = setBuildOptions(args, r, options[r.AttrString("main")], result.Imports[i])
 		if r.Kind() != LibraryKind {
 			continue
 		}

@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -119,6 +120,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Binary {
 		binaries = &BinarySpec{MainClass: true, FileClass: s.FileClass}
 	}
+	var foreign *foreignSources
+	if s.Dotnet && s.Projects != nil {
+		foreign = &foreignSources{projectExt: s.Projects.fileExt, exts: s.Exts, language: s.LanguageName}
+	}
 	spec := SingleLangSpec{
 		LanguageName:   s.LanguageName,
 		LibraryKind:    s.LibraryKind,
@@ -158,6 +163,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				joined, together, ok := s.Projects.Join(args, kinds, s.LanguageName, rep)
 				if args, mixed = joined, mixed || together; !ok {
 					return language.GenerateResult{}
+				}
+			}
+			if foreign != nil {
+				if s.Projects.IsRoot(args.Config, args.Rel) {
+					args = foreign.join(args)
+				} else if !holdsDotnetProject(args.Config, args.Rel) {
+					args.RegularFiles = foreign.compiledElsewhere(args.Config, rep.Fail, args.Rel, args.RegularFiles)
 				}
 			}
 			helpers.start(args, s.Projects)
@@ -294,7 +306,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			}
 			linked := s.linkedProjects(args, references)
 			if s.Dotnet && dir.OrderSrcs != nil {
-				dir.OrderSrcs = projectOrdered(dir.OrderSrcs, compileOrder(args))
+				listed := compileOrder(args)
+				dir.OrderSrcs = projectOrdered(dir.OrderSrcs, listed)
+				dir = listedOnly(args, dir, listed)
 			}
 			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
@@ -332,6 +346,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					})
 				}
 				set = set.WithOptional(enclosing...).WithOptional(set.ownRelative(ownNames(args, r.AttrStrings("srcs"), parseFile, identity))...)
+				if s.External == "nuget" {
+					set = set.WithOptional(packagedPlatformImports(args.Config, sources, s.IsStdLib)...)
+				}
 				if s.External == "nuget" {
 					set = set.WithOptional(slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return !isRuntimeExtension(name) })...)
 				}
@@ -494,6 +511,15 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			return ids, src.API, nil
 		}
 	}
+	if foreign != nil {
+		generate := spec.Generate
+		spec.Generate = func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			result := generate(args, kinds, rep)
+			foreign.relabel(args.Config, rep.Fail, args.Rel, result)
+			foreign.export(args, rep.Fail, &result)
+			return result
+		}
+	}
 	return spec
 }
 
@@ -514,9 +540,39 @@ func (s ClassLangSpec) nameSuffix(args language.GenerateArgs) string {
 
 type orderSrcs = func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 
+func listedOnly(args language.GenerateArgs, dir SingleDirSpec, listed map[string]int) SingleDirSpec {
+	computed := func(include string) bool { return strings.ContainsAny(include, "*?$@;%") }
+	if len(listed) == 0 || slices.ContainsFunc(slices.Collect(maps.Keys(listed)), computed) {
+		return dir
+	}
+	keep := func(isSource func(string) bool) func(string) bool {
+		return func(name string) bool {
+			if !isSource(name) {
+				return false
+			}
+			if listed[name] != 0 {
+				return true
+			}
+			file := path.Join(args.Rel, name)
+			NoticeSkippedFileOnce(file, file, "is in no target: its project file does not list it in a <Compile Include>")
+			return false
+		}
+	}
+	dir.IsSource = keep(dir.IsSource)
+	if dir.Tests != nil {
+		tests := *dir.Tests
+		tests.IsSource = keep(tests.IsSource)
+		dir.Tests = &tests
+	}
+	return dir
+}
+
 func projectOrdered(order orderSrcs, listed map[string]int) orderSrcs {
 	return func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error) {
 		ordered, err := order(name, sources, contents, parsed)
+		if !slices.ContainsFunc(sources, func(src string) bool { return listed[src] == 0 }) {
+			ordered, err = slices.Clone(sources), nil
+		}
 		slices.SortStableFunc(ordered, func(a, b string) int { return listed[a] - listed[b] })
 		return ordered, err
 	}

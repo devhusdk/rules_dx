@@ -2,14 +2,23 @@
 
 const assert = require("node:assert/strict");
 const childProcess = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 
-const browsers = path.resolve("browsers");
+const browsers = path.join(process.env.TEST_TMPDIR, "browsers");
 const browser = path.join(
 	browsers,
 	"chromium_headless_shell-1",
 	"chrome-headless-shell",
 );
+const script = path.join(browsers, "webkit-1", "pw_run.sh");
+for (const [file, content] of [
+	[browser, "\x7fELF"],
+	[script, "#!/usr/bin/env bash\n"],
+]) {
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, content);
+}
 const other = path.resolve("bin", "server");
 
 const calls = [];
@@ -29,6 +38,7 @@ childProcess.spawn(browser, ["--headless"], {
 childProcess.spawn(browser, ["--headless"]);
 childProcess.spawn(browser, { stdio: "pipe" });
 childProcess.spawn(browser);
+childProcess.spawn(script, ["--headless"], { env: { HOME: "/home" } });
 childProcess.spawn(other, ["--port"], {
 	env: { LD_LIBRARY_PATH: "/dx_given" },
 });
@@ -47,6 +57,13 @@ assert.deepEqual(calls, [
 	{ command: browser, args: ["--headless"], options: { env: inherited } },
 	{ command: browser, args: [], options: { env: inherited, stdio: "pipe" } },
 	{ command: browser, args: [], options: { env: inherited } },
+	{
+		command: script,
+		args: ["--headless"],
+		options: {
+			env: { HOME: "/home", DX_PLAYWRIGHT_CLOSURE: "/dx_closure/lib" },
+		},
+	},
 	{
 		command: other,
 		args: ["--port"],

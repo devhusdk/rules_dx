@@ -1,5 +1,6 @@
 const { Deno } = globalThis;
 const HEX = 16;
+const NOTHING_COVERED = "error: No covered files included in the report";
 const [manifestPath, ...rest] = Deno.args;
 
 function dirname(path) {
@@ -247,15 +248,27 @@ async function runDeno(command) {
 	return code;
 }
 
+async function reportCoverage(report) {
+	const { code, stderr } = await new Deno.Command(Deno.execPath(), {
+		args: ["coverage", "--lcov", `--output=${report}`, `${work}/coverage`],
+		cwd: workspace,
+		env: { DENO_DIR: denoDir, DENO_NO_UPDATE_CHECK: "1", NO_COLOR: "1" },
+		stderr: "piped",
+	})
+		.spawn()
+		.output();
+	if (new TextDecoder().decode(stderr).trim() === NOTHING_COVERED) {
+		await Deno.writeTextFile(report, "");
+		return 0;
+	}
+	await Deno.stderr.write(stderr);
+	return code;
+}
+
 async function writeLcov(output) {
 	const root = `${(await Deno.realPath(workspace)).replaceAll("\\", "/")}/`;
 	const report = `${work}/coverage.lcov`;
-	const code = await runDeno([
-		"coverage",
-		"--lcov",
-		`--output=${report}`,
-		`${work}/coverage`,
-	]);
+	const code = await reportCoverage(report);
 	if (code !== 0) {
 		return code;
 	}

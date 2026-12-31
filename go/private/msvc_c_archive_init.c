@@ -9,7 +9,7 @@ extern void _rt0_amd64_windows_lib(void);
 #define DX_GO_RUNTIME_INIT _rt0_amd64_windows_lib
 #endif
 #pragma section(".CRT$XCU", read)
-extern dx_initializer dx_go_runtime_initializer;
-__declspec(allocate(".CRT$XCU")) dx_initializer dx_go_runtime_initializer =
-    DX_GO_RUNTIME_INIT;
+extern const dx_initializer dx_go_runtime_initializer;
+__declspec(allocate(".CRT$XCU"))
+const dx_initializer dx_go_runtime_initializer = DX_GO_RUNTIME_INIT;
 #endif

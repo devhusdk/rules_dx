@@ -156,7 +156,7 @@ func FinishTestData(args language.GenerateArgs, rules []*rule.Rule) language.Gen
 		if args.Rel == folder {
 			groups = d.Nested(c, folder)
 		}
-		want := resourceEntries(resourceGlob(args, d.TestExcludes...), group, groups)
+		want := resourceEntries(AllFilesGlob(args, d.TestExcludes...), group, groups)
 		r := rule.NewRule(resourceGroupKind, group)
 		if old == nil || old.Attr("srcs") == nil {
 			r.SetAttr("srcs", want)

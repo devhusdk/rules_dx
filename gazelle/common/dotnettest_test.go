@@ -68,6 +68,20 @@ func TestDotnetTestRunner(t *testing.T) {
 	}
 }
 
+func TestAPlatformImportThatALockedPackageProvidesStaysForThatPackage(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "nuget.lock.json", `{"ecosystem": "nuget", "packages": [
+		{"name": "FSharp.Control.AsyncSeq", "provides": ["FSharp.Control", "FSharp.Control.AsyncSeq"]}]}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	sources := []ParsedSource{{Imports: []string{"FSharp.Control", "FSharp.Core", "Acme.Widget"}}}
+	isStdLib := func(name string) bool { return strings.HasPrefix(name, "FSharp.") }
+	if got := strings.Join(packagedPlatformImports(cfg, sources, isStdLib), " "); got != "FSharp.Control" {
+		t.Errorf("imports = %q, want FSharp.Control", got)
+	}
+}
+
 func TestQualifiedProvidersLeaveThePlatformNamespacesToTheFramework(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "nuget.lock.json", `{"ecosystem": "nuget", "packages": [

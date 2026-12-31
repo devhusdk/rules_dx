@@ -28,6 +28,15 @@ _SECOND_VERSION = build_file({
     "version": "known-2",
 })
 
+_WITH_OPTIONS = build_file({
+    "extra": {
+        "zig_build_options": {"build": ["blocking: bool = false", "name: []const u8 = \"a\""]},
+        "zig_main": "main.zig",
+    },
+    "name": "socket",
+    "version": "socket-1",
+})
+
 def _target(text, name):
     return build_targets(text)[name]
 
@@ -40,6 +49,8 @@ def _checks():
         expect_equal("a dependency is a label of the hub", _target(_WITH_DEPS, "clap").kwargs["deps"], ["//xxhash", "//known"]),
         expect_equal("a package without dependencies has an empty list", _target(_NO_DEPS, "known").kwargs["deps"], []),
         expect_equal("a package is public", _target(_NO_DEPS, "known").kwargs["visibility"], ["//visibility:public"]),
+        expect_equal("the options of its build.zig are build_options", _target(_WITH_OPTIONS, "socket").kwargs["build_options"], {"build": ["blocking: bool = false", "name: []const u8 = \"a\""]}),
+        expect_equal("a package without options sets none", "build_options" in _target(_NO_DEPS, "known").kwargs, False),
         expect_equal("the load is the zig defs", parse_build(_NO_DEPS).calls[0].args, [str(Label("//zig:defs.bzl")), "zig_library"]),
     ]
 

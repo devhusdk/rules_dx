@@ -119,7 +119,7 @@ fn a_consumer_lock_holds_the_hashes_of_the_root_lock_and_of_the_store() {
     let (first, second) = ("a".repeat(64), "b".repeat(64));
     dx_testing::write(
         &shared.join(STORE),
-        &json!({own: second, learned: second}).to_string(),
+        json!({own: second, learned: second}).to_string(),
     );
     dx_testing::write(&rules.join(".bazelversion"), "1.2.3\n");
     dx_testing::write(
@@ -128,7 +128,12 @@ fn a_consumer_lock_holds_the_hashes_of_the_root_lock_and_of_the_store() {
     );
     dx_testing::write(
         &rules.join("MODULE.bazel.lock"),
-        &json!({"registryFileHashes": {own: first}}).to_string(),
+        json!({
+            "lockFileVersion": 26,
+            "registryFileHashes": {own: first},
+            "facts": {"@@rules//:extension.bzl%tool": {"version": "1"}},
+        })
+        .to_string(),
     );
     configure(Config {
         shared: Some(shared),

@@ -237,12 +237,14 @@ Warnings fail the build: `-Wall -Wextra -Werror` with GCC and Clang, `/W4 /WX`
 with MSVC and clang-cl, plus a strict set such as `-Wpedantic`, `-Wshadow` and
 `-Wconversion`. Headers from other modules don't count.
 
-Turn off one warning on a target with `copts`:
+Turn off one warning on a target with `copts`. Give the reason in a comment on
+the line above, or `dx lint` fails:
 
 ```python
 cc_library(
     name = "legacy",
     srcs = ["legacy.cc"],
+    # Shared with C, which has no static_cast.
     copts = ["-Wno-old-style-cast"],
 )
 ```

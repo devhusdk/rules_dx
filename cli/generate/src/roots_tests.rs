@@ -396,6 +396,44 @@ fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
 }
 
 #[test]
+fn a_config_in_a_folder_that_dx_does_not_read_is_named() {
+    for (capability, tool, file, own, other) in [
+        (
+            "format",
+            "prettier",
+            "web/.prettierrc.js",
+            "web/.prettierrc",
+            "web/prettier.config.ts",
+        ),
+        (
+            "lint",
+            "stylelint",
+            "web/app/.stylelintrc.yaml",
+            "web/app/.stylelintrc.json",
+            "web/app/stylelint.config.mjs",
+        ),
+    ] {
+        let dir = workspace(&[]);
+        let root = dir.path();
+        write(root, "MODULE.bazel", &tagged("css", capability, tool)).expect("module");
+        let moved = format!("read {file}; move its rules to {own}");
+        assert_one_warning(&run_for(root, "css", &[file]), &[&moved]);
+        assert_eq!(listed(root), "", "{file}");
+        let both = run_for(root, "css", &[file, other]).warnings;
+        assert_eq!(both.len(), 2, "{both:?}");
+        assert_one_warning(&run_for(root, "css", &[file, "other/README.md"]), &[&moved]);
+        let read = run_for(root, "css", &[file, own]);
+        assert_eq!(read.warnings, Vec::<String>::new(), "{own}");
+        let flag = format!("@rules_dx//config:config_{tool}");
+        let bound = sync_with(root, "css", &[file], &[&flag]).expect("sync");
+        assert_eq!(bound.warnings, Vec::<String>::new(), "{flag}");
+        write(root, "MODULE.bazel", MODULE).expect("no tag");
+        let unselected = run_for(root, "toml", &[file]);
+        assert_eq!(unselected.warnings, Vec::<String>::new(), "{file}");
+    }
+}
+
+#[test]
 fn a_ty_table_is_not_named_beside_a_ty_toml() {
     let files = ["pyproject.toml", "ty.toml"];
     let dir = workspace(&[(files[0], "[tool.ty.rules]\n"), (files[1], "")]);

@@ -3,11 +3,13 @@
 mod tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
+use core::iter;
 use std::fs;
 
 use dx_atomic_fs::path_io::{read_file_if_exists, read_reason};
 use dx_output::{DiagnosticEvent, Origin, RelatedEvent, Severity, Snapshot};
 use dx_path::bazel_package::PACKAGE_FILES;
+use dx_path_resolve::workspace::resolve_in_workspace;
 use std::path::{Path, PathBuf};
 
 use crate::quality_emit::equivalent;
@@ -46,6 +48,7 @@ struct BuildFile {
 struct BuildFiles<'input> {
     files: BTreeMap<String, Option<BuildFile>>,
     problems: Vec<String>,
+    dirs: BTreeMap<String, Option<String>>,
     workspace: &'input Path,
 }
 
@@ -54,20 +57,47 @@ impl<'input> BuildFiles<'input> {
         Self {
             files: BTreeMap::new(),
             problems: Vec::new(),
+            dirs: BTreeMap::new(),
             workspace,
         }
     }
 
     fn of_package(&mut self, package: &str) -> Option<&BuildFile> {
         if !self.files.contains_key(package) {
-            let found = read_build_file(self.workspace, package).unwrap_or_else(|problem| {
+            let mut found = read_build_file(self.workspace, package).unwrap_or_else(|problem| {
                 self.problems.push(problem);
                 None
             });
+            if let Some(file) = &mut found
+                && let Some(real) = self.real_path(&file.path)
+            {
+                file.path = real;
+            }
             let _absent = self.files.insert(package.to_owned(), found);
         }
         self.files.get(package)?.as_ref()
     }
+
+    fn real_path(&mut self, path: &str) -> Option<String> {
+        let (dir, name) = path.rsplit_once('/')?;
+        let real = self
+            .dirs
+            .entry(dir.to_owned())
+            .or_insert_with(|| real_dir(self.workspace, dir));
+        Some(build_file(real.as_deref()?, name))
+    }
+}
+
+fn real_dir(workspace: &Path, dir: &str) -> Option<String> {
+    let root = fs::canonicalize(workspace).ok()?;
+    let target = resolve_in_workspace(workspace, dir).ok()?;
+    let names: Option<Vec<&str>> = target
+        .strip_prefix(root)
+        .ok()?
+        .components()
+        .map(|component| component.as_os_str().to_str())
+        .collect();
+    Some(names?.join("/"))
 }
 
 fn read_build_file(workspace: &Path, package: &str) -> Result<Option<BuildFile>, String> {
@@ -352,7 +382,47 @@ fn build_dep_key(event: &DiagnosticEvent) -> Option<BuildDepKey> {
 }
 
 fn stage_artifact(bytes: &[u8], files: &mut BuildFiles<'_>) -> Option<Staged> {
-    stage_result(&decode_validated(bytes).ok()?, files)
+    let mut result = decode_validated(bytes).ok()?;
+    let named: Vec<(String, String)> = result
+        .stages
+        .iter()
+        .flat_map(|stage| {
+            stage
+                .source_paths
+                .iter()
+                .map(|path| (stage.tool_id.clone(), path.clone()))
+        })
+        .collect();
+    follow_directory_links(&mut result, files);
+    let mut staged = stage_result(&result, files)?;
+    staged.checked.extend(named);
+    Some(staged)
+}
+
+fn follow_directory_links(result: &mut proto::QualityResult, files: &mut BuildFiles<'_>) {
+    let sources = result
+        .stages
+        .iter_mut()
+        .flat_map(|stage| stage.source_paths.iter_mut());
+    let snapshots = result
+        .original_snapshot
+        .iter_mut()
+        .chain(&mut result.terminal_snapshot)
+        .map(|snapshot| &mut snapshot.path);
+    let found = result
+        .initial_diagnostics
+        .iter_mut()
+        .chain(&mut result.terminal_diagnostics)
+        .flat_map(|diagnostic| {
+            let related = diagnostic.related.iter_mut().map(|item| &mut item.path);
+            iter::once(&mut diagnostic.path).chain(related)
+        });
+    let replaced = result.replacements.iter_mut().map(|file| &mut file.path);
+    for path in sources.chain(snapshots).chain(found).chain(replaced) {
+        if let Some(real) = files.real_path(path) {
+            *path = real;
+        }
+    }
 }
 
 fn stage_result(result: &proto::QualityResult, files: &mut BuildFiles<'_>) -> Option<Staged> {

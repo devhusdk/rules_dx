@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_QT_EMPTY_SUITES_H
+#define DX_QT_EMPTY_SUITES_H
 
 #include <QObject>
 
@@ -27,3 +28,5 @@ private slots:
   void initTestCase();
   void fails();
 };
+
+#endif

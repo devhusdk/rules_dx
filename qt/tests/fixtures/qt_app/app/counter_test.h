@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_QT_QT_APP_APP_COUNTER_TEST_H
+#define DX_QT_QT_APP_APP_COUNTER_TEST_H
 
 #include <QObject>
 
@@ -11,3 +12,5 @@ private slots:
   void evaluatesTheQmlModule();
   void loadsQtQmlModelsFromTheImportPath();
 };
+
+#endif

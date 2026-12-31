@@ -46,7 +46,7 @@ filegroup(
 
 filegroup(
     name = "linux_dynamic_runtime",
-    srcs = glob(["usr/lib/swift/linux/*.so*"]),
+    srcs = {dynamic_runtime},
 )
 
 filegroup(
@@ -59,6 +59,10 @@ filegroup(
     ]),
 )
 """
+
+_DYNAMIC_RUNTIME = 'glob(["usr/lib/swift/linux/*.so*"])'
+
+SWIFT_LINUX_CPUS = {"linux_arm64": "aarch64", "linux_x86_64": "x86_64"}
 
 SWIFT_DRIVER_TOOLS = ["swift-autolink-extract", "swift-symbolgraph-extract", "swiftc"]
 
@@ -166,10 +170,13 @@ SWIFT_HOST_LIBS = [
 ]
 
 def swift_linux_impl(repository_ctx):
-    """Unpacks the toolchain after looking up the host libraries, so a library repository that fails to fetch costs no download or extraction."""
-    host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")
-    for lib in SWIFT_HOST_LIBS:
-        repository_ctx.watch(host_libs.get_child(lib))
+    """Unpacks the toolchain, whose tools load the host libraries from their own folder. It looks them up first, so a library repository that fails to fetch costs no download or extraction."""
+    target_only = repository_ctx.attr.target_only
+    host_libs = None
+    if not target_only:
+        host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")
+        for lib in SWIFT_HOST_LIBS:
+            repository_ctx.watch(host_libs.get_child(lib))
     version = repository_ctx.attr.version
     prefix = "swift-{}-RELEASE-ubuntu22.04{}".format(version, "-aarch64" if repository_ctx.attr.cell == "linux_arm64" else "")
     fetch_pinned(
@@ -179,7 +186,6 @@ def swift_linux_impl(repository_ctx):
         strip_prefix = prefix,
         canonical_id = "swift-linux-" + version + "-" + repository_ctx.attr.cell,
     )
-    target_only = repository_ctx.attr.target_only
     if target_only:
         for path in _TARGET_ONLY_DELETED:
             repository_ctx.delete(path)
@@ -191,25 +197,28 @@ def swift_linux_impl(repository_ctx):
     elif not repository_ctx.path("usr/bin/llvm-strip").exists:
         repository_ctx.symlink("usr/bin/llvm-objcopy", "usr/bin/llvm-strip")
     _delete_unused(repository_ctx, target_only)
-    for lib in SWIFT_HOST_LIBS:
-        repository_ctx.copy(host_libs.get_child(lib), "usr/lib/swift/linux/" + lib, watch_src = "no")
-        if not target_only:
+    dynamic_runtime = _DYNAMIC_RUNTIME
+    if target_only:
+        dynamic_runtime += ' + ["@dx_swift_libs_linux_{}//:host_libs"]'.format(SWIFT_LINUX_CPUS[repository_ctx.attr.cell])
+    else:
+        for lib in SWIFT_HOST_LIBS:
+            repository_ctx.copy(host_libs.get_child(lib), "usr/lib/swift/linux/" + lib, watch_src = "no")
             repository_ctx.symlink("usr/lib/swift/linux/" + lib, "usr/lib/" + lib)
     if not repository_ctx.path("usr/bin/ld").exists:
         repository_ctx.symlink("usr/bin/ld.lld", "usr/bin/ld")
     repository_ctx.file(".swift-version", version + "\n")
-    repository_ctx.file("BUILD.bazel", _SWIFT_LINUX_BUILD)
+    repository_ctx.file("BUILD.bazel", _SWIFT_LINUX_BUILD.format(dynamic_runtime = dynamic_runtime))
     return repository_ctx.repo_metadata(reproducible = True)
 
 swift_linux_repo = repository_rule(
     implementation = swift_linux_impl,
     attrs = {
         "cell": attr.string(mandatory = True, values = ["linux_arm64", "linux_x86_64"]),
-        "libs": attr.label(mandatory = True, doc = "A file of the libraries repository whose `host_libs` are copied in for the tools to load."),
+        "libs": attr.label(mandatory = True, doc = "A file of the libraries repository whose `host_libs` are copied in for the tools to load, unless the toolchain is target-only."),
         "sha256": attr.string(mandatory = True),
         "target_only": attr.bool(doc = "Keeps only the runtime, modules and clang resources a build for this cell reads, for a host that cannot run the cell's tools; each tool is a script that fails naming that cause."),
         "urls": attr.string_list(mandatory = True),
         "version": attr.string(mandatory = True),
     },
-    doc = "The sha256-pinned swift.org Ubuntu 22.04 toolchain, with the host libraries of its sysroot; target-only on a host of another cell.",
+    doc = "The sha256-pinned swift.org Ubuntu 22.04 toolchain, with the host libraries of its sysroot; target-only and without them on a host of another cell.",
 )

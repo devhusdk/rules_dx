@@ -4,7 +4,8 @@ load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_swift//swift/toolchains:swift_toolchain.bzl", "swift_toolchain")
 load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL")
+load(":archives.bzl", "SWIFT_LINUX_CPUS")
+load(":repos.bzl", "SWIFT_MACOS_CELL")
 
 visibility("public")
 

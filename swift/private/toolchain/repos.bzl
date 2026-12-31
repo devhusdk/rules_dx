@@ -6,8 +6,6 @@ load(":archives.bzl", "SWIFT_HOST_LIBS", "SWIFT_LINUX_TOOLS")
 
 visibility("private")
 
-SWIFT_LINUX_CPUS = {"linux_arm64": "aarch64", "linux_x86_64": "x86_64"}
-
 SWIFT_MACOS_CELL = "macos_arm64"
 
 def swift_toolchain_pair(exec_cell, target_cell):

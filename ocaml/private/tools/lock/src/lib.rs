@@ -205,6 +205,7 @@ impl<'download> Opam<'download> {
         if !versions.is_empty() {
             run(&["install", "--fake"], &versions)?;
         }
+        share_version(scratch, manifests)?;
         let files: Vec<String> = manifests.iter().map(|name| format!("./{name}")).collect();
         run(&["install", "--deps-only", "--fake", "--with-test"], &files)?;
         run(&["lock"], &files)
@@ -464,6 +465,32 @@ impl Resolver for Opam<'_> {
 fn read(scratch: &Scratch, name: &str) -> Result<String, Error> {
     fs::read_to_string(scratch.set().join(name))
         .map_err(|error| Error::new(format!("{name}: {error}")))
+}
+
+fn share_version(scratch: &Scratch, manifests: &[String]) -> Result<(), Error> {
+    if manifests.len() < 2 {
+        return Ok(());
+    }
+    let mut declared = None;
+    let mut unversioned = Vec::new();
+    for name in manifests {
+        let text = read(scratch, name)?;
+        let range = opam::field_range(&text, "version")
+            .map_err(|error| Error::new(format!("{name} {error}")))?;
+        match range.and_then(|found| text.get(found)) {
+            Some(version) => {
+                let _first = declared.get_or_insert_with(|| version.to_owned());
+            }
+            None => unversioned.push((name, text)),
+        }
+    }
+    let version = declared.unwrap_or_else(|| "\"dev\"".to_owned());
+    for (name, text) in unversioned {
+        let versioned = format!("{text}\nversion: {version}\n");
+        write_scratch(&scratch.set().join(name), versioned.as_bytes())
+            .map_err(|error| Error::new(format!("{name}: {error}")))?;
+    }
+    Ok(())
 }
 
 fn own(manifests: &[String]) -> BTreeSet<&str> {

@@ -89,7 +89,7 @@ See [Exit codes](README.md#exit-codes) for the shared ones.
 - A target doesn't build (`incomplete_results`): no fixes are written. Fix the build.
 - Fixes or formatters disagree about a file (`Conflict:`). For formatters, set one version in the config, such as `runner.dialect` in `.scalafmt.conf`.
 - One tool fixes a line two ways in two targets, and one target found everything the others did and more. `--apply` writes that target's fix, warns `fix_deferred` and exits `1`. Run it again for the rest.
-- The lint fixes break the build (`verification_failed`): dx puts those files back. Run `dx lint --apply <file>` one file at a time to keep the good ones. Only targets in your scope are rebuilt, so other targets can still break.
+- A lint fix breaks the build (`verification_failed`): dx retries the fixes of those files one rule at a time, keeps the rules that still build, and names the rules it left out. It tries up to 8 rules. Fix the findings that are left by hand. Only targets in your scope are rebuilt, so other targets can still break.
 - Two tools keep undoing each other (`not_converged`).
 - The file changed while dx ran (run again), or links outside the workspace.
 

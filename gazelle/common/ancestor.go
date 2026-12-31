@@ -106,7 +106,7 @@ func BuildFile(c *config.Config, dir string) *rule.File {
 	}
 	kindMaps = withKindMap(kindMaps, file)
 	for i, r := range file.Rules {
-		written := unaliased(c, r.Kind())
+		written := r.Kind()
 		kind := written
 		for _, kindMap := range slices.Backward(kindMaps) {
 			if kind = plainKind(kindMap, written); kind != written {

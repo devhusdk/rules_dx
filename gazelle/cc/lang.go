@@ -120,7 +120,7 @@ func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResu
 	if args.File != nil {
 		written = args.File.Rules
 	}
-	defer common.UnmapKinds(args.Config, args.File, l.Kinds())()
+	defer common.UnmapMacros(args.Config, args.File, l.Kinds())()
 	exportIncluded(args, &result)
 	l.noteUndeclaredModules(args)
 	l.noteRemoved(args, written, result)
@@ -129,7 +129,7 @@ func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResu
 }
 
 func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	defer common.UnmapKinds(c, f, l.Kinds())()
+	defer common.UnmapMacros(c, f, l.Kinds())()
 	return slices.Concat(l.headerImports(c, r, f), l.implementedHeaders(c, r, f), swiftModules(r, f), nodeAddonImports(r, f))
 }
 

@@ -71,6 +71,15 @@ func UnmapKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindInf
 	return replaceKinds(c, file, kinds, func(_, original string) string { return original })
 }
 
+func UnmapMacros(c *config.Config, file *rule.File, kinds map[string]rule.KindInfo) (restore func()) {
+	if c == nil {
+		return func() {}
+	}
+	c = c.Clone()
+	c.AliasMap = nil
+	return UnmapKinds(c, file, kinds)
+}
+
 func replaceKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindInfo, choose func(written, original string) string) (restore func()) {
 	if file == nil || c == nil {
 		return func() {}
@@ -85,6 +94,9 @@ func replaceKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindI
 			kind = choose(r.Kind(), kind)
 		} else {
 			kind = plainKind(c.KindMap, wrapped)
+			if _, own := kinds[kind]; !own && wrapped != r.Kind() {
+				kind = r.Kind()
+			}
 		}
 		if kind != r.Kind() {
 			file.Rules[i] = withKind(r, kind)

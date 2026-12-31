@@ -31,7 +31,7 @@ func MayBeOutput(args language.GenerateArgs, kinds map[string]rule.KindInfo) fun
 		if args.File == nil {
 			return nil
 		}
-		defer UnmapKinds(args.Config, args.File, kinds)()
+		defer UnmapMacros(args.Config, args.File, kinds)()
 		known := packageOutputs(args, args.File.Rules)
 		for _, r := range args.File.Rules {
 			known[r.Name()] = true
@@ -111,10 +111,18 @@ func undeclaredOutputs(args language.GenerateArgs, kinds map[string]rule.KindInf
 		case *build.Comprehension:
 			m.statement(s, in)
 		case *build.CallExpr:
-			if !m.languageKind((&build.Rule{Call: s}).Kind()) {
+			if !m.languageKind(calledKind(args, s)) {
 				m.statement(s, in)
 			}
 		}
 	}
 	return m
+}
+
+func calledKind(args language.GenerateArgs, call *build.CallExpr) string {
+	kind := (&build.Rule{Call: call}).Kind()
+	if args.Config == nil || slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Kind() == kind }) {
+		return kind
+	}
+	return unaliased(args.Config, kind)
 }

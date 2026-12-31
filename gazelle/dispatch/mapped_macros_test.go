@@ -90,7 +90,7 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 	const (
 		djangoTest = "from django.test import TestCase\n\n\nclass AccountTest(TestCase):\n    def test_sum(self):\n        self.assertEqual(2, 2)\n"
 		page       = "<a href=\"/logo.svg\">home</a>\n"
-		wrappers   = "def my_filegroup(name, **kwargs):\n    native.filegroup(name = name, **kwargs)\n    native.genrule(name = name + \"_list\", outs = [name + \".yaml\"], cmd = \"touch $@\")\n\ndef my_genrule(name, outs = [], **kwargs):\n    native.genrule(name = name, outs = [name + \".txt\"], cmd = \"touch $@\")\n    native.genrule(name = name + \"_list\", outs = [name + \".yaml\"], cmd = \"touch $@\")\n"
+		wrappers   = "load(\"@rules_dx//php:defs.bzl\", \"php_library\")\n\ndef my_filegroup(name, **kwargs):\n    native.filegroup(name = name, **kwargs)\n    native.genrule(name = name + \"_list\", outs = [name + \".yaml\"], cmd = \"touch $@\")\n\ndef my_genrule(name, outs = [], **kwargs):\n    native.genrule(name = name, outs = [name + \".txt\"], cmd = \"touch $@\")\n    native.genrule(name = name + \"_list\", outs = [name + \".yaml\"], cmd = \"touch $@\")\n\ndef my_php(**kwargs):\n    php_library(**kwargs)\n"
 		group      = "my_filegroup(\n    name = \"docs\",\n    srcs = [\"o.bin\"],\n)\n"
 		site       = "load(\"@rules_dx//markup:defs.bzl\", \"html_library\")\n\nhtml_library(\n    name = \"html_files\",\n    srcs = [\"index.html\"],\n    site_root = \"site\",\n)\n"
 	)
@@ -108,6 +108,19 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 		return "    name = \"yaml_files\",\n    srcs = [\n        \"a.yaml\",\n        \"" + entry + "\",\n    ],\n"
 	}
 	yaml := files{"p/a.yaml": "a: 1\n"}
+	const alias = "# gazelle:alias_kind my_php php_library\n"
+	aliased := func(root, own, file, attrs, more string) files {
+		return files{
+			"BUILD.bazel":   root,
+			"p/a.yaml":      "a: 1\n",
+			"p/A.php":       "<?php\nnamespace App;\nclass A {}\n",
+			"p/BUILD.bazel": "load(\"" + file + "\", \"my_php\")\n\n" + own + "my_php(\n    name = \"own\",\n" + attrs + ")\n" + more,
+		}
+	}
+	const (
+		stale = "    srcs = [\n        \"A.php\",\n        \"B.php\",\n    ],\n"
+		gone  = "    srcs = [\"A.php\"],\n    data = [\"gone.txt\"],\n"
+	)
 	for _, tc := range []struct {
 		name   string
 		files  files
@@ -348,6 +361,52 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 				"p/BUILD.bazel": "filegroup(\n    name = \"raw\",\n    srcs = [\"b.yaml\"],\n    tags = [\n        \"no-format\",\n        \"no-lint\",\n        \"no-typecheck\",\n    ],\n)\n",
 			},
 			want: files{"p/BUILD.bazel": "srcs = [\"a.yaml\"]"},
+		},
+		{
+			name: "links below a site root of an aliased macro",
+			files: files{
+				"BUILD.bazel":           "# gazelle:alias_kind my_page html_library\n\n" + rename("yaml_library"),
+				"site/BUILD.bazel":      "",
+				"site/logo.svg":         "<svg/>\n",
+				"site/docs/BUILD.bazel": strings.NewReplacer("@rules_dx//markup:defs.bzl", "@ext//tools:defs.bzl", "html_library", "my_page").Replace(site),
+				"site/docs/index.html":  page,
+			},
+			want: files{"site/docs/BUILD.bazel": "    srcs = [\"index.html\"],\n    site_root = \"site\",\n    visibility"},
+		},
+		{
+			name:  "a deleted source in an aliased macro",
+			files: aliased("", alias+"\n", "//tools:defs.bzl", stale, ""),
+			want:  files{"p/BUILD.bazel": "srcs = [\"A.php\"]"},
+		},
+		{
+			name:  "a deleted source in a macro aliased in the parent folder",
+			files: aliased(alias, "", "//tools:defs.bzl", stale, ""),
+			want:  files{"p/BUILD.bazel": "srcs = [\"A.php\"]"},
+		},
+		{
+			name:  "a deleted source in an aliased macro of another module",
+			files: aliased(alias, "", "@ext//tools:defs.bzl", stale, ""),
+			want:  files{"p/BUILD.bazel": "srcs = [\"A.php\"]"},
+		},
+		{
+			name:  "a deleted source in an aliased macro beside a mapped rule",
+			files: aliased(alias+"\n"+rename("yaml_library"), "", "//tools:defs.bzl", stale, ""),
+			want:  files{"p/BUILD.bazel": "srcs = [\"A.php\"]"},
+		},
+		{
+			name:  "PHP data that an aliased macro of another module may write",
+			files: aliased(alias, "", "@ext//tools:defs.bzl", gone, ""),
+			want:  files{"p/BUILD.bazel": "data = [\"gone.txt\"]"},
+		},
+		{
+			name:  "PHP data that an aliased macro of a mapped rule may write",
+			files: aliased(alias+"\n"+rename("php_library"), "", "//tools:defs.bzl", gone, ""),
+			want:  files{"p/BUILD.bazel": "data = [\"gone.txt\"]"},
+		},
+		{
+			name:  "a YAML file that an aliased macro of another module may write",
+			files: aliased(alias+"\n"+rename("yaml_library"), "", "@ext//tools:defs.bzl", "    srcs = [\"A.php\"],\n", "\nyaml_library(\n    name = \"yaml_files\",\n    srcs = [\n        \"a.yaml\",\n        \"gone.yaml\",\n    ],\n)\n"),
+			want:  files{"p/BUILD.bazel": "\"gone.yaml\""},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

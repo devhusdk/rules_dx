@@ -181,7 +181,7 @@ func resolveData(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from lab
 	if !planned {
 		return
 	}
-	defer common.UnmapKinds(c, plan.file, phpKinds)()
+	defer common.UnmapMacros(c, plan.file, phpKinds)()
 	var data []string
 	for _, file := range plan.reads {
 		pkg, name := common.PackageOf(c, file, from.Pkg)

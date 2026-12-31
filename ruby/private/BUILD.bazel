@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:platform_table.bzl", "platform_constraints")
 load("@rules_dx//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("@rules_dx//ruby:defs.bzl", "ruby_binary", "ruby_library")
+load("@rules_dx//ruby:defs.bzl", "ruby_library")
 load("@rules_dx//ruby/private:rust_gems.bzl", "host_rust", "mingw_rust")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -92,13 +92,6 @@ ruby_library(
         "rules_dx_strict_warnings.rb",
     ],
     deps = ["@gems"],  # keep
-)
-
-ruby_binary(
-    name = "rubocop_server",
-    srcs = ["rubocop_server.rb"],
-    visibility = ["//visibility:public"],
-    deps = ["@dx_rubocop"],
 )
 
 module_srcs(name = "module_srcs")

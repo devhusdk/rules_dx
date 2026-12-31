@@ -33,7 +33,7 @@ This page fixes which tools a publish run builds and where every pinned tool is 
 
 ## Fingerprints
 
-- `<recipe>_fingerprint` is one SHA-256 over the actions that lead to the published file and the content of every file they read. It comes from the build graph, builds none of the recipe and leaves out `__pycache__`, which Python writes while it runs. C++ compile actions count their declared headers, not the ones the compiler reports after it has run, so the value is the same before and after a build.
+- `<recipe>_fingerprint` is one SHA-256 over the actions that lead to the published file and the content of every file they read. It comes from the build graph, builds none of the recipe and leaves out `__pycache__`, which Python writes while it runs. C++ compile actions count their declared headers, not the ones the compiler reports after it has run, so the value is the same before and after a build. The native launcher of `cli/launcher` counts by path only; the descriptor it reads and the program it starts count by content.
 - A publish run computes it in both builds, requires it for every asset and pins it per platform in the `fingerprint` field.
 - `<recipe>_pin_test` compares the fingerprint and builds none of the recipe. A changed source, patch, flag, toolchain or dependency version changes it, so the test stays red until a publish run pins the new one, even when the bytes would not change.
 - `bazel test //tools/prebuilt:recipes_bytes_tests` builds every recipe of the host and compares the bytes with the pins.

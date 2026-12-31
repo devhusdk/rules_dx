@@ -10,6 +10,7 @@ def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
     name = package["name"]
     main = package["extra"]["zig_main"]
+    options = package["extra"].get("zig_build_options")
     return "\n".join([
         'load("%s", "zig_library")' % _ZIG_DEFS,
         "",
@@ -20,6 +21,7 @@ def build_file(package):
         '    main = "%s",' % main,
         "    deps = %s," % list_literal(["//" + dep for dep in package.get("deps", [])]),
         '    visibility = ["//visibility:public"],',
+    ] + (["    build_options = %s," % repr(options)] if options else []) + [
         ")",
         "",
     ])

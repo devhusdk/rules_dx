@@ -146,8 +146,7 @@ fn bazelrc_conflicts(root: &Path, repo: &str, notes: &mut Vec<String>) -> Vec<Fi
                     after: "dx preset".to_owned(),
                     before: "in your rc".to_owned(),
                     file: rel.clone(),
-                    hint: "the dx preset sets this flag; drop the line so dx can import it"
-                        .to_owned(),
+                    hint: "the dx preset sets this flag too; you can drop the line".to_owned(),
                     kind: Kind::BazelrcConflict,
                     line: index.saturating_add(1),
                     subject: line.to_owned(),

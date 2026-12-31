@@ -286,8 +286,9 @@ Android instrumented tests get no target.
 | Lint      | `ast_grep`, `detekt`, `typos` |
 | Typecheck | `kotlinc`                     |
 
-`detekt` runs every rule except `AbsentOrWrongFileLicense`, without a classpath,
-so rules needing types are skipped. `kotlinc` uses `-Wextra` and `-Werror`, plus
+`detekt` runs every rule except `AbsentOrWrongFileLicense`. It gets the classpath
+of a Kotlin target, so rules that need types run. Files outside a JVM target are
+checked without them. `kotlinc` uses `-Wextra` and `-Werror`, plus
 `-Xjsr305=strict` unless you set your own compiler options. For your own `detekt.yml` or
 baseline, see [detekt config](../docs/cli/commands/config.md#detekt-config).
 Java files in a Kotlin target are not typechecked with Error Prone; move them to a

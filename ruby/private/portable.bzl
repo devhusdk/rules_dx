@@ -1,7 +1,7 @@
 """The portable Ruby archives of pins.json, and the Linux ones rules_dx ships stripped."""
 
 load("@dx_pins_data//:dx_ruby.bzl", "DATA")
-load("//cli/prebuilt:hub.bzl", "archive_pin")
+load("//cli/prebuilt:hub.bzl", "asset_pin")
 
 visibility(["//ruby", "//ruby/private", "//ruby/tests", "//tools/prebuilt"])
 
@@ -31,7 +31,7 @@ def portable_ruby_downloads(prebuilt):
     urls = {name: [PORTABLE_RUBY_URL.format(version = RUBY_VERSION, name = name)] for name in checksums}
     built_from_pins = prebuilt["tools"].get("portable_ruby", {}).get("inputs_sha256") == STRIPPED_KEY
     for platform, name in LINUX_ARCHIVES.items():
-        pin = archive_pin(prebuilt, "portable_ruby", platform) if built_from_pins else None
+        pin = asset_pin(prebuilt, "portable_ruby", platform) if built_from_pins else None
         if pin:
             checksums[name] = pin.sha256
             urls[name] = pin.urls

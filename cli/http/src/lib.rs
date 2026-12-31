@@ -2,6 +2,7 @@ extern crate alloc;
 
 pub mod credential_helper;
 pub mod github;
+mod grpc;
 mod netrc;
 mod proxy;
 mod remote_file;
@@ -9,6 +10,8 @@ mod rewrites;
 mod ring_provider;
 mod throttle;
 
+#[cfg(test)]
+mod grpc_tests;
 #[cfg(test)]
 mod lib_tests;
 
@@ -126,6 +129,7 @@ pub struct Client {
     netrc: Option<Netrc>,
     proxies: Proxies,
     rewrites: Rewrites,
+    roots: RootCerts,
     settings: Settings,
     throttles: Throttles,
 }
@@ -586,10 +590,11 @@ impl Client {
     ) -> Result<Self, Error> {
         let env = |name: &str| set_value(&env, name);
         let proxies = Proxies::from_env(&env);
+        let roots = root_certs(&env)?;
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
             .unversioned_rustls_crypto_provider(Arc::new(ring_provider::provider()))
-            .root_certs(root_certs(&env)?)
+            .root_certs(roots.clone())
             .build();
         let agent = ureq::Agent::config_builder()
             .https_only(settings.https_only)
@@ -613,6 +618,7 @@ impl Client {
             helpers: None,
             netrc: None,
             proxies,
+            roots,
             settings,
             rewrites: Rewrites::default(),
             throttles: Throttles::default(),

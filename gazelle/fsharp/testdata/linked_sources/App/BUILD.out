@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
+
+fsharp_binary(
+    name = "App",
+    # do not sort: F# compile order, dependencies first
+    srcs = [
+        "//:generated/Info.fs.compiled",
+        "//Shared:Helpers.fs.compiled",
+        "Program.fs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["App.fsproj"],
+    visibility = ["//visibility:public"],
+)

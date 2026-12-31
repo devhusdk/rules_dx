@@ -17,7 +17,7 @@ the `dub.json` for you. Then:
 2. Put packages in the `deps` of your targets, such as `@dub//silly`. A
    sub-package `vibe-d:http` is `@dub//vibe-d.http`.
 
-Packages build from their `dub.json` or `dub.sdl`, as with DUB. To pick another
+Packages build from their `dub.json`, `dub.sdl` or `package.json`, as with DUB. To pick another
 configuration, name it in your `subConfigurations`. `dflags`, `buildOptions`,
 pre-build and pre-generate commands, and C or object files in `sourceFiles` are
 ignored, so a package that needs them fails.
@@ -66,7 +66,10 @@ directories of a `dub.json` import root import each other, it writes one
 - The `module` line must match the file path (`module app.util;` in
   `app/util.d`). A file with `main` that becomes its own `d_binary` can use any
   name.
-- Files you read with `import("file")` go to `string_srcs`.
+- Files you read with `import("file")` go to `string_srcs`. A file found in a
+  `dub.json` `stringImportPaths` folder (`views` by default) also sets
+  `string_imports`. A folder outside the sources gets a `string_imports`
+  `filegroup`.
 - Next to a `dub.json`, import roots come from `importPaths`, `sourcePaths`,
   `source` or `src`, and `"targetType": "executable"` gives a `d_binary`.
   New targets get its `versions`, and `libs` as `linkopts`. `dx generate` names

@@ -224,6 +224,9 @@ typechecks. On Objective-C the last two clang tools run on macOS only. A root
 `dx config override clang_tidy` (see
 [configs you copy](../docs/cli/commands/config.md#configs-you-copy)).
 
+`clang_tidy` reports findings in a target's sources and in the headers it
+lists in `hdrs`, `srcs` or `textual_hdrs`.
+
 Turn a check off with the tag `no-format`, `no-lint` or `no-typecheck`. Targets
 declare `<name>.format`, `<name>.lint` and `<name>.typecheck` (`<name>_bin.*`
 for `cc_fuzz_test` and `cc_bench`), so don't reuse those names.

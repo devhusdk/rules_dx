@@ -6,7 +6,7 @@ load("//android/private/sdk:repos.bzl", "SDK_HOSTS")
 load("//core:cells.bzl", "unsupported")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo")
 
-visibility(["//android/private/library", "//android/private/packaging"])
+visibility(["//android/private/library", "//android/private/packaging", "//android/tests/..."])
 
 SDK_TOOLCHAIN_TYPE = Label("@rules_android//toolchains/android_sdk:toolchain_type")
 

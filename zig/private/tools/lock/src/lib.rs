@@ -1,3 +1,4 @@
+mod build_script;
 mod manifest;
 mod package_hash;
 
@@ -26,6 +27,8 @@ const GIT_HOSTS: [(&str, &str); 4] = [
 ];
 
 const IMPORT: &str = "zig_import";
+const BUILD_OPTIONS: &str = "zig_build_options";
+const BUILD_SCRIPT: &str = "build.zig";
 
 const MEMBER_LIMIT: u64 = 8 << 20i32;
 
@@ -66,6 +69,7 @@ impl fmt::Debug for Zig<'_> {
 }
 
 struct Described {
+    build_options: BTreeMap<String, Vec<String>>,
     main: Option<String>,
     nested: Vec<Dependency>,
     sha256: String,
@@ -146,7 +150,7 @@ impl<'a> Zig<'a> {
             .map_err(|error| failed(format!("{url}: {error}")))?;
         let wanted = main_candidates(name)
             .into_iter()
-            .chain([self.manifest.clone()])
+            .chain([self.manifest.clone(), BUILD_SCRIPT.to_owned()])
             .collect::<Vec<_>>();
         let members = read_members(&bytes, kind, &wanted)
             .map_err(|error| failed(format!("{url}: {error}")))?;
@@ -159,6 +163,18 @@ impl<'a> Zig<'a> {
         let main = main_candidates(name)
             .into_iter()
             .find(|candidate| members.names.contains(&path(candidate)));
+        let options = main
+            .as_ref()
+            .zip(members.files.get(&path(BUILD_SCRIPT)))
+            .map(|(main, script)| build_script::read(&String::from_utf8_lossy(script), main))
+            .unwrap_or_default();
+        for option in &options.unread {
+            writeln!(
+                io::stderr().lock(),
+                "dependency {name}: {BUILD_SCRIPT} gives option {option} no constant value, so the package is built without it"
+            )
+            .unwrap_or_default();
+        }
         let nested = match members.files.get(&path(&self.manifest)) {
             Some(zon) if main.is_some() => parse_dependencies(&String::from_utf8_lossy(zon))
                 .map_err(|error| failed(format!("{}: {error}", self.manifest)))?
@@ -167,6 +183,7 @@ impl<'a> Zig<'a> {
             _ => Vec::new(),
         };
         Ok(Described {
+            build_options: options.declarations,
             main,
             nested,
             sha256: dx_digest::sha256_hex(&bytes),
@@ -268,7 +285,7 @@ impl Resolver for Zig<'_> {
                     }
                     continue;
                 };
-                let package = Package {
+                let mut package = Package {
                     archives: vec![Archive {
                         kind: String::new(),
                         platform: String::new(),
@@ -281,6 +298,11 @@ impl Resolver for Zig<'_> {
                     version: dependency.hash.clone(),
                     ..Package::default()
                 };
+                if !described.build_options.is_empty() {
+                    let _unused6 = package
+                        .extra
+                        .insert(BUILD_OPTIONS.to_owned(), json!(described.build_options));
+                }
                 (package, described.nested)
             };
             let first = imports.insert(dependency.name.clone());

@@ -53,6 +53,13 @@ TOOLS = [
                 reason = "[^/\\n]*/[/*]",
                 template = "#pragma clang diagnostic ignored \"{rules}\" // {reason}",
             ),
+            ignore(
+                ["#pragma warning"],
+                [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".tcc"],
+                pattern = "^#\\s*pragma\\s+warning\\s*\\([^\\n]*\\b(disable|suppress)\\s*:",
+                reason = "[^/\\n]*/[/*]",
+                template = "#pragma warning(disable : {rules}) // {reason}",
+            ),
         ]),
         adapters = {"typecheck": ["c", "cpp", "objc", "objcpp"]},
         support = [

@@ -376,7 +376,7 @@ struct Judge<'run> {
 enum Rule<'run> {
     ExitCode,
     Events,
-    Tests(&'run [FailedTest]),
+    Tests(&'run [FailedTest], &'run [FailedBuild]),
     Builds(&'run [FailedBuild]),
     Warnings,
     UserSteps(&'run Repo),
@@ -390,7 +390,7 @@ impl Rule<'_> {
             Self::ExitCode | Self::Events => false,
             Self::Warnings | Self::UserSteps(_) | Self::Baseline(..) => true,
             Self::Findings(judge) => judge.expected.is_some(),
-            Self::Tests(expected) => !expected.is_empty(),
+            Self::Tests(tests, builds) => !tests.is_empty() || !builds.is_empty(),
             Self::Builds(expected) => !expected.is_empty(),
         }
     }
@@ -778,7 +778,7 @@ impl Runner {
             (
                 Step::Test,
                 ["test", "--output=json"].as_slice(),
-                &Rule::Tests(&repo.expect_failed_tests),
+                &Rule::Tests(&repo.expect_failed_tests, &repo.expect_failed_builds),
             ),
         ] {
             let mut cold = self.dx(repo, workspace, step, args, rule)?;
@@ -1131,8 +1131,10 @@ impl Runner {
         if matches!(rule, Rule::Warnings) {
             return Ok(cut_off(&events, status));
         }
-        if let Rule::Tests(expected @ [_, ..]) = rule {
-            return Ok(other_failed_tests(expected, &events, status));
+        if let Rule::Tests(tests, builds) = rule
+            && rule.judges_red()
+        {
+            return Ok(other_failed_tests(tests, builds, &events, status));
         }
         if let Rule::Builds(expected @ [_, ..]) = rule {
             return Ok(other_failed_builds(expected, &events, status));
@@ -1156,7 +1158,7 @@ impl Runner {
         if stopped.is_some() {
             return Ok(stopped);
         }
-        if matches!(rule, Rule::Events | Rule::Tests(_) | Rule::Builds(_)) {
+        if matches!(rule, Rule::Events | Rule::Tests(..) | Rule::Builds(_)) {
             return Ok(None);
         }
         if past.is_empty()
@@ -1427,10 +1429,16 @@ fn stopped_short(events: &[Event], status: ExitStatus) -> Option<String> {
 
 fn other_failed_tests(
     expected: &[FailedTest],
+    builds: &[FailedBuild],
     events: &[Event],
     status: ExitStatus,
 ) -> Option<String> {
-    let other = broken(events, status, true);
+    let past = events.iter().any(|event| fails_as_named(builds, event));
+    let other = if past {
+        broken_past(builds, events, status, true)
+    } else {
+        broken(events, status, true)
+    };
     if other.is_some() {
         return other;
     }
@@ -1441,6 +1449,7 @@ fn other_failed_tests(
                 event.status.as_deref(),
                 Some("passed" | "passed_after_retry" | "no_cases")
             )
+            && !(past && unbuilt(events, event))
     }) {
         let target = event.target.as_deref().unwrap_or("an unknown target");
         if event.failing_cases.is_empty() || event.cases_red() != event.failing_cases.len() {
@@ -1466,6 +1475,13 @@ fn other_failed_tests(
                 test.target, test.case
             )
         })
+}
+
+fn unbuilt(events: &[Event], test: &Event) -> bool {
+    test.status.as_deref() == Some("failed_to_build")
+        && events
+            .iter()
+            .any(|event| event.name == "build_failure" && event.target == test.target)
 }
 
 fn fails_as_named(expected: &[FailedBuild], event: &Event) -> bool {

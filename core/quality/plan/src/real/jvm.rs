@@ -28,13 +28,24 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
                 .iter()
                 .find(|name| super::has_extension(name, "xml"))
                 .map(|name| staged_path(input.scratch_root, name));
-            Ok(commands::detekt_check(
+            let classpath: Vec<PathBuf> = input
+                .staged
+                .iter()
+                .filter(|name| {
+                    name.starts_with("dx-detekt/aux/") && super::has_extension(name, "jar")
+                })
+                .map(|name| staged_path(input.scratch_root, name))
+                .collect();
+            let classpath: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
+            commands::detekt_check(
                 &input.tool.binary,
                 &[Path::new(FILES_COMMA_JOINED)],
                 required_config(input, "detekt")?,
                 baseline.as_deref(),
                 &detekt_report(input.scratch_root),
-            ))
+                &classpath,
+            )
+            .map_err(|err| execution("detekt", err.to_string()))
         }),
         per_file_on_failure: |_| false,
     },

@@ -167,6 +167,23 @@ dx_conformance_fail_test(
     text = "the script ran",
 )
 
+powershell_test(
+    name = "unbound_parameter_subject_test",
+    srcs = ["UnboundParameter.ps1"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "unbound_parameter_test",
+    subject = ":unbound_parameter_subject_test",
+    text = "parameter 'Number'",
+)
+
+powershell_test(
+    name = "written_error_test",
+    srcs = ["WrittenError.ps1"],
+)
+
 powershell_source_library(
     name = "powershell_files",
     srcs = ["Greeter.Describe.ps1"],
@@ -182,6 +199,7 @@ powershell_source_library(
         "Exiting.Tests.ps1",
         "OnlySetup.Tests.ps1",
         "PlainFails.ps1",
+        "UnboundParameter.ps1",
     ],
 )
 

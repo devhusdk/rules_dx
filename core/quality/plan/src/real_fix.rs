@@ -185,7 +185,7 @@ const FIX_SPECS: &[FixSpec] = &[
             &tool.binary,
             refs,
             config,
-            super::yamlfmt_document_start(tool),
+            super::yamlfmt_defaults(tool)?,
         ))
     }),
     FixSpec::plain("zig_fmt", commands::zig_fmt_fix),

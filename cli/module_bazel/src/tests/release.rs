@@ -1,5 +1,8 @@
 use super::parse;
-use crate::{DEFAULT_RELEASE_BASE, ModuleError, ReleaseSource, release_base, release_url};
+use crate::{
+    BINARY_RELEASE_BASE, DEFAULT_RELEASE_BASE, ModuleError, ReleaseSource, binary_release_base,
+    release_base, release_url,
+};
 
 const MIRROR: &str = "https://mirror.example/r";
 
@@ -23,6 +26,12 @@ fn release_url_joins_the_tag_and_the_asset() {
 fn release_base_allows_https_and_loopback_http_only() {
     assert_eq!(release_base(None).expect("default"), DEFAULT_RELEASE_BASE);
     assert_eq!(release_base(Some("")).expect("empty"), DEFAULT_RELEASE_BASE);
+    for unset in [None, Some("")] {
+        assert_eq!(
+            binary_release_base(unset).expect("binary default"),
+            BINARY_RELEASE_BASE
+        );
+    }
     for ok in [
         MIRROR,
         "http://127.0.0.1:8080/r",
@@ -30,6 +39,7 @@ fn release_base_allows_https_and_loopback_http_only() {
         "http://[::1]:1/r",
     ] {
         assert_eq!(release_base(Some(ok)).expect(ok), ok);
+        assert_eq!(binary_release_base(Some(ok)).expect(ok), ok);
     }
     for bad in [
         "http://example.com/r",

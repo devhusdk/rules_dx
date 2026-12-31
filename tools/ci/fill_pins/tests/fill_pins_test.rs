@@ -12,7 +12,7 @@ mod tests {
     use std::process::{Command, Output};
 
     const REPO: &str = "devhusdk/rules_dx";
-    const PINS: &str = "\"\"\"Pins.\"\"\"\n\nSCHEMA = 1\n\nDX_VERSION = \"1.2.3\"\n\nURL_TEMPLATE = \"https://github.com/devhusdk/rules_dx/releases/download/v{version}/{asset}\"\n\nPINS = {}\n";
+    const PINS: &str = "\"\"\"Pins.\"\"\"\n\nSCHEMA = 1\n\nDX_VERSION = \"1.2.3\"\n\nURL_TEMPLATE = \"https://github.com/devhusdk/rules_dx_prebuilts/releases/download/v{version}/{asset}\"\n\nPINS = {}\n";
 
     const GMP_COMPANIONS: [&str; 4] = [
         "dx-haskell-gmp-LICENSE",
@@ -616,7 +616,15 @@ mod tests {
         let words: Vec<&str> = asked.lines().collect();
         assert_eq!(
             words.get(..5),
-            Some(&["release", "download", "v1.2.3", "--repo", REPO][..])
+            Some(
+                &[
+                    "release",
+                    "download",
+                    "v1.2.3",
+                    "--repo",
+                    "devhusdk/rules_dx_prebuilts"
+                ][..]
+            )
         );
         let patterns: Vec<&str> = words
             .iter()
@@ -635,7 +643,7 @@ mod tests {
         let out =
             fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "someone/fork", None).unwrap();
         assert!(out.contains(
-        "URL_TEMPLATE = \"https://github.com/someone/fork/releases/download/v{version}/{asset}\""
+        "URL_TEMPLATE = \"https://github.com/someone/fork_prebuilts/releases/download/v{version}/{asset}\""
     ));
         let slash_error =
             fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "no-slash", None).unwrap_err();

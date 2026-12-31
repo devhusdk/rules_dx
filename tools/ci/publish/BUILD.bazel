@@ -32,6 +32,7 @@ rust_test(
         "keep_bundles.sh",
         "list_assets.sh",
         "plan_attestation.sh",
+        "publish_binaries.sh",
         "release_cells_of.sh",
         "release_platforms.sh",
         "source_archive.sh",
@@ -60,6 +61,7 @@ rust_test(
         "DX_KEEP_BUNDLES_SH": "$(rootpath keep_bundles.sh)",
         "DX_LIST_ASSETS_SH": "$(rootpath list_assets.sh)",
         "DX_PLAN_ATTESTATION_SH": "$(rootpath plan_attestation.sh)",
+        "DX_PUBLISH_BINARIES_SH": "$(rootpath publish_binaries.sh)",
         "DX_RELEASE_CELLS_OF_SH": "$(rootpath release_cells_of.sh)",
         "DX_RELEASE_ASSETS": "$(rootpath //cli/prebuilt:release_assets)",
         "DX_RELEASE_PLATFORMS_SH": "$(rootpath release_platforms.sh)",
@@ -179,6 +181,11 @@ shell_binary(
 shell_binary(
     name = "plan_attestation_bin",
     srcs = ["plan_attestation.sh"],
+)
+
+shell_binary(
+    name = "publish_binaries_bin",
+    srcs = ["publish_binaries.sh"],
 )
 
 shell_binary(

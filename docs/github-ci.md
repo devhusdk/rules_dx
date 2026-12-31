@@ -41,7 +41,7 @@ on:
 permissions: {}
 jobs:
   dx:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@18c304803a75931083e59b25713779223e6dc096
+    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@218ee1350445c22e74b40ffae4d13f3c66dec3c0
     with:
       platforms: '["linux_x86_64"]'
       deploy_dry_run: true
@@ -198,7 +198,7 @@ on:
 permissions: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@18c304803a75931083e59b25713779223e6dc096
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@218ee1350445c22e74b40ffae4d13f3c66dec3c0
     with:
       docs_scope: "//..."
       publish: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}

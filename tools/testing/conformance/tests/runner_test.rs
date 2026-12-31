@@ -132,7 +132,8 @@ mod tests {
             sources(&report)
                 .iter()
                 .any(|name| name.ends_with(&source) && manifest.lines().any(|line| line == *name)),
-            "no SF: for {text} with a path of the coverage manifest in:\n{report}\nmanifest:\n{manifest}"
+            "no SF: for {text} with a path of the coverage manifest in:\n{report}\nmanifest:\n{manifest}\noutput of the subject:\n{}",
+            run.combined()
         );
         assert!(
             hits(&report, &source) > 0u64,

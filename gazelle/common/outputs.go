@@ -31,6 +31,7 @@ func MayBeOutput(args language.GenerateArgs, kinds map[string]rule.KindInfo) fun
 		if args.File == nil {
 			return nil
 		}
+		defer UnmapKinds(args.Config, args.File, kinds)()
 		known := packageOutputs(args, args.File.Rules)
 		for _, r := range args.File.Rules {
 			known[r.Name()] = true
@@ -103,6 +104,7 @@ func undeclaredOutputs(args language.GenerateArgs, kinds map[string]rule.KindInf
 	if args.File == nil {
 		return m
 	}
+	defer UnmapKinds(args.Config, args.File, kinds)()
 	calls := make(map[string][]build.Expr)
 	in := newStarlarkFile(args.Rel, args.File.File)
 	for _, stmt := range args.File.File.Stmt {

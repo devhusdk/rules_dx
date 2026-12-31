@@ -228,6 +228,66 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 			},
 			want: files{"p/BUILD.bazel": "scala_xml"},
 		},
+		{
+			name: "written PHP data that no source reads",
+			files: files{
+				"BUILD.bazel":   rename("php_library"),
+				"p/A.php":       "<?php\nnamespace App;\nclass A {}\n",
+				"p/hand.txt":    "x\n",
+				"p/BUILD.bazel": "load(\"@rules_dx//php:defs.bzl\", \"php_library\")\n\nphp_library(\n    name = \"p\",\n    srcs = [\"A.php\"],\n    # read by hand\n    data = [\"hand.txt\"],\n)\n",
+			},
+			want: files{"p/BUILD.bazel": "# read by hand\n    data = [\"hand.txt\"]"},
+		},
+		{
+			name: "written data that a TypeScript library compiles",
+			files: files{
+				"BUILD.bazel":   rename("typescript_library"),
+				"package.json":  "{}\n",
+				"tsconfig.json": "{}\n",
+				"p/A.php":       "<?php\nnamespace App;\nclass A {}\n",
+				"p/m.ts":        "export const a = 1;\n",
+				"p/BUILD.bazel": "load(\"@rules_dx//php:defs.bzl\", \"php_library\")\n\nphp_library(\n    name = \"p\",\n    srcs = [\"A.php\"],\n    data = [\"m.js\"],\n)\n",
+			},
+			want: files{"p/BUILD.bazel": "data = [\"m.js\"]"},
+		},
+		{
+			name: "a deleted file that HTML links to",
+			files: files{
+				"BUILD.bazel":   rename("filegroup"),
+				"p/i.html":      "<a href=\"x.pdf\">x</a>\n",
+				"p/x.pdf":       "x\n",
+				"p/o.bin":       "",
+				"p/BUILD.bazel": "filegroup(\n    name = \"other\",\n    srcs = [\"o.bin\"],\n)\n",
+			},
+			remove: "p/x.pdf",
+			want:   files{"p/BUILD.bazel": "\"i.html\""},
+		},
+		{
+			name: "a deleted file that Markdown links to",
+			files: files{
+				"BUILD.bazel":   rename("filegroup"),
+				"p/i.md":        "# t\n\n[x](x.pdf)\n",
+				"p/x.pdf":       "x\n",
+				"p/o.bin":       "",
+				"p/BUILD.bazel": "filegroup(\n    name = \"other\",\n    srcs = [\"o.bin\"],\n)\n",
+			},
+			remove: "p/x.pdf",
+			want:   files{"p/BUILD.bazel": "\"i.md\""},
+		},
+		{
+			name: "a deleted file that TypeScript imports",
+			files: files{
+				"BUILD.bazel":   rename("filegroup"),
+				"package.json":  "{}\n",
+				"tsconfig.json": "{}\n",
+				"p/m.ts":        "import t from \"./d.txt\";\nexport const a = t;\n",
+				"p/d.txt":       "x\n",
+				"p/o.bin":       "",
+				"p/BUILD.bazel": "filegroup(\n    name = \"other\",\n    srcs = [\"o.bin\"],\n)\n",
+			},
+			remove: "p/d.txt",
+			want:   files{"p/BUILD.bazel": "\"m.ts\""},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

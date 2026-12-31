@@ -151,3 +151,26 @@ fn a_process_acts_for_a_user_by_its_effective_or_real_id() {
         );
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn stat_cpu_ticks_adds_the_times_of_a_process_and_its_reaped_children() {
+    let stat = b"42 (a) b) c) S 1 42 42 0 -1 4194560 9 9 9 9 1 20 300 4000 20 0 1 0 98765 1 2";
+    assert_eq!(stat_cpu_ticks(stat), Some(4321));
+    for broken in [
+        &b"42 (a) S 1 42 42 0 -1 4194560 9 9 9 9 1 20 300"[..],
+        b"42",
+        b"",
+    ] {
+        assert_eq!(stat_cpu_ticks(broken), None);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_group_without_members_has_used_no_cpu_time() {
+    assert_eq!(
+        group_cpu_time(i32::MAX - 1).expect("cpu time"),
+        Duration::ZERO
+    );
+}

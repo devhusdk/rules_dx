@@ -19,6 +19,10 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
+    pub(crate) fn cpu_time(&self) -> io::Result<Duration> {
+        self.job.cpu_time()
+    }
+
     pub(crate) fn end(&self) -> io::Result<()> {
         let now = Instant::now();
         self.job.end(1, now.checked_add(END_LIMIT).unwrap_or(now))

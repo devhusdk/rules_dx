@@ -17,7 +17,11 @@ pub(crate) use tree::shell_signal;
 
 pub const TIMEOUT: Duration = Duration::from_secs(120);
 
+const IDLE_SHARE: u32 = 1000;
+
 const LAST_LINES: usize = 20;
+
+const MOST_LIMITS: u32 = 5;
 
 static FORK_GATE: RwLock<()> = RwLock::new(());
 
@@ -61,16 +65,41 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> JoinHandle<io::Result<Vec<
 }
 
 #[inline]
-pub fn within<T>(finished: &mpsc::Receiver<T>, limit: Duration) -> io::Result<T> {
-    finished.recv_timeout(limit).map_err(|err| match err {
-        mpsc::RecvTimeoutError::Timeout => io::Error::new(
-            io::ErrorKind::TimedOut,
-            format!("tool timed out after {}s", limit.as_secs()),
-        ),
-        mpsc::RecvTimeoutError::Disconnected => {
-            io::Error::new(io::ErrorKind::UnexpectedEof, "tool ended without a result")
+pub fn within<T>(
+    finished: &mpsc::Receiver<T>,
+    limit: Duration,
+    cpu_time: &dyn Fn() -> io::Result<Duration>,
+) -> io::Result<T> {
+    let started = cpu_time()?;
+    let mut seen = started;
+    let mut waited = Duration::ZERO;
+    for _ in 0..MOST_LIMITS {
+        match finished.recv_timeout(limit) {
+            Ok(result) => return Ok(result),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "tool ended without a result",
+                ));
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => waited = waited.saturating_add(limit),
         }
-    })
+        let now = cpu_time()
+            .map_err(|err| timed_out(waited, &format!("; its CPU time is unknown: {err}")))?;
+        let idle = now.saturating_sub(seen) < limit / IDLE_SHARE;
+        if idle || now.saturating_sub(started) >= limit {
+            break;
+        }
+        seen = now;
+    }
+    Err(timed_out(waited, ""))
+}
+
+fn timed_out(waited: Duration, detail: &str) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        format!("tool timed out after {}s{detail}", waited.as_secs()),
+    )
 }
 
 #[inline]
@@ -117,6 +146,13 @@ fn signal(status: ExitStatus) -> String {
 pub struct Service {
     child: Child,
     tree: tree::Tree,
+}
+
+impl Service {
+    #[inline]
+    pub fn cpu_time(&self) -> io::Result<Duration> {
+        self.tree.cpu_time()
+    }
 }
 
 impl Drop for Service {
@@ -174,7 +210,9 @@ pub fn run(
     env: &[(OsString, OsString)],
     timeout: Duration,
 ) -> io::Result<Output> {
-    run_until(argv, cwd, env, |finished| within(finished, timeout))
+    run_until(argv, cwd, env, |finished, cpu_time| {
+        within(finished, timeout, cpu_time)
+    })
 }
 
 #[inline]
@@ -182,7 +220,7 @@ pub fn run_until(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
-    wait: impl FnOnce(&mpsc::Receiver<()>) -> io::Result<()>,
+    wait: impl FnOnce(&mpsc::Receiver<()>, &dyn Fn() -> io::Result<Duration>) -> io::Result<()>,
 ) -> io::Result<Output> {
     let mut command = configured(argv, cwd, env)?;
     let _piped = command
@@ -198,7 +236,7 @@ pub fn run_until(
         let _sent = done.send(());
         status
     });
-    let ended = wait(&finished);
+    let ended = wait(&finished, &|| tree.cpu_time());
     if let Err(err) = tree.end() {
         return Err(unended(ended, &err));
     }

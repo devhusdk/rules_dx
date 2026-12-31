@@ -3486,6 +3486,7 @@ julia_pkg.pkg_annotation(
     patches = [
         "//julia/private/tools/patches:JET.patch",
         "//julia/private/tools/patches:JET_docs.patch",
+        "//julia/private/tools/patches:JET_timeout.patch",
     ],
 )
 julia_pkg.pkg_annotation(

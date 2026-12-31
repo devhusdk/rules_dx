@@ -241,6 +241,10 @@ fn run(args: &[String]) -> io::Result<i32> {
             thread::sleep(Duration::MAX);
             Ok(0)
         }
+        "work_until" => {
+            while !files.iter().any(|file| Path::new(file).exists()) {}
+            Ok(0)
+        }
         "orphan" => {
             let _grandchild = process::Command::new(env::current_exe()?)
                 .arg("hang")

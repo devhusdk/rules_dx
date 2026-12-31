@@ -1,5 +1,6 @@
 use super::{fake_tool, temp};
 use crate::spawn::{Output, run, run_until, unended, within};
+use core::cell::Cell;
 use core::iter;
 use core::time::Duration;
 use dx_host::Os;
@@ -13,6 +14,7 @@ use std::io::{Error, ErrorKind};
 use std::path::Path;
 #[cfg(windows)]
 use std::path::PathBuf;
+use std::sync::mpsc;
 
 fn system_root() -> Option<(OsString, OsString)> {
     (Os::host() == Os::Windows)
@@ -215,13 +217,83 @@ fn a_tool_that_times_out_keeps_what_it_printed() {
         printed.clone().into_os_string(),
     ];
     let env: Vec<(OsString, OsString)> = system_root().into_iter().collect();
-    let err = run_until(&argv, &root, &env, |finished| {
+    let err = run_until(&argv, &root, &env, |finished, cpu_time| {
         dx_test_wait::path_appears(&printed, dx_test_wait::time_left()).expect("the tool prints");
-        within(finished, Duration::ZERO)
+        within(finished, Duration::ZERO, cpu_time)
     })
     .expect_err("timeout");
     assert_eq!(
         err.to_string(),
         "tool timed out after 0s; last output:\nchecking the first file"
     );
+}
+
+const SHORT: Duration = Duration::from_millis(20);
+
+fn waits(used: &[Duration], ends_at: Option<usize>) -> (usize, Option<ErrorKind>) {
+    let (done, finished) = mpsc::channel();
+    let reads = Cell::new(0usize);
+    let ended = within(&finished, SHORT, &|| {
+        let read = reads.get();
+        reads.set(read + 1);
+        if ends_at == Some(read) {
+            done.send(()).expect("the wait goes on");
+        }
+        used.get(read)
+            .copied()
+            .ok_or_else(|| Error::other("read once too often"))
+    });
+    (reads.get(), ended.err().map(|err| err.kind()))
+}
+
+#[test]
+fn a_tool_may_go_on_while_it_works_and_has_cpu_time_left() {
+    let some = SHORT / 10;
+    let growing: Vec<Duration> = (0..8).map(|step| some * step).collect();
+    let timed_out = Some(ErrorKind::TimedOut);
+    for (name, used, ends_at, want) in [
+        ("slow machine", &*growing, Some(2), (3, None)),
+        (
+            "spent its limit",
+            &[some, some + SHORT],
+            None,
+            (2, timed_out),
+        ),
+        ("never worked", &[some, some], None, (2, timed_out)),
+        (
+            "stopped working",
+            &[some, some * 2, some * 2],
+            None,
+            (3, timed_out),
+        ),
+        ("works without end", &*growing, None, (6, timed_out)),
+        ("unknown", &[some], None, (2, timed_out)),
+    ] {
+        assert_eq!(waits(used, ends_at), want, "{name}");
+    }
+}
+
+// Why: no CPU time is reported on macOS, where the limit stays a wall-clock limit.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_cpu_time_of_a_running_tool_grows() {
+    let root = temp("cpu_time");
+    let argv = [
+        OsString::from(fake_tool()),
+        OsString::from("work_until"),
+        OsString::from("never"),
+    ];
+    let env: Vec<(OsString, OsString)> = system_root().into_iter().collect();
+    let err = run_until(&argv, &root, &env, |finished, cpu_time| {
+        dx_test_wait::watch_until(
+            &root,
+            "the tool using CPU time",
+            dx_test_wait::time_left(),
+            || cpu_time().expect("CPU time") > Duration::from_millis(50),
+        )
+        .expect("the tool works");
+        within(finished, Duration::ZERO, cpu_time)
+    })
+    .expect_err("the tool never ends");
+    assert_eq!(err.kind(), ErrorKind::TimedOut);
 }

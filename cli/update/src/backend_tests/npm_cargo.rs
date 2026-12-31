@@ -48,7 +48,7 @@ fn npm_run(head: &BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<S
         head.argv("run"),
         strings(run),
         strings(&[
-            "@pnpm//:pnpm",
+            "@rules_dx//javascript/private/tools/pnpm:pnpm",
             "--",
             "--node_options=--use-system-ca",
             "--dir",

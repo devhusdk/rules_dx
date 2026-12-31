@@ -610,7 +610,8 @@ fn configured_pnpm_argv(
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
     let ignore = dependency_sets::npm_ignore_workspace(workspace, set)?;
-    Ok(pnpm_run_argv(head, offline, &dir, ignore, command))
+    let pnpm = lang_command(workspace, set, "javascript", "pnpm")?;
+    Ok(pnpm_run_argv(head, &pnpm, offline, &dir, ignore, command))
 }
 
 const PNPM_TRUSTS_SYSTEM_CA: &str = "--node_options=--use-system-ca";
@@ -639,15 +640,9 @@ pub fn npm_repeer(
 
 #[must_use]
 #[inline]
-pub fn pnpm_label() -> String {
-    let hub = dx_families::hub("pnpm").map_or("", |hub| hub.hub.as_str());
-    format!("@{hub}//:pnpm")
-}
-
-#[must_use]
-#[inline]
 pub fn pnpm_run_argv(
     head: &dx_process::BazelHead,
+    pnpm: &str,
     offline: bool,
     dir: &str,
     ignore_workspace: bool,
@@ -657,8 +652,7 @@ pub fn pnpm_run_argv(
     if offline {
         run.push("--repository_disable_download");
     }
-    let pnpm = pnpm_label();
-    run.extend([pnpm.as_str(), "--", PNPM_TRUSTS_SYSTEM_CA, "--dir"]);
+    run.extend([pnpm, "--", PNPM_TRUSTS_SYSTEM_CA, "--dir"]);
     let ignore = if ignore_workspace {
         vec!["--ignore-workspace".to_owned()]
     } else {

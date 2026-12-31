@@ -438,8 +438,13 @@ fn pnpm_lock_matches(request: &GenerateRequest, env: &Env<'_>, dir: &str) -> Res
         "--loglevel=error",
     ]
     .map(str::to_owned);
+    let label = dx_families::command("javascript", "pnpm")
+        .ok_or("javascript/lang.json names no pnpm command")?;
+    let pnpm = dx_module_bazel::workspace_label(env.workspace, label)
+        .map_err(|error| error.to_string())?;
     let argv = backend::pnpm_run_argv(
         &lock_tools::keep_analysis_state(request.bazel_head()),
+        &pnpm,
         false,
         from,
         layout != PnpmLayout::Own,
@@ -972,8 +977,12 @@ pub(super) fn seed_pnpm_lock(
         }
     };
     let command = ["install".to_owned(), "--lockfile-only".to_owned()];
+    let Some(pnpm) = lang_tool_label(env, wiring, lock, "javascript", "pnpm") else {
+        return;
+    };
     let argv = backend::pnpm_run_argv(
         &lock_tools::keep_analysis_state(request.bazel_head()),
+        &pnpm,
         false,
         from,
         is_below_workspace,

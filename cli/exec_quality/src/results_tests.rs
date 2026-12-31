@@ -821,6 +821,66 @@ fn unused_deps_artifact(deps: &[(&str, &str)]) -> Vec<u8> {
 }
 
 #[test]
+fn a_file_reached_through_a_directory_link_is_fixed_once_under_its_real_path() {
+    let harness = QualityWorkspace::new("directory-link");
+    harness.write_source("common/shared.py", "BAD\n");
+    harness.write_source("common/BUILD.bazel", TWO_DEPS);
+    dx_os_sys_core::fs::link_dir(
+        &harness.workspace().join("common"),
+        &harness.workspace().join("alias"),
+    )
+    .expect("link");
+    let through = |package: &str| {
+        let path = format!("{package}/shared.py");
+        let mut found = diagnostic("m", true);
+        found.path.clone_from(&path);
+        let mut dep = unused("one", "@@//a:a");
+        if let Some(dep) = &mut dep.build_dep {
+            package.clone_into(&mut dep.package);
+        }
+        result_full(
+            vec![found, dep],
+            vec![],
+            vec![harness.replacement_in(&path, b"GOOD\n")],
+            vec![],
+        )
+    };
+
+    let collected = collect_artifacts(
+        &harness,
+        &[
+            ("//alias:one", through("alias")),
+            ("//common:one", through("common")),
+        ],
+    );
+
+    assert!(collected.complete, "{:?}", collected.problems);
+    let changed: Vec<&str> = collected
+        .changes
+        .iter()
+        .map(|change| change.path.as_str())
+        .collect();
+    assert_eq!(changed, ["common/BUILD.bazel", "common/shared.py"]);
+    let found: BTreeSet<Option<&str>> = collected
+        .initial
+        .iter()
+        .map(|event| event.path.as_deref())
+        .collect();
+    assert_eq!(
+        found,
+        BTreeSet::from([Some("common/BUILD.bazel"), Some("common/shared.py")])
+    );
+    let outcome = quality_apply::apply_collected_changes(
+        &dx_atomic_fs::write_user_file,
+        harness.workspace(),
+        true,
+        true,
+        &collected.changes,
+    );
+    assert!(outcome.not_applied.is_empty(), "{:?}", outcome.not_applied);
+}
+
+#[test]
 fn a_build_file_that_is_not_utf8_keeps_its_tags_and_says_why_it_is_not_fixed() {
     let harness = QualityWorkspace::new("unused-deps-latin1");
     fs::create_dir_all(harness.workspace().join("p")).expect("package");

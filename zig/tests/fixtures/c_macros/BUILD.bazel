@@ -1,0 +1,22 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//zig:defs.bzl", "zig_test")
+
+package(default_visibility = ["//visibility:private"])
+
+cc_library(
+    name = "macros",
+    hdrs = ["macros.h"],
+)
+
+zig_test(
+    name = "macros_test",
+    size = "small",
+    main = "macros_test.zig",
+    deps = [":macros"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

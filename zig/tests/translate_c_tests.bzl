@@ -28,7 +28,7 @@ def _include_dirs_impl(env, target):
     argvs = target[_TranslateCInfo].argvs
     asserts.true(env, len(argvs) > 0, "expected a ZigTranslateC action")
     for argv in argvs:
-        dirs = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "-isystem"]
+        dirs = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "-idirafter"]
         asserts.equals(
             env,
             ["/Applications/", "/Library/", "/Users/someone/Xcode.app/Contents/Developer"],

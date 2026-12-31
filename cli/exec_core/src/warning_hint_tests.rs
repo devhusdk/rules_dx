@@ -461,6 +461,25 @@ zz_hints/fa.f90:8:9: warning: INTEGER(4) division by zero [-Wfolding-exception]
 cc1plus: all warnings being treated as errors",
         r#"copts = ["-Wno-undef"]"#,
     ),
+    (
+        "Javac",
+        "java_library",
+        "zz_hints/Multi.java:3: error: [FormatString] missing argument for format specifier '%s'
+	static String f(int a) { return String.format(\"%s %s\", a); }
+	                                             ^
+    (see https://errorprone.info/bugpattern/FormatString)
+zz_hints/Multi.java:4: error: [ReturnValueIgnored] Return value of 'trim' must be used
+    static void g(String s) { s.trim(); new java.util.ArrayList<String>().add(1, s); s.replace('a', 'b'); }
+                                    ^
+    (see https://errorprone.info/bugpattern/ReturnValueIgnored)
+  Did you mean 'static void g(String s) { s = s.trim(); new java.util.ArrayList<String>().add(1, s); s.replace('a', 'b'); }' or 'static void g(String s) {  new java.util.ArrayList<String>().add(1, s); s.replace('a', 'b'); }'?
+zz_hints/Multi.java:4: error: [ReturnValueIgnored] Return value of 'replace' must be used
+    static void g(String s) { s.trim(); new java.util.ArrayList<String>().add(1, s); s.replace('a', 'b'); }
+                                                                                              ^
+    (see https://errorprone.info/bugpattern/ReturnValueIgnored)
+  Did you mean 'static void g(String s) { s.trim(); new java.util.ArrayList<String>().add(1, s); s = s.replace('a', 'b'); }' or 'static void g(String s) { s.trim(); new java.util.ArrayList<String>().add(1, s);  }'?",
+        r#"javacopts = ["-Xep:FormatString:OFF", "-Xep:ReturnValueIgnored:OFF"]"#,
+    ),
 ];
 
 const ADVICE: &[(&str, &str, &str)] = &[
@@ -764,6 +783,50 @@ zz_hints/sw.swift:3:26: error: cannot convert return expression of type 'String'
 4 |
 
 [#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>",
+    ),
+    (
+        "Javac",
+        "java_library",
+        "zz_hints/Animal.java:6: error: [AutoValueWrongType] @AutoValue only applies to classes
+interface Animal {
+^",
+    ),
+    (
+        "Javac",
+        "java_library",
+        "C:\\Data\\Projects\\Moola\\Rental\\AndroidMoolaPro\\app\\build\\generated\\source\\kapt\\devDebug\\com\\moola\\pro\\App_HiltComponents.java:122: error: [Dagger/MissingBinding] androidx.lifecycle.ViewModelProvider.Factory cannot be provided without an @Provides-annotated method.
+  public abstract static class SingletonC implements App_GeneratedInjector,
+                         ^
+      androidx.lifecycle.ViewModelProvider.Factory is injected at
+          com.moola.pro.base.BaseActivity.viewModelFactory
+      com.moola.pro.view.MainActivity is injected at
+          com.moola.pro.view.MainActivity_GeneratedInjector.injectMainActivity(com.moola.pro.view.MainActivity) [com.moola.pro.App_HiltComponents.SingletonC ? com.moola.pro.App_HiltComponents.ActivityRetainedC ? com.moola.pro.App_HiltComponents.ActivityC]",
+    ),
+    (
+        "Javac",
+        "java_library",
+        "Test.java:17: error: [NullAway] inference failure: type variable T is constrained to be @Nullable, but its upper bound requires it to be @NonNull
+    takeTwo(first, wrapF(Test::needsNonNull));
+           ^
+    (see http://t.uber.com/nullaway )",
+    ),
+    (
+        "Javac",
+        "java_library",
+        "PolyNullTargetLeak.java:20: error: [argument] incompatible argument for parameter l of PolyNullTargetLeak.fill.
+    fill(newList(), nble);
+                ^
+  found   : @Initialized @NonNull List<@Initialized @PolyNull String>
+  required: @Initialized @NonNull List<? extends @Initialized @Nullable Object super @Initialized @Nullable String>",
+    ),
+    (
+        "Javac",
+        "kt_jvm_library",
+        "zz_hints/Bug.java:3: error: [ArrayEquals] Reference equality used to compare arrays
+    static boolean f(int[] a, int[] b) { return a.equals(b); }
+                                                        ^
+    (see https://errorprone.info/bugpattern/ArrayEquals)
+  Did you mean 'static boolean f(int[] a, int[] b) { return Arrays.equals(a, b); }'?",
     ),
 ];
 

@@ -32,7 +32,10 @@
 		{
 			"actions": ["Javac"],
 			"rules": "kt_",
-			"signs": ["(?m)^\\S+\\.java:\\d+: error: \\[\\w", "-Werror specified"],
+			"signs": [
+				"(?m)^(?:\\S+ )?error: \\[(?:auxiliaryclass|cast|classfile|dangling-doc-comments|dep-ann|deprecation|divzero|empty|exports|fallthrough|finally|identity|incubating|lossy-conversions|missing-explicit-ctor|module|opens|options|output-file-clash|overloads|overrides|path|preview|processing|rawtypes|removal|requires-automatic|requires-transitive-automatic|restricted|serial|static|strictfp|synchronization|text-blocks|this-escape|try|unchecked|varargs)\\]",
+				"-Werror specified"
+			],
 			"advice": "for Java files in a Kotlin target, set `x_lint = [\"all,-processing,-serial,-NAME\"]` in the `kt_javac_options` target that `javac_opts` names, where NAME is the lowercase word in brackets"
 		}
 	],

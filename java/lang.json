@@ -53,11 +53,15 @@
 	"warnings": [
 		{
 			"actions": ["Javac"],
-			"signs": ["(?m)^\\S+\\.java:\\d+: error: \\[\\w", "-Werror specified"],
+			"signs": [
+				"(?m)^\\S+\\.java:\\d+: error: \\[[A-Z]\\w*\\] .*\\n.*\\n(?:[ \\t].*\\n)*?[ \\t]+\\(see https://(?:errorprone\\.info/bugpattern|google\\.github\\.io/styleguide)/",
+				"(?m)^(?:\\S+ )?error: \\[(?:auxiliaryclass|cast|classfile|dangling-doc-comments|dep-ann|deprecation|divzero|empty|exports|fallthrough|finally|identity|incubating|lossy-conversions|missing-explicit-ctor|module|opens|options|output-file-clash|overloads|overrides|path|preview|processing|rawtypes|removal|requires-automatic|requires-transitive-automatic|restricted|serial|static|strictfp|synchronization|text-blocks|this-escape|try|unchecked|varargs)\\]",
+				"-Werror specified"
+			],
 			"attribute": "javacopts",
 			"flags": {
-				"(?m)^\\S+\\.java:\\d+: error: \\[([A-Z]\\w*)\\]": "-Xep:$1:OFF",
-				"(?m)^(?:\\S+ )?error: \\[([a-z][\\w-]*)\\]": "-Xlint:-$1"
+				"(?m)^\\S+\\.java:\\d+: error: \\[([A-Z]\\w*)\\] .*\\n.*\\n(?:[ \\t].*\\n)*?[ \\t]+\\(see https://(?:errorprone\\.info/bugpattern|google\\.github\\.io/styleguide)/": "-Xep:$1:OFF",
+				"(?m)^(?:\\S+ )?error: \\[(auxiliaryclass|cast|classfile|dangling-doc-comments|dep-ann|deprecation|divzero|empty|exports|fallthrough|finally|identity|incubating|lossy-conversions|missing-explicit-ctor|module|opens|options|output-file-clash|overloads|overrides|path|preview|processing|rawtypes|removal|requires-automatic|requires-transitive-automatic|restricted|serial|static|strictfp|synchronization|text-blocks|this-escape|try|unchecked|varargs)\\]": "-Xlint:-$1"
 			},
 			"advice": "until you can fix the code, set `warnings_as_errors = False` on the target"
 		}

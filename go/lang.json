@@ -66,7 +66,7 @@
 				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
 				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"
 			},
-			"advice": "a Clang warning marked only `[-Werror]` has no flag; until you can fix the code, set `warnings_as_errors = False` on the target, and remove `-Werror` from its `cxxopts` if you set it there"
+			"advice": "a Clang warning marked only `[-Werror]` has no flag; until you can fix the code, set `warnings_as_errors = False` on the target, and remove `-Werror` from its `copts` or `cxxopts` if you set it there"
 		}
 	],
 	"quality": {

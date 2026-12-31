@@ -1,0 +1,27 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load(":defs.bzl", "cuda_warning_test")
+
+cuda_warning_test(
+    name = "nvcc",
+    src = "nvcc.cu",
+    copts = ["--diag-suppress=177"],
+    warning = "error #177-D",
+)
+
+cuda_warning_test(
+    name = "host",
+    src = "host.cu",
+    copts = ["-Xcompiler=-Wno-conversion"],
+    # Why: the host compiler on Windows is cl.exe, which has no -Wno-conversion.
+    target_compatible_with = ["@platforms//os:linux"],
+    warning = "conversion",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -10,7 +10,7 @@ load("//core/modules:cuda.bzl", "CUDA_CELLS", "CUDA_VERSION", "cuda_qualified_ce
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_component_library", "cuda_library", "cuda_test")
 load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", "cuda_gpu_env", "cuda_split_srcs", "cuda_target_compatible_with")
-load("//cuda/private/toolchain:check.bzl", "arch_errors", "compiler_errors", "component_errors", "component_markers", "copt_errors", "cuda_check", "cuda_gpu_check", "gpu_device_errors", "gpu_device_source", "gpu_requirement_errors", "toolkit_errors")
+load("//cuda/private/toolchain:check.bzl", "arch_errors", "compiler_errors", "component_errors", "component_markers", "cuda_check", "cuda_gpu_check", "gpu_device_errors", "gpu_device_source", "gpu_requirement_errors", "toolkit_errors")
 load("//cuda/private/toolchain:transition.bzl", "CUDA_HOST_COMPILER_SETTING", "cuda_host_settings")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
@@ -234,7 +234,6 @@ cuda_gpu_check(
 failure_tests(
     name = "failure_tests",
     cases = {
-        "banned_host_copt_failure_test": (":banned_host_copt", "dx_cuda: copt '/wd4100' silences warnings or relaxes device code"),
         "clang_compiler_failure_test": (":clang_compiler", "dx CUDA targets compile with nvcc only"),
         "component_not_pinned_failure_test": (":component_not_pinned", "dx_cuda: component 'cublas' is not the pinned redistributable"),
         "gpu_cc_below_gpu_archs_failure_test": (":gpu_cc_below_gpu_archs", "dx_cuda: min_compute_capability 7.5 is below the lowest arch in gpu_archs (8.9)"),
@@ -455,39 +454,12 @@ strict_flags_test(
         failure_test(
             name = "banned_copt_" + name + "_failure_test",
             size = "small",
-            expected_failure_substring = "dx_cuda: copt '" + copts[-1] + "' silences warnings or relaxes device code",
+            expected_failure_substring = "dx_cuda: copt '" + copts[-1] + "' relaxes device code",
             target = ":banned_copt_" + name,
             target_compatible_with = CUDA_COMPATIBLE_WITH,
         ),
     )
     for name, copts in [
-        (
-            "diag_suppress",
-            ["--diag-suppress=177"],
-        ),
-        (
-            "wno",
-            ["-Wno-unused-variable"],
-        ),
-        (
-            "w",
-            ["-w"],
-        ),
-        (
-            "xcompiler_w",
-            [
-                "-Xcompiler",
-                "-w",
-            ],
-        ),
-        (
-            "xcompiler_joined",
-            ["-Xcompiler=-O2,-Wno-unused"],
-        ),
-        (
-            "xcudafe_joined",
-            ["-Xcudafe=--diag_suppress=177"],
-        ),
         (
             "relaxed_constexpr",
             ["--expt-relaxed-constexpr"],
@@ -498,14 +470,6 @@ strict_flags_test(
         ),
     ]
 ]
-
-cuda_library(
-    name = "banned_host_copt",
-    srcs = ["//cuda/tests/fixtures/saxpy:saxpy.cu"],
-    gpu_archs = ["sm_89"],
-    host_copts = ["/wd4100"],
-    tags = ["manual"],
-)
 
 cuda_library(
     name = "unsupported_arch",
@@ -672,55 +636,6 @@ dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
     extra_checks = [
-        expect_equal(
-            "copts that keep warnings pass the copt check",
-            copt_errors([
-                "-DX=1",
-                "-Xcompiler",
-                "-O2",
-                "-Wreorder",
-            ]),
-            [],
-        ),
-        expect_equal(
-            "a host -w after -Xcompiler fails the copt check",
-            copt_errors([
-                "-Xcompiler",
-                "-w",
-                "-w2",
-            ]),
-            ["dx_cuda: copt '-w' silences warnings or relaxes device code; fix the code instead"],
-        ),
-        expect_equal(
-            "MSVC host suppressions and cudafe or ptxas payloads fail the copt check",
-            copt_errors(
-                [
-                    "-Xcompiler=/W4,/wd4100",
-                    "-Xcompiler",
-                    "/w",
-                    "-Xcudafe",
-                    "--display_error_number --diag_suppress=177",
-                    "-Xptxas=-w",
-                    "-Xcompiler",
-                    "/W4",
-                ],
-                [
-                    "/wd4996",
-                    "-O2",
-                    "-Wall",
-                ],
-            ),
-            [
-                "dx_cuda: copt '" + flag + "' silences warnings or relaxes device code; fix the code instead"
-                for flag in [
-                    "-Xcompiler=/W4,/wd4100",
-                    "/w",
-                    "--display_error_number --diag_suppress=177",
-                    "-Xptxas=-w",
-                    "/wd4996",
-                ]
-            ],
-        ),
         expect_equal(
             "nvcc compile adds llvm coverage maps under coverage",
             cuda_host_settings(

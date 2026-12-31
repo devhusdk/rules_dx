@@ -1,0 +1,55 @@
+Upstream: held (bazel-contrib/rules_cuda)
+
+diff --git a/cuda/private/toolchain_configs/clang.bzl b/cuda/private/toolchain_configs/clang.bzl
+--- a/cuda/private/toolchain_configs/clang.bzl
++++ b/cuda/private/toolchain_configs/clang.bzl
+@@ -712,12 +712,12 @@
+         coverage_feature,
+         gcc_coverage_map_format_feature,
+         llvm_coverage_map_format_feature,
+-        compile_flags_feature,
+-        host_compile_flags_feature,
+         host_toolchain_flags_feature,
+         cuda_host_use_copts_feature,
+         cuda_host_use_cxxopts_feature,
+         cuda_host_use_linkopts_feature,
++        host_compile_flags_feature,
++        compile_flags_feature,
+         sysroot_feature,
+         ptxas_flags_feature,
+         compiler_input_flags_feature,
+diff --git a/cuda/private/toolchain_configs/nvcc.bzl b/cuda/private/toolchain_configs/nvcc.bzl
+--- a/cuda/private/toolchain_configs/nvcc.bzl
++++ b/cuda/private/toolchain_configs/nvcc.bzl
+@@ -735,12 +735,12 @@
+         llvm_coverage_map_format_feature,
+         defines_feature,
+         host_defines_feature,
+-        compile_flags_feature,
+-        host_compile_flags_feature,
+         host_toolchain_flags_feature,
+         cuda_host_use_copts_feature,
+         cuda_host_use_cxxopts_feature,
+         cuda_host_use_linkopts_feature,
++        host_compile_flags_feature,
++        compile_flags_feature,
+         sysroot_feature,
+         ptxas_flags_feature,
+         compiler_input_flags_feature,
+diff --git a/cuda/private/toolchain_configs/nvcc_msvc.bzl b/cuda/private/toolchain_configs/nvcc_msvc.bzl
+--- a/cuda/private/toolchain_configs/nvcc_msvc.bzl
++++ b/cuda/private/toolchain_configs/nvcc_msvc.bzl
+@@ -693,11 +693,11 @@
+         fastbuild_feature,
+         defines_feature,
+         host_defines_feature,
+-        compile_flags_feature,
+-        host_compile_flags_feature,
+         cuda_host_use_copts_feature,
+         cuda_host_use_cxxopts_feature,
+         cuda_host_use_linkopts_feature,
++        host_compile_flags_feature,
++        compile_flags_feature,
+         generate_pdb_file_feature,
+         frame_pointer_feature,
+         static_link_msvcrt_debug_feature,

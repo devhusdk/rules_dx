@@ -11,6 +11,8 @@ use std::process::Command;
 
 const INIT_SCRIPT: &str = include_str!("dx.init.gradle");
 
+const ANDROID_SDK: [&str; 2] = ["ANDROID_HOME", "ANDROID_SDK_ROOT"];
+
 const BUILD_FILES: [&str; 2] = ["build.gradle.kts", "build.gradle"];
 
 const SETTINGS_FILES: [&str; 2] = ["settings.gradle.kts", "settings.gradle"];
@@ -76,6 +78,11 @@ impl BuildTool for Gradle {
         )?;
         write_scratch(&script, INIT_SCRIPT.as_bytes())?;
         let mut command = Command::new(&self.java);
+        if ANDROID_SDK.iter().all(|name| env::var_os(name).is_none()) {
+            let sdk = scratch.home().join("android-sdk");
+            fs::create_dir_all(&sdk)?;
+            let _command = command.env(ANDROID_SDK[0], sdk);
+        }
         let _command = command
             .current_dir(folder)
             .env("GRADLE_USER_HOME", scratch.home())

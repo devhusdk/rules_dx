@@ -203,6 +203,14 @@ def optInsOf = { project ->
         .sort()
 }
 
+def nativeProjects = [] as Set
+
+def nativeBuildsOf = { project ->
+    def android = project.extensions.findByName('android')
+    def builds = android?.hasProperty('externalNativeBuild') ? android.externalNativeBuild : null
+    [builds?.cmake, builds?.ndkBuild].findAll { it?.path != null }
+}
+
 def androidOf = { project ->
     def android = project.extensions.findByName('android')
     def isOther = ['com.android.dynamic-feature', 'com.android.test'].any { project.pluginManager.hasPlugin(it) }
@@ -312,6 +320,7 @@ def describe = { project ->
         listed: true,
         managed: managed,
         module: "${project.group}:${project.name}".toString(),
+        native_build: project in nativeProjects,
         opt_ins: optInsOf(project),
         options: optionsOf(project),
         plugins: project.buildscript.configurations.classpath.dependencies.findAll { it.name.endsWith('.gradle.plugin') }*.group.toSet(),
@@ -328,6 +337,15 @@ def describe = { project ->
         unused: unused,
         unwired_processors: unwiredProcessorsOf(project),
     ]
+}
+
+allprojects { project ->
+    project.afterEvaluate {
+        nativeBuildsOf(project).each {
+            nativeProjects.add(project)
+            it.setPath((File) null)
+        }
+    }
 }
 
 if (gradle.parent == null) {

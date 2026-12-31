@@ -24,7 +24,7 @@ load("//cuda/private/toolchain:toolkit_check.bzl", "NEEDS_TOOLCHAIN_ON_WINDOWS")
 load("//cuda/private/toolchain:transition.bzl", "cuda_host_transition")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 
-visibility(["//cuda", "//cuda/private/gpu", "//cuda/tests", "//cuda/tests/conformance", "//cuda/tests/fixtures/cuda_app/checks"])
+visibility(["//cuda", "//cuda/private/gpu", "//cuda/tests", "//cuda/tests/conformance", "//cuda/tests/fixtures/cuda_app/checks", "//cuda/tests/fixtures/warnings"])
 
 cuda_component_library = _cuda_component_library
 
@@ -129,7 +129,7 @@ _MSVC_HOST_FLAGS = on_windows(["-std=c++17", "-Xcompiler=/Zc:preprocessor"], [])
 
 def _cuda_copts(kwargs):
     """Returns kwargs with the dx nvcc and host compiler warnings, -Werror unless warnings_as_errors is off, and the user copts to check."""
-    checked = struct(copts = kwargs.get("copts") or [], host_copts = kwargs.get("host_copts") or [])
+    checked = kwargs.get("copts") or []
     out = dx_prepend_flags(kwargs, "copts", _NVCC_FLAGS + _MSVC_HOST_FLAGS)
     out = dx_warnings_flags(out, "copts", ["-Werror=all-warnings,cross-execution-space-call"])
     return dx_prepend_flags(out, "host_copts", _HOST_WARNINGS), checked
@@ -166,8 +166,7 @@ def _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, vis
     cuda_check(
         name = name + "_cuda_check",
         archs = gpu_archs,
-        copts = checked_copts.copts,
-        host_copts = checked_copts.host_copts,
+        copts = checked_copts,
         tags = ["manual"],
         target_compatible_with = compatible,
         testonly = kwargs.get("testonly", None),

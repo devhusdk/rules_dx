@@ -1073,7 +1073,7 @@ real_aspect_subject(
 
 failure_test(
     name = "fixture_real_cc_format_hint_test",
-    expected_failure_substring = "native_config (@@//core/quality/testdata:fixture_real_cc_format_hint): aspect_hints cannot bind a config of the formatter 'clang_format'. Remove @@//core/quality/testdata:clang_format_cfg from aspect_hints, and put its file in the folder of the sources or tag the target no-format",
+    expected_failure_substring = "native_config (@@//core/quality/testdata:fixture_real_cc_format_hint): aspect_hints cannot bind a config of the formatter 'clang_format'. Remove @@//core/quality/testdata:clang_format_cfg from aspect_hints, and put its file, under the name the tool looks for, in the folder of the sources or tag the target no-format",
     target = ":fixture_real_cc_format_hint_subject",
 )
 

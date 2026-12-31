@@ -1,5 +1,5 @@
 package hello
 
 internal fun main() {
-    println("hello from kotlin")
+    System.out.println("hello from kotlin")
 }

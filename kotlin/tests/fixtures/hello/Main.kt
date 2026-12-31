@@ -3,5 +3,5 @@ package hello
 
 /** Main. */
 fun main() {
-    println(Hello.greeting("world"))
+    System.out.println(Hello.greeting("world"))
 }

@@ -36,7 +36,7 @@ object DokkaExtract {
             try {
                 run(args)
             } catch (failure: Failure) {
-                System.err.println("dokka_extract: ${failure.message}")
+                System.err.println("dokka_extract: ${failure.message.orEmpty()}")
                 failure.exitCode
             } catch (error: IOException) {
                 System.err.println("dokka_extract: ${error.message ?: error}")
@@ -53,7 +53,13 @@ object DokkaExtract {
         Files.deleteIfExists(out)
         val scratch = Files.createTempDirectory("dx-dokka")
         return try {
-            generate(sources, classpath, flags.getValue("--release"), out, scratch)
+            generate(
+                sources = sources,
+                classpath = classpath,
+                release = flags.getValue("--release"),
+                out = out,
+                scratch = scratch,
+            )
         } finally {
             scratch.toFile().deleteRecursively()
         }

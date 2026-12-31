@@ -35,6 +35,7 @@ mod tests {
         script: Vec<String>,
         subject: PathBuf,
         tmp: PathBuf,
+        workdir: PathBuf,
     }
 
     struct Listing {
@@ -154,7 +155,7 @@ mod tests {
         let manifest = manifest_file(&case.runfiles, &case.tmp)
             .to_string_lossy()
             .into_owned();
-        let mut command = isolated_command(&case.subject, &borrowed(&case.envs));
+        let mut command = subject_command(case);
         let _configured = command
             .env_remove("RUNFILES_DIR")
             .env_remove("TEST_SRCDIR")
@@ -361,6 +362,17 @@ mod tests {
             .unwrap_or_else(|error| panic!("{} must execute: {error}", bin.display()))
     }
 
+    fn subject_command(case: &Case) -> Command {
+        let mut command = isolated_command(&case.subject, &borrowed(&case.envs));
+        let _configured = command.current_dir(&case.workdir);
+        command
+    }
+
+    fn run_subject(case: &Case, args: &[&str]) -> Run {
+        dx_testing::run_command(subject_command(case).args(args))
+            .unwrap_or_else(|error| panic!("{} must execute: {error}", case.subject.display()))
+    }
+
     fn list_subject(key: &str) -> Listing {
         let mut coverage_manifest = String::new();
         let mut subject = None;
@@ -497,13 +509,14 @@ mod tests {
             cfg!(unix) || mode == "runfiles" || collecting,
         );
         let mirror = with_suffix(&subject, ".runfiles");
-        let (srcdir, runfiles) = if cfg!(windows) && mirror.is_dir() {
+        let (srcdir, runfiles, workdir) = if cfg!(windows) && mirror.is_dir() {
             let tree = mirror.to_string_lossy().into_owned();
-            (tree.clone(), tree)
+            (tree.clone(), tree, mirror.join("_main"))
         } else {
             let srcdir = env::var("TEST_SRCDIR").unwrap_or_default();
             let runfiles = env::var("RUNFILES_DIR").unwrap_or_else(|_| srcdir.clone());
-            (srcdir, runfiles)
+            let workdir = env::current_dir().expect("working directory must be readable");
+            (srcdir, runfiles, workdir)
         };
         let cov = tmp.join("cov");
         let raw = cov.join("raw");
@@ -560,6 +573,7 @@ mod tests {
             script,
             subject,
             tmp,
+            workdir,
         }
     }
 
@@ -569,14 +583,14 @@ mod tests {
             "TEST_PREMATURE_EXIT_FILE",
             &premature_exit.to_string_lossy(),
         ));
-        let ran = run_isolated(&case.subject, args, &borrowed(&case.envs));
+        let ran = run_subject(&case, args);
         assert!(
             ran.status.success() && !premature_exit.exists(),
             "the subject must pass when it does not exit early:\n{}",
             ran.combined()
         );
         case.envs.push(var("EXIT_EARLY", "1"));
-        let exited = run_isolated(&case.subject, args, &borrowed(&case.envs));
+        let exited = run_subject(&case, args);
         assert!(
             !exited.status.success() || premature_exit.exists(),
             "a subject that exits with 0 before its tests ended passed:\n{}",
@@ -611,8 +625,10 @@ mod tests {
             .collect()
     }
 
+    // Why: a launcher tells a test from a build action by the `bazel-out/<config>/bin` in its path.
     fn stage(subject: &Path, key: &str, tmp: &Path, mirror: bool) -> PathBuf {
-        let dir = tmp.join("subject");
+        let config = tmp.join("bazel-out").join("subject");
+        let dir = config.join("bin");
         fs::create_dir_all(&dir).expect("stage dir must be creatable");
         let staged = dir.join(subject.file_name().expect("subject must have a name"));
         let launcher = launcher_stem(key);
@@ -630,7 +646,7 @@ mod tests {
         }
         dx_testing::copy_executable(subject, &staged);
         stage_siblings(subject, &dir, &stem);
-        stage_bundle_frameworks(subject, tmp);
+        stage_bundle_frameworks(subject, &config);
         if mirror {
             mirror_runfiles(&staged);
         }
@@ -639,7 +655,7 @@ mod tests {
     }
 
     // Why: the binary of a macOS bundle loads its libraries from `../Frameworks`, and the subject is a link into the bundle.
-    fn stage_bundle_frameworks(subject: &Path, tmp: &Path) {
+    fn stage_bundle_frameworks(subject: &Path, config: &Path) {
         let binary = fs::canonicalize(subject).expect("subject must resolve");
         let Some(contents) = binary
             .parent()
@@ -650,7 +666,7 @@ mod tests {
         };
         let frameworks = contents.join("Frameworks");
         if frameworks.is_dir() {
-            link_entry(&frameworks, &tmp.join("Frameworks")).expect("frameworks must link");
+            link_entry(&frameworks, &config.join("Frameworks")).expect("frameworks must link");
         }
     }
 
@@ -705,7 +721,7 @@ mod tests {
         fs::write(pkg.join("tool.exe.runfiles_manifest"), "built").expect("manifest must write");
         let out = root.join("out");
         let staged = stage(&pkg.join("tool.exe"), "_main/pkg/tool.exe", &out, false);
-        assert_eq!(staged, out.join("subject").join("tool.exe"));
+        assert_eq!(staged, out.join("bazel-out/subject/bin").join("tool.exe"));
         assert!(!with_suffix(&staged, ".runfiles").exists());
         match fs::read_to_string(with_suffix(&staged, ".runfiles_manifest")) {
             Ok(manifest) => assert_ne!(manifest, "built"),
@@ -903,7 +919,7 @@ mod tests {
             check_early_exit(case, &args, &text);
             return;
         }
-        let run = run_isolated(&case.subject, &args, &borrowed(&case.envs));
+        let run = run_subject(&case, &args);
         match mode.as_str() {
             "build" => {
                 assert_exit(

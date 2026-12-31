@@ -10,7 +10,7 @@ These rules hold for every test. `docs/design/test-guards.md` covers the guards 
 ## Sandbox and cache
 
 - Every test runs sandboxed and has its result cached. No test carries `local`, `no-sandbox`, `no-cache`, `no-remote` or `exclusive`.
-- A resource that Bazel can count is declared with a `resources:<name>:<n>` tag.
+- A resource that Bazel can count is declared with a `resources:<name>:<n>` tag. On a test, the tag reserves for the test action alone, not for its build and check actions. The private binary of a bench or fuzz macro still passes the tag to its own actions.
 - A test reads only its declared inputs, never the checkout or the home directory.
 - A test writes only under `TEST_TMPDIR` and its declared outputs.
 

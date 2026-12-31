@@ -1,6 +1,6 @@
 ---
 name: linux-runner
-description: Allow unprivileged user namespaces on a Linux runner, delete preinstalled SDKs in the background, add swap and name the disk watcher.
+description: Allow unprivileged user namespaces on a Linux runner, delete preinstalled SDKs in the background and add swap.
 inputs:
   free-disk:
     description: true deletes the preinstalled SDKs and adds swap. free-disk-report waits for the delete.
@@ -27,14 +27,4 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       name: Add swap
       run: bash "$ACTION_PATH/add_swap.sh" /dx-swapfile 8G
-      shell: bash
-    - if: ${{ runner.os == 'Linux' }}
-      env:
-        ACTION_PATH: ${{ github.action_path }}
-      name: Name the disk watcher and the folders it measures
-      run: |
-        {
-          echo "DX_DISK_WATCH=$ACTION_PATH/../../../tools/ci/disk_watch.sh"
-          echo "DX_DISK_WATCH_PATHS=$HOME/.bazel/external $HOME/.bazel/sandbox $HOME/.bazel/execroot $HOME/.cache/bazel /var/tmp/dx-nested/out /var/tmp/dx-nested/disk-cache /var/tmp/dx-nested/repository-cache /var/tmp/dx-nested/repo-contents"
-        } >> "$GITHUB_ENV"
       shell: bash

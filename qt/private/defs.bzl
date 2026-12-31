@@ -9,7 +9,8 @@ load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initial
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
 load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_key.bzl", "on_os", "on_windows")
-load("//core:wrapper.bzl", "dx_declare_library", "dx_forward_data_attr", "dx_forwarded_runtime_providers", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_binary", "dx_wrap_forward_kwargs", "dx_wrap_test")
+load("//core:resources.bzl", "dx_without_resource_tags")
+load("//core:wrapper.bzl", "dx_declare_library", "dx_forward_data_attr", "dx_forwarded_runtime_providers", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_symlink_default_info", "dx_test_resources_attr", "dx_test_resources_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_binary", "dx_wrap_forward_kwargs", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 load(":bundle.bzl", "qt_plugins_rejection")
@@ -179,8 +180,8 @@ def _qt_executable_forward_impl(ctx):
     return out
 
 def _qt_test_forward_impl(ctx):
-    """Forwards the Qt test and reserves test_cpu CPUs for the test action."""
-    return _qt_executable_forward_impl(ctx) + dx_test_cpu_execution_info(ctx)
+    """Forwards the Qt test and reserves test_resources for the test action."""
+    return _qt_executable_forward_impl(ctx) + dx_test_resources_execution_info(ctx)
 
 _EXECUTABLE_ATTRS = dict(_SOURCE_ATTRS, **{
     "fonts": attr.label(allow_files = True, doc = "Pinned fontconfig configuration and fonts for Qt Gui."),
@@ -207,7 +208,7 @@ _qt_forward_test = rule(
     initializer = coverage_tools_initializer(dx_native_coverage_tools()),
     cfg = QT_PLATFORM_TRANSITION,
     provides = [DefaultInfo, QualitySourcesInfo, RunEnvironmentInfo],
-    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | coverage_tool_attrs(dx_native_coverage_tools()) | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr())),
+    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | coverage_tool_attrs(dx_native_coverage_tools()) | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_resources_attr())),
     exec_groups = {"test": exec_group()},
     toolchains = dx_native_coverage_toolchains(),
 )
@@ -455,6 +456,8 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resource
     effective_deps = _qt_deps(qt, deps, modules, forms)
     test = rule_kind == "test"
     tags = kwargs.get("tags", None)
+    if test:
+        tags = dx_without_resource_tags(tags)
     _generate(name, qt, effective_deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), kwargs.get("includes", []), resources, resource_prefix, translations, [], None, [], "1.0", tags, True if test else kwargs.get("testonly", None), kwargs.get("target_compatible_with", None))
     upstream_kwargs = dict(kwargs)
     _compile_features(upstream_kwargs)

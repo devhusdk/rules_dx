@@ -1,21 +1,21 @@
 package dx.quality.host;
 
+import static dx.quality.checktest.CheckTestSupport.expect;
+import static dx.quality.host.HostCalls.quoted;
+
+import dx.quality.host.HostCalls.Ran;
 import dx.quality.worker.JarCopies;
 import dx.quality.worker.Request;
-import dx.quality.worker.Worker;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -27,20 +27,12 @@ public final class ToolHostTest {
   /** The argument of a tool's second run. */
   private static final String SECOND = "second";
 
-  /** The first argument of the host process. */
-  private static final String HOST_MODE = "--persistent_worker";
-
   private ToolHostTest() {}
 
-  private record Ran(int code, String stdout, String stderr) {}
-
-  /** Runs the test, or the host in a process the test starts. */
-  public static void main(final String[] args) throws IOException, InterruptedException {
-    if (args[0].equals(HOST_MODE)) {
-      System.exit(Worker.runJob("jvm_host", List.of(args), ToolHost::run));
-    }
+  /** Runs the test. */
+  public static void main(final String[] args) throws IOException {
     try {
-      test(args);
+      test(Path.of(System.getenv("TEST_SRCDIR"), args[0]).toString());
     } finally {
       System.setErr(
           new PrintStream(
@@ -50,10 +42,18 @@ public final class ToolHostTest {
     }
   }
 
-  private static void test(final String... args) throws IOException, InterruptedException {
+  private static void test(final String jar) throws IOException {
     final InetAddress local = InetAddress.getLocalHost();
     expect(local.isLoopbackAddress(), "the machine's own name is loopback", local.toString());
-    final String jar = Path.of(System.getenv("TEST_SRCDIR"), args[0]).toString();
+    testResults(jar);
+    testStreams(jar);
+    testFiles(jar);
+    testProperties(jar);
+    testServe(jar);
+  }
+
+  /** Tests the exit code and output of runs that return, exit and throw. */
+  private static void testResults(final String jar) throws IOException {
     final Ran ran =
         run(HostedTool.of("dx.quality.host.FixtureTool.exit", List.of(jar)), "3", "a b");
     expect(ran.code() == 3, "an int entry's result is the exit code", String.valueOf(ran.code()));
@@ -75,7 +75,10 @@ public final class ToolHostTest {
             .startsWith("Exception in thread \"main\" java.lang.IllegalStateException: boom"),
         "a throw prints its trace as a fresh JVM would",
         thrown.stderr());
+  }
 
+  /** Tests that a run gets its own streams, whatever an earlier run did with them. */
+  private static void testStreams(final String jar) throws IOException {
     final HostedTool kept = HostedTool.of("dx.quality.host.FixtureTool.kept", List.of(jar));
     run(kept, "first");
     final Ran later = run(kept, SECOND);
@@ -91,7 +94,10 @@ public final class ToolHostTest {
         reopened.stdout().equals(SECOND),
         "a run that closes standard output leaves it open for the next",
         reopened.stdout());
+  }
 
+  /** Tests that the files a run leaves open are closed at its end. */
+  private static void testFiles(final String jar) throws IOException {
     final Path source = Files.writeString(Files.createTempFile("source", ".kt"), "a");
     final HostedTool unclosed =
         HostedTool.of("dx.quality.host.FixtureFiles.unclosed", List.of(jar));
@@ -110,7 +116,10 @@ public final class ToolHostTest {
         "a class that extends the stream is closed once, and its file with it",
         closedOnce.toString());
     Files.delete(source);
+  }
 
+  /** Tests that a run leaves no property or logging setup to the next. */
+  private static void testProperties(final String jar) throws IOException {
     final HostedTool leaky = HostedTool.of("dx.quality.host.FixtureTool.leaky", List.of(jar));
     final Ran once = run(leaky, "set");
     final Ran twice = run(leaky, "set");
@@ -122,7 +131,10 @@ public final class ToolHostTest {
         once.stderr().contains("warned") && twice.stderr().contains("warned"),
         "every run starts from the default logging setup",
         twice.stderr());
+  }
 
+  /** Tests the answers to the calls of a tool's caller. */
+  private static void testServe(final String jar) throws IOException {
     final Map<Path, HostedTool> tools =
         ToolHost.tools(
             Request.parse(
@@ -161,52 +173,6 @@ public final class ToolHostTest {
         directory.equals(System.getProperty("user.dir")),
         "the host's own directory is back after a call",
         System.getProperty("user.dir"));
-
-    final List<String> flags = List.of(args).subList(1, args.length);
-    final Ran hung = host(flags, jar, "hang");
-    expect(
-        hung.code() == 1 && hung.stdout().isEmpty(),
-        "a host whose tool outlives its caller stops without an answer",
-        hung.toString());
-    expect(hung.stderr().contains("called hang"), "it passes on the caller's log", hung.stderr());
-    final Ran exhausted = host(flags, jar, "exhausted");
-    expect(
-        exhausted.code() != 0 && exhausted.stdout().isEmpty(),
-        "a host that ran out of memory stops without an answer",
-        exhausted.toString());
-    expect(exhausted.stderr().contains("OutOfMemoryError"), "it says why", exhausted.stderr());
-  }
-
-  /** Runs a host with one request, whose caller calls the fixture's {@code entry}. */
-  private static Ran host(final List<String> flags, final String jar, final String entry)
-      throws IOException, InterruptedException {
-    final String java = ProcessHandle.current().info().command().orElseThrow();
-    final String request =
-        Stream.of(
-                "exec=" + java,
-                "arg=-cp",
-                "arg=" + jar,
-                "arg=dx.quality.host.FixtureCaller",
-                "arg=" + entry,
-                "binary=" + entry,
-                "entry=dx.quality.host.FixtureTool." + entry,
-                "classpath=" + jar)
-            .map(ToolHostTest::quoted)
-            .collect(Collectors.joining(",", "{\"arguments\":[", "]}\n"));
-    final List<String> command = new ArrayList<>(List.of(java));
-    command.addAll(flags);
-    command.addAll(
-        List.of(
-            "-cp", System.getProperty("java.class.path"), ToolHostTest.class.getName(), HOST_MODE));
-    final Path log = Files.createTempFile("tool_host_test", ".log");
-    final Process host = new ProcessBuilder(command).redirectError(log.toFile()).start();
-    try (OutputStream requests = host.getOutputStream()) {
-      requests.write(request.getBytes(StandardCharsets.UTF_8));
-    }
-    try (InputStream answers = host.getInputStream()) {
-      final String answered = new String(answers.readAllBytes(), StandardCharsets.UTF_8);
-      return new Ran(host.waitFor(), answered, Files.readString(log));
-    }
   }
 
   private static Ran run(final HostedTool tool, final String... args) throws IOException {
@@ -220,17 +186,7 @@ public final class ToolHostTest {
   /** A call that asks the host to run {@code argv} in {@code directory}. */
   private static String call(final String directory, final String... argv) {
     return Stream.of(argv)
-        .map(ToolHostTest::quoted)
+        .map(HostCalls::quoted)
         .collect(Collectors.joining(",", "{\"argv\":[", "],\"cwd\":" + quoted(directory) + "}\n"));
-  }
-
-  private static String quoted(final String text) {
-    return "\"" + text.replace("\\", "\\\\") + "\"";
-  }
-
-  private static void expect(final boolean condition, final String what, final String detail) {
-    if (!condition) {
-      throw new AssertionError(what + ": " + detail);
-    }
   }
 }

@@ -302,7 +302,7 @@ def _check_providers(ctx, compared, tool_runfiles, links = [], pending = "", exp
         DefaultInfo(executable = executable, runfiles = runfiles),
         OutputGroupInfo(rebuilt_identical_manifest = depset([manifest])),
         RunEnvironmentInfo({"DX_REBUILT_IDENTICAL_MANIFEST": rlocation_path(ctx, manifest)}),
-    ] + dx_test_execution_info(cpus)
+    ] + dx_test_execution_info(["resources:cpu:%d" % cpus])
 
 _CHECK_ATTRS = {
     "_check": attr.label(

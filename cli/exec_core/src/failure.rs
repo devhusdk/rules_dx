@@ -528,7 +528,7 @@ pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]
 mod tests {
     use crate::common;
     use core::str;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use super::*;
     use dx_adopt::SourceTree;
@@ -557,6 +557,8 @@ mod tests {
 
     #[test]
     fn a_reported_code_carries_its_cause_and_next_step_in_text_and_json() {
+        let _tail = dx_testing::serial();
+        drop(dx_process::stderr_tail::copied(Path::new("")));
         for &code in ErrorCode::ALL {
             let failure = Failure::new(code, "x", 1);
             let event = error_event_of(&failure).unwrap();

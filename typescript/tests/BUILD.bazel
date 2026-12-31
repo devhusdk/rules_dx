@@ -1068,13 +1068,29 @@ dx_wrapper_contract_tests(
             True,
         ),
         expect_equal(
-            "inner kwargs take tags without cpu reservations",
-            typescript_inner_kwargs({"tags": [
-                "block-network",
-                "cpu:4",
-                "resources:cpu:4",
-            ]}),
-            {"tags": ["block-network"]},
+            "inner kwargs keep the memory reservation of a binary and none of a test",
+            [
+                typescript_inner_kwargs(
+                    {"tags": [
+                        "block-network",
+                        "cpu:4",
+                        "resources:cpu:4",
+                        "resources:memory:512",
+                    ]},
+                    test = test,
+                )
+                for test in [
+                    False,
+                    True,
+                ]
+            ],
+            [
+                {"tags": [
+                    "block-network",
+                    "resources:memory:512",
+                ]},
+                {"tags": ["block-network"]},
+            ],
         ),
         expect_equal(
             "inner kwargs forward target_compatible_with",

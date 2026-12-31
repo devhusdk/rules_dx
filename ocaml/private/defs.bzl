@@ -13,7 +13,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_resources_attr", "dx_test_resources_execution_info", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//ocaml/private/quality:checks.bzl", "OCAML_CHECKS", "OCAML_SOURCE_SPECS")
@@ -238,8 +238,8 @@ def _binary_impl(ctx):
     return _launcher_impl(ctx) + [dx_upstream(ctx)[_OCamlExecutableInfo]]
 
 def _test_impl(ctx):
-    """Runs _launcher_impl and reserves test_cpu CPUs for the test action."""
-    return _launcher_impl(ctx) + dx_test_cpu_execution_info(ctx)
+    """Runs _launcher_impl and reserves test_resources for the test action."""
+    return _launcher_impl(ctx) + dx_test_resources_execution_info(ctx)
 
 def _launcher_attrs(extra = None, upstream_aspects = None):
     attrs = dx_forward_attrs(allow_files = _SOURCE_EXTS, upstream_providers = None, extra_attrs = extra, upstream_cfg = _coverage, upstream_aspects = upstream_aspects)
@@ -268,7 +268,7 @@ _COVERAGE_TOOLS = dx_native_coverage_tools() | {
 _COVERAGE_INITIALIZER = coverage_tools_initializer(_COVERAGE_TOOLS)
 
 def _test_attrs():
-    return _launcher_attrs(dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_test_cpu_attr() | coverage_tool_attrs(_COVERAGE_TOOLS) | {
+    return _launcher_attrs(dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_test_resources_attr() | coverage_tool_attrs(_COVERAGE_TOOLS) | {
         "_bisect_collect": attr.label(default = "//ocaml/private/coverage:collect", executable = True, cfg = "target"),
         "_bisect_report": attr.label(default = "//ocaml/private/coverage:report_or_none", cfg = "target"),
     })

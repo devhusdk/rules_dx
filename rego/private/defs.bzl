@@ -5,7 +5,7 @@ load("//core:fuzz_bench.bzl", "merge_tags")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core:wrapper.bzl", "dx_declare_checked", "dx_lcov_merger_attr", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_lcov_merger_attr", "dx_quality_sources", "dx_test_resource_kwargs", "dx_test_resources_attr", "dx_test_resources_execution_info")
 load("//rego/private/quality:checks.bzl", "REGO_CHECKS", "REGO_SOURCE_SPECS")
 load(":library.bzl", _rego_library = "rego_library")
 load(":providers.bzl", "RegoInfo")
@@ -71,7 +71,7 @@ def _rego_test_impl(ctx):
         RegoInfo(rego_version = rego_version, transitive_srcs = transitive_srcs, transitive_data = transitive_data),
         dx_quality_sources(ctx.files.srcs, REGO_SOURCE_SPECS, str(ctx.label)),
         coverage_common.instrumented_files_info(ctx, dependency_attributes = ["deps"], extensions = ["rego"]),
-    ]
+    ] + dx_test_resources_execution_info(ctx)
 
 _REGO_TEST_ATTRS = {
     "srcs": attr.label_list(allow_files = [".rego"], mandatory = True, doc = "Rego test files."),
@@ -82,7 +82,7 @@ _REGO_TEST_ATTRS = {
     "_opa": attr.label(default = Label(TOOL_DEFAULTS["tool_opa"]), allow_single_file = True, cfg = "target"),
     "_launcher": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = no_coverage_transition),
     "_windows_os": windows_os_attr(),
-} | dx_lcov_merger_attr()
+} | dx_lcov_merger_attr() | dx_test_resources_attr()
 
 _rego_test = rule(
     implementation = _rego_test_impl,
@@ -101,7 +101,7 @@ rego_exec = rule(
 def rego_test(name, *, srcs, visibility = None, **kwargs):
     """Runs opa test over Rego files and their library dependencies."""
     kwargs.setdefault("size", "small")
-    dx_declare_checked(_rego_test, name = name, checks = REGO_CHECKS, srcs = srcs, visibility = visibility, **kwargs)
+    dx_declare_checked(_rego_test, name = name, checks = REGO_CHECKS, srcs = srcs, visibility = visibility, **dx_test_resource_kwargs(kwargs))
 
 def rego_bench(name, *, srcs, tags = None, **kwargs):
     """A rego_test run by dx bench, which times each test_ rule with opa test --bench and writes dx-bench.json."""

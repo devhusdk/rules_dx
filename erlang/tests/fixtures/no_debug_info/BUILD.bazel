@@ -7,7 +7,10 @@ erlang_app(
     name = "dx_no_debug_info",
     app_version = "1.0.0",
     erlc_opts = ["+{debug_info,false}"],
-    tags = ["no-typecheck"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 erlang_test(

@@ -246,16 +246,38 @@ hosted_jars(
     tool = ":host_fixture_tool_upstream",
 )
 
+java_library(
+    name = "host_calls",
+    testonly = True,
+    srcs = ["src/dx/quality/host/HostCalls.java"],
+)
+
 java_test(
     name = "tool_host_test",
     srcs = ["src/dx/quality/host/ToolHostTest.java"],
-    args = ["$(rlocationpath :host_fixture_tool_jar)"] + JVM_HOST_FLAGS,
+    args = ["$(rlocationpath :host_fixture_tool_jar)"],
     data = [":host_fixture_tool_jar"],
     main_class = "dx.quality.host.ToolHostTest",
     use_testrunner = False,
     deps = [
+        ":host_calls",
+        ":tests",
         "//java/private/quality/tools/jvm_host:jvm_host_lib",
         "//java/private/quality/tools/worker",
+    ],
+)
+
+java_test(
+    name = "host_process_test",
+    srcs = ["src/dx/quality/host/HostProcessTest.java"],
+    args = ["$(rlocationpath :host_fixture_tool_jar)"] + JVM_HOST_FLAGS,
+    data = [":host_fixture_tool_jar"],
+    main_class = "dx.quality.host.HostProcessTest",
+    use_testrunner = False,
+    deps = [
+        ":host_calls",
+        ":tests",
+        "//java/private/quality/tools/jvm_host:jvm_host_lib",
     ],
 )
 

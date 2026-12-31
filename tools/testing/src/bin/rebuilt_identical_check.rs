@@ -403,7 +403,8 @@ fn manifest() -> Result<Value, String> {
 }
 
 fn main() -> ExitCode {
-    let (code, lines) = match run() {
+    let compared = dx_test_wait::before_test_ends("comparing the rebuilt outputs", run);
+    let (code, lines) = match compared {
         Ok(expected) => (ExitCode::SUCCESS, expected),
         Err(problems) => (ExitCode::FAILURE, problems),
     };

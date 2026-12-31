@@ -126,8 +126,8 @@ def test_runner_tests(name):
         checks = [
             expect_equal("one shard runs", dx_test_runner_error(1, False), ""),
             expect_equal(
-                "a runner's requirements need no cpu reservation",
-                [info.requirements for info in dx_test_execution_info(0, {"resources:fake_device:1": ""})],
+                "a runner's requirements need no reservation of the test",
+                [info.requirements for info in dx_test_execution_info([], {"resources:fake_device:1": ""})],
                 [{"resources:fake_device:1": ""}],
             ),
             expect_equal(

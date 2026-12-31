@@ -3,6 +3,7 @@
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS", "copy_file_to_bin_action")
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load("//core:resources.bzl", "dx_without_resource_tags")
 load("//core:wrapper.bzl", "dx_upstream_tags")
 
 visibility(["//javascript/...", "//typescript/..."])
@@ -47,13 +48,13 @@ _jest_config = rule(
 )
 
 def javascript_jest_config(name, config, tags = None):
-    """Declares the Jest config of one target and returns its label."""
+    """Declares the Jest config of one test and returns its label."""
     target = name + "_dx_jest_config"
     _jest_config(
         name = target,
         testonly = True,
         config = config,
-        tags = dx_upstream_tags(tags),
+        tags = dx_upstream_tags(dx_without_resource_tags(tags)),
         visibility = ["//visibility:private"],
     )
     return ":" + target

@@ -12,6 +12,7 @@ load("//core:fuzz_bench.bzl", "dx_bench_test", "dx_public_tags")
 load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:platform_support.bzl", "compatible_with")
+load("//core:resources.bzl", "dx_without_resource_tags")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_prepend_flags", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_dlls", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
@@ -228,6 +229,7 @@ def cuda_objects(name, srcs, gpu_archs, hdrs = None, deps = None, visibility = N
 def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, hdrs, visibility, tags, target_compatible_with, kwargs, library_tags = None, rdc = False, cuda_copts = None, executable_compatible_with = [], library_alwayslink = False):
     dx_require_plain_list("cuda", name, "srcs", srcs)
     device, host = cuda_split_srcs(srcs)
+    library_tags = library_tags if library_tags != None else tags
     compatible = cuda_target_compatible_with(target_compatible_with)
     cuda_library(
         name = name + "_cuda",
@@ -243,7 +245,7 @@ def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, h
         features = kwargs.get("features", []),
         copts = cuda_copts or [],
         warnings_as_errors = kwargs.get("warnings_as_errors", None),
-        tags = dx_public_tags(name, library_tags if library_tags != None else tags),
+        tags = dx_public_tags(name, dx_without_resource_tags(library_tags) if test else library_tags),
         target_compatible_with = compatible,
         testonly = kwargs.get("testonly", None),
         visibility = ["//visibility:private"],

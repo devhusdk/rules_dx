@@ -368,7 +368,8 @@ def _gpu_test_declared_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
     found = target[GpuTestTagsInfo].tags
-    asserts.true(env, "resources:gpu:1" in found, "a GPU cuda_test must count one gpu resource, got " + str(found))
+    requirements = target[testing.ExecutionInfo].requirements
+    asserts.true(env, "resources:gpu:1" in requirements, "a GPU cuda_test must count one gpu resource, got " + str(requirements))
     asserts.true(env, "requires-gpu" in found, "a GPU cuda_test must carry requires-gpu, got " + str(found))
     asserts.equals(env, [], [name for name in _GPU_TEST_REFUSED if name in found])
     run_env = target[RunEnvironmentInfo].environment

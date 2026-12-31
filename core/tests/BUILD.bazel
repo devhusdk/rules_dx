@@ -39,6 +39,7 @@ load(":repo_tests.bzl", "repo_unit_tests")
 load(":seven_zip_tests.bzl", "seven_zip_tests")
 load(":sh_launcher_tests.bzl", "sh_launcher_tests")
 load(":subject.bzl", "example_subject")
+load(":test_resources_tests.bzl", "test_resources_tests")
 load(":test_runner_tests.bzl", "test_runner_tests")
 load(":thin_compare.bzl", "thin_demo_executable_forward", "thin_demo_library_forward")
 load(":tool_files_tests.bzl", "tool_files_tests")
@@ -311,6 +312,8 @@ bool_flag(
 
 wrapper_data_cfg_tests(name = "wrapper_data_cfg")
 
+test_resources_tests(name = "test_resources")
+
 test_runner_tests(name = "test_runner")
 
 tool_files_tests(name = "tool_files")
@@ -414,6 +417,7 @@ starlark_library(
         "seven_zip_tests.bzl",
         "sh_launcher_tests.bzl",
         "subject.bzl",
+        "test_resources_tests.bzl",
         "test_runner_tests.bzl",
         "thin_compare.bzl",
         "tool_files_tests.bzl",

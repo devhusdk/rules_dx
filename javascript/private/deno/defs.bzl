@@ -2,7 +2,7 @@
 
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core:wrapper.bzl", "dx_declare_checked", "dx_lcov_merger_attr", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_lcov_merger_attr", "dx_quality_sources", "dx_test_resource_kwargs", "dx_test_resources_attr", "dx_test_resources_execution_info")
 load("//javascript/private:source_specs.bzl", "JS_SOURCE_SPECS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "javascript_checks")
 
@@ -157,11 +157,11 @@ def _deno_test_impl(ctx):
         RunEnvironmentInfo(environment = ctx.attr.env),
         _quality(ctx),
         coverage_common.instrumented_files_info(ctx, dependency_attributes = ["deps"]),
-    ]
+    ] + dx_test_resources_execution_info(ctx)
 
 _deno_test = rule(
     implementation = _deno_test_impl,
-    attrs = _ATTRS | dx_lcov_merger_attr() | NATIVE_LAUNCHER_ATTRS | {
+    attrs = _ATTRS | dx_lcov_merger_attr() | dx_test_resources_attr() | NATIVE_LAUNCHER_ATTRS | {
         "env": attr.string_dict(doc = "Environment of the test."),
     },
     test = True,
@@ -171,4 +171,4 @@ _deno_test = rule(
 def deno_test(name, srcs, **kwargs):
     """Runs the tests of srcs with deno test; args adds flags such as --allow-read."""
     kwargs.setdefault("size", "small")
-    _declare(_deno_test, name, srcs, testonly = True, **kwargs)
+    _declare(_deno_test, name, srcs, testonly = True, **dx_test_resource_kwargs(kwargs))

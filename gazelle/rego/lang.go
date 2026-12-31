@@ -2,6 +2,7 @@ package rego
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -44,8 +45,8 @@ func declaredPackage(path string) ([]string, error) {
 	return nil, err
 }
 
-func testSources(args language.GenerateArgs) (tests, shared map[string]bool) {
-	tests, shared = make(map[string]bool), make(map[string]bool)
+func testSources(args language.GenerateArgs) (tests, shared, v0 map[string]bool) {
+	tests, shared, v0 = make(map[string]bool), make(map[string]bool), make(map[string]bool)
 	for _, name := range args.RegularFiles {
 		if !isSupported(name) {
 			continue
@@ -58,13 +59,14 @@ func testSources(args language.GenerateArgs) (tests, shared map[string]bool) {
 		rules := parseRules(content)
 		tests[name] = tests[name] || rules.tests
 		shared[name] = rules.tests && rules.others && !namedAsTest(name)
+		v0[name] = rules.v0
 	}
-	return tests, shared
+	return tests, shared, v0
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	tests, shared := testSources(args)
-	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	tests, shared, v0 := testSources(args)
+	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource:     isSupported,
@@ -90,6 +92,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			Name:       testName,
 		},
 	}, rep)
+	for _, r := range result.Gen {
+		if slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return v0[src] }) {
+			r.SetAttr("rego_version", 0)
+		}
+	}
+	return result
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

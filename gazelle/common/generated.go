@@ -405,7 +405,8 @@ var writtenAttrs = map[string]attrCheck{
 	pluginsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return onlyProcessorPlugins(args.Config, args.Rel, value)
 	}, "java_library", "java_test", "kotlin_library", "kotlin_test"),
-	"platforms": anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
+	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
+	"rego_version": ofKinds(onlyValue(0), "rego_library", "rego_test"),
 	"resources": ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return IsOptionalGlob(value)
 	}, swiftKinds...),

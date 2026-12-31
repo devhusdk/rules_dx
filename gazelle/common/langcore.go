@@ -405,6 +405,9 @@ func staleOwned(args language.GenerateArgs, kinds map[string]rule.KindInfo, owns
 		if _, owned := kinds[r.Kind()]; !owned || HeldName(r) {
 			return false
 		}
+		if len(ruleSources(args.File, r)) == 0 && FileOwners(args, kinds).filledByMacro(r.Name()) {
+			return false
+		}
 		if hasExcludedSource(args, r) || HasComputedSources(r) || consumesGenerated(r) || consumesUndeclared(r) {
 			return false
 		}

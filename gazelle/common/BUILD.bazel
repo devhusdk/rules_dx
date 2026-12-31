@@ -126,7 +126,6 @@ go_library(
         "buildgraph.go",
         "buildsnapshot.go",
         "cargohub.go",
-        "certain.go",
         "classlang.go",
         "computed.go",
         "cuda.go",

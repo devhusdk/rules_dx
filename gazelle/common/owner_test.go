@@ -160,68 +160,81 @@ go_library(name = "x", srcs = [":files"])`, left: both},
 	}
 }
 
-func TestMappedMacrosClaimOnlyWhatTheyCreateForCertain(t *testing.T) {
+func TestMappedMacrosClaimOnlyPlainTargets(t *testing.T) {
 	const (
-		glob     = "native.glob([\"*.go\"])"
-		fallback = ":\n        srcs = " + glob + "\n"
-		create   = "    _lib(name = name, srcs = srcs, **kwargs)\n"
-		defaults = "    _lib(name = name, **dict({\"srcs\": " + glob + "}, **kwargs))\n"
-		all      = ":\n        _lib(name = name + \"_all\", srcs = " + glob + ")\n"
+		srcs   = "srcs = [\"a.go\"]"
+		create = "    _lib(name = name, **kwargs)\n"
+		second = "_lib(name = name + \"_b\", srcs = [\"b.go\"])\n"
+		glob   = "srcs = native.glob([\"*.go\"])"
 	)
 	written, both := []string{"a.go"}, []string{"a.go", "b.go"}
 	for _, tc := range []struct {
 		name, attrs, body string
 		want              []string
 	}{
-		{"pop returns the value", "", "    srcs = kwargs.pop(\"srcs\", None)\n    if not srcs" + fallback + create, written},
-		{"pop removes the key", "", "    kwargs.pop(\"srcs\")\n    if \"srcs\" not in kwargs" + all, both},
-		{"pop returns the default", "", "    if kwargs.pop(\"all\", True)" + all, both},
-		{"pop of a switch", "all = False", "    if kwargs.pop(\"all\", True)" + all, written},
-		{"pop in the call", "", "    _lib(name = name, srcs = kwargs.pop(\"srcs\", None) or " + glob + ", **kwargs)\n", written},
-		{"length of a list", "", "    srcs = kwargs.pop(\"srcs\")\n    if len(srcs) == 0" + fallback + create, written},
-		{"length of a longer list", "", "    if len(kwargs[\"srcs\"] + [\"c.go\"]) > 1" + all, both},
-		{"length of a dict", "", "    if len(kwargs) < 1" + all, written},
-		{"length of a string", "", "    if len(name) >= 3" + all, both},
-		{"unknown condition", "", "    if native.existing_rule(\"other\")" + all, written},
-		{"unknown value", "", "    srcs = kwargs.pop(\"srcs\") if native.existing_rule(\"other\") else " + glob + "\n" + create, written},
-		{"unknown return", "", "    if native.existing_rule(\"other\"):\n        return\n    if True" + all, written},
-		{"unknown failure", "", "    if native.existing_rule(\"other\"):\n        fail(\"other\")\n    if True" + all, both},
-		{"both branches", "", "    kwargs.pop(\"srcs\")\n    if native.existing_rule(\"other\"):\n        srcs = " + glob + "\n    else:\n        srcs = " + glob + "\n" + create, both},
-		{"unknown condition in a loop", "", "    for src in kwargs[\"srcs\"]:\n        if src.startswith(\"b\")" + strings.ReplaceAll(all, "\n    ", "\n        "), written},
-		{"loop over names", "", "    for src in [\"b\", \"c\"]:\n        _lib(name = src, srcs = [src + \".go\"])\n", both},
-		{"condition on a key its branch pops", "", "    srcs = kwargs.pop(\"srcs\") if \"srcs\" in kwargs else " + glob + "\n" + create, written},
-		{"operand that pops the tested key", "", "    srcs = (\"srcs\" in kwargs and kwargs.pop(\"srcs\")) or " + glob + "\n" + create, written},
-		{"defaults under a changed dict", "tags = [\"x\"]", "    kwargs[\"tags\"].append(\"y\")\n" + defaults, written},
-		{"defaults under a dict changed in a loop", "", "    for key in list(kwargs):\n        if key == \"tags\":\n            kwargs.pop(key)\n" + defaults, written},
-		{"defaults replaced in a literal", "", "    kwargs[\"tags\"] = {native.package_name() + key: key for key in kwargs}\n    _lib(name = name, **({\"srcs\": " + glob + "} | kwargs))\n", written},
-		{"pop in a filter", "", "    [_lib(name = src, srcs = [src]) for src in [\"a.go\", \"b.go\"] if kwargs.pop(\"srcs\", None)]\n", written},
-		{"pop in a helper", "all = [\"b.go\"]", "    _drop(kwargs)\n    _lib(name = name, srcs = kwargs.get(\"all\"))\n\ndef _drop(attrs):\n    attrs.pop(\"all\")\n", written},
-		{"pop through another name", "all = [\"b.go\"]", "    attrs = kwargs\n    attrs.pop(\"all\")\n    _lib(name = name, srcs = kwargs.get(\"all\"))\n", written},
-		{"pop in a loop that cannot be read", "all = [\"b.go\"]", "    for rule in native.existing_rules():\n        [attrs.pop(\"all\") for attrs in (kwargs, {})]\n    _lib(name = name, srcs = kwargs.get(\"all\"))\n", written},
-		{"another name from a loop that cannot be read", "all = [\"b.go\"]", "    attrs = {}\n    for rule in native.existing_rules():\n        attrs = kwargs\n    attrs.pop(\"all\", None)\n    _lib(name = name, srcs = kwargs.get(\"all\"))\n", written},
-		{"target created on both sides", "", "    if native.existing_rule(\"other\"):\n        _lib(name = name + \"_all\", srcs = [\"b.go\"], tags = [\"x\"])\n    else:\n        _lib(name = name + \"_all\", srcs = [\"b.go\"])\n", both},
-		{"filter by ending", "", "    _lib(name = name, srcs = [src for src in " + glob + " if src.endswith(\"b.go\")])\n", both},
-		{"unknown comprehension", "", "    [_lib(name = src, srcs = " + glob + ") for src in kwargs[\"srcs\"] if native.existing_rule(src)]\n", written},
+		{"literal sources", srcs, create + "    " + second, both},
+		{"a literal name", srcs, create + "    _lib(name = \"other\", srcs = [\"b.go\"])\n", both},
+		{"joined sources", srcs, "    _lib(name = \"%s_b\" % name, srcs = [name + \".go\"])\n", both},
+		{"formatted sources", srcs, "    _lib(name = \"{}_b\".format(name), srcs = [\"%s.go\" % name])\n", both},
+		{"other attributes that cannot be read", srcs, "    _lib(name = name + \"_b\", srcs = [\"b.go\"], tags = kwargs.get(\"tags\"), **kwargs)\n", both},
+		{"one source that cannot be read", srcs, "    _lib(name = name + \"_b\", srcs = [\"b.go\", kwargs[\"main\"]])\n", written},
+		{"a glob", srcs, create + "    _lib(name = name + \"_all\", " + glob + ")\n", written},
+		{"a glob in place of the sources", srcs, "    kwargs.pop(\"srcs\")\n    _lib(name = name, " + glob + ", **kwargs)\n", written},
+		{"a glob on a negated comparison", srcs, "    if not kwargs.get(\"srcs\") == None:\n        kwargs[\"srcs\"] = native.glob([\"*.go\"])\n" + create, written},
+		{"a condition", srcs, "    if True:\n        " + second, written},
+		{"a loop", srcs, "    for _ in [1]:\n        " + second, written},
+		{"a comprehension", srcs, "    [_lib(name = src, srcs = [src]) for src in [\"b.go\"]]\n", written},
+		{"a conditional source", srcs, "    _lib(name = name + \"_b\", srcs = [\"b.go\"] if kwargs else [])\n", written},
+		{"after a return", srcs, "    if kwargs:\n        return\n    " + second, written},
+		{"a changed name", srcs, "    name = name + \"_x\"\n    " + second, written},
+		{"a parameter in place of the rule", srcs, "    _lib = kwargs.pop(\"rule\")\n    " + second, written},
+		{"sources that cannot be read", "srcs = find()", create + "    _lib(name = name + \"_all\", " + glob + ")\n", nil},
+		{"files that are always loaded", "autoload_files = [\"a.go\"]", "    _lib(name = name, " + glob + ", **kwargs)\n", nil},
+		{"no sources", "", "    _lib(name = name, " + glob + ", **kwargs)\n", both},
+		{"an empty list", "srcs = []", "    kwargs.pop(\"srcs\")\n    _lib(name = name, " + glob + ", **kwargs)\n", both},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			args := ownerArgs(t, "# gazelle:map_kind go_library app //pkg:defs.bzl\n\nload(\"//pkg:defs.bzl\", \"app\")\n\napp(name = \"own\", srcs = [\"a.go\"], "+tc.attrs+")\n", map[string]string{
+			if claimed := mappedClaims(t, "//pkg:defs.bzl", tc.attrs, map[string]string{
 				"defs.bzl": "load(\"@rules_go//go:def.bzl\", _lib = \"go_library\")\n\ndef app(name, **kwargs):\n" + tc.body,
-			})
-			args.Config.KindMap = map[string]config.MappedKind{"go_library": {FromKind: "go_library", KindName: "app", KindLoad: "//pkg:defs.bzl"}}
-			args.Config.MapsKinds = true
-			FollowMappedMacros(args.Config, args.File)
-			owners := FileOwners(args, ownedKinds)
-			var claimed []string
-			for _, name := range both {
-				if len(owners.files[name]) > 0 {
-					claimed = append(claimed, name)
-				}
-			}
-			if !slices.Equal(claimed, tc.want) {
+			}); !slices.Equal(claimed, tc.want) {
 				t.Errorf("claimed = %q, want %q", claimed, tc.want)
 			}
 		})
 	}
+}
+
+func TestMappedSymbolicMacroDefaultsBelongToItsPackage(t *testing.T) {
+	const content = "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ndef _app(name, visibility, srcs):\n    go_library(name = name, srcs = srcs)\n\napp = macro(implementation = _app, attrs = {\"srcs\": attr.%s(default = [\"b.go\"])})\n"
+	for _, tc := range []struct {
+		name, file, load, attr string
+		want                   []string
+	}{
+		{"a label of another package", "../tools/defs.bzl", "//tools:defs.bzl", "label_list", nil},
+		{"a label of the same package", "defs.bzl", "//pkg:defs.bzl", "label_list", []string{"b.go"}},
+		{"a string", "../tools/defs.bzl", "//tools:defs.bzl", "string_list", []string{"b.go"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if claimed := mappedClaims(t, tc.load, "", map[string]string{tc.file: strings.Replace(content, "%s", tc.attr, 1)}); !slices.Equal(claimed, tc.want) {
+				t.Errorf("claimed = %q, want %q", claimed, tc.want)
+			}
+		})
+	}
+}
+
+func mappedClaims(t *testing.T, load, attrs string, files map[string]string) []string {
+	t.Helper()
+	args := ownerArgs(t, "# gazelle:map_kind go_library app "+load+"\n\nload(\""+load+"\", \"app\")\n\napp(name = \"b\", "+attrs+")\n", files)
+	args.Config.KindMap = map[string]config.MappedKind{"go_library": {FromKind: "go_library", KindName: "app", KindLoad: load}}
+	args.Config.MapsKinds = true
+	FollowMappedMacros(args.Config, args.File)
+	owners := FileOwners(args, ownedKinds)
+	var claimed []string
+	for _, name := range args.RegularFiles {
+		if len(owners.files[name]) > 0 {
+			claimed = append(claimed, name)
+		}
+	}
+	return claimed
 }
 
 func TestOwnersLeaveOutBundleRules(t *testing.T) {

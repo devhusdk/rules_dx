@@ -716,28 +716,45 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		want: files{app: "load(\"@rules_dx//go:defs.bzl\", \"go_test\")\n" + switched + "\ngo_test(\n    name = \"c_test\",\n    srcs = [\"a_test.go\"],\n    embed = [\":c\"],\n)\n"},
 	}
 	var wrappers []step
-	for _, language := range []struct{ name, source, test, attrs string }{
-		{"cc", "int a() { return 0; }\n", program, ""},
-		{"go", "package c\n\nfunc A() {}\n", "package c\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) { A() }\n", "    importpath = \"example.com/top/p/c\",\n"},
+	for _, language := range []struct {
+		name, source, test, attrs string
+		uncovered                 func(content, name string) string
+	}{
+		{"cc", "int a() { return 0; }\n", program, "", func(content, name string) string {
+			if name == "lax" {
+				content = strings.Replace(content, "\"strict\")", "\"lax\", \"strict\")", 1)
+			}
+			return strings.Replace(content, "load(", "load(\"@rules_dx//cc:defs.bzl\", \"cc_test\")\nload(", 1) + "\n" + name + "(\n    name = \"c\",\n    srcs = [\"b.cc\"],\n    visibility = [\"//visibility:public\"],\n)\n\ncc_test(\n    name = \"a_test\",\n    srcs = [\"a_test.cc\"],\n    deps = [\":c\"],\n)\n"
+		}},
+		{"go", "package c\n\nfunc A() {}\n", "package c\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) { A() }\n", "    importpath = \"example.com/top/p/c\",\n", func(content, _ string) string {
+			if !strings.Contains(content, "# keep\n") {
+				content = strings.Replace(content, "[\"a.go\"]", "[\n        \"a.go\",\n        \"b.go\",\n    ]", 1)
+			}
+			return strings.Replace(content, "load(", "load(\"@rules_dx//go:defs.bzl\", \"go_test\")\nload(", 1) + "\ngo_test(\n    name = \"c_test\",\n    srcs = [\"a_test.go\"],\n    embed = [\":own\"],\n)\n"
+		}},
 	} {
 		kind := language.name + "_library"
 		written := func(directives, keep, file, name string) string {
 			return directives + "load(\"" + file + "\", \"" + name + "\")\n\n" + keep + name + "(\n    name = \"own\",\n    srcs = [\"a." + language.name + "\"],\n" + language.attrs + "    visibility = [\"//visibility:public\"],\n)\n"
 		}
-		for _, body := range []string{
-			"    " + kind + "(name = name, **kwargs)\n    " + language.name + "_test(name = \"a_test\", srcs = [\"a_test." + language.name + "\", \"b." + language.name + "\"])\n",
-			"    kwargs.pop(\"srcs\")\n    " + kind + "(name = name, srcs = native.glob([\"*." + language.name + "\"]), **kwargs)\n",
+		covered := func(content, _ string) string { return content }
+		for _, body := range []struct {
+			macro string
+			want  func(content, name string) string
+		}{
+			{"    " + kind + "(name = name, **kwargs)\n    " + language.name + "_test(name = \"a_test\", srcs = [\"a_test." + language.name + "\", \"b." + language.name + "\"])\n", covered},
+			{"    kwargs.pop(\"srcs\")\n    " + kind + "(name = name, srcs = native.glob([\"*." + language.name + "\"]), **kwargs)\n", language.uncovered},
 		} {
 			macros := "load(\"@rules_dx//" + language.name + ":defs.bzl\", \"" + kind + "\", \"" + language.name + "_test\")\n"
 			for _, name := range []string{"strict", "lax"} {
-				macros += "\ndef " + name + "(name, **kwargs):\n" + body
+				macros += "\ndef " + name + "(name, **kwargs):\n" + body.macro
 			}
 			outer, inner := mapKind(kind, "strict", "//p:defs.bzl"), mapKind(kind, "lax", "//p:defs.bzl")
-			for _, use := range []struct{ before, after string }{
-				{written(inner, "# keep\n", "//p:defs.bzl", "strict"), written(inner, "# keep\n", "//p:defs.bzl", "strict")},
-				{written("", "# keep\n", "//p:defs.bzl", "strict"), written("", "# keep\n", "//p:defs.bzl", "strict")},
-				{written(inner, "", "//p:defs.bzl", "strict"), written(inner, "", "//p:defs.bzl", "lax")},
-				{written(inner, "", "@rules_dx//"+language.name+":defs.bzl", kind), written(inner, "", "//p:defs.bzl", "lax")},
+			for _, use := range []struct{ before, after, name string }{
+				{written(inner, "# keep\n", "//p:defs.bzl", "strict"), written(inner, "# keep\n", "//p:defs.bzl", "strict"), "lax"},
+				{written("", "# keep\n", "//p:defs.bzl", "strict"), written("", "# keep\n", "//p:defs.bzl", "strict"), "strict"},
+				{written(inner, "", "//p:defs.bzl", "strict"), written(inner, "", "//p:defs.bzl", "lax"), "lax"},
+				{written(inner, "", "@rules_dx//"+language.name+":defs.bzl", kind), written(inner, "", "//p:defs.bzl", "lax"), "lax"},
 			} {
 				wrappers = append(wrappers, step{
 					write: files{
@@ -750,7 +767,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 						"p/c/a_test." + language.name: language.test,
 						app:                           use.before,
 					},
-					want: files{app: use.after},
+					want: files{app: body.want(use.after, use.name)},
 				})
 			}
 		}
@@ -760,7 +777,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		steps []step
 	}{
 		{name: "targets that a folder visited before or after references", steps: referenced},
-		{name: "a wrapper that creates a test or globs its sources", steps: wrappers},
+		{name: "a wrapper that creates a test or globs in place of its sources", steps: wrappers},
 		{name: "a new file beside a wrapper that globs only without sources", steps: fallbacks},
 		{name: "a test that its wrapper is told to leave out", steps: []step{switchedOff}},
 		{name: "rules a local or missing file gives the name of a mapped rule become the macro", steps: sameNames},
@@ -828,6 +845,34 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				},
 				want: files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + "load(\"//p:defs.bzl\", \"OPTIONS\", \"maybe\")\nload(\"//p/c:defs.bzl\", \"laxer\")\n\nmaybe(\n    laxer,\n    name = \"own\",\n    srcs = [\"a.cc\"],\n    copts = OPTIONS,\n)\n"},
 			}},
+		},
+		{
+			name: "a wrapper that fills in the sources its target leaves out",
+			steps: []step{
+				{
+					write: files{
+						"BUILD.bazel":   "# gazelle:lang dx_dispatch,ocaml\n",
+						"p/BUILD.bazel": mapKind("ocaml_binary", "lax", "//p:defs.bzl"),
+						"p/defs.bzl":    "load(\"@rules_dx//ocaml:defs.bzl\", \"ocaml_binary\")\n\ndef lax(name, main = None, **kwargs):\n    ocaml_binary(name = name, main = main or name + \".ml\", **kwargs)\n",
+						"p/c/tool.ml":   "let () = print_endline \"tool\"\n",
+						app:             "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"tool\",\n    tags = [\"mine\"],\n)\n",
+					},
+					remove: []string{"p/c/a.cc"},
+					want:   files{app: "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"tool\",\n    tags = [\"mine\"],\n)\n"},
+				},
+				{
+					write: files{
+						"BUILD.bazel":           "# gazelle:lang dx_dispatch,php\n",
+						"p/BUILD.bazel":         mapKind("php_library", "lax", "//p:defs.bzl"),
+						"p/defs.bzl":            "load(\"@rules_dx//php:defs.bzl\", \"php_library\")\n\ndef lax(name, srcs = None, **kwargs):\n    php_library(name = name, srcs = srcs or native.glob([\"src/*.php\"]), **kwargs)\n",
+						"p/c/src/Keep.php":      "<?php\n\nnamespace Keep;\n\nclass Keep\n{\n}\n",
+						"p/c/src/functions.php": "<?php\n\nnamespace Keep;\n\nfunction helper(): Keep\n{\n    return new Keep();\n}\n",
+						app:                     "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    autoload_files = [\"src/functions.php\"],\n)\n",
+					},
+					remove: []string{"p/c/tool.ml"},
+					want:   files{app: "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"src/Keep.php\"],\n    autoload_files = [\"src/functions.php\"],\n    visibility = [\"//visibility:public\"],\n)\n"},
+				},
+			},
 		},
 		{
 			name: "a macro that no mapping names",

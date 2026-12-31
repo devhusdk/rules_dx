@@ -44,13 +44,9 @@ type starlarkValue struct {
 	unread bool
 	keys   map[string]starlarkValue
 	open   bool
-	number *int
 }
 
-var (
-	unreadValue = starlarkValue{unread: true, open: true}
-	variedValue = starlarkValue{unread: true, open: true, varies: true}
-)
+var unreadValue = starlarkValue{unread: true, open: true}
 
 func starlarkString(items ...string) starlarkValue { return starlarkValue{items: items} }
 
@@ -204,20 +200,10 @@ func (s starlarkScope) join(other starlarkScope) {
 
 type starlarkRunner struct {
 	starlarkReader
-	onCall  func(call *build.CallExpr, in starlarkScope)
-	certain bool
-	values  map[build.Expr]starlarkValue
-	claims  []certainClaim
-}
-
-func newStarlarkRunner(reader starlarkReader, onCall func(*build.CallExpr, starlarkScope)) *starlarkRunner {
-	return &starlarkRunner{starlarkReader: reader, onCall: onCall, values: make(map[build.Expr]starlarkValue)}
+	onCall func(call *build.CallExpr, in starlarkScope)
 }
 
 func (m *starlarkRunner) run(stmts []build.Expr, in starlarkScope) (returned bool) {
-	if m.certain {
-		return m.execute(stmts, in) != runsOn
-	}
 	for _, stmt := range stmts {
 		switch s := stmt.(type) {
 		case *build.LoadStmt:
@@ -430,9 +416,6 @@ func (m *starlarkRunner) mutate(call *build.CallExpr, in starlarkScope) {
 
 func (m *starlarkRunner) lookup(name string, in starlarkScope) starlarkValue {
 	if value, ok := in.vars[name]; ok {
-		if m.certain && in.top && in.depth == 0 {
-			return m.writtenOnce(name, in)
-		}
 		return value
 	}
 	if in.depth >= maxMacroDepth {
@@ -455,14 +438,9 @@ func (m *starlarkRunner) lookup(name string, in starlarkScope) starlarkValue {
 }
 
 func (m *starlarkRunner) globals(file *starlarkFile, depth int) map[string]starlarkValue {
-	cache := "starlark globals"
-	if m.certain {
-		cache = "certain starlark globals"
-	}
-	return Cached(m.args.Config, cache, path.Join(file.pkg, file.name), func() map[string]starlarkValue {
+	return Cached(m.args.Config, "starlark globals", path.Join(file.pkg, file.name), func() map[string]starlarkValue {
 		scope := starlarkScope{file: file, vars: make(map[string]starlarkValue), top: true, depth: depth}
-		quiet := newStarlarkRunner(m.starlarkReader, func(*build.CallExpr, starlarkScope) {})
-		quiet.certain = m.certain
+		quiet := &starlarkRunner{m.starlarkReader, func(*build.CallExpr, starlarkScope) {}}
 		quiet.run(file.stmts, scope)
 		return scope.vars
 	})
@@ -548,16 +526,6 @@ func boolValue(t truth) starlarkValue {
 }
 
 func (m *starlarkRunner) eval(expr build.Expr, in starlarkScope) starlarkValue {
-	if value, known := m.values[expr]; m.certain && known {
-		return value
-	}
-	if m.certain {
-		return m.value(expr, in)
-	}
-	return m.evaluate(expr, in)
-}
-
-func (m *starlarkRunner) evaluate(expr build.Expr, in starlarkScope) starlarkValue {
 	switch e := expr.(type) {
 	case *build.StringExpr:
 		return starlarkString(e.Value)
@@ -650,9 +618,6 @@ func (m *starlarkRunner) dictLiteral(e *build.DictExpr, in starlarkScope) starla
 }
 
 func (m *starlarkRunner) dict(call *build.CallExpr, in starlarkScope) starlarkValue {
-	if m.certain {
-		return m.dictCertain(call, in)
-	}
 	out := starlarkValue{keys: make(map[string]starlarkValue)}
 	for _, arg := range call.List {
 		if key, value := keyword(arg); key != "" {
@@ -819,9 +784,6 @@ func (m *starlarkRunner) glob(call *build.CallExpr, in starlarkScope) starlarkVa
 		case "exclude":
 			patterns[1] = m.eval(value, in)
 		}
-	}
-	if m.certain && patterns[1].unread {
-		return unreadValue.asList()
 	}
 	files := globFiles(m.args.File, call, globCall{include: patterns[0].items, exclude: patterns[1].items})
 	return starlarkValue{items: files, list: true, unread: patterns[0].unread || patterns[1].unread}

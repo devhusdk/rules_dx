@@ -282,10 +282,11 @@ def _split_actions(ctx, splits):
 
     Shards whose tools run in the JVM host get their own exec. Only the exec launches the tools. The plan
     names a tool's binary and runtime files and the parse reads the tool's captured output, so both leave
-    out the source files among them and declare no tool: Bazel keys a worker on its action's tools, and
-    one plan worker and one parse worker then serve every tool. The actions of a toolchain share every
-    generated file but the runfiles trees of the tools, so Bazel's path mapping, which looks at no
-    source file, takes the same decision for each and the paths one writes are the paths the next one sees.
+    out the source files among them and declare no tool: Bazel stops a worker whose next action declares
+    other tools, and one plan worker and one parse worker then serve every tool. The actions of a
+    toolchain share every generated file but the runfiles trees of the tools, so Bazel's path mapping,
+    which looks at no source file, takes the same decision for each and the paths one writes are the
+    paths the next one sees.
 
     The exec of the spawned shards takes only their own inputs when all of them are source files. An edit of
     a dependency that a hosted shard reads then leaves it cached. Path mapping never changes the path of a
@@ -372,6 +373,10 @@ def _result_groups(run, out):
     """Puts the result of one run in each result group that it answers."""
     return OutputGroupInfo(**{name: depset([out]) for name in run.results})
 
+def _tools_arg(tools):
+    """The startup argument that gives each set of tools its own exec workers."""
+    return "--tools=" + ",".join(sorted({tool.executable.short_path: True for tool in tools}))
+
 def _exec_run(ctx, kind, pairs, hosted, tools):
     """The executable, arguments, tools and environment of an exec over (plan, capture) pairs.
 
@@ -380,12 +385,13 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
     spawned tool, so a hosted tool's defaults match those of the JVM it replaces.
     """
     quality_exec = helper_target(ctx.attr._quality_exec).files_to_run
+    tools_arg = _tools_arg(tools)
     args = _worker_args(ctx)
     if kind == "exec":
         for (plan, capture) in pairs:
             args.add("--plan", plan)
             args.add("--capture", capture)
-        return struct(executable = quality_exec, args = [args], tools = tools, env = {})
+        return struct(executable = quality_exec, args = [tools_arg, args], tools = tools, env = {})
     args.add(quality_exec.executable, format = "exec=%s")
     args.add("--hosted", format = "arg=%s")
     for (plan, capture) in pairs:
@@ -396,7 +402,7 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
         args.add_joined(hosted[tool].classpath, join_with = "\t", format_joined = "classpath=%s", omit_if_empty = False)
     return struct(
         executable = helper_target(ctx.attr._jvm_host).files_to_run,
-        args = [args],
+        args = [tools_arg, args],
         tools = tools + [quality_exec],
         env = HOSTED_ENV,
     )

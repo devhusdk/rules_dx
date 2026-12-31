@@ -22,7 +22,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-const USAGE: &str = "usage: quality_exec [--hosted] --plan PLAN.json --capture CAPTURE.json [--plan PLAN.json --capture CAPTURE.json]...";
+const USAGE: &str = "usage: quality_exec [--tools=TOOLS] [--hosted] --plan PLAN.json --capture CAPTURE.json [--plan PLAN.json --capture CAPTURE.json]...";
 
 struct Args {
     hosted: bool,
@@ -42,6 +42,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             }
             "--plan" => &mut plans,
             "--capture" => &mut captures,
+            tools if tools.starts_with("--tools=") => continue,
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         };
         paths.push(

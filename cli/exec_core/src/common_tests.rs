@@ -1793,7 +1793,37 @@ fn a_failed_build_reports_the_place_of_the_failure_its_step_is_about() {
     let fail = format!(
         "ERROR: {workspace}/f/BUILD:3:4: in bad rule //f:bad: \nTraceback (most recent call last):\n\tFile \"{workspace}/r.bzl\", line 5, column 9, in _bad\n\t\tfail(\"set main\")\nError: set main\n"
     );
+    let transition = format!(
+        "ERROR: Traceback (most recent call last):\n\tFile \"{workspace}/r.bzl\", line 2, column 9, in _impl\n\t\tfail(\"bad transition\")\nError: bad transition\nERROR: {workspace}/t/BUILD:3:6: Errors encountered while applying Starlark transition\n"
+    );
+    let moved = detail(
+        "t/BUILD:3",
+        "//t:t",
+        "analysis",
+        "CONFIGURED_VALUE_CREATION_FAILED",
+    );
+    let unmoved = (
+        [
+            unmatched.0.clone(),
+            broken.0.clone(),
+            aborted(
+                r#"{"configuredLabel":{"label":"//t:t"}}"#,
+                "Errors encountered while applying Starlark transition",
+                &moved,
+            ),
+            aborted(r#"{"targetConfigured":{"label":"//t:t"}}"#, "", &moved),
+        ]
+        .join("\n"),
+        finished(&moved),
+    );
     for (stderr, captured, (targets, own), code, path) in [
+        (
+            transition.as_str(),
+            true,
+            &unmoved,
+            ErrorCode::StarlarkFail,
+            "t/BUILD",
+        ),
         (
             fetch.as_str(),
             true,

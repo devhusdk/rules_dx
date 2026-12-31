@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io::BufRead;
 
 use build_event_stream_proto::failure_details_proto::failure_details::FailureDetail;
@@ -76,7 +77,7 @@ pub fn collect_failure_evidence<R: BufRead>(
     ];
     let mut evidence = FailureEvidence::default();
     let mut aborted_details = Vec::new();
-    let mut broken_packages = Vec::new();
+    let mut broken_packages = HashMap::new();
     let mut load_details = Vec::new();
     let mut finished_detail = None;
     visit_kinds_or_aborted(reader, &kinds, &aborted_kinds, |event| {
@@ -104,7 +105,7 @@ pub fn collect_failure_evidence<R: BufRead>(
                 if let Some(Id::Package(package)) = &id
                     && let Some(at) = aborted.failure_detail.as_ref().and_then(place)
                 {
-                    broken_packages.push((format!("{}:", package.name), at));
+                    let _first = broken_packages.entry(package.name.clone()).or_insert(at);
                 }
                 let is_target =
                     matches!(id, Some(Id::TargetConfigured(_) | Id::TargetCompleted(_)));
@@ -123,12 +124,16 @@ pub fn collect_failure_evidence<R: BufRead>(
         }
         false
     })?;
+    let users = users_by_subject(&aborted_details);
     for (error, detail) in evidence.load_errors.iter_mut().zip(&load_details) {
         error.location = detail.as_ref().and_then(|own| {
-            let users = (!error.command_line).then_some(&aborted_details);
             place(own)
                 .or_else(|| place_of_package(own, &broken_packages))
-                .or_else(|| place_of_user(own, users?))
+                .or_else(|| {
+                    (!error.command_line)
+                        .then(|| place_of_user(own, &users))
+                        .flatten()
+                })
         });
     }
     let cause = finished_detail.and_then(|finished| {
@@ -210,20 +215,36 @@ fn place(detail: &FailureDetail) -> Option<SourcePlace> {
 
 fn place_of_package(
     own: &FailureDetail,
-    broken_packages: &[(String, SourcePlace)],
+    broken_packages: &HashMap<String, SourcePlace>,
 ) -> Option<SourcePlace> {
-    broken_packages
-        .iter()
-        .find(|(package, _)| own.subject.starts_with(package))
-        .map(|(_, at)| at.clone())
+    let (package, _) = own.subject.split_once(':')?;
+    broken_packages.get(package).cloned()
 }
 
-fn place_of_user(own: &FailureDetail, details: &[FailureDetail]) -> Option<SourcePlace> {
-    let named = subject(own)?;
-    details
+type Users<'details> = HashMap<&'details str, Vec<(&'details Option<Category>, SourcePlace)>>;
+
+fn users_by_subject(details: &[FailureDetail]) -> Users<'_> {
+    let mut users = Users::new();
+    for detail in details.iter().filter(|detail| !detail.subject.is_empty()) {
+        if let Some(at) = place(detail) {
+            let same_subject = users.entry(&detail.subject).or_default();
+            if same_subject
+                .iter()
+                .all(|(kind, _)| **kind != detail.category)
+            {
+                same_subject.push((&detail.category, at));
+            }
+        }
+    }
+    users
+}
+
+fn place_of_user(own: &FailureDetail, users: &Users<'_>) -> Option<SourcePlace> {
+    users
+        .get(own.subject.as_str())?
         .iter()
-        .filter(|detail| detail.subject == named && detail.category == own.category)
-        .find_map(place)
+        .find(|(kind, _)| **kind == own.category)
+        .map(|(_, at)| at.clone())
 }
 
 fn sums_up_targets(detail: &FailureDetail) -> bool {
@@ -273,7 +294,6 @@ fn subject(detail: &FailureDetail) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
     use std::io;
     use std::path::{Path, PathBuf};
 

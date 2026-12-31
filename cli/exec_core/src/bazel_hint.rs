@@ -10,6 +10,7 @@ use dx_worktree::bazelisk::release_pin;
 use std::path::Path;
 
 const NO_TOOLCHAIN: &str = "No matching toolchains found for target platform ";
+const IN_TRANSITION: &str = "Errors encountered while applying Starlark transition";
 const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +59,13 @@ impl Printed<'_> {
             })
             .map(|at| self.source(at))
             .or_else(|| first_error(&entry, self.workspace))
+            .or_else(|| self.transition())
+    }
+
+    fn transition(&self) -> Option<Location> {
+        let applied = |message: &str| message.contains(IN_TRANSITION);
+        let error = self.errors.iter().find(|error| applied(&error.message))?;
+        self.load_error(error, applied)
     }
 
     fn load_error(&self, error: &LoadError, same: impl Fn(&str) -> bool) -> Option<Location> {

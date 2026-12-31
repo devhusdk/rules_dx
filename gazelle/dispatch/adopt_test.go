@@ -537,6 +537,51 @@ svelte_library(
 	}
 }
 
+type depCase struct {
+	name, build, kind, target string
+	files                     map[string]string
+	mentioned, computed       bool
+}
+
+type depLang struct{ name, rel, provider, extra string }
+
+func pkgDemoDeps(name string) depLang {
+	return depLang{name: name, rel: "pkg/demo", provider: ":core", extra: ":extra"}
+}
+
+func checkWrittenDeps(t *testing.T, lang depLang, tc depCase) {
+	t.Helper()
+	both := []string{lang.provider, lang.extra}
+	slices.Sort(both)
+	one := "    deps = [\"" + lang.provider + "\"],\n"
+	two := "    deps = [\n        \"" + both[0] + "\",\n        \"" + both[1] + "\",\n    ],\n"
+	notice := []string{tc.kind + ` "` + tc.target + `" in ` + lang.rel + `/BUILD.bazel lists ` + lang.extra + ` in deps, and none of its sources imports it; "dx check --apply ` + lang.rel + `" removes it, a "# keep" comment on the line keeps it`}
+	for _, step := range []struct {
+		name, deps, want string
+		drop             bool
+		notices          []string
+	}{
+		{name: "missing", want: one},
+		{name: "unneeded", deps: two, want: two, notices: notice},
+		{name: "unneeded, drop", deps: two, want: one, drop: true},
+	} {
+		if step.deps == "" && (tc.mentioned || tc.computed) {
+			continue
+		}
+		if tc.computed {
+			step.want, step.notices = step.deps, nil
+		}
+		t.Run(tc.name+": "+step.name, func(t *testing.T) {
+			if step.drop {
+				t.Setenv(common.EnvDropDeps, "1")
+			}
+			fixture.RerunAt(t, composedByName()[lang.name], lang.rel, tc.build+step.deps+")\n", fixture.Step{
+				Write: tc.files, Resolved: tc.build + step.want + ")\n", Notices: step.notices,
+			})
+		})
+	}
+}
+
 func checkOneRun(t *testing.T, lang string, files map[string]string, build, want string, wantNotices ...string) {
 	t.Helper()
 	common.TakeDepNotices()

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -138,10 +137,7 @@ func TestDartTargetsWithTheirOwnNames(t *testing.T) {
 }
 
 func TestDepsOfDartTargetsWithTheirOwnNames(t *testing.T) {
-	const (
-		one = "    deps = [\":core\"],\n"
-		two = "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n"
-	)
+	const ()
 	library := func(name, src string) string {
 		return "dart_library(\n    name = \"" + name + "\",\n    srcs = [\"" + src + "\"],\n    package = \":pubspec-metadata\",\n    visibility = [\"//visibility:public\"],\n"
 	}
@@ -168,31 +164,7 @@ func TestDepsOfDartTargetsWithTheirOwnNames(t *testing.T) {
 		{name: "computed isolate", build: suite, kind: "dart_test", target: "suite", file: "test/a_test.dart", source: "import 'dart:isolate';\nvoid run(Uri uri) => Isolate.spawnUri(uri, [], null);\n", computed: true},
 	} {
 		files := map[string]string{"pubspec.yaml": pubspec, "lib/core.dart": "", "lib/extra.dart": "", tc.file: tc.source}
-		notice := []string{tc.kind + ` "` + tc.target + `" in pkg/demo/BUILD.bazel lists :extra in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}
-		for _, step := range []struct {
-			name, deps, want string
-			drop             bool
-			notices          []string
-		}{
-			{name: "missing", want: one},
-			{name: "unneeded", deps: two, want: two, notices: notice},
-			{name: "unneeded, drop", deps: two, want: one, drop: true},
-		} {
-			if step.deps == "" && (tc.mentioned || tc.computed) {
-				continue
-			}
-			if tc.computed {
-				step.want, step.notices = step.deps, nil
-			}
-			t.Run(tc.name+": "+step.name, func(t *testing.T) {
-				if step.drop {
-					t.Setenv(common.EnvDropDeps, "1")
-				}
-				fixture.Rerun(t, composedByName()["dart"], tc.build+step.deps+")\n", fixture.Step{
-					Write: files, Resolved: tc.build + step.want + ")\n", Notices: step.notices,
-				})
-			})
-		}
+		checkWrittenDeps(t, pkgDemoDeps("dart"), depCase{name: tc.name, build: tc.build, kind: tc.kind, target: tc.target, files: files, mentioned: tc.mentioned, computed: tc.computed})
 	}
 }
 

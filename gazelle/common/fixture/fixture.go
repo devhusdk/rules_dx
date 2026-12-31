@@ -486,6 +486,27 @@ func GenerateAndFinish(lang language.Language, args language.GenerateArgs) langu
 	}
 }
 
+func CheckPackageRefusals(t testing.TB, lang language.Language, files map[string]string, nestedSources bool, want []string) {
+	t.Helper()
+	args := Args(t, "pkg/demo", nil, nil)
+	build := files["BUILD.bazel"]
+	for name, content := range files {
+		Write(t, args.Dir, name, content)
+		if name != "BUILD.bazel" && (!strings.Contains(name, "/") || nestedSources && build == "") {
+			args.RegularFiles = append(args.RegularFiles, name)
+		}
+	}
+	if build != "" {
+		file, err := rule.LoadData("BUILD.bazel", args.Rel, []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+	}
+	lang.GenerateRules(args)
+	WantRefusals(t, lang, want)
+}
+
 func WantRefusals(t testing.TB, lang language.Language, want []string) {
 	t.Helper()
 	WantMessages(t, Refusals(t, lang), want)

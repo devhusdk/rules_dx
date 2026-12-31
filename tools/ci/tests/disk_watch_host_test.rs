@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::CommandExt as _;
     use std::fs;
     use std::io::{BufRead as _, BufReader};
     use std::path::Path;
@@ -59,15 +58,37 @@ mod tests {
         assert!(size > Some(0) && pid.is_some(), "{out}");
     }
 
+    fn timed(vars: &[(&str, &str)]) -> String {
+        let dir = dx_test_scratch::tempdir("disk-watch-host-floor");
+        let started = std::time::Instant::now();
+        let mut child = watch(dir.path(), vars)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .expect("start disk_watch.sh");
+        let mut seen: Vec<String> = BufReader::new(child.stdout.take().expect("stdout"))
+            .lines()
+            .map(|line| {
+                format!(
+                    "PROBE {} {}",
+                    started.elapsed().as_millis(),
+                    line.expect("line")
+                )
+            })
+            .collect();
+        let status = child.wait().expect("wait for disk_watch.sh");
+        seen.push(format!("PROBE {} {status}", started.elapsed().as_millis()));
+        seen.join("\n")
+    }
+
     #[test]
     fn stops_the_command_when_the_disk_is_full() {
-        let dir = dx_test_scratch::tempdir("disk-watch-host-floor");
-        let done = watch(dir.path(), &[("DX_DISK_WATCH_FLOOR_GB", "1000000000")])
-            .run_output()
-            .expect("run disk_watch.sh");
-        let out = String::from_utf8_lossy(&done.stdout);
-        assert!(!done.status.success(), "{out}");
-        assert!(out.contains("::error::less than 1000000000 GB"), "{out}");
-        assert!(out.contains(": end, exit "), "{out}");
+        let floor = ("DX_DISK_WATCH_FLOOR_GB", "1000000000");
+        let signalled = timed(&[floor]);
+        let killed = timed(&[floor, ("DX_PROBE_TASKKILL", "1")]);
+        assert!(
+            signalled.is_empty(),
+            "signal\n{signalled}\ntaskkill\n{killed}"
+        );
     }
 }

@@ -108,7 +108,15 @@ memory_mb() {
 
 stop() {
   trap '' TERM
-  kill -TERM -- "-$1" 2>/dev/null || true
+  date -u "+PROBE stop %H:%M:%S.%N"
+  if [[ -n ${DX_PROBE_TASKKILL-} ]]; then
+    local winpid
+    winpid=$(cat "/proc/$1/winpid")
+    MSYS2_ARG_CONV_EXCL="*" taskkill /T /F /PID "${winpid}" 2>&1 || true
+  else
+    kill -TERM -- "-$1" 2>/dev/null || true
+  fi
+  date -u "+PROBE stopped %H:%M:%S.%N"
 }
 
 watch() {

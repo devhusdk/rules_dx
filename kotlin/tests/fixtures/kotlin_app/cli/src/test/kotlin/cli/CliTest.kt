@@ -139,10 +139,10 @@ private class CliRunner {
         env: Map<String, String> = emptyMap(),
     ): Int =
         Cli.run(
-            args.toList(),
-            env,
-            PrintStream(out, true, Charsets.UTF_8),
-            PrintStream(err, true, Charsets.UTF_8),
+            args = args.toList(),
+            env = env,
+            out = PrintStream(out, true, Charsets.UTF_8),
+            err = PrintStream(err, true, Charsets.UTF_8),
         )
 
     fun stdout() = out.toString(Charsets.UTF_8).replace("\r\n", "\n")

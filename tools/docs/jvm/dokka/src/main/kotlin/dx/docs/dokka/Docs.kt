@@ -1,11 +1,15 @@
 package dx.docs.dokka
 
 import org.jetbrains.dokka.model.doc.A
+import org.jetbrains.dokka.model.doc.Author
 import org.jetbrains.dokka.model.doc.B
 import org.jetbrains.dokka.model.doc.BlockQuote
 import org.jetbrains.dokka.model.doc.Br
 import org.jetbrains.dokka.model.doc.CodeBlock
 import org.jetbrains.dokka.model.doc.CodeInline
+import org.jetbrains.dokka.model.doc.Constructor
+import org.jetbrains.dokka.model.doc.CustomDocTag
+import org.jetbrains.dokka.model.doc.CustomTagWrapper
 import org.jetbrains.dokka.model.doc.Deprecated
 import org.jetbrains.dokka.model.doc.Description
 import org.jetbrains.dokka.model.doc.DocTag
@@ -24,14 +28,19 @@ import org.jetbrains.dokka.model.doc.Li
 import org.jetbrains.dokka.model.doc.Ol
 import org.jetbrains.dokka.model.doc.P
 import org.jetbrains.dokka.model.doc.Param
+import org.jetbrains.dokka.model.doc.Property
+import org.jetbrains.dokka.model.doc.Receiver
 import org.jetbrains.dokka.model.doc.Return
+import org.jetbrains.dokka.model.doc.Sample
 import org.jetbrains.dokka.model.doc.See
 import org.jetbrains.dokka.model.doc.Since
 import org.jetbrains.dokka.model.doc.Strong
+import org.jetbrains.dokka.model.doc.Suppress
 import org.jetbrains.dokka.model.doc.TagWrapper
 import org.jetbrains.dokka.model.doc.Text
 import org.jetbrains.dokka.model.doc.Throws
 import org.jetbrains.dokka.model.doc.Ul
+import org.jetbrains.dokka.model.doc.Version
 
 internal data class Doc(
     val body: String,
@@ -79,7 +88,14 @@ internal object Docs {
                 is Since -> since = text
                 is Throws -> thrown.add(entry(tag.name, text))
                 is See -> seen.add(entry(tag.name, text))
-                else -> Unit
+                is Author,
+                is Constructor,
+                is CustomTagWrapper,
+                is Property,
+                is Receiver,
+                is Sample,
+                is Suppress,
+                is Version -> Unit
             }
         }
 
@@ -129,7 +145,7 @@ internal object Docs {
         val parts = ArrayList<String>()
         val inline = StringBuilder()
         for (child in children) {
-            if (isBlock(child) || child is org.jetbrains.dokka.model.doc.CustomDocTag) {
+            if (isBlock(child) || child is CustomDocTag) {
                 if (inline.isNotBlank()) {
                     parts.add(inline.toString().trim())
                 }
@@ -149,33 +165,33 @@ internal object Docs {
     }
 
     private fun block(tag: DocTag): String =
-        when (tag) {
-            is Ul -> tag.children.joinToString("\n") { "- " + item(it) }
+        when {
+            tag is Ul -> tag.children.joinToString("\n") { "- " + item(it) }
 
-            is Ol ->
+            tag is Ol ->
                 tag.children
                     .mapIndexed { index, child -> "${index + 1}. " + item(child) }
                     .joinToString("\n")
 
-            is CodeBlock -> "```\n" + raw(tag) + "\n```"
+            tag is CodeBlock -> "```\n" + raw(tag) + "\n```"
 
-            is BlockQuote -> blocks(tag.children).lines().joinToString("\n") { "> $it" }
+            tag is BlockQuote -> blocks(tag.children).lines().joinToString("\n") { "> $it" }
 
-            is HorizontalRule -> "---"
+            tag is HorizontalRule -> "---"
 
-            is H1 -> "# " + inlines(tag)
+            tag is H1 -> "# " + inlines(tag)
 
-            is H2 -> "## " + inlines(tag)
+            tag is H2 -> "## " + inlines(tag)
 
-            is H3 -> "### " + inlines(tag)
+            tag is H3 -> "### " + inlines(tag)
 
-            is H4 -> "#### " + inlines(tag)
+            tag is H4 -> "#### " + inlines(tag)
 
-            is H5 -> "##### " + inlines(tag)
+            tag is H5 -> "##### " + inlines(tag)
 
-            is H6 -> "###### " + inlines(tag)
+            tag is H6 -> "###### " + inlines(tag)
 
-            is P -> inlines(tag).trim()
+            tag is P -> inlines(tag).trim()
 
             else -> blocks(tag.children)
         }
@@ -191,22 +207,20 @@ internal object Docs {
     private fun inlines(tag: DocTag): String = tag.children.joinToString("") { inline(it) }
 
     private fun inline(tag: DocTag): String =
-        when (tag) {
-            is Text -> Markdown.escape(tag.body)
+        when {
+            tag is Text -> Markdown.escape(tag.body)
 
-            is B,
-            is Strong -> "**" + inlines(tag) + "**"
+            tag is B || tag is Strong -> "**" + inlines(tag) + "**"
 
-            is I,
-            is Em -> "*" + inlines(tag) + "*"
+            tag is I || tag is Em -> "*" + inlines(tag) + "*"
 
-            is CodeInline -> "`" + raw(tag).replace("`", "") + "`"
+            tag is CodeInline -> "`" + raw(tag).replace("`", "") + "`"
 
-            is Br -> "  \n"
+            tag is Br -> "  \n"
 
-            is DocumentationLink -> link(tag)
+            tag is DocumentationLink -> link(tag)
 
-            is A ->
+            tag is A ->
                 tag.params["href"]?.let { "[" + inlines(tag).replace("]", "") + "]($it)" }
                     ?: inlines(tag)
 

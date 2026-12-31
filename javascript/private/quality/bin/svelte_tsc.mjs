@@ -7,6 +7,7 @@ import {
 	fromTypeScript,
 	projectArg,
 	reportAndExit,
+	shownPath,
 } from "./tsc_common.mjs";
 
 const MAX_OUTPUT_BYTES = 268_435_456;
@@ -15,6 +16,10 @@ const STDERR_LIMIT = 500;
 const require = createRequire(import.meta.url);
 
 const project = projectArg("svelte_tsc");
+const CONFIG_FLAG = "--svelte-config=";
+const configs = process.argv
+	.filter((arg) => arg.startsWith(CONFIG_FLAG))
+	.map((arg) => arg.slice(CONFIG_FLAG.length));
 
 const cli = join(
 	dirname(require.resolve("svelte-check/package.json")),
@@ -24,6 +29,8 @@ const cli = join(
 const run = spawnSync(
 	process.execPath,
 	[
+		"--import",
+		new URL("svelte_configs.mjs", import.meta.url).href,
 		cli,
 		"--workspace",
 		".",
@@ -34,7 +41,11 @@ const run = spawnSync(
 		"--threshold",
 		"error",
 	],
-	{ encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES },
+	{
+		encoding: "utf8",
+		env: { ...process.env, DX_SVELTE_CONFIGS: JSON.stringify(configs) },
+		maxBuffer: MAX_OUTPUT_BYTES,
+	},
 );
 if (run.error) {
 	fail("svelte_tsc", run.error.message);
@@ -71,7 +82,7 @@ for (const row of run.stdout.split(/\r?\n/)) {
 	if (fromTypeScript(entry) && !(entry.code > 0)) {
 		continue;
 	}
-	lines.push(errorLine("svelte", path, entry.start, entry));
+	lines.push(errorLine("svelte", shownPath(path), entry.start, entry));
 }
 
 if (!completed) {

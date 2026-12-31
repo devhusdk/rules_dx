@@ -132,7 +132,8 @@ mod tests {
             sources(&report)
                 .iter()
                 .any(|name| name.ends_with(&source) && manifest.lines().any(|line| line == *name)),
-            "no SF: for {text} with a path of the coverage manifest in:\n{report}\nmanifest:\n{manifest}"
+            "no SF: for {text} with a path of the coverage manifest in:\n{report}\nmanifest:\n{manifest}\noutput of the subject:\n{}",
+            run.combined()
         );
         assert!(
             hits(&report, &source) > 0u64,
@@ -480,17 +481,17 @@ mod tests {
     fn prepare(mode: &str, key: &str) -> Case {
         let listing = list_subject(key);
         let tmp = tmp_dir();
+        let collecting = mode == "coverage" || mode == "coverage_off";
         let subject = stage(
             &listing.path,
             &listing.key,
             &tmp,
-            cfg!(unix) || mode == "runfiles",
+            cfg!(unix) || mode == "runfiles" || collecting,
         );
         let srcdir = env::var("TEST_SRCDIR").unwrap_or_default();
         let runfiles = env::var("RUNFILES_DIR").unwrap_or_else(|_| srcdir.clone());
         let cov = tmp.join("cov");
         let raw = cov.join("raw");
-        let collecting = mode == "coverage" || mode == "coverage_off";
         let mut envs = vec![
             var("TEST_TMPDIR", &tmp.to_string_lossy()),
             var("TEST_SRCDIR", &srcdir),

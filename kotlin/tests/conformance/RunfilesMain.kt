@@ -6,5 +6,5 @@ import java.io.File
 /** Main. */
 fun main(args: Array<String>) {
     val runfiles = Runfiles.preload().withSourceRepository("")
-    print(File(runfiles.rlocation(args[0])).readText())
+    System.out.print(File(runfiles.rlocation(args[0])).readText())
 }

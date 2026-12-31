@@ -161,7 +161,6 @@ opt_files(
     testonly = True,
     targets = [
         "//zig/tests/fixtures/hello",
-        "//zig/tests/fixtures/hello:greet_test",
         "//zig/tests/fixtures/zig_app/digest:digest_test",
     ],
 )

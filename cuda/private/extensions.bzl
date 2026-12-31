@@ -66,8 +66,8 @@ def _impl(module_ctx):
     cuda_toolkit(
         name = toolchain_name,
         components_mapping = components,
-        msvc_launcher = Label("@dx_prebuilt//dx:capture"),
-        msvc_launcher_args = ["capture", "--expand-bazel", "--"],
+        msvc_launcher = Label("//cuda/private/toolchain:msvc_launcher"),
+        msvc_launcher_args = ["--"],
         version = version,
     )
     cuda_toolkit(

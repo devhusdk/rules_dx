@@ -214,7 +214,7 @@ def _browser_bundle(name, srcs, crate_name, edition, visibility, checks, kwargs,
             wasm = ":" + name,
             **(private | {key: kwargs[key] for key in ("crate_features", "lint_config", "rustc_flags") if key in kwargs}),
         )
-        _rust_browser_test_crate(name = test_crate, srcs = srcs, wasm_file = test_crate + "_upstream", **private)
+        _rust_browser_test_crate(name = test_crate, srcs = srcs, wasm_file = test_crate + "_upstream", **(private | {"tags": kwargs["tags"]}))
 
 def rust_wasm_bindgen_binary(
         name,
@@ -413,7 +413,7 @@ def rust_wasm_bindgen_test(
             edition,
             ["//visibility:private"],
             None,
-            binary | {"tags": dx_upstream_tags(None), "target_compatible_with": kwargs.get("target_compatible_with"), "testonly": True},
+            binary | {"tags": dx_upstream_tags(kwargs.get("tags")), "target_compatible_with": kwargs.get("target_compatible_with"), "testonly": True},
             test_crate = checked,
         )
         crate = ":" + wasm

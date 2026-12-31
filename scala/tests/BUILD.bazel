@@ -8,6 +8,7 @@ load("//scala/private/toolchain:config_extension.bzl", "scala_release", "scala_v
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":scalac_check_tests.bzl", "scalac_check_scalatest_test", "scalac_check_version_test")
+load(":scalacopts_tests.bzl", "scala_scalacopts_tests")
 load(":scalafix_tests.bzl", "scala_scalafix_tests")
 load(":skip_notes_tests.bzl", "scala_skip_notes_tests")
 load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_unused_not_downgraded_tests", "scala_version_resolves_tests")
@@ -71,34 +72,22 @@ dx_wrapper_contract_tests(
             "empty gains lint and fatal warnings",
             scala_scalacopts_with_warnings_as_errors(_ON)["scalacopts"],
             [
-                "-deprecation",
-                "-feature",
-                "-Werror",
-            ],
-        ),
-        expect_equal(
-            "existing flag is kept without duplication",
-            scala_scalacopts_with_warnings_as_errors(dict(
-                _ON,
-                scalacopts = ["-Werror"],
-            ))["scalacopts"],
-            [
                 "-Werror",
                 "-deprecation",
                 "-feature",
             ],
         ),
         expect_equal(
-            "other flags are kept",
+            "the flags of the user come last",
             scala_scalacopts_with_warnings_as_errors(dict(
                 _ON,
                 scalacopts = ["-explain"],
             ))["scalacopts"],
             [
-                "-explain",
+                "-Werror",
                 "-deprecation",
                 "-feature",
-                "-Werror",
+                "-explain",
             ],
         ),
         expect_equal(
@@ -113,8 +102,8 @@ dx_wrapper_contract_tests(
             "Java gains lint and errors",
             scala_scalacopts_with_warnings_as_errors(_ON)["javacopts"],
             [
-                "-Xlint:all,-processing,-serial",
                 "-Werror",
+                "-Xlint:all,-processing,-serial",
             ],
         ),
         expect_equal(
@@ -177,6 +166,8 @@ scalac_check_version_test(
     ]
 ]
 
+scala_scalacopts_tests(name = "scalacopts")
+
 scala_unused_not_downgraded_tests(name = "unused_not_downgraded_test")
 
 scala_scalafix_tests(
@@ -227,6 +218,7 @@ starlark_library(
         "BUILD.bazel",
         "scala_aspects.bzl",
         "scalac_check_tests.bzl",
+        "scalacopts_tests.bzl",
         "scalafix_tests.bzl",
         "skip_notes_tests.bzl",
         "toolchain_tests.bzl",

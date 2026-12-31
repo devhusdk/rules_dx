@@ -1,0 +1,26 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: clang-cl applies a `/clang:` flag after all others, so the default warnings of the toolchain undid the `-Wno-` flags of a target. `/W3` is `-Wall` in its place on the command line. Warnings can't change the runtimes, so this is no input of their key
+--- a/toolchain/features/legacy/BUILD.bazel
++++ b/toolchain/features/legacy/BUILD.bazel
+@@ -102,14 +102,14 @@
+ cc_args(
+     name = "clang_cl_legacy_default_warning_flags",
+     actions = _CLANG_CL_FRONTEND_ACTIONS,
+-    # Preserve the generic Clang diagnostic policy through explicit Clang
+-    # passthrough instead of approximating it with a /W level.
++    # /W3 is -Wall in clang-cl, whose own -Wall is -Weverything. No flag here uses
++    # /clang:, which clang-cl applies after the flags of the target.
+     args = [
+-        "/clang:-Wall",
+-        "/clang:-Wthread-safety",
+-        "/clang:-Wself-assign",
+-        "/clang:-Wunused-but-set-parameter",
+-        "/clang:-Wno-free-nonheap-object",
++        "/W3",
++        "-Wthread-safety",
++        "-Wself-assign",
++        "-Wunused-but-set-parameter",
++        "-Wno-free-nonheap-object",
+     ],
+ )
+ 

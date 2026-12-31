@@ -5,7 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "cc_coverage_settings")
 load("//cli/launcher:defs.bzl", "DxLaunchInfo", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:coverage_tools.bzl", "coverage_tool", "coverage_tool_attrs", "coverage_tools_initializer")
-load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_rejection")
+load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_attr_rejection", "dx_fuzz_runner")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
@@ -13,7 +13,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//ocaml/private/quality:checks.bzl", "OCAML_CHECKS", "OCAML_SOURCE_SPECS")
@@ -34,7 +34,7 @@ load(
 load("//ocaml/private/rules:signature.bzl", _ocaml_signature = "ocaml_signature")
 load("//tools/docs/ocaml:aspect.bzl", "OCAML_DOCS_ATTRS", "ocaml_library_docs")
 load(":kwargs.bzl", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults", _OCAML_COMPATIBLE_WITH = "OCAML_COMPATIBLE_WITH")
-load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
+load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries")
 
 visibility("public")
 
@@ -309,26 +309,15 @@ def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, 
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
     dx_declare_library(forward_rule, name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, checks = OCAML_CHECKS, outputs = _OUTPUTS, **(dx_wrap_forward_kwargs(kwargs) | options | forward_extra))
 
-def ocaml_warnings_rejection(kind, name, opts, warnings_as_errors):
-    """Returns the rejection for opts that change the warnings without warnings_as_errors = False, or None."""
-    own = own_warning_flags(opts) if type(opts) == "list" and warnings_as_errors != False else []
-    if not own:
-        return None
-    return dx_rejection(kind, name, "sets {} in opts, but rules_dx sets the OCaml warnings. Fix the warning in the source, or set warnings_as_errors = False to use your own warning flags.".format(", ".join(own)))
+def _strict_kwargs(kwargs):
+    strict = dx_warnings_flags(kwargs, "opts", WARNINGS_AS_ERRORS_OPTS)
+    return dict(strict, opts = bin_annot_opts(WARNING_OPTS + strict["opts"]))
 
-def _strict_kwargs(kind, name, kwargs):
-    rejection = ocaml_warnings_rejection(kind, name, kwargs.get("opts"), kwargs.get("warnings_as_errors"))
-    if rejection != None:
-        fail(rejection)
-    opts = warning_opts(bin_annot_opts(kwargs.get("opts")), kwargs.get("warnings_as_errors"))
-    kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
-    return dict(kwargs, opts = opts + warning_flags)
-
-def _compile_kwargs(kind, name, kwargs, src, sig, instrument_coverage, coverage_ppx):
+def _compile_kwargs(kwargs, src, sig, instrument_coverage, coverage_ppx):
     """Returns the kwargs a rule that compiles src needs: sig, the warning set and coverage."""
     if sig != None:
         kwargs = dict(kwargs, sig = sig)
-    kwargs = _strict_kwargs(kind, name, kwargs)
+    kwargs = _strict_kwargs(kwargs)
     return ocaml_coverage_kwargs(kwargs, src, native.package_name(), coverage_ppx) if instrument_coverage else kwargs
 
 def ocaml_module(name, src, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
@@ -337,12 +326,12 @@ def ocaml_module(name, src, sig = None, visibility = None, instrument_coverage =
         module_name = ocaml_default_module_name(name, sig)
         if module_name != None:
             kwargs["module_name"] = module_name
-    kwargs = _compile_kwargs("ocaml_module", name, kwargs, src, sig, instrument_coverage, coverage_ppx)
+    kwargs = _compile_kwargs(kwargs, src, sig, instrument_coverage, coverage_ppx)
     _library_shape(name, _ocaml_module, _module_forward, owned_sources(src, sig), visibility, dict(kwargs, src = src), {"checked_upstream": ":" + name + "_upstream", "instrument_coverage": instrument_coverage})
 
 def ocaml_signature(name, src, visibility = None, **kwargs):
     """One OCaml interface that modules name in sig."""
-    kwargs = _strict_kwargs("ocaml_signature", name, kwargs)
+    kwargs = _strict_kwargs(kwargs)
     _library_shape(name, _ocaml_signature, _signature_forward, owned_sources(src), visibility, dict(kwargs, src = src))
 
 def ocaml_library(name, visibility = None, **kwargs):
@@ -356,7 +345,7 @@ def ocaml_binary(name, *, main = None, sig = None, visibility = None, instrument
 def _binary_shape(kind, name, main, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
     main = dx_infer_main(kind, name, main, None, dx_main_candidates(name, ".ml"))
     kwargs = ocaml_with_defaults(kwargs)
-    upstream = dx_binary_upstream_kwargs(_compile_kwargs(kind, name, kwargs, main, sig, instrument_coverage, coverage_ppx), None)
+    upstream = dx_binary_upstream_kwargs(_compile_kwargs(kwargs, main, sig, instrument_coverage, coverage_ppx), None)
     _ocaml_binary(name = name + "_upstream", main = main, **upstream)
     dx_declare_checked(
         _ocaml_forward_binary,
@@ -378,7 +367,7 @@ def ocaml_test(name, *, main = None, **kwargs):
 def _test_shape(kind, name, forward_rule, main, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
     main = dx_infer_main(kind, name, main, None, dx_main_candidates(name, ".ml"))
     kwargs = ocaml_with_defaults(kwargs)
-    upstream = ocaml_test_upstream_kwargs(dx_test_upstream_kwargs(_compile_kwargs(kind, name, kwargs, main, sig, instrument_coverage, coverage_ppx)))
+    upstream = ocaml_test_upstream_kwargs(dx_test_upstream_kwargs(_compile_kwargs(kwargs, main, sig, instrument_coverage, coverage_ppx)))
     _ocaml_binary(name = name + "_upstream", testonly = True, main = main, **upstream)
     dx_declare_checked(
         forward_rule,

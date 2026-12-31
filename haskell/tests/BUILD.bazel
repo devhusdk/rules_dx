@@ -75,14 +75,14 @@ dx_wrapper_contract_tests(
             DEFAULT_GHCOPTS + ["-Werror"] + PANIC_FREE_GHCOPTS,
         ),
         expect_equal(
-            "user ghcopts and -Werror follow the default warnings",
+            "user ghcopts follow the default warnings and -Werror",
             haskell_upstream_kwargs({
                 "ghcopts": ["-O2"],
                 "warnings_as_errors": True,
             })["ghcopts"],
             DEFAULT_GHCOPTS + [
-                "-O2",
                 "-Werror",
+                "-O2",
             ] + PANIC_FREE_GHCOPTS,
         ),
         expect_equal(

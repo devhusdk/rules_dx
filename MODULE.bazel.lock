@@ -262,7 +262,7 @@
   "moduleExtensions": {
     "//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "hMsoZnODpY7gJ5IamXOxKS31ziXv+SXZivCTS2ZGOhs=",
+        "bzlTransitiveDigest": "+hP/4amgM9XudyHL2w9NhCZT6I6vmshwLe8NxBA5KK0=",
         "usagesDigest": "gTBbyx6z57Nxw0y1IkBcLsRSAGe0WwI/rdp7R/F3iCo=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools",

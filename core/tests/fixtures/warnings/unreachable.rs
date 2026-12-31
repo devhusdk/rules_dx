@@ -1,0 +1,4 @@
+pub fn answer() -> u32 {
+    return 42;
+    0
+}

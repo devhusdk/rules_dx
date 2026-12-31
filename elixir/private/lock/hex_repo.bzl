@@ -53,6 +53,7 @@ def build_file(package, lang = "elixir", nif = None):
         '    visibility = ["//visibility:public"],',
     ] + (['    nifs = [":%s"],' % nif["name"]] if nif else []) + [
         "    deps = %s," % json.encode(["//" + dep for dep in package.get("deps", [])]),
+    ] + (['    erlc_opts = ["-W0"],'] if lang == "erlang" else []) + [
         "    warnings_as_errors = False,",
         ")",
         "",

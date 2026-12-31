@@ -84,6 +84,9 @@ const inSandbox = (realpath) => (path) => {
 		return real;
 	}
 	const staged = join(process.cwd(), inside);
+	if (staged === real) {
+		return real;
+	}
 	return existsSync(staged) && realpath(staged) === real ? staged : real;
 };
 

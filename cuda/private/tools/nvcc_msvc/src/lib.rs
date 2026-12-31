@@ -28,70 +28,79 @@ struct Host<'host> {
     own_dir: &'host Path,
 }
 
-fn normalized(path: &[u8]) -> Vec<u8> {
+fn unescaped(path: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(path.len());
+    let mut escaped = false;
     for &byte in path {
-        let byte = if byte == b'/' { b'\\' } else { byte };
-        if byte != b'\\' || out.last() != Some(&byte) {
+        escaped = byte == b'\\' && !escaped;
+        if !escaped {
             out.push(byte);
         }
     }
     out
 }
 
-fn is_system(path: &[u8], system_dirs: &[Vec<u8>]) -> bool {
-    let path = normalized(path);
-    system_dirs.iter().any(|dir| {
-        path.strip_prefix(dir.as_slice())
-            .is_some_and(|rest| rest.starts_with(b"\\"))
-    })
-}
-
-fn marker(line: &[u8], system_dirs: &[Vec<u8>]) -> Option<Vec<u8>> {
+fn line_path(line: &[u8]) -> Option<Vec<u8>> {
     let directive = line.trim_ascii().strip_prefix(b"#line ")?;
     let quote = directive.iter().position(|byte| *byte == b'"')?;
-    let path = directive
-        .get(quote..)?
-        .strip_prefix(b"\"")?
-        .strip_suffix(b"\"")?;
-    let flag: &[u8] = if is_system(path, system_dirs) {
-        b" 3"
-    } else {
-        b""
-    };
-    let ending = line.get(line.trim_ascii_end().len()..)?;
-    Some([b"# ", directive, flag, ending].concat())
+    let path = directive.get(quote..)?;
+    Some(unescaped(path.strip_prefix(b"\"")?.strip_suffix(b"\"")?))
+}
+
+fn parent(path: &[u8]) -> &[u8] {
+    let separator = path.iter().rposition(|byte| matches!(byte, b'/' | b'\\'));
+    separator
+        .and_then(|end| path.get(..end))
+        .unwrap_or_default()
+}
+
+fn depth(path: &[u8], dir: &[u8]) -> Option<usize> {
+    path.strip_prefix(dir)?
+        .starts_with(b"\\")
+        .then_some(dir.len())
+}
+
+// Why: a package on -isystem can also hold the source, whose directory cl.exe spells the same, so the deepest directory decides and the one of the source wins a tie
+fn is_system(path: &[u8], source: &[u8], system_dirs: &[PathBuf]) -> bool {
+    let system = system_dirs
+        .iter()
+        .filter_map(|dir| depth(path, dir.as_os_str().as_encoded_bytes()))
+        .max();
+    system > depth(path, parent(source))
 }
 
 fn mark_system_headers(text: &[u8], system_dirs: &[PathBuf]) -> Vec<u8> {
-    let dirs: Vec<Vec<u8>> = system_dirs
-        .iter()
-        .map(|dir| {
-            let mut dir = normalized(dir.as_os_str().as_encoded_bytes());
-            if dir.ends_with(b"\\") {
-                let _separator = dir.pop();
-            }
-            dir
-        })
-        .filter(|dir| !dir.is_empty())
-        .collect();
     let mut out = Vec::with_capacity(text.len());
+    let mut source = None;
     for line in text.split_inclusive(|byte| *byte == b'\n') {
-        match marker(line, &dirs) {
-            Some(marked) => out.extend(marked),
-            None => out.extend_from_slice(line),
+        let Some(path) = line_path(line) else {
+            out.extend_from_slice(line);
+            continue;
+        };
+        let source = source.get_or_insert_with(|| path.clone());
+        let directive = line.trim_ascii();
+        out.extend_from_slice(b"# ");
+        out.extend_from_slice(directive.strip_prefix(b"#line ").unwrap_or(directive));
+        if is_system(&path, source, system_dirs) {
+            out.extend_from_slice(b" 3");
         }
+        out.extend(line.iter().skip(line.trim_ascii_end().len()));
     }
     out
 }
 
-fn system_dirs(args: &[OsString], include: Option<&OsStr>) -> Vec<PathBuf> {
+// Why: cl.exe writes the path of a header as the include directory it was given or, under flags such as /pathmap, as the absolute one
+fn system_dirs(args: &[OsString], include: Option<&OsStr>, cwd: &Path) -> Vec<PathBuf> {
     let toolchain = include.into_iter().flat_map(env::split_paths);
     let flags = args.iter().zip(args.iter().skip(1));
     let isystem = flags
         .filter(|(flag, _)| *flag == "-isystem")
         .map(|(_, dir)| PathBuf::from(dir));
-    toolchain.chain(isystem).collect()
+    toolchain
+        .chain(isystem)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .flat_map(|dir| [cwd.join(&dir).components().collect(), dir])
+        .collect()
 }
 
 fn front_end_env(
@@ -100,7 +109,7 @@ fn front_end_env(
     cicc_path: &Path,
     host: &Host<'_>,
 ) -> Result<Vec<(&'static str, OsString)>, String> {
-    let dirs = system_dirs(args, host.include.as_deref());
+    let dirs = system_dirs(args, host.include.as_deref(), host.cwd);
     let system_includes = env::join_paths(dirs).map_err(|error| error.to_string())?;
     let real = |dir: &Path, name: &str| {
         let path = host.cwd.join(dir).join(format!("{name}{EXE_SUFFIX}"));

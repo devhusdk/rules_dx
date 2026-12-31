@@ -7,47 +7,68 @@ fn os(args: &[&str]) -> Vec<OsString> {
 #[test]
 fn only_headers_found_through_a_system_directory_are_marked() {
     let dirs = [
-        PathBuf::from("external/msvc/include"),
-        PathBuf::from("cuda/tests/"),
-        PathBuf::new(),
-    ];
-    for (line, marked) in [
+        "external/msvc/include",
+        r"D:\x\external\msvc\include",
+        "cuda/tests",
+        r"D:\x\cuda\tests",
+    ]
+    .map(PathBuf::from);
+    for (source, path, system) in [
+        (r"D:\\x\\app\\a.cu", r"D:\\x\\app\\a.cu", false),
         (
-            r#"#line 1 "external/msvc/include\\cstddef""#,
-            r#"# 1 "external/msvc/include\\cstddef" 3"#,
+            r"D:\\x\\app\\a.cu",
+            r"D:\\x\\external\\msvc\\include\\xutility",
+            true,
         ),
         (
-            r#"    #line 7 "external\\msvc/include\\sys/types.h""#,
-            r#"# 7 "external\\msvc/include\\sys/types.h" 3"#,
+            r"D:\\x\\a.cu",
+            r"D:\\x\\external\\msvc\\include\\crt/host_config.h",
+            true,
         ),
         (
-            r#"#line 2 "cuda/tests\\dep.h""#,
-            r#"# 2 "cuda/tests\\dep.h" 3"#,
+            r"D:\\x\\app\\a.cu",
+            r"D:\\x\\external\\msvc\\include_next\\a.h",
+            false,
+        ),
+        (r"D:\\x\\app\\a.cu", r"D:\\x\\cuda\\tests\\dep.h", true),
+        (r"D:\\x\\app\\a.cu", r"D:\\x\\cuda/tests/dep.h", false),
+        (
+            r"D:\\x\\cuda\\tests\\a.cu",
+            r"D:\\x\\cuda\\tests\\a.cu",
+            false,
         ),
         (
-            r#"#line 2 ".\\cuda/tests/dep.h""#,
-            r#"# 2 ".\\cuda/tests/dep.h""#,
+            r"D:\\x\\cuda\\tests\\a.cu",
+            r"D:\\x\\cuda\\tests\\dep.h",
+            false,
         ),
         (
-            r#"#line 3 "D:\\x\\cuda\\tests\\dep.h""#,
-            r#"# 3 "D:\\x\\cuda\\tests\\dep.h""#,
+            r"D:\\x\\cuda\\tests\\sub\\a.cu",
+            r"D:\\x\\cuda\\tests\\sub\\inner/dep.h",
+            false,
         ),
-        (
-            r#"#line 4 "external/msvc/include_next\\a.h""#,
-            r#"# 4 "external/msvc/include_next\\a.h""#,
-        ),
-        ("#line 5", "#line 5"),
-        (r#"#pragma message("a")"#, r#"#pragma message("a")"#),
-        (r#"int line = 1; "b""#, r#"int line = 1; "b""#),
+        ("app/a.cu", r"external/msvc/include\\cstddef", true),
+        ("cuda/tests/a.cu", "cuda/tests/a.cu", false),
+        ("a.cu", r".\\cuda/tests/dep.h", false),
     ] {
-        for ending in ["", "\n", "\r\n"] {
-            let text = format!("{line}{ending}");
+        for (indent, ending) in [("", "\n"), ("    ", "\r\n"), ("", "")] {
+            let text = format!("#line 1 \"{source}\"\nint a;\n{indent}#line 7 \"{path}\"{ending}");
+            let flag = if system { " 3" } else { "" };
             assert_eq!(
                 String::from_utf8_lossy(&mark_system_headers(text.as_bytes(), &dirs)),
-                format!("{marked}{ending}"),
+                format!("# 1 \"{source}\"\nint a;\n# 7 \"{path}\"{flag}{ending}"),
             );
         }
     }
+}
+
+#[test]
+fn lines_that_name_no_file_stay_as_they_are() {
+    let text = "#line 5\n#pragma message(\"a\")\nint line = 1; \"b\"\n";
+    assert_eq!(
+        String::from_utf8_lossy(&mark_system_headers(text.as_bytes(), &[])),
+        text
+    );
 }
 
 #[test]
@@ -81,7 +102,10 @@ fn nvcc_finds_the_marking_front_ends_and_they_find_the_real_ones() {
         let name = format!("{}{EXE_SUFFIX}", path[2]);
         root.join(path[0]).join(path[1]).join(name).into_os_string()
     };
-    let system = env::join_paths(["msvc/include", "sdk/ucrt", "cuda/include"]).expect("dirs");
+    let system = ["msvc/include", "sdk/ucrt", "cuda/include"]
+        .into_iter()
+        .flat_map(|dir| [root.join(dir).components().collect(), PathBuf::from(dir)]);
+    let system = env::join_paths(system).expect("dirs");
     assert_eq!(
         launch(args.clone(), &host(Some("nvvm/bin"))),
         Ok(Plan {

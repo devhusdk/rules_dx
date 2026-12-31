@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/rules_ruby)
-Why: On Windows a gem compiled in its directory below `vendor/bundle` of the output tree. The sources of a library inside the gem could pass 260 characters there, and programs such as the `configure` bootstrap of SQLite then stop with "No such file or directory". Each gem now compiles through a short directory junction in the execroot.
+Why: On Windows a gem compiled in its directory of the output tree. The sources of a library inside the gem could pass 260 characters there, and programs such as the `configure` bootstrap of SQLite then stop with "No such file or directory". Each gem now compiles through a short directory junction in the execroot.
 
 diff -ruN a/ruby/private/bundle_install/BUILD b/ruby/private/bundle_install/BUILD
 --- a/ruby/private/bundle_install/BUILD

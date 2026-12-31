@@ -2578,6 +2578,7 @@ dx_pins.archive(
         "//patches:rules_ruby/ruby_file_of_the_archive.patch",
         "//patches:rules_ruby/windows_binary_in_runfiles.patch",
         "//patches:rules_ruby/short_gem_directory.patch",
+        "//patches:rules_ruby/short_bundle_directory.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",

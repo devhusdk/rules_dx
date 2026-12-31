@@ -729,9 +729,27 @@ pub fn replay(
     } else {
         analyzed
     };
-    let sandbox = sandboxes.staged(&inputs_of(action, &staged, surroundings)?, strip)?;
+    let at = std::time::Instant::now();
+    let inputs = inputs_of(action, &staged, surroundings)?;
+    let found = at.elapsed();
+    let sandbox = sandboxes.staged(&inputs, strip)?;
+    let placed = at.elapsed();
+    let argv0 = argv.clone();
     let replayed = stage_trees(action, &manifest["tools"], &sandbox.root, strip)
         .and_then(|()| run_in(&sandbox.root, action, argv, strip, surroundings));
+    eprintln!("PROBE {} inputs {found:?} staged {placed:?} ran {:?}", text(&action["mnemonic"]), at.elapsed());
+    if text(&action["mnemonic"]).starts_with("ZigBuild") {
+        for (label, extra, wipe) in [("warm", None, false), ("cold", None, true), ("debug", Some("Debug"), true), ("small", Some("ReleaseSmall"), true)] {
+            if wipe { let _gone = fs::remove_dir_all(sandbox.root.join("bazel-out/zig-cache")); }
+            let mut args = argv0.clone();
+            if let Some(mode) = extra {
+                for arg in &mut args { if arg == "ReleaseSafe" { *arg = mode.to_owned(); } }
+            }
+            let at = std::time::Instant::now();
+            let ok = run_in(&sandbox.root, action, args, strip, surroundings).is_ok();
+            eprintln!("PROBE {label} {ok} {:?}", at.elapsed());
+        }
+    }
     sandboxes.idle().push(sandbox);
     replayed
 }

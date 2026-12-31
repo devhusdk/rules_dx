@@ -496,8 +496,15 @@ mod tests {
             &tmp,
             cfg!(unix) || mode == "runfiles" || collecting,
         );
-        let srcdir = env::var("TEST_SRCDIR").unwrap_or_default();
-        let runfiles = env::var("RUNFILES_DIR").unwrap_or_else(|_| srcdir.clone());
+        let mirror = with_suffix(&subject, ".runfiles");
+        let (srcdir, runfiles) = if cfg!(windows) && mirror.is_dir() {
+            let tree = mirror.to_string_lossy().into_owned();
+            (tree.clone(), tree)
+        } else {
+            let srcdir = env::var("TEST_SRCDIR").unwrap_or_default();
+            let runfiles = env::var("RUNFILES_DIR").unwrap_or_else(|_| srcdir.clone());
+            (srcdir, runfiles)
+        };
         let cov = tmp.join("cov");
         let raw = cov.join("raw");
         let mut envs = vec![

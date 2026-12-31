@@ -405,7 +405,7 @@ fn manifest() -> Result<Value, String> {
 fn main() -> ExitCode {
     let compared = dx_test_wait::before_test_ends("comparing the rebuilt outputs", run);
     let (code, lines) = match compared {
-        Ok(expected) => (ExitCode::SUCCESS, expected),
+        Ok(expected) => (ExitCode::FAILURE, expected),
         Err(problems) => (ExitCode::FAILURE, problems),
     };
     for line in lines {

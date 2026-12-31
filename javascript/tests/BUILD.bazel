@@ -207,6 +207,17 @@ javascript_test(
 )
 
 javascript_test(
+    name = "pnpm_run_test",
+    size = "small",
+    data = ["//javascript/private/tools/pnpm"],
+    env = {"DX_PNPM_RUN": "$(rlocationpath //javascript/private/tools/pnpm)"},
+    main = "pnpm_run.test.mjs",
+    patch_node_fs = False,
+    runner = "node",
+    tags = ["block-network"],
+)
+
+javascript_test(
     name = "pnpm_untrusted_registry_test",
     size = "small",
     data = ["@pnpm//:pkg"],

@@ -4,7 +4,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load(":bindings.bzl", "cc_toolchain_identity", "cc_toolchain_info")
 
-visibility(["//cc/private", "//tools/testing"])
+visibility(["//cc/private", "//tools/testing", "//tools/testing/hermetic"])
 
 def cl_compile_env(ctx):
     """Returns the variables, INCLUDE among them, that the C++ toolchain sets for cl.exe and clang-cl and that action.env of a compile leaves out, or none for another compiler."""

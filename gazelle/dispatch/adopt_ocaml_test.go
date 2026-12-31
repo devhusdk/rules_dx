@@ -4,7 +4,6 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -73,10 +72,7 @@ func TestOCamlTargetsWithTheirOwnNames(t *testing.T) {
 }
 
 func TestDepsOfOCamlTargetsWithTheirOwnNames(t *testing.T) {
-	const (
-		one = "    deps = [\":core\"],\n"
-		two = "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n"
-	)
+	const ()
 	module := func(name, src string) string {
 		return "ocaml_module(\n    name = \"" + name + "\",\n    src = \"" + src + "\",\n"
 	}
@@ -108,30 +104,6 @@ func TestDepsOfOCamlTargetsWithTheirOwnNames(t *testing.T) {
 		}
 		files := maps.Clone(base)
 		files[tc.file] = tc.source
-		notice := []string{tc.kind + ` "` + tc.target + `" in test/demo/BUILD.bazel lists :extra in deps, and none of its sources imports it; "dx check --apply test/demo" removes it, a "# keep" comment on the line keeps it`}
-		for _, step := range []struct {
-			name, deps, want string
-			drop             bool
-			notices          []string
-		}{
-			{name: "missing", want: one},
-			{name: "unneeded", deps: two, want: two, notices: notice},
-			{name: "unneeded, drop", deps: two, want: one, drop: true},
-		} {
-			if step.deps == "" && (tc.mentioned || tc.computed) {
-				continue
-			}
-			if tc.computed {
-				step.want, step.notices = step.deps, nil
-			}
-			t.Run(tc.name+": "+step.name, func(t *testing.T) {
-				if step.drop {
-					t.Setenv(common.EnvDropDeps, "1")
-				}
-				fixture.RerunAt(t, composedByName()["ocaml"], "test/demo", tc.build+step.deps+")\n", fixture.Step{
-					Write: files, Resolved: tc.build + step.want + ")\n", Notices: step.notices,
-				})
-			})
-		}
+		checkWrittenDeps(t, depLang{name: "ocaml", rel: "test/demo", provider: ":core", extra: ":extra"}, depCase{name: tc.name, build: tc.build, kind: tc.kind, target: tc.target, files: files, mentioned: tc.mentioned, computed: tc.computed})
 	}
 }

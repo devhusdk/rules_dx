@@ -115,6 +115,13 @@ cuda_library(
 )
 
 cuda_library(
+    name = "unreachable",
+    srcs = ["unreachable.cu"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)
+
+cuda_library(
     name = "tidy_dirty",
     srcs = ["tidy_dirty.cu"],
     gpu_archs = ["sm_89"],

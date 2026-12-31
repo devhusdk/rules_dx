@@ -9,7 +9,10 @@ rust_library(
     name = "capture_lib",
     srcs = ["src/lib.rs"],
     crate_name = "capture",
-    visibility = ["//cli/cli:__pkg__"],
+    visibility = [
+        "//cli/cli:__pkg__",
+        "//cuda/private/tools/nvcc_msvc:__pkg__",
+    ],
     deps = ["//core/quality/host:dx_host"],
 )
 

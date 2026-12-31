@@ -543,10 +543,41 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 			failure: "# gazelle:map_kind cc_library lax " + file + " applies to //p/c, but " + malformed(file),
 		})
 	}
+	var sameNames []step
+	for _, from := range []struct {
+		file, left string
+		notices    []string
+	}{
+		{file: "//p:defs.bzl"},
+		{
+			file:    "//gone:x.bzl",
+			left:    "load(\"//gone:x.bzl\", \"go_test\")\n",
+			notices: []string{"p/c/BUILD.bazel loads //gone:x.bzl, but gone/x.bzl does not exist; create it, or correct the label"},
+		},
+	} {
+		for _, directives := range []string{
+			mapKind("go_test", "lax", "//p:defs.bzl"),
+			"# gazelle:map_kind go_test mid //p:defs.bzl\n" + mapKind("mid", "lax", "//p:defs.bzl"),
+		} {
+			sameNames = append(sameNames, step{
+				write: files{
+					"BUILD.bazel":   "# gazelle:lang dx_dispatch,go\n" + directives,
+					"go.mod":        "module example.com/top\n\ngo 1.24\n",
+					"p/BUILD.bazel": "",
+					"p/defs.bzl":    strings.NewReplacer("//cc:", "//go:", "\"cc_library\"", "_test = \"go_test\"", "cc_library(", "_test(").Replace(macro("lax") + "\ndef go_test(**kwargs):\n    cc_library(**kwargs)\n"),
+					"p/c/a_test.go": "package c\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+					app:             goTest(from.file, "go_test"),
+				},
+				want:    files{app: from.left + goTest("//p:defs.bzl", "lax")},
+				notices: from.notices,
+			})
+		}
+	}
 	for _, tc := range []struct {
 		name  string
 		steps []step
 	}{
+		{name: "rules a local or missing file gives the name of a mapped rule become the macro", steps: sameNames},
 		{
 			name: "a macro of the same name from another file, added and removed",
 			steps: []step{

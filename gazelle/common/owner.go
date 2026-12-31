@@ -572,10 +572,7 @@ func (f *ownerFinder) resolve(name string, in *starlarkFile, top bool) ownerSymb
 		symbol, loaded := in.loads[name]
 		kind, known := f.original[written]
 		if known && (written != name || !loaded || mappedTo(c, name, symbol.from, f.args.Rel) || !upstreamRule(c, symbol.from, symbol.name)) {
-			if !f.writesAttrs(kind) {
-				return ownerSymbol{}
-			}
-			return ownerSymbol{class: ourRule, kind: kind}
+			return f.dxRule(kind)
 		}
 	}
 	for depth, followed := 0, false; depth < maxMacroDepth; depth++ {
@@ -628,12 +625,15 @@ func (f *ownerFinder) resolve(name string, in *starlarkFile, top bool) ownerSymb
 	return ownerSymbol{class: unreadableCall}
 }
 
-func (f *ownerFinder) writesAttrs(kind string) bool {
+func (f *ownerFinder) dxRule(kind string) ownerSymbol {
 	info, own := f.kinds[kind]
 	if !own {
 		info = registeredKinds()[kind]
 	}
-	return fillsAttrs(info)
+	if !fillsAttrs(info) {
+		return ownerSymbol{}
+	}
+	return ownerSymbol{class: ourRule, kind: kind}
 }
 
 func fillsAttrs(info rule.KindInfo) bool {
@@ -708,8 +708,8 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		if f.unreadGroup(symbol, fn.Name, in) && f.tagsUnchecked(call, in) {
 			return ownerSymbol{class: uncheckedGroup, kind: filegroupKind}, fn.Name
 		}
-		if symbol.class == thirdPartyRule && f.converted(call, fn.Name) {
-			symbol.class = ourRule
+		if f.converted(call, fn.Name) {
+			symbol = f.dxRule(fn.Name)
 		}
 		return symbol, fn.Name
 	case *build.DotExpr:

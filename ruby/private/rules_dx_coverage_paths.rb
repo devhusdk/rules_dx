@@ -17,8 +17,6 @@ module RulesDxCoveragePaths
   end
 
   def result(...)
-    warn "PROBE 0=#{$0} pwd=#{Dir.pwd} root=#{RulesDxRunfilesPaths::ROOT} env=#{ENV.values_at("RUNFILES_DIR", "TEST_SRCDIR", "TEST_WORKSPACE").inspect}"
-    warn "PROBE keys=#{Coverage.peek_result.keys.grep(/conformance|rules_dx/).inspect} feat=#{$LOADED_FEATURES.grep(/greet/).inspect}"
     super.transform_keys { |file| RulesDxRunfilesPaths.runfile(RulesDxCoveragePaths.original(file)) }
   end
 end

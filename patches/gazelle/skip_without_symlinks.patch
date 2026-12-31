@@ -1,0 +1,32 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: Windows refuses to create a symlink for a user without that right, with error 1314, unless developer mode is on. `testtools.CreateFiles` then failed `TestFollow`, which needs a real symlink, so the test now reports itself as skipped there, as `testenv.MustHaveSymlink` does in Go's own tests (held for bazel-contrib/bazel-gazelle)
+--- a/v2/testtools/files.go
++++ b/v2/testtools/files.go
+@@ -27,11 +27,16 @@
+ 	"path/filepath"
+ 	"strconv"
+ 	"strings"
++	"syscall"
+ 	"testing"
+ 
+ 	"github.com/google/go-cmp/cmp"
+ )
+ 
++// privilegeNotHeld is the ERROR_PRIVILEGE_NOT_HELD of Windows. No other system
++// has an error with this number.
++const privilegeNotHeld = syscall.Errno(1314)
++
+ // FileSpec specifies the content of a test file.
+ type FileSpec struct {
+ 	// Path is a slash-separated path relative to the test directory. If Path
+@@ -85,6 +90,10 @@
+ 		}
+ 		if f.Symlink != "" {
+ 			if err := os.Symlink(f.Symlink, path); err != nil {
++				os.RemoveAll(dir)
++				if errors.Is(err, privilegeNotHeld) {
++					t.Skipf("CreateFiles: this user may not create symlinks: %v", err)
++				}
+ 				t.Fatal(err)
+ 			}
+ 			continue

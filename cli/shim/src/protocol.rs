@@ -18,7 +18,7 @@ use crate::module;
 
 pub(crate) const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
 pub(crate) const EXIT_USAGE: i32 = dx_error::EXIT_USAGE;
-pub const SHIM_VERSION: &str = "0.0.3";
+pub const SHIM_VERSION: &str = "0.0.1";
 pub(crate) const SUPPORTED: &str = "linux x86_64/arm64, macos arm64, windows x86_64/arm64";
 
 pub type EnvGet<'env> = &'env dyn Fn(&str) -> Option<OsString>;

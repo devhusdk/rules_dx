@@ -10,8 +10,8 @@ use crate::includes::include_text;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
-pub const DX_VERSION: &str = "0.0.3";
-pub const MODULE_VERSION: &str = "0.0.3";
+pub const DX_VERSION: &str = "0.0.1";
+pub const MODULE_VERSION: &str = "0.0.1";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleDependency {

@@ -1,6 +1,6 @@
 module(
     name = "rules_dx",
-    version = "0.0.3",
+    version = "0.0.1",
     bazel_compatibility = [">=10.0.0"],
 )
 

@@ -52,8 +52,16 @@
 	"shared_rule_files": ["@rules_android//rules/android_library:rule.bzl"],
 	"warnings": [
 		{
-			"actions": ["Javac"],
-			"signs": ["(?m)^\\S+\\.java:\\d+: error: \\[\\w", "-Werror specified"],
+			"actions": [
+				"Javac"
+			],
+			"signs": [
+				"(?m)^\\S+\\.java:\\d+: error: \\[\\w",
+				"-Werror specified"
+			],
+			"errors": [
+				"(?m)^\\S+\\.java:\\d+: error: [^\\[]"
+			],
 			"attribute": "javacopts",
 			"flags": {
 				"(?m)^\\S+\\.java:\\d+: error: \\[([A-Z]\\w*)\\]": "-Xep:$1:OFF",

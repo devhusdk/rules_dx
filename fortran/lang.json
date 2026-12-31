@@ -59,13 +59,22 @@
 	],
 	"warnings": [
 		{
-			"actions": ["FortranCompile"],
-			"signs": ["warning: .*\\[-W"],
+			"actions": [
+				"FortranCompile"
+			],
+			"signs": [
+				"error: (?:Semantic errors in|Could not (?:parse|scan)) .*\\n(?:.*\\n)*?\\S+:\\d+:\\d+: (?:warning|portability): "
+			],
+			"errors": [
+				"(?m)^\\S+:\\d+:\\d+: error: "
+			],
+			"warning": "(?m)^\\S+:\\d+:\\d+: (?:warning|portability): ",
 			"attribute": "copts",
 			"reason": true,
 			"flags": {
-				"warning: .*\\[-W([^\\],=\\s]+)\\]": "-Wno-$1"
-			}
+				"(?:warning|portability): .*\\[-W([^\\],=\\s]+)\\]": "-Wno-$1"
+			},
+			"advice": "a Flang warning with no name in brackets has no flag; until you can fix the code, set `warnings_as_errors = False` on the target"
 		}
 	],
 	"quality": {

@@ -7,7 +7,7 @@ use dx_tool_sys::text::strip_ansi;
 use regex::Regex;
 
 const HEADER: &str = r"error executing (\S+) command(?: \(from (\S+) rule target ([^\s\])]+))?";
-const PLACE: &str = r#"^(?:\s*--> |File "|-- .*Error: )?((?:[A-Za-z]:)?[^\s:"(]+\.\w+)["(:]"#;
+const PLACE: &str = r#"^(?:\s*--> |In file included from |\s+from |File "|-- .*Error: )?((?:[A-Za-z]:)?[^\s:"(]+\.\w+)["(:]"#;
 const SHOWN_FLAGS: usize = 5;
 
 struct Failure {
@@ -24,6 +24,7 @@ struct Answer {
     flags: BTreeMap<&'static str, BTreeSet<String>>,
     generated: bool,
     own: bool,
+    partly: bool,
     reasons: BTreeSet<&'static str>,
 }
 
@@ -100,10 +101,21 @@ fn row_of(failure: &Failure) -> Option<&'static WarningRow> {
 }
 
 fn stopped_by_warning(row: &WarningRow, output: &str) -> bool {
-    row.signs
+    any_match(&row.signs, output) && !any_match(&row.errors, output)
+}
+
+fn any_match(patterns: &[String], text: &str) -> bool {
+    patterns
         .iter()
-        .filter_map(|sign| Regex::new(sign).ok())
-        .any(|sign| sign.is_match(output))
+        .filter_map(|pattern| Regex::new(pattern).ok())
+        .any(|regex| regex.is_match(text))
+}
+
+fn warnings_in(row: &WarningRow, output: &str) -> usize {
+    row.warning
+        .as_ref()
+        .and_then(|pattern| Regex::new(pattern).ok())
+        .map_or(0, |regex| regex.find_iter(output).count())
 }
 
 fn flags_of(row: &WarningRow, output: &str) -> Vec<(usize, String)> {
@@ -121,16 +133,33 @@ fn flags_of(row: &WarningRow, output: &str) -> Vec<(usize, String)> {
     found
 }
 
-fn in_generated_file(output: &str, end: usize, place: &Regex) -> bool {
+fn files_before<'text>(
+    output: &'text str,
+    end: usize,
+    place: &Regex,
+) -> impl Iterator<Item = &'text str> {
     output
         .get(..end)
-        .and_then(|before| {
-            before
-                .lines()
-                .rev()
-                .find_map(|line| place.captures(line)?.get(1))
+        .unwrap_or_default()
+        .lines()
+        .rev()
+        .filter_map(|line| Some(place.captures(line)?.get(1)?.as_str()))
+}
+
+fn in_generated_file(output: &str, end: usize, place: &Regex) -> bool {
+    files_before(output, end, place)
+        .next()
+        .is_some_and(|path| path.replace('\\', "/").contains("bazel-out/"))
+}
+
+fn attribute_of(row: &'static WarningRow, output: &str, end: usize, place: &Regex) -> &'static str {
+    files_before(output, end, place)
+        .find_map(|path| {
+            row.attributes
+                .iter()
+                .find(|(source, _)| Regex::new(source).is_ok_and(|regex| regex.is_match(path)))
         })
-        .is_some_and(|path| path.as_str().replace('\\', "/").contains("bazel-out/"))
+        .map_or(&row.attribute, |(_, attribute)| attribute)
 }
 
 impl Answer {
@@ -140,8 +169,9 @@ impl Answer {
             return;
         }
         let flags = flags_of(row, &failure.output);
-        if flags.is_empty() {
+        if flags.is_empty() || flags.len() < warnings_in(row, &failure.output) {
             self.own = true;
+            self.partly = true;
             self.advice.extend(row.advice.as_deref());
         }
         for (end, flag) in flags {
@@ -149,9 +179,9 @@ impl Answer {
                 self.generated = true;
             } else {
                 self.own = true;
-                let _new = self.flags.entry(&row.attribute).or_default().insert(flag);
-                self.reasons
-                    .extend(row.reason.then_some(row.attribute.as_str()));
+                let attribute = attribute_of(row, &failure.output, end, place);
+                let _new = self.flags.entry(attribute).or_default().insert(flag);
+                self.reasons.extend(row.reason.then_some(attribute));
             }
         }
     }
@@ -169,8 +199,9 @@ impl Answer {
                     setting(attribute, flags, self.reasons.contains(attribute))
                 })
                 .collect::<Vec<_>>();
+            let which = if self.partly { "some of them" } else { "them" };
             steps.push(format!(
-                "or turn them off in the BUILD file of their target with {}",
+                "or turn {which} off in the BUILD file of their target with {}",
                 settings.join(" and ")
             ));
         }

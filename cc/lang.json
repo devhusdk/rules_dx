@@ -80,15 +80,26 @@
 	],
 	"warnings": [
 		{
-			"actions": ["CppCompile", "ObjcCompile"],
-			"signs": ["\\[-Werror", "error C2220"],
-			"attribute": "copts",
+			"actions": [
+				"CppCompile",
+				"ObjcCompile"
+			],
+			"signs": [
+				"\\[-Werror",
+				"error C2220"
+			],
+			"warning": "\\[-Werror|error C2220",
+			"attribute": "cxxopts",
+			"attributes": {
+				"\\.c$": "conlyopts",
+				"\\.[mS]$": "copts"
+			},
 			"reason": true,
 			"flags": {
 				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
 				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"
 			},
-			"advice": "MSVC takes the number of a warning in `copts`, such as `copts = [\"/wd4101\"]`"
+			"advice": "a GCC or Clang warning marked only `[-Werror]` has no flag; MSVC takes the number of a warning in `copts`, such as `copts = [\"/wd4101\"]`"
 		}
 	],
 	"quality": {

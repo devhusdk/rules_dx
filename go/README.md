@@ -124,12 +124,13 @@ repository with no C or C++ files has no C++ toolchain: add this to
 dx.tools(language = "cc")
 ```
 
-C and C++ warnings fail the build. Turn off one with `copts`, such as
+C warnings fail the build. Turn off one with `copts`, such as
 `copts = ["-Wno-unused-value"]`, and give the reason in a comment on the line
 above. `warnings_as_errors = False` lets a target build until you have fixed
 them. With a `select` on `cgo`, warnings don't fail the build: add `-Werror` to
-`copts` in a matching `select`. The Go compiler has no warnings, so `warnings_as_errors` without cgo
-fails.
+`copts` in a matching `select`. C++ files get `cxxopts` instead of `copts`, so
+C++ warnings fail the build only if you add `-Werror` to `cxxopts`. The Go
+compiler has no warnings, so `warnings_as_errors` without cgo fails.
 
 ## Platforms
 

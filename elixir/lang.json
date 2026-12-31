@@ -52,13 +52,18 @@
 	"pins": ["pins.json"],
 	"warnings": [
 		{
-			"actions": ["ELIXIRC"],
-			"signs": ["using the --warnings-as-errors option"],
+			"actions": [
+				"ELIXIRC"
+			],
+			"signs": [
+				"using the --warnings-as-errors option"
+			],
+			"warning": "(?m)^ *warning: ",
 			"attribute": "no_warn_undefined",
 			"flags": {
 				"is undefined \\(module (\\S+) is not available": "$1"
 			},
-			"advice": "Elixir has no flag that turns off one warning; until you can fix the code, set `warnings_as_errors = False` on the target"
+			"advice": "Elixir has a setting only for calls to a missing module; until you can fix the code, set `warnings_as_errors = False` on the target"
 		}
 	],
 	"quality": {

@@ -57,9 +57,19 @@
 	],
 	"warnings": [
 		{
-			"actions": ["GoCompilePkg", "GoCompilePkgExternal"],
-			"signs": ["\\[-Werror"],
+			"actions": [
+				"GoCompilePkg",
+				"GoCompilePkgExternal"
+			],
+			"signs": [
+				"\\[-Werror"
+			],
+			"warning": "\\[-Werror",
 			"attribute": "copts",
+			"attributes": {
+				"\\.(?:cc|cpp|cxx|mm)$": "cxxopts",
+				"\\.(?:c|go|m)$": "copts"
+			},
 			"reason": true,
 			"flags": {
 				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",

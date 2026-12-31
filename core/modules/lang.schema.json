@@ -29,13 +29,20 @@
 				"dependentRequired": {
 					"attribute": ["flags"],
 					"flags": ["attribute"],
-					"reason": ["attribute"]
+					"attributes": ["attribute"], "reason": ["attribute"]
 				},
 				"properties": {
 					"actions": { "$ref": "#/$defs/strings", "minItems": 1 },
 					"rules": { "type": "string", "minLength": 1 },
 					"signs": { "$ref": "#/$defs/strings", "minItems": 1 },
+					"errors": { "$ref": "#/$defs/strings", "minItems": 1 },
+					"warning": { "type": "string", "minLength": 1 },
 					"attribute": { "type": "string", "minLength": 1 },
+					"attributes": {
+						"type": "object",
+						"minProperties": 1,
+						"additionalProperties": { "type": "string", "minLength": 1 }
+					},
 					"flags": {
 						"type": "object",
 						"minProperties": 1,

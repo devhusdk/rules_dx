@@ -27,20 +27,24 @@
 	],
 	"warnings": [
 		{
-			"actions": ["Scalac"],
-			"signs": [
-				"incurred under -Werror",
-				"-- \\[E029\\] Pattern Match Exhaustivity Error:",
-				"(?m)^ *\\| .* is deprecated since "
+			"actions": [
+				"Scalac"
 			],
+			"signs": [
+				"No warnings can be incurred under ",
+				"-- \\[E029\\] Pattern Match Exhaustivity Error:",
+				"(?m)^-- Error: .*\\n(?:[ \\d]+\\|.*\\n)*[ \\d]+\\| .* is deprecated since "
+			],
+			"warning": "(?m)^(?:\\S+\\.scala:\\d+: warning: |-- .*(?:Warning|Error): )",
 			"attribute": "scalacopts",
 			"flags": {
 				"warning: Unused import": "-Wconf:cat=unused-imports:s",
 				" is deprecated \\(?since ": "-Wconf:cat=deprecation:s",
 				"warning: match may not be exhaustive": "-Wconf:cat=other-match-analysis:s",
+				"-- \\[(E\\d+)\\] .* Warning: ": "-Wconf:id=$1:s",
 				"-- \\[(E029)\\] Pattern Match Exhaustivity Error:": "-Wconf:id=$1:s"
 			},
-			"advice": "add `-Wconf:any:wv` to `scalacopts` to print the category of each Scala warning, then turn one off with `-Wconf:cat=NAME:s`"
+			"advice": "Scala takes a part of the message of a warning in `scalacopts`, such as `scalacopts = [\"-Wconf:msg=unused import:s\"]`"
 		}
 	],
 	"quality": {

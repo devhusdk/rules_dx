@@ -17,7 +17,7 @@ zz_hints/a.cc:6:9: error: unused variable 'unused' [-Werror,-Wunused-variable]
     6 |     int unused = 0;
       |         ^~~~~~
 3 errors generated.",
-        r#"copts = ["-Wno-old-style-cast", "-Wno-undef", "-Wno-unused-variable"]"#,
+        r#"cxxopts = ["-Wno-old-style-cast", "-Wno-undef", "-Wno-unused-variable"]"#,
     ),
     (
         "CppCompile",
@@ -27,7 +27,7 @@ zz_hints/ctl/c.c:4:5: error: ‘DX_MISSING’ is not defined, evaluates to ‘0�
     4 | #if DX_MISSING
       |     ^~~~~~~~~~
 cc1: all warnings being treated as errors",
-        r#"copts = ["-Wno-undef"]"#,
+        r#"conlyopts = ["-Wno-undef"]"#,
     ),
     (
         "GoCompilePkg",
@@ -204,6 +204,120 @@ zz_hints/a.f90:6:13: warning: Value of local variable 'y' is never used [-Wunuse
               ^",
         r#"copts = ["-Wno-unused-variable"]"#,
     ),
+    (
+        "CppCompile",
+        "cc_library",
+        "In file included from zz_hints/m.cc:1:
+./zz_hints/cast.h: In function ‘int dx_cast(double)’:
+./zz_hints/cast.h:2:44: error: use of old-style cast to ‘int’ [-Werror=old-style-cast]
+    2 | inline int dx_cast(double x) { return (int)x; }
+      |                                            ^
+      |                                       ------
+      |                                       static_cast<int> (x)
+zz_hints/m.cc: In function ‘int dx_cc(double)’:
+zz_hints/m.cc:3:48: error: use of old-style cast to ‘int’ [-Werror=old-style-cast]
+    3 | int dx_cc(double x) { return dx_cast(x) + (int)x; }
+      |                                                ^
+      |                                           ------
+      |                                           static_cast<int> (x)
+cc1plus: all warnings being treated as errors",
+        r#"cxxopts = ["-Wno-old-style-cast"]"#,
+    ),
+    (
+        "CppCompile",
+        "cc_library",
+        "zz_hints/m.c:1:9: error: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+    1 | int dx_c();
+      |         ^
+      |          void
+zz_hints/m.c:2:9: error: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+    2 | int dx_c() { return 1; }
+      |         ^
+      |          void
+zz_hints/m.c:2:5: error: no previous prototype for function 'dx_c' [-Werror,-Wmissing-prototypes]
+    2 | int dx_c() { return 1; }
+      |     ^
+zz_hints/m.c:1:5: note: this declaration is not a prototype; add 'void' to make it a prototype for a zero-parameter function
+    1 | int dx_c();
+      |     ^
+      |          void
+3 errors generated.",
+        r#"conlyopts = ["-Wno-missing-prototypes", "-Wno-strict-prototypes"]"#,
+    ),
+    (
+        "CppCompile",
+        "cc_library",
+        "zz_hints/cast.h:2:39: error: use of old-style cast [-Werror,-Wold-style-cast]
+    2 | inline int dx_cast(double x) { return (int)x; }
+      |                                       ^    ~
+1 error generated.",
+        r#"cxxopts = ["-Wno-old-style-cast"]"#,
+    ),
+    (
+        "GoCompilePkg",
+        "go_library",
+        "zz_hints/x.cc:2:5: error: 'ZZ' is not defined, evaluates to 0 [-Werror,-Wundef]
+    2 | #if ZZ
+      |     ^
+1 error generated.",
+        r#"cxxopts = ["-Wno-undef"]"#,
+    ),
+    (
+        "Scalac",
+        "scala_library",
+        "zz_hints/s.scala:2: warning: Unused import
+import scala.collection.mutable
+                        ^
+zz_hints/s.scala:6: warning: match may not be exhaustive.
+It would fail on the following input: None
+  def g(x: Option[Int]): Int = x match { case Some(n) => n }
+                               ^
+zz_hints/s.scala:5: warning: method old in object A is deprecated (since 1): x
+  def f(): Int = old()
+                 ^
+error: No warnings can be incurred under -Xfatal-warnings.
+three warnings found
+one error found
+Build failure with errors.",
+        r#"scalacopts = ["-Wconf:cat=deprecation:s", "-Wconf:cat=other-match-analysis:s", "-Wconf:cat=unused-imports:s"]"#,
+    ),
+    (
+        "Scalac",
+        "scala_library",
+        "-- Deprecation Warning: zz_hints/s.scala:5:17 ----------------------------------
+5 |  def f(): Int = old()
+  |                 ^^^
+  |                 method old in object A is deprecated since 1: x
+-- [E029] Pattern Match Exhaustivity Warning: zz_hints/s.scala:6:31 ------------
+6 |  def g(x: Option[Int]): Int = x match { case Some(n) => n }
+  |                               ^
+  |                               match may not be exhaustive.
+  |
+  |                               It would fail on pattern case: None
+  |
+  | longer explanation available when compiling with `-explain`
+-- [E198] Unused Symbol Warning: zz_hints/s.scala:2:24 -------------------------
+2 |import scala.collection.mutable
+  |                        ^^^^^^^
+  |                        unused import
+No warnings can be incurred under -Werror
+3 warnings found
+1 error found
+Build failure with errors.",
+        r#"scalacopts = ["-Wconf:cat=deprecation:s", "-Wconf:id=E029:s", "-Wconf:id=E198:s"]"#,
+    ),
+    (
+        "FortranCompile",
+        "fortran_library",
+        "error: Semantic errors in zz_hints/port.f90
+zz_hints/port.f90:7:5: portability: A DO loop should terminate with an END DO or CONTINUE [-Wold-label-do-end-statements]
+      do 10 i = 1, 3
+      ^^^^^^^^^^^^^^
+zz_hints/port.f90:8:1: DO loop currently ends at statement:
+  10    n = n + i
+  ^^^^^^^^^^^^^^^",
+        r#"copts = ["-Wno-old-label-do-end-statements"]"#,
+    ),
 ];
 
 const ADVICE: &[(&str, &str, &str)] = &[
@@ -260,6 +374,80 @@ zz_hints/a.cu(3): error #177-D: variable "u2" was declared but never referenced
         "swift_library",
         "zz_hints/a.swift:2:19: error: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]\n1 | @available(*, deprecated) public func old() {}\n2 | public func f() { old(); let unused = 1 }\n  |                   `- error: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]\n3 | \n\nzz_hints/a.swift:2:30: error: initialization of immutable value 'unused' was never used; consider replacing with assignment to '_' or removing it [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\u{1b}\\NoUsage\u{1b}]8;;\u{1b}\\]\n1 | @available(*, deprecated) public func old() {}\n2 | public func f() { old(); let unused = 1 }\n  |                              `- error: initialization of immutable value 'unused' was never used; consider replacing with assignment to '_' or removing it [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\u{1b}\\NoUsage\u{1b}]8;;\u{1b}\\]\n3 | \n\n[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>\n[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>",
     ),
+    (
+        "CppCompile",
+        "cc_library",
+        "cc1: error: command-line option ‘-Wno-old-style-cast’ is valid for C++/ObjC++ but not for C [-Werror]
+cc1: all warnings being treated as errors",
+    ),
+    (
+        "FortranCompile",
+        "fortran_library",
+        "error: Could not parse a.f90
+a.f90:7:10: portability: deprecated usage
+  5 format(3Habc)
+           ^
+a.f90:7:3: in the context: FORMAT statement",
+    ),
+];
+
+const PARTLY: &[(&str, &str, &str, &str)] = &[
+    (
+        "ELIXIRC",
+        "elixir_bytecode",
+        r#"    warning: variable "unused" is unused (if the variable is not meant to be used, prefix it with an underscore)
+    │
+  6 │     unused = 1
+    │     ~~~~~~
+    │
+    └─ zz_hints/ex.ex:6:5: ZzEx.h/0
+
+    warning: Missing.call/0 is undefined (module Missing is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+    │
+  3 │   def g, do: Missing.call()
+    │                      ~
+    │
+    └─ ex.ex:3:22: ZzEx.g/0
+
+Compilation failed due to warnings while using the --warnings-as-errors option"#,
+        r#"no_warn_undefined = ["Missing"]"#,
+    ),
+    (
+        "ERLC",
+        "_erlang_bytecode",
+        r#"compile: warnings being treated as errors
+e.erl:3:1: missing specification for function f/1
+e.erl:3:3: variable 'X' is unused
+e.erl:3:9: variable 'Y' is unused
+e.erl:5:1: function h/0 is unused
+e.erl:5:12: erlang:now/0 is deprecated; see the "Time and Time Correction in Erlang" chapter of the ERTS User's Guide for more information"#,
+        r#"erlc_opts = ["+nowarn_missing_spec", "+nowarn_unused_function", "+nowarn_unused_vars"]"#,
+    ),
+    (
+        "Scalac",
+        "scala_library",
+        "-- Warning: zz_hints/s.scala:2:24 ----------------------------------------------
+2 |import scala.collection.mutable
+  |                        ^^^^^^^
+  |                        unused import
+-- Deprecation Warning: zz_hints/s.scala:5:17 ----------------------------------
+5 |  def f(): Int = old()
+  |                 ^^^
+  |                 method old in object A is deprecated since 1: x
+-- [E029] Pattern Match Exhaustivity Warning: zz_hints/s.scala:6:31 ------------
+6 |  def g(x: Option[Int]): Int = x match { case Some(n) => n }
+  |                               ^
+  |                               match may not be exhaustive.
+  |
+  |                               It would fail on pattern case: None
+  |
+  | longer explanation available when compiling with `-explain`
+No warnings can be incurred under -Werror (or -Xfatal-warnings)
+3 warnings found
+1 error found
+Build failure with errors.",
+        r#"scalacopts = ["-Wconf:cat=deprecation:s", "-Wconf:id=E029:s"]"#,
+    ),
 ];
 
 const NO_HINT: &[(&str, &str, &str)] = &[
@@ -285,6 +473,49 @@ zz_hints/a.cs(2,74): error CS0219: The variable 's' is assigned but its value is
         "cc_library",
         "zz_hints/a.c:1:1: error: unknown type name 'x'",
     ),
+    (
+        "FortranCompile",
+        "fortran_library",
+        "error: Semantic errors in zz_hints/both.f90
+zz_hints/both.f90:6:9: warning: division by zero [-Wfolding-exception]
+      n = 1.0 / 0.0
+          ^^^^^^^^^
+zz_hints/both.f90:7:9: error: No explicit type declared for 'missing'
+      n = missing
+          ^^^^^^^",
+    ),
+    (
+        "Javac",
+        "java_library",
+        "zz_hints/J.java:3: error: [rawtypes] found raw type: List
+class J { static int f(List<String> x) { List raw = x; return missing; } }
+                                         ^
+  missing type arguments for generic class List<E>
+  where E is a type-variable:
+    E extends Object declared in interface List
+zz_hints/J.java:3: error: cannot find symbol
+class J { static int f(List<String> x) { List raw = x; return missing; } }
+                                                              ^
+  symbol:   variable missing
+  location: class J",
+    ),
+    (
+        "SwiftCompile",
+        "swift_library",
+        "zz_hints/sw.swift:2:19: warning: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]
+1 | @available(*, deprecated) public func old() {}
+2 | public func f() { old() }
+  |                   `- warning: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]
+3 | public func h() -> Int { \"x\" }
+4 |
+
+zz_hints/sw.swift:3:26: error: cannot convert return expression of type 'String' to return type 'Int'
+1 | @available(*, deprecated) public func old() {}
+2 | public func f() { old() }
+3 | public func h() -> Int { \"x\" }
+  |                          `- error: cannot convert return expression of type 'String' to return type 'Int'
+4 | ",
+    ),
 ];
 
 fn failed(mnemonic: &str, kind: &str, label: &str, output: &str) -> String {
@@ -306,7 +537,10 @@ fn next(stderr: &str, actions: &[FailedAction]) -> Option<String> {
 }
 
 fn turn_off(settings: &str) -> String {
-    let comment = if settings.starts_with("copts = ") {
+    let comment = if ["copts", "conlyopts", "cxxopts"]
+        .iter()
+        .any(|name| settings.starts_with(&format!("{name} = ")))
+    {
         " (give the reason in a comment on the line above)"
     } else {
         ""
@@ -314,6 +548,16 @@ fn turn_off(settings: &str) -> String {
     format!(
         "next: fix the compiler warnings above; or turn them off in the BUILD file of their target with `{settings}`{comment}; then run the command again."
     )
+}
+
+fn advice_of(mnemonic: &str, kind: &str) -> &'static str {
+    warning_rows()
+            .iter()
+            .filter(|row| row.actions.iter().any(|name| *name == mnemonic))
+            .filter(|row| kind.starts_with(&row.rules))
+            .max_by_key(|row| row.rules.len())
+            .and_then(|row| row.advice.as_deref())
+            .expect("advice")
 }
 
 #[test]
@@ -336,13 +580,7 @@ fn a_named_warning_gets_the_flag_that_turns_it_off() {
 #[test]
 fn a_warning_without_a_flag_gets_the_advice_of_its_language() {
     for (mnemonic, kind, output) in ADVICE {
-        let advice = warning_rows()
-            .iter()
-            .filter(|row| row.actions.iter().any(|name| name == mnemonic))
-            .filter(|row| kind.starts_with(&row.rules))
-            .max_by_key(|row| row.rules.len())
-            .and_then(|row| row.advice.as_deref())
-            .expect("advice");
+        let advice = advice_of(mnemonic, kind);
         let header = failed(mnemonic, kind, "//a:x", "");
         assert_eq!(
             next(&header, &[action(mnemonic, "//a:x", output)]),
@@ -350,6 +588,20 @@ fn a_warning_without_a_flag_gets_the_advice_of_its_language() {
                 "next: fix the compiler warnings above; {advice}; then run the command again."
             )),
             "{mnemonic} {kind}"
+        );
+    }
+}
+
+#[test]
+fn a_warning_without_a_flag_beside_one_with_a_flag_keeps_the_advice() {
+    for (mnemonic, kind, output, settings) in PARTLY {
+        let advice = advice_of(mnemonic, kind);
+        assert_eq!(
+            next(&failed(mnemonic, kind, "//a:x", output), &[]),
+            Some(format!(
+                "next: fix the compiler warnings above; or turn some of them off in the BUILD file of their target with `{settings}`; {advice}; then run the command again."
+            )),
+            "{mnemonic}"
         );
     }
 }
@@ -396,7 +648,7 @@ fn many_failures_give_one_short_hint() {
     assert_eq!(
         next(&stderr, &[]).as_deref(),
         Some(
-            "next: fix the compiler warnings above; or turn them off in the BUILD file of their target with `copts = [\"-Wno-name-00\", \"-Wno-name-01\", \"-Wno-name-02\", \"-Wno-name-03\", \"-Wno-name-04\"]` and 2 more (give the reason in a comment on the line above) and `rustc_flags = [\"-Adead-code\"]`; then run the command again."
+            "next: fix the compiler warnings above; or turn them off in the BUILD file of their target with `conlyopts = [\"-Wno-name-00\", \"-Wno-name-01\", \"-Wno-name-02\", \"-Wno-name-03\", \"-Wno-name-04\"]` and 2 more (give the reason in a comment on the line above) and `rustc_flags = [\"-Adead-code\"]`; then run the command again."
         )
     );
 }
@@ -405,12 +657,12 @@ fn many_failures_give_one_short_hint() {
 fn a_dependency_or_a_generated_file_gets_no_flag() {
     const UNDEF: &str = "error: 'DX_MISSING' is not defined, evaluates to 0 [-Werror,-Wundef]";
     let own = format!("zz_hints/a.c:3:5: {UNDEF}");
-    let header = format!("external/+dep/a.h:3:5: {UNDEF}");
+    let header = format!("In file included from zz_hints/a.c:1:\nexternal/+dep/a.h:3:5: {UNDEF}");
     let made = format!("bazel-out/cfg/bin/zz_hints/gen/gen.c:1:5: {UNDEF}");
     let dependency = "next: update or patch the external dependency that has warnings; then run the command again.";
     let generator =
         "next: fix what generates the file that has warnings; then run the command again.";
-    let flag = turn_off("copts = [\"-Wno-undef\"]");
+    let flag = turn_off("conlyopts = [\"-Wno-undef\"]");
     for (label, output, want) in [
         ("@@+dep//lib:x", &own, dependency),
         ("@@//a:x", &own, &flag),
@@ -431,7 +683,13 @@ fn a_dependency_or_a_generated_file_gets_no_flag() {
 #[test]
 fn every_pattern_of_a_language_compiles() {
     for row in warning_rows() {
-        for pattern in row.signs.iter().chain(row.flags.keys()) {
+        for pattern in row
+            .signs
+            .iter()
+            .chain(&row.errors)
+            .chain(&row.warning)
+            .chain(row.attributes.keys())
+            .chain(row.flags.keys()) {
             assert!(Regex::new(pattern).is_ok(), "{pattern}");
         }
     }

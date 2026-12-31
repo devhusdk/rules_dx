@@ -275,10 +275,13 @@ pub struct WarningRow {
     pub actions: Vec<String>,
     pub advice: Option<String>,
     pub attribute: String,
+    pub attributes: BTreeMap<String, String>,
+    pub errors: Vec<String>,
     pub flags: BTreeMap<String, String>,
     pub reason: bool,
     pub rules: String,
     pub signs: Vec<String>,
+    pub warning: Option<String>,
 }
 
 #[inline]

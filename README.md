@@ -8,8 +8,10 @@ toolchain for you, so you install nothing per language.
 ## Quickstart
 
 Install [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`. Download
-`dx-shim-<os>-<cpu>` (`dx-shim-windows-<cpu>.exe` on Windows) from the
-[latest release](https://github.com/devhusdk/rules_dx/releases/latest)
+`dx-shim-<os>-<cpu>` (`dx-shim-windows-<cpu>.exe` on Windows) from
+[rules_dx_prebuilts](https://github.com/devhusdk/rules_dx_prebuilts/releases),
+in the release with the tag of the
+[latest rules_dx release](https://github.com/devhusdk/rules_dx/releases/latest),
 and put it on your `PATH` as `dx` (`dx.exe` on Windows). It runs the `dx`
 version your project pins, after checking its sha256.
 

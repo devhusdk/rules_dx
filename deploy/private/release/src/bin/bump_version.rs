@@ -114,6 +114,10 @@ fn targets() -> Vec<(&'static str, Vec<Edit>)> {
             "cli/shim/src/protocol.rs",
             vec![version("SHIM_VERSION: &str = \"")],
         ),
+        (
+            "docs/tutorial.md",
+            vec![version("rules_dx_prebuilts/releases/download/v")],
+        ),
         (STARTERS, vec![pin(STARTER_PIN)]),
         (
             "examples/consumer-ci/.github/workflows/ci.yml",
@@ -450,6 +454,10 @@ mod tests {
                 "pub const SHIM_VERSION: &str = \"0.0.0\";\n",
             ),
             (
+                "docs/tutorial.md",
+                "curl https://github.com/devhusdk/rules_dx_prebuilts/releases/download/v0.0.0/dx-shim-linux-x86_64\n",
+            ),
+            (
                 "cli/adopt/src/scaffold/workflow.rs",
                 "pub const CONSUMER_WORKFLOW_PIN: &str = \"e97ab7b550d08e047c35edc5f50c7d242227842f\";\n",
             ),
@@ -518,6 +526,10 @@ mod tests {
         assert_eq!(
             read_file(dir.path(), "cli/shim/src/protocol.rs"),
             "pub const SHIM_VERSION: &str = \"1.2.3\";\n"
+        );
+        assert_eq!(
+            read_file(dir.path(), "docs/tutorial.md"),
+            "curl https://github.com/devhusdk/rules_dx_prebuilts/releases/download/v1.2.3/dx-shim-linux-x86_64\n"
         );
         assert!(
             read_file(dir.path(), "cli/adopt/src/scaffold/workflow.rs")

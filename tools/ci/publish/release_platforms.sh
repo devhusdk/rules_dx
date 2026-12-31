@@ -4,7 +4,7 @@ hosts="$(jq -c '[.platforms | to_entries[] | select(.value.host) | .key]' platfo
 released="$(jq -c '[.platforms | to_entries[] | select(.value.host and (.value | has("unreleased") | not)) | .key]' platforms/platforms.json)"
 if [[ -n ${PUBLISHED_TAG-} ]]; then
   manifest="${RUNNER_TEMP:?}/published"
-  gh release download "${PUBLISHED_TAG}" --repo "${GITHUB_REPOSITORY:?}" --pattern dx-sha256sums.txt --dir "${manifest}"
+  gh release download "${PUBLISHED_TAG}" --repo "${GITHUB_REPOSITORY:?}_prebuilts" --pattern dx-sha256sums.txt --dir "${manifest}"
   platforms="$(jq -c --rawfile sums "${manifest}/dx-sha256sums.txt" '
     ($sums | split("\n") | map(split("  ")[1] // empty)) as $assets
     | map(select(("dx-" + sub("_"; "-")) as $cell | any($assets[]; . == $cell + ".tar.gz" or . == $cell + ".zip")))

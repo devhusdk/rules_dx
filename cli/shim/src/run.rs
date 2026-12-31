@@ -96,7 +96,7 @@ pub(crate) fn resolve_on(
             let platform = supported(&version, (env::consts::OS, env::consts::ARCH))?;
             let sha256 = own_sha256.and_then(pin::parse).ok_or_else(|| {
                 LaunchError::failure(
-                    "this shim is not from a release, so it cannot check a dx to run outside a workspace; run dx in a workspace, or install dx-shim from https://github.com/devhusdk/rules_dx/releases",
+                    "this shim is not from a release, so it cannot check a dx to run outside a workspace; run dx in a workspace, or install dx-shim from https://github.com/devhusdk/rules_dx_prebuilts/releases",
                 )
             })?;
             (version, VersionSource::Shim, platform, sha256)

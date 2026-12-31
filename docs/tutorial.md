@@ -11,7 +11,7 @@ version a project asks for.
 ```sh
 mkdir -p ~/.local/bin
 curl -fsSL -o ~/.local/bin/bazel https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
-curl -fsSL -o ~/.local/bin/dx https://github.com/devhusdk/rules_dx/releases/latest/download/dx-shim-linux-x86_64
+curl -fsSL -o ~/.local/bin/dx https://github.com/devhusdk/rules_dx_prebuilts/releases/download/v0.0.1/dx-shim-linux-x86_64
 chmod +x ~/.local/bin/bazel ~/.local/bin/dx
 ```
 

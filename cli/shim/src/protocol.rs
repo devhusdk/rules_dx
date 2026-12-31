@@ -306,7 +306,7 @@ pub fn bin_path(root: &Path, version: &str, platform: Platform) -> PathBuf {
 
 pub(crate) fn release_base(env_get: EnvGet<'_>) -> Result<String, LaunchError> {
     let value = utf8_env(env_get, dx_env_vars::RELEASE_BASE_URL)?;
-    dx_module_bazel::release_base(value.as_deref()).map_err(LaunchError::usage)
+    dx_module_bazel::binary_release_base(value.as_deref()).map_err(LaunchError::usage)
 }
 
 #[cfg(test)]

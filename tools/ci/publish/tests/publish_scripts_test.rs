@@ -403,7 +403,12 @@ mod tests {
                 "*) printf '#!/bin/sh\\n' > verify/dx; chmod +x verify/dx ;;",
             )
         };
-        dx_testing::assert_success(&downloaded().run("DX_CHECK_PUBLISHED_SH", &[]));
+        let complete = downloaded();
+        dx_testing::assert_success(&complete.run("DX_CHECK_PUBLISHED_SH", &[]));
+        assert_eq!(
+            complete.calls("gh release download v1.2.3 --repo"),
+            ["gh release download v1.2.3 --repo owner/repo_prebuilts --pattern dx-* --dir verify"]
+        );
         for changed in ["rules_dx-1.2.3.tar.gz", "of-dx-gazelle-sha256sums.txt"] {
             let harness = downloaded().file(&format!("verify/{changed}"), "changed");
             assert_refused(
@@ -624,13 +629,17 @@ mod tests {
 
     #[test]
     fn an_attested_release_reuses_its_bundles() {
-        let (harness, done) = plan(&format!("{BUNDLE} {SOURCE_BUNDLE}"), "refs/heads/main");
+        let (harness, done) = plan(SOURCE_BUNDLE, "refs/heads/main");
         dx_testing::assert_success(&done);
         assert_eq!(harness.read("output"), "attest=false\n");
         assert_eq!(
             harness.calls("gh release download"),
-            [BUNDLE, SOURCE_BUNDLE]
-                .map(|file| format!("gh release download v1.2.3 --pattern {file} --dir out"))
+            [
+                format!(
+                    "gh release download v1.2.3 --repo owner/repo_prebuilts --pattern {BUNDLE} --dir out"
+                ),
+                format!("gh release download v1.2.3 --pattern {SOURCE_BUNDLE} --dir out"),
+            ]
         );
     }
 
@@ -663,7 +672,8 @@ mod tests {
     }
 
     #[test]
-    fn only_a_dry_run_leaves_the_bundles_out_of_the_assets() {
+    fn the_binaries_and_the_ruleset_files_are_listed_apart_and_only_a_dry_run_has_no_bundles() {
+        const DOCS_BUNDLE: &str = "rules_dx-1.2.3.docs.tar.gz.intoto.jsonl";
         let mut harness =
             Harness::new("assets").file("out/files.list", &format!("dx-a\n{BUNDLE}\n"));
         for name in [
@@ -675,44 +685,108 @@ mod tests {
         ] {
             harness = harness.file(&format!("out/{name}"), "x");
         }
-        dx_testing::assert_success(&harness.run("DX_LIST_ASSETS_SH", &[("DRY_RUN", "true")]));
-        let paths = harness.read("paths.txt");
         let out = format!("{}/out/", harness.work().display());
-        assert_eq!(
-            paths
+        let listed = |from: &Harness, list: &str| -> Vec<String> {
+            from.read(list)
                 .lines()
-                .map(|path| path.strip_prefix(&out))
-                .collect::<Vec<_>>(),
+                .map(|path| path.strip_prefix(&out).unwrap_or(path).to_owned())
+                .collect()
+        };
+
+        dx_testing::assert_success(&harness.run("DX_LIST_ASSETS_SH", &[("DRY_RUN", "true")]));
+        assert_eq!(listed(&harness, "binaries.txt"), ["dx-a"]);
+        assert_eq!(
+            listed(&harness, "paths.txt"),
             [
-                Some("dx-a"),
-                Some("rules_dx-1.2.3.tar.gz"),
-                Some("rules_dx-1.2.3.tar.gz.sha256"),
-                Some("rules_dx-1.2.3.docs.tar.gz"),
-                Some("source.json"),
+                "rules_dx-1.2.3.tar.gz",
+                "rules_dx-1.2.3.tar.gz.sha256",
+                "rules_dx-1.2.3.docs.tar.gz",
+                "source.json",
             ]
         );
         assert_refused(
             &harness.run("DX_LIST_ASSETS_SH", &[("DRY_RUN", "false")]),
             &format!("want a non-empty out/{BUNDLE}"),
         );
-        let bundles = [
-            BUNDLE,
-            SOURCE_BUNDLE,
-            "rules_dx-1.2.3.docs.tar.gz.intoto.jsonl",
-        ];
-        for bundle in bundles {
+        for bundle in [BUNDLE, SOURCE_BUNDLE, DOCS_BUNDLE] {
             harness = harness.file(&format!("out/{bundle}"), "x");
         }
         dx_testing::assert_success(&harness.run("DX_LIST_ASSETS_SH", &[("DRY_RUN", "false")]));
-        let released = harness.read("paths.txt");
-        for bundle in bundles {
-            assert!(
-                released
-                    .lines()
-                    .any(|path| path == format!("{out}{bundle}")),
-                "{bundle}: {released}"
+        assert_eq!(listed(&harness, "binaries.txt"), ["dx-a", BUNDLE]);
+        assert_eq!(
+            listed(&harness, "paths.txt"),
+            [
+                "rules_dx-1.2.3.tar.gz",
+                "rules_dx-1.2.3.tar.gz.sha256",
+                SOURCE_BUNDLE,
+                "rules_dx-1.2.3.docs.tar.gz",
+                DOCS_BUNDLE,
+                "source.json",
+            ]
+        );
+    }
+
+    #[test]
+    fn only_a_draft_release_gets_new_binaries_in_the_prebuilts_repository() {
+        const PREBUILTS: &str = "--repo owner/repo_prebuilts";
+        let create = format!(
+            "gh release create v1.2.3 --draft --latest=false --title rules_dx v1.2.3 --notes Prebuilt binaries of https://github.com/owner/repo/releases/tag/v1.2.3 /out/dx-a /out/dx-b {PREBUILTS}"
+        );
+        let publish = format!("gh release edit v1.2.3 --draft=false --latest=false {PREBUILTS}");
+        let delete = format!("gh release delete v1.2.3 --yes {PREBUILTS}");
+        let delete_with_tag = format!("gh release delete v1.2.3 --yes --cleanup-tag {PREBUILTS}");
+        let absent = "echo 'release not found' >&2; exit 1";
+        for (ruleset_draft, prebuilts, wanted) in [
+            (true, absent, vec![&create, &publish]),
+            (false, absent, vec![&create, &publish]),
+            (true, "echo true", vec![&delete, &create, &publish]),
+            (
+                true,
+                "echo false",
+                vec![&delete_with_tag, &create, &publish],
+            ),
+            (false, "echo false", vec![]),
+        ] {
+            let harness = Harness::new("binaries")
+                .with(
+                    "gh",
+                    &format!(
+                        "*'{PREBUILTS}') [ \"$GH_TOKEN\" = prebuilts ] || exit 9\ncase \"$2\" in view) {prebuilts} ;; esac ;;\n'release view '*) echo {ruleset_draft} ;;"
+                    ),
+                )
+                .file("binaries.txt", "/out/dx-a\n/out/dx-b\n");
+            let done = harness.run(
+                "DX_PUBLISH_BINARIES_SH",
+                &[("GH_TOKEN", "ruleset"), ("PREBUILTS_TOKEN", "prebuilts")],
+            );
+            dx_testing::assert_success(&done);
+            let changes: Vec<String> = harness
+                .calls("gh release")
+                .into_iter()
+                .filter(|call| !call.starts_with("gh release view "))
+                .collect();
+            assert_eq!(
+                changes.iter().collect::<Vec<_>>(),
+                wanted,
+                "ruleset draft {ruleset_draft}, prebuilts {prebuilts}"
             );
         }
+    }
+
+    #[test]
+    fn a_prebuilts_release_that_could_not_be_read_is_not_taken_for_absent() {
+        let harness = Harness::new("binaries-unread")
+            .with(
+                "gh",
+                "*'_prebuilts') echo 'HTTP 403: API rate limit exceeded' >&2; exit 1 ;;\n*) echo true ;;",
+            )
+            .file("binaries.txt", "/out/dx-a\n");
+        let done = harness.run(
+            "DX_PUBLISH_BINARIES_SH",
+            &[("PREBUILTS_TOKEN", "prebuilts")],
+        );
+        assert_refused(&done, "HTTP 403: API rate limit exceeded");
+        assert_eq!(harness.calls("gh release create"), Vec::<String>::new());
     }
 
     #[test]

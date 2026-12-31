@@ -10,7 +10,8 @@ cd "${temp}/consumer"
 gh release download "${tag}" --repo "${repo}" \
   --pattern source.json \
   --pattern "${name}.tar.gz" \
-  --pattern "${name}.tar.gz.intoto.jsonl" \
+  --pattern "${name}.tar.gz.intoto.jsonl"
+gh release download "${tag}" --repo "${repo}_prebuilts" \
   --pattern dx-sha256sums.txt.sigstore.json \
   --pattern "${ARCHIVE:?}"
 prefix="$(jq -r 'if (.strip_prefix // "") == "" then "" else .strip_prefix + "/" end' source.json)"

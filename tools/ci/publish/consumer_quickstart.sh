@@ -13,7 +13,7 @@ if [[ ${platform} == windows_* ]]; then
   accept=(--accept-license visual-studio-build-tools)
 fi
 mkdir -p "${temp}/quickstart/bin" "${temp}/quickstart/project"
-gh release download "${tag}" --repo "${repo}" --pattern "${shim}${extension}" --output "${temp}/quickstart/bin/dx${extension}"
+gh release download "${tag}" --repo "${repo}_prebuilts" --pattern "${shim}${extension}" --output "${temp}/quickstart/bin/dx${extension}"
 chmod +x "${temp}/quickstart/bin/dx${extension}"
 export PATH="${temp}/quickstart/bin:${PATH}"
 cd "${temp}/quickstart/project"

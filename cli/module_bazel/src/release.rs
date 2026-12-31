@@ -4,6 +4,8 @@ use crate::{ModuleFile, RULES_DX};
 use dx_env_vars::RELEASE_BASE_URL;
 
 pub const DEFAULT_RELEASE_BASE: &str = "https://github.com/devhusdk/rules_dx/releases/download";
+pub const BINARY_RELEASE_BASE: &str =
+    "https://github.com/devhusdk/rules_dx_prebuilts/releases/download";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReleaseSource {
@@ -26,8 +28,17 @@ pub fn source_archive_name(version: &str) -> String {
 
 #[inline]
 pub fn release_base(value: Option<&str>) -> Result<String, String> {
+    mirror_or(value, DEFAULT_RELEASE_BASE)
+}
+
+#[inline]
+pub fn binary_release_base(value: Option<&str>) -> Result<String, String> {
+    mirror_or(value, BINARY_RELEASE_BASE)
+}
+
+fn mirror_or(value: Option<&str>, default: &str) -> Result<String, String> {
     let Some(base) = value.filter(|value| !value.is_empty()) else {
-        return Ok(DEFAULT_RELEASE_BASE.to_owned());
+        return Ok(default.to_owned());
     };
     if base_is_allowed(base) {
         Ok(base.to_owned())

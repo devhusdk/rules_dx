@@ -60,7 +60,9 @@ impl Case {
             let server = self.server();
             HeapWatch::new(server.user_root.clone(), &server.config.heap)
         };
-        watched(command, what, watch.as_ref())
+        let done = watched(command, what, watch.as_ref());
+        self.server().save_profiles();
+        done
     }
 
     #[inline]

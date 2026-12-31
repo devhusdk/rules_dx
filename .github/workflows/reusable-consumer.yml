@@ -250,6 +250,7 @@ jobs:
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
+          DX_CI_TOOL_TARGET: ${{ github.repository == 'devhusdk/rules_dx' && '//tools/ci/input_validation:input_validation_bin' || '' }}
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         run: |
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
@@ -257,7 +258,7 @@ jobs:
           set -o pipefail
           failed=0
           check_ran=false
-          bazel build "$@" "@$RULES_DX_REPO//dx/launch:dx"
+          bazel build "$@" "@$RULES_DX_REPO//dx/launch:dx" ${DX_CI_TOOL_TARGET:+"$DX_CI_TOOL_TARGET"}
           built="$(bazel cquery "$@" --output=files "@$RULES_DX_REPO//dx/launch:dx" | grep -v '\.pdb$' | head -n 1)"
           built="$(bazel info execution_root)/$built"
           if [ ! -f "$built" ]; then
@@ -267,6 +268,13 @@ jobs:
           mkdir -p "${RUNNER_TEMP:-/tmp}/dx-bin"
           dx="${RUNNER_TEMP:-/tmp}/dx-bin/${built##*/}"
           cp "$built" "$dx"
+          if [ -n "${DX_CI_TOOL_TARGET-}" ]; then
+            # Why: a later coverage build replaces the file in bazel-bin and may not download the new one.
+            tool=input_validation_bin
+            if [ "${RUNNER_OS-}" = Windows ]; then tool+=.exe; fi
+            cp "bazel-bin/tools/ci/input_validation/$tool" "${dx%/*}/$tool"
+            echo "DX_CI_TOOL=${dx%/*}/$tool" >> "$GITHUB_ENV"
+          fi
           lines="$DX_CHECK_LINES"
           lint_flags=
           if [ "$DX_LINK_CHECK_ONLINE" = "true" ]; then lint_flags+=" --online"; fi
@@ -423,6 +431,13 @@ jobs:
           done
           kill "$info"
           echo "::warning::Bazel was still busy after 60s, so its last profile may be partial"
+      - name: Keep the profiles of nested Bazel servers
+        if: ${{ always() && env.DX_CI_TOOL != '' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+        run: '"$DX_CI_TOOL" nested-profiles'
       - &scan-profiles
         name: Check the Bazel profiles hold no secret
         id: scan-profiles

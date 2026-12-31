@@ -9,7 +9,7 @@ use super::split::{CheckInput, SplitCheck};
 use super::staging::ZIZMOR_CONFIG_REL;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, deadnix_reports, execution, lines_of,
-    yamlfmt_document_start,
+    yamlfmt_defaults,
 };
 
 pub(super) const ZIZMOR_DEFAULTS: &str = include_str!("../../../configs/zizmor/config.txt");
@@ -187,13 +187,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         each_file: false,
         id: "yamlfmt",
-        invocation: Some(|input| {
-            Ok(yamlfmt_check_invocation(
-                input.tool,
-                input.refs,
-                input.config,
-            ))
-        }),
+        invocation: Some(|input| yamlfmt_check_invocation(input.tool, input.refs, input.config)),
         per_file_on_failure: |capability| capability == "format",
     },
     SplitCheck {
@@ -348,8 +342,13 @@ pub(super) fn yamlfmt_check_invocation(
     tool: &RealTool,
     refs: &[&Path],
     config: Option<&Path>,
-) -> commands::Invocation {
-    commands::yamlfmt_check(&tool.binary, refs, config, yamlfmt_document_start(tool))
+) -> Result<commands::Invocation, RunnerError> {
+    Ok(commands::yamlfmt_check(
+        &tool.binary,
+        refs,
+        config,
+        yamlfmt_defaults(tool)?,
+    ))
 }
 
 fn zizmor_check_invocation(input: &CheckInput<'_>) -> Result<commands::Invocation, RunnerError> {

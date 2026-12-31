@@ -148,6 +148,8 @@ exports_files(
         "real_format_dirty.sh",
         "sibling_clean.md",
         "sibling_license.txt",
+        "yamlfmt_cfg/crlf/.yamlfmt",
+        "yamlfmt_cfg/own_indent/.yamlfmt",
     ],
     visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
 )

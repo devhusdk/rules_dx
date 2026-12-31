@@ -1,0 +1,4 @@
+---
+formatter:
+  type: basic
+  line_ending: crlf

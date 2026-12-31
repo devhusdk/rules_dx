@@ -29,6 +29,9 @@ _CHECKS = {"format": _format_check, "lint": _lint_check, "typecheck": _typecheck
 _text_format_check_aspect = dx_check_aspect("format", [_TEXT_MEMBER], [("text",)])
 _text_format_check = dx_check_rule("format", _text_format_check_aspect)
 
+_text_lint_check_aspect = dx_check_aspect("lint", [_TEXT_MEMBER], [("text",)])
+_text_lint_check = dx_check_rule("lint", _text_lint_check_aspect)
+
 _js_format_check_aspect = dx_check_aspect("format", [_BIOME_MEMBER, _JS_MEMBER], [("c",), ("javascript",)])
 _js_format_check = dx_check_rule("format", _js_format_check_aspect)
 
@@ -96,6 +99,7 @@ def _validations_test(want):
 
 _OWNER = "checks_analysis_owner"
 _CRATE = "checks_analysis_crate"
+_NO_CLIPPY = "checks_analysis_no_clippy"
 _EMBEDS = "checks_analysis_embeds"
 _TEST = "checks_analysis_test"
 _VALIDATED = "checks_analysis_validated"
@@ -105,6 +109,7 @@ _TOML = "checks_analysis_toml"
 _owner_format_test = _results_test([_OWNER + "-real-format-rust.pb"])
 _owner_lint_test = _results_test([_OWNER + "-real-lint-rust.pb", _OWNER + "-real-lint-text.pb"], builds_nothing = True)
 _owner_typecheck_test = _results_test([_OWNER + "-real-typecheck-rust.pb"])
+_no_clippy_test = _results_test([_NO_CLIPPY + "-real-lint-text.pb"])
 _embeds_lint_test = _results_test([_EMBEDS + "-real-lint-rust.pb", _EMBEDS + "-real-lint-text.pb"])
 _crate_format_test = _results_test([_CRATE + "-real-format-rust.pb"])
 _test_format_test = _results_test([_TEST + "-real-format-rust.pb"])
@@ -122,6 +127,8 @@ def checks_analysis_tests(name):
     if [name + "_owner", name + "_crate"] != [_OWNER, _CRATE]:
         fail("checks_analysis_tests: the expected result files are those of the name checks_analysis")
     dx_declare_checked(joined_sources, name = _OWNER, checks = _CHECKS, tags = ["manual"], targets = ["//core/quality/testdata:fixture_real_rust"])
+    joined_sources(name = _NO_CLIPPY, tags = ["manual", "negative-fixture", "no-lint-clippy"], targets = ["//core/quality/testdata:fixture_real_rust"])
+    _text_lint_check(name = name + "_no_clippy_check", testonly = True, owner = _NO_CLIPPY, tags = ["manual"], target = ":" + _NO_CLIPPY)
     dx_declare_checked(joined_sources, name = _TOML, checks = _CHECKS, tags = ["manual"], targets = ["//core/quality/testdata:fixture_real_toml"])
     dx_declare_checked(_validated, name = _VALIDATED, checks = _CHECKS, tags = ["manual"])
     dx_declare_checked(rust_library, name = _CRATE, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
@@ -179,6 +186,7 @@ def checks_analysis_tests(name):
         "owner_format": (_owner_format_test, _OWNER + ".format"),
         "owner_lint": (_owner_lint_test, _OWNER + ".lint"),
         "owner_typecheck": (_owner_typecheck_test, _OWNER + ".typecheck"),
+        "skipped_tool_without_member": (_no_clippy_test, name + "_no_clippy_check"),
         "split_format": (_split_test, name + "_split_check"),
         "test_format": (_test_format_test, _TEST + ".format"),
         "toml_format": (_toml_format_test, _TOML + ".format"),

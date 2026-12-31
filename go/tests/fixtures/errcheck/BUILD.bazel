@@ -31,6 +31,24 @@ go_library(
     tags = ["manual"],
 )
 
+go_library(
+    name = "both",
+    srcs = ["both.go"],
+    importpath = "rules_dx/go/tests/fixtures/errcheck/both",
+    tags = ["manual"],
+)
+
+go_library(
+    name = "both_one_skipped",
+    srcs = ["both.go"],
+    importpath = "rules_dx/go/tests/fixtures/errcheck/both",
+    tags = [
+        "manual",
+        "negative-fixture",
+        "no-lint-staticcheck",
+    ],
+)
+
 dx_tool_config(
     name = "excludes",
     src = "exclude.txt",

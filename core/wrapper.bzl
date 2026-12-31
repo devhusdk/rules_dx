@@ -9,7 +9,8 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", "dx_test_runner_error")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
-load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
+load("//core/quality:adapters.bzl", "REAL_ADAPTERS")
+load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "UPSTREAM_SKIP_PREFIX", "skipped_linters", "upstream_tags")
 load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "public_dir_error", "quality_sources_info", "single_target", "site_root_error", "spec_source_files")
 load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
@@ -741,6 +742,8 @@ def dx_binary_forward_kwargs(kwargs):
 
 _RUN_ONLY_TAGS = ["no-sandbox"]
 
+_PUBLIC_TAG_PREFIX = "dx-public-"
+
 def dx_upstream_tags(tags):
     """Returns private upstream tags: user tags minus run-only and cpu ones, with skip markers, plus DX_UPSTREAM_TAG."""
     out = [tag for tag in dx_without_cpu_tags(upstream_tags(tags)) if tag not in _RUN_ONLY_TAGS]
@@ -829,10 +832,20 @@ def _check_tags(kind, owner_tags):
     manual_owner = ["dx-manual-owner"] if DX_UPSTREAM_TAG in (owner_tags or []) else []
     return copied + [DX_UPSTREAM_TAG, "dx-check", "dx-" + kind] + manual_owner
 
+def dx_public_tag(name):
+    """Returns the tag that a private target has when the user declared it as name."""
+    return _PUBLIC_TAG_PREFIX + name
+
 def dx_owner_tags_error(name, tags):
-    """Returns the error for a hand-written dx-has-checks tag, or None. The tag turns off the checks of a target that has no check targets."""
-    if HAS_CHECKS_TAG in (tags or []):
-        return name + ": remove the tag " + HAS_CHECKS_TAG + "; only a macro that declares check targets sets it"
+    """Returns the error for a hand-written dx-has-checks tag, which turns off the checks of a target that has no check targets, or for a no-lint-<tool> tag that names no tool, or None. It names the target the user wrote, and leaves the markers of a private target to the target that has the tags as written."""
+    tags = tags or []
+    owner = ([tag.removeprefix(_PUBLIC_TAG_PREFIX) for tag in tags if tag.startswith(_PUBLIC_TAG_PREFIX)] + [name])[0]
+    if HAS_CHECKS_TAG in tags:
+        return owner + ": remove the tag " + HAS_CHECKS_TAG + "; only a macro that declares check targets sets it"
+    written = [tag for tag in tags if not tag.startswith(UPSTREAM_SKIP_PREFIX)]
+    unknown = [tool for tool in skipped_linters(written) if tool not in REAL_ADAPTERS]
+    if unknown:
+        return owner + ": the tag no-lint-" + unknown[0] + " names no tool that dx knows; write the tool as dx lint prints it in [tool/rule], or use no-lint to skip every linter"
     return None
 
 def _declare_outputs(owner, target, outputs, kwargs):

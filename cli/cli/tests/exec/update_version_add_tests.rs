@@ -331,12 +331,12 @@ fn configured_npm_set_adds_to_its_own_package_json() {
     let web = harness.workspace.join("web").display().to_string();
     let pnpm = runs[0]
         .iter()
-        .position(|arg| arg == "@pnpm//:pnpm")
+        .position(|arg| arg == "@rules_dx//javascript/private/tools/pnpm:pnpm")
         .unwrap_or_else(|| panic!("{:?}", runs[0]));
     assert_eq!(
         runs[0][pnpm..],
         [
-            "@pnpm//:pnpm",
+            "@rules_dx//javascript/private/tools/pnpm:pnpm",
             "--",
             "--node_options=--use-system-ca",
             "--dir",

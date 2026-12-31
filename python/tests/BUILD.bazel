@@ -70,6 +70,14 @@ python_test(
 )
 
 python_test(
+    name = "test_warnings_relaxed",
+    srcs = ["test_warnings_relaxed.py"],
+    interpreter_options = ["-Wdefault::DeprecationWarning"],
+    main = "test_warnings_relaxed.py",
+    runner = "plain",
+)
+
+python_test(
     name = "test_site_merge",
     srcs = ["test_site_merge.py"],
     dep_group = "dx-python-tools",

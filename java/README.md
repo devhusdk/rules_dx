@@ -259,7 +259,11 @@ java_library(
 )
 ```
 
-`warnings_as_errors = False` drops `-Werror` for a target.
+`warnings_as_errors = False` drops `-Werror` for a target and prints the Error
+Prone checks that rules_dx turns on as warnings. Checks that are errors in Error
+Prone itself still fail, such as `ReturnValueIgnored` for an ignored
+`toUpperCase()` result. Turn one off with
+`javacopts = ["-Xep:ReturnValueIgnored:OFF"]`.
 
 ## JDK
 

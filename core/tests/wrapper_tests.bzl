@@ -3,7 +3,7 @@
 load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load("//core:outputs.bzl", "DX_UPSTREAM_TAG", "dx_pick_kwargs")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_prepend_flags", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size", "nested_bazel_timeout")
 
@@ -115,6 +115,16 @@ def wrapper_kwarg_hooks_tests(name):
             expect_equal(
                 "append flags keeps a select",
                 type(select_output["copts"]),
+                "select",
+            ),
+            expect_equal(
+                "prepend flags keeps every flag of the user last",
+                [dx_prepend_flags(kwargs, "copts", ["-Wall", "-Wundef"])["copts"] for kwargs in [{}, {"copts": None}, {"copts": ["-Wno-undef", "-Wall"]}]],
+                [["-Wall", "-Wundef"], ["-Wall", "-Wundef"], ["-Wall", "-Wundef", "-Wno-undef", "-Wall"]],
+            ),
+            expect_equal(
+                "prepend flags keeps a select",
+                type(dx_prepend_flags({"copts": select({"//conditions:default": ["-O2"]})}, "copts", ["-Wall"])["copts"]),
                 "select",
             ),
             expect_equal(

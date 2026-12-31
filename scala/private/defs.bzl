@@ -4,7 +4,7 @@ load("@rules_scala//scala:jars_to_labels.bzl", "JarsToLabelsInfo")
 load("@rules_scala//scala:providers.bzl", "ScalaInfo")
 load("@rules_scala//scala:scala.bzl", _scala_binary = "scala_binary", _scala_library = "scala_library", _scala_test = "scala_test")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_language_spec", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_language_spec", "dx_prepend_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
@@ -58,9 +58,8 @@ def twirl_library(name, *, srcs, template_package = "", imports = [], visibility
         visibility = ["//visibility:private"],
         **{key: kwargs[key] for key in ("compatible_with", "restricted_to", "target_compatible_with", "testonly") if key in kwargs},
     )
-    kwargs = dict({"warnings_as_errors": False}, **kwargs)
-    if not kwargs["warnings_as_errors"]:
-        kwargs = dx_append_flags(kwargs, "scalacopts", ["-nowarn"])
+    if kwargs.get("warnings_as_errors") == None:
+        kwargs = dx_prepend_flags(kwargs | {"warnings_as_errors": False}, "scalacopts", ["-nowarn"])
     dx_wrap(name, _scala_library, _scala_library_forward, [name + "_sources"], visibility = visibility, quality_srcs = srcs, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = _scala_upstream_kwargs(kwargs), **dx_without_warnings_attr(kwargs))
 
 def scala_binary(name, *, srcs = None, visibility = None, **kwargs):

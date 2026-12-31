@@ -12,7 +12,7 @@ load("//core:fuzz_bench.bzl", "dx_bench_test", "dx_public_tags")
 load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_dlls", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_prepend_flags", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_dlls", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//cuda/private:checks.bzl", "CUDA_CHECKS", "CUDA_SOURCE_SPECS")
@@ -129,9 +129,9 @@ _MSVC_HOST_FLAGS = on_windows(["-std=c++17", "-Xcompiler=/Zc:preprocessor"], [])
 def _cuda_copts(kwargs):
     """Returns kwargs with the dx nvcc and host compiler warnings, -Werror unless warnings_as_errors is off, and the user copts to check."""
     checked = struct(copts = kwargs.get("copts") or [], host_copts = kwargs.get("host_copts") or [])
-    out = dx_warnings_flags(kwargs, "copts", ["-Werror=all-warnings,cross-execution-space-call"])
-    out = dx_append_flags(dx_append_flags(out, "copts", _NVCC_FLAGS), "copts", _MSVC_HOST_FLAGS)
-    return dx_append_flags(out, "host_copts", _HOST_WARNINGS), checked
+    out = dx_prepend_flags(kwargs, "copts", _NVCC_FLAGS + _MSVC_HOST_FLAGS)
+    out = dx_warnings_flags(out, "copts", ["-Werror=all-warnings,cross-execution-space-call"])
+    return dx_prepend_flags(out, "host_copts", _HOST_WARNINGS), checked
 
 def _cuda_library_compatible_with(target_compatible_with):
     return cuda_target_compatible_with(target_compatible_with) + MSVC_LINK_ON_WINDOWS

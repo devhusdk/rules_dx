@@ -99,7 +99,7 @@ def _kotlinc_check(target, ctx, attrs):
     opts = attrs.kotlinc_opts[KotlincOptions] if getattr(attrs, "kotlinc_opts", None) else toolchain.kotlinc_options
     common_srcs = getattr(ctx.rule.files, "common_srcs", [])
     flags = _kotlinc_flags(toolchain, opts) + multiplatform_flags(sources, common_srcs)
-    flags += [flag for flag in KOTLINC_STRICT_FLAGS if flag not in flags]
+    flags = [flag for flag in KOTLINC_STRICT_FLAGS if flag not in flags] + flags
 
     (log, args) = jvm_check_args(target, ctx, "kotlinc", sources, srcjars, classpath)
     args.add_all(kotlin_home, map_each = _kotlinc_jar, format_each = "compiler=%s")

@@ -279,7 +279,9 @@ dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.tools(language = "elixir", lint = ["-credo"])
 ```
 
-Compiler warnings fail the build unless you set `warnings_as_errors = False`.
+Compiler warnings fail the build unless you set `warnings_as_errors = False`. For
+Erlang sources, turn off one with `erlc_opts`, such as
+`erlc_opts = ["+nowarn_unused_vars"]`.
 
 ### Formatting
 

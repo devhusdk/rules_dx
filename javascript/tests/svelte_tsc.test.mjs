@@ -17,7 +17,6 @@ function check(files, args) {
 	const dir = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "svelte-tsc-"));
 	const sources = {
 		"app/Page.svelte": "<p>page</p>\n",
-<<<<<<< Updated upstream
 		"node_modules/vite/index.js":
 			'export const resolveConfig = () => Promise.reject(new Error("read"));\n',
 		"node_modules/vite/package.json":
@@ -25,10 +24,6 @@ function check(files, args) {
 		"package.json": '{ "type": "module" }\n',
 		"tsconfig.json":
 			'{ "compilerOptions": { "skipLibCheck": true }, "files": ["app/Page.svelte"] }\n',
-=======
-		"package.json": '{ "type": "module" }\n',
-		"tsconfig.json": '{ "files": ["app/Page.svelte"] }\n',
->>>>>>> Stashed changes
 		...files,
 	};
 	for (const [file, content] of Object.entries(sources)) {
@@ -43,11 +38,7 @@ function check(files, args) {
 }
 
 for (const [name, config, content] of [
-<<<<<<< Updated upstream
 	["vite", "vite.config.mjs", "export default {};\n"],
-=======
-	["vite", "vite.config.mjs", 'import "not-an-input";\n'],
->>>>>>> Stashed changes
 	["svelte", "app/svelte.config.js", 'import "not-an-input";\n'],
 	["loadable svelte", "svelte.config.js", MARKUP],
 ]) {

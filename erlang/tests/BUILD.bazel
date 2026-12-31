@@ -96,11 +96,7 @@ test_suite(
 
 dialyzer_plt(
     name = "small_plt",
-    apps = [
-        "erts",
-        "kernel",
-        "stdlib",
-    ],
+    apps = ["erts"],
     dialyzer = "//erlang/private/tools:dialyzer_bin",
     escript = "//erlang/private/tools:escript_bin",
     tags = ["manual"],

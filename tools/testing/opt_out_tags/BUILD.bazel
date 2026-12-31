@@ -19,6 +19,7 @@ SAMPLES = ["//tools/testing/opt_out_tags/samples:BUILD.bazel"]
     for kind in [
         "format",
         "lint",
+        "lint-clippy",
         "typecheck",
     ]
 ]
@@ -39,7 +40,10 @@ SAMPLES = ["//tools/testing/opt_out_tags/samples:BUILD.bazel"]
 
 filegroup(
     name = "private_target",
-    tags = ["dx:no-lint"],
+    tags = [
+        "dx:no-lint",
+        "dx:no-lint-clippy",
+    ],
 )
 
 genquery(
@@ -47,7 +51,7 @@ genquery(
     testonly = True,
     expression = """
 let all = siblings({}) in
-attr(tags, '[\\[ ]no-(format|lint|typecheck)[,\\]]', $all)
+attr(tags, '[\\[ ]no-(format|lint(-[^,\\]]+)?|typecheck)[,\\]]', $all)
 except attr(tags, '[\\[ ](negative-fixture|issue-[0-9]+)[,\\]]', $all)
 """.format(query_set(BUILD_FILES)),
     scope = BUILD_FILES,
@@ -59,6 +63,7 @@ write_file(
     content = [
         "//tools/testing/opt_out_tags:unexplained_format",
         "//tools/testing/opt_out_tags:unexplained_lint",
+        "//tools/testing/opt_out_tags:unexplained_lint-clippy",
         "//tools/testing/opt_out_tags:unexplained_typecheck",
         "",
     ],
@@ -68,7 +73,7 @@ write_file(
 diff_test(
     name = "opt_out_tags_test",
     size = "small",
-    failure_message = "only the samples of //tools/testing/opt_out_tags may have no-format, no-lint or no-typecheck without a reason: remove the tag from the other targets and fix what the check reports, or add the tag negative-fixture to a fixture that is broken on purpose or tests the tag, or issue- and its number for a known gap with an open issue",
+    failure_message = "only the samples of //tools/testing/opt_out_tags may have no-format, no-lint, no-lint-<tool> or no-typecheck without a reason: remove the tag from the other targets and fix what the check reports, or add the tag negative-fixture to a fixture that is broken on purpose or tests the tag, or issue- and its number for a known gap with an open issue",
     file1 = ":unexplained",
     file2 = ":unexplained_samples",
 )

@@ -1,4 +1,4 @@
-use crate::registry_hashes::{STORE, add, learn, stored};
+use crate::registry_hashes::{STORE, add, learn, stored, try_learn};
 use core::time::Duration;
 use serde_json::{Value, json};
 use std::fs;
@@ -80,7 +80,7 @@ fn stored_hashes_fill_the_gaps_of_a_lock_and_change_nothing_else() {
 }
 
 #[test]
-fn only_stored_checksums_reach_a_lock() {
+fn only_checksums_are_seeded_and_a_malformed_lock_is_an_error() {
     let root = dx_test_scratch::tempdir("nested-hashes-root-");
     let workspace = dx_test_scratch::tempdir("nested-hashes-ws-");
     for invalid in [NOT_FOUND, "", "abc", &sha("g"), &sha("A"), &"a".repeat(65)] {
@@ -92,6 +92,23 @@ fn only_stored_checksums_reach_a_lock() {
             json!({B: sha("b")}),
             "{invalid:?}"
         );
+        write_lock(workspace.path(), &json!({A: invalid}));
+        let learned = try_learn(root.path(), workspace.path());
+        assert_eq!(learned.is_ok(), invalid == NOT_FOUND, "{learned:?}");
+    }
+    write(root.path(), STORE, &json!({B: sha("b")}));
+    for (lock, reason) in [
+        (json!({}), "is not an object"),
+        (json!({"registryFileHashes": []}), "is not an object"),
+        (
+            json!({"registryFileHashes": {A: null, B: sha("c")}}),
+            "malformed hash null",
+        ),
+    ] {
+        write(workspace.path(), "MODULE.bazel.lock", &lock);
+        let error = try_learn(root.path(), workspace.path()).expect_err("malformed");
+        assert!(error.contains(reason), "{error}");
+        assert_eq!(read(root.path(), STORE), json!({B: sha("b")}));
     }
 }
 

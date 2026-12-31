@@ -8,6 +8,7 @@ use std::path::Path;
 pub(crate) const STORE: &str = "registry-hashes.json";
 const LOCK: &str = "MODULE.bazel.lock";
 const HASHES: &str = "registryFileHashes";
+const NOT_FOUND: &str = "not found";
 const REGISTRY: &str = "https://bcr.bazel.build/";
 
 pub(crate) type Hashes = BTreeMap<String, String>;
@@ -30,21 +31,32 @@ fn warn_on_error(done: Result<(), String>) {
     }
 }
 
-fn try_learn(root: &Path, workspace: &Path) -> Result<(), String> {
-    let Some(lock) = read_lock(&workspace.join(LOCK))? else {
+pub(crate) fn try_learn(root: &Path, workspace: &Path) -> Result<(), String> {
+    let path = workspace.join(LOCK);
+    let Some(lock) = read_lock(&path)? else {
         return Ok(());
     };
+    let hashes = lock
+        .get(HASHES)
+        .and_then(Value::as_object)
+        .ok_or_else(|| not_an_object(&path))?;
     let known = stored(root)?;
     let mut merged = known.clone();
-    merged.extend(
-        lock.get(HASHES)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter(|(url, _)| url.starts_with(REGISTRY))
-            .filter_map(|(url, hash)| Some((url.clone(), hash.as_str()?.to_owned())))
-            .filter(|(_, hash)| is_sha256_hex(hash)),
-    );
+    for (url, hash) in hashes {
+        if !url.starts_with(REGISTRY) || hash == NOT_FOUND {
+            continue;
+        }
+        let checksum = hash
+            .as_str()
+            .filter(|text| is_sha256_hex(text))
+            .ok_or_else(|| {
+                format!(
+                    "{}: {HASHES} has the malformed hash {hash} for {url}",
+                    path.display()
+                )
+            })?;
+        merged.extend([(url.clone(), checksum.to_owned())]);
+    }
     if merged == known {
         return Ok(());
     }
@@ -67,11 +79,15 @@ fn try_add(root: &Path, workspace: &Path) -> Result<(), String> {
         .entry(HASHES)
         .or_insert_with(|| Value::Object(Map::new()))
         .as_object_mut()
-        .ok_or_else(|| format!("{}: {HASHES} is not an object", path.display()))?;
+        .ok_or_else(|| not_an_object(&path))?;
     for (url, hash) in known {
         let _hash = hashes.entry(url).or_insert(Value::String(hash));
     }
     write(&path, &Value::Object(lock))
+}
+
+fn not_an_object(path: &Path) -> String {
+    format!("{}: {HASHES} is not an object", path.display())
 }
 
 fn read_lock(path: &Path) -> Result<Option<Map<String, Value>>, String> {

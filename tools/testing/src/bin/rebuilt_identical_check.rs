@@ -276,7 +276,7 @@ fn check(
         .problems(&builds, |left, right| left == right)?;
     let action = &build["action"];
     let decides = build["replay_decides"] == true;
-    if action.is_null() {
+    if action.is_null() || (decides && problems.is_empty()) {
         return Ok(problems);
     }
     let [first, _] = builds;
@@ -290,7 +290,6 @@ fn check(
             problems.extend(found);
             Ok(problems)
         }
-        Err(_) if decides && problems.is_empty() => Ok(problems),
         Err(err) => {
             problems.push(Problem::error(failed(err)));
             Ok(problems)
@@ -656,7 +655,7 @@ mod tests {
     }
 
     #[test]
-    fn a_replay_that_cannot_run_matters_only_when_the_builds_differ() {
+    fn a_replay_matters_only_when_the_builds_differ() {
         for (second, expected, errors) in [("a", vec![], 0), ("b", vec!["Make:out".to_owned()], 1)]
         {
             let scratch = tempdir("rebuilt-decides");

@@ -431,7 +431,7 @@ const RESOURCE_FLAGS: [Flag; 33] = [
     ),
 ];
 
-const SANDBOX_FLAGS: [Flag; 5] = [
+const SANDBOX_FLAGS: [Flag; 3] = [
     (
         "build:linux --experimental_inmemory_sandbox_stashes",
         "On Linux, keep reusable sandboxes in server memory instead of on disk.",
@@ -444,24 +444,12 @@ const SANDBOX_FLAGS: [Flag; 5] = [
         "build:ci --noexperimental_inmemory_sandbox_stashes",
         "Under --config=ci, keep sandboxes on disk.",
     ),
-    (
-        "build --experimental_worker_sandbox_inmemory_tracking=DxQualityPlan",
-        "Track the sandbox contents of quality plan workers in memory instead of reading them from disk.",
-    ),
-    (
-        "build --experimental_worker_sandbox_inmemory_tracking=DxQualityParse",
-        "Track the sandbox contents of quality parse workers in memory instead of reading them from disk.",
-    ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 4] = [
+const OUTPUT_PATH_FLAGS: [Flag; 3] = [
     (
-        "common:linux --experimental_output_paths=strip",
-        "On Linux, drop the configuration from output paths of actions that support it.",
-    ),
-    (
-        "common:macos --experimental_output_paths=strip",
-        "On macOS, drop the configuration from output paths of actions that support it.",
+        "common --experimental_output_paths=strip",
+        "Drop the configuration from output paths of actions that support it.",
     ),
     (
         "common:rules_xcodeproj --experimental_output_paths=off",
@@ -612,7 +600,7 @@ impl core::fmt::Display for PresetError {
         match self {
             Self::OwnedCollision { lines } => write!(
                 f,
-                "preset.update: root .bazelrc duplicates preset lines; reconcile (remove owned duplicates, keep project overrides explicit): {lines}"
+                "preset.update: root .bazelrc repeats preset lines, which you can delete: {lines}"
             ),
         }
     }
@@ -1022,7 +1010,7 @@ mod tests {
             .filter_map(|line| line.split_once("--@rules_dx"))
             .filter_map(|(_, setting)| setting.split('=').next())
             .collect();
-        let covered = std::env::var("DX_PRESET_SETTINGS").expect("DX_PRESET_SETTINGS");
+        let covered = env!("DX_PRESET_SETTINGS");
         assert_eq!(preset, covered.split(' ').collect());
     }
 

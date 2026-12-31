@@ -267,13 +267,7 @@ const fn query_outcome(failure: &QueryFailure) -> (ErrorCode, i32) {
 }
 
 fn code_hint(code: ErrorCode) -> String {
-    bazel_hint::recorded()
-        .filter(|hint| hint.code == code)
-        .map_or_else(|| code.next().to_owned(), |hint| hint.next)
-}
-
-pub(crate) fn code_step(code: ErrorCode) -> String {
-    plain_step(&code_hint(code)).to_owned()
+    bazel_hint::recorded_as(code).map_or_else(|| code.next().to_owned(), |hint| hint.next)
 }
 
 pub(crate) fn plain_step(hint: &str) -> &str {

@@ -101,7 +101,6 @@ mod tests {
         lines.extend(host.user_root.map(str::to_owned));
         lines.extend(host.symlinks_rc.iter().map(|line| (*line).to_owned()));
         lines.push("startup --experimental_remote_repo_contents_cache".to_owned());
-        lines.push("startup --host_jvm_args=-Xmx4096m".to_owned());
         lines
     }
 
@@ -131,7 +130,6 @@ mod tests {
                     ("RUNNER_OS", host.os),
                     ("USER_ROOT", host.chosen_root),
                     ("REMOTE_REPO_CONTENTS_CACHE", "true"),
-                    ("DX_BAZEL_HEAP", "4096m"),
                     ("WINDOWS_SYMLINKS", host.symlinks),
                 ],
             );
@@ -311,7 +309,10 @@ mod tests {
             let drive = used.trim_end_matches('/');
             assert_eq!(
                 roots.env,
-                format!("TEMP={drive}\\dx-temp\nTMP={drive}\\dx-temp\n")
+                format!(
+                    "DX_DISK_WATCH_PATHS={drive}/bz {} {tests}\nTEMP={drive}\\dx-temp\nTMP={drive}\\dx-temp\n",
+                    contents_cache(&roots)
+                )
             );
         }
     }
@@ -381,7 +382,10 @@ mod tests {
                     "DX_DISK_WATCH_PATHS=/home/runner/.cache/bazel {}\n",
                     used.join(" ")
                 ),
-                "Windows" => "TEMP=D:\\dx-temp\nTMP=D:\\dx-temp\n".to_owned(),
+                "Windows" => format!(
+                    "DX_DISK_WATCH_PATHS=D:/bz {}\nTEMP=D:\\dx-temp\nTMP=D:\\dx-temp\n",
+                    used.join(" ")
+                ),
                 _ => String::new(),
             };
             assert_eq!(roots.env, env, "{os}");

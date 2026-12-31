@@ -20,6 +20,7 @@ starlark_library(
         "ndk_repo.bzl",
         "platform_repo.bzl",
         "platform_tools_repo.bzl",
+        "replace.bzl",
         "repos.bzl",
         "tool_filegroup.bzl",
         "unavailable.bzl",

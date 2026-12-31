@@ -18,21 +18,22 @@ QVariant TaskModel::data(const QModelIndex &index, int role) const {
     return {};
   }
   const Task &task = tasks_.at(index.row());
-  switch (role) {
-  case Qt::DisplayRole:
-  case TitleRole:
+  if (role == Qt::DisplayRole || role == key(Role::Title)) {
     return task.title;
-  case AssetRole:
-    return task.asset;
-  case DoneRole:
-    return task.done;
-  default:
-    return {};
   }
+  if (role == key(Role::Asset)) {
+    return task.asset;
+  }
+  if (role == key(Role::Done)) {
+    return task.done;
+  }
+  return {};
 }
 
 QHash<int, QByteArray> TaskModel::roleNames() const {
-  return {{TitleRole, "title"}, {AssetRole, "asset"}, {DoneRole, "done"}};
+  return {{key(Role::Title), "title"},
+          {key(Role::Asset), "asset"},
+          {key(Role::Done), "done"}};
 }
 
 int TaskModel::count() const { return static_cast<int>(tasks_.size()); }
@@ -69,7 +70,7 @@ bool TaskModel::toggle(int row) {
   Task &task = *std::next(tasks_.begin(), row);
   task.done = !task.done;
   const QModelIndex changed = index(row);
-  emit dataChanged(changed, changed, {DoneRole});
+  emit dataChanged(changed, changed, {key(Role::Done)});
   emit remainingChanged();
   return true;
 }

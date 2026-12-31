@@ -1,13 +1,14 @@
 #ifndef DX_CUDA_TESTING_GPU_FACTS_H_
 #define DX_CUDA_TESTING_GPU_FACTS_H_
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace dx_gpu {
 
-enum class Status { kPass, kFail, kUnavailable, kUnsupported };
+enum class Status : std::uint8_t { kPass, kFail, kUnavailable, kUnsupported };
 
 const char *StatusName(Status status);
 

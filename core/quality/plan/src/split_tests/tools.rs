@@ -6,6 +6,12 @@ pub(super) const TYPOS: Tool = Tool {
     id: "typos",
 };
 
+pub(super) const FORTITUDE: Tool = Tool {
+    class: "fortran",
+    file: "a.f90",
+    id: "fortitude",
+};
+
 pub(super) const TAPLO: Tool = Tool {
     class: "toml",
     file: "a.toml",

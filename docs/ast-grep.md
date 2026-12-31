@@ -53,6 +53,15 @@ on: push
 - An ignore that names no rule (bare, `all` or `*`) fails even with a reason.
 - Other tools, such as `sqlfluff`, allow no ignores. Fix the cause.
 
+## Skipped tests
+
+A skipped test also needs a fix or a comment on the line above. `skipped_test` finds C++ `DISABLED_` tests, `GTEST_SKIP()` and `SKIP()` with no message, hidden or failing Catch2 tags, `doctest::skip()`, and Java and Kotlin `@Ignore` and `@Disabled` with no reason.
+
+```cpp
+// needs a GPU
+TEST(Kernel, DISABLED_Launch) {}
+```
+
 ## Ban every suppression
 
 To report an ignore even when it gives a reason, add this line to your root `.bazelrc`, after the line that imports `.dx/bazelrc`:

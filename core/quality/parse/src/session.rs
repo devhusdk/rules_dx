@@ -3,7 +3,7 @@ use crate::delegated::Upstream;
 use crate::outcome::{Request, add_unchanged, assemble, stage_subset, validate_request};
 use crate::{Failure, delegated, diagnose, place, preflight_finding};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use core::mem;
 use quality_exec_schema::schema::{ParsePlan, ParseStage, Run, UpstreamReports};
 use quality_exec_schema::scratch::Scratch;
@@ -34,6 +34,7 @@ pub struct StageCall<'call> {
 #[derive(Debug)]
 pub struct ParseSession<'plan> {
     clippy_fixes: RefCell<ClippyFixes>,
+    last_stage: Cell<usize>,
     last_stderr: RefCell<Vec<u8>>,
     plan: &'plan ParsePlan,
     scratch_parent: &'plan Path,
@@ -93,6 +94,7 @@ impl<'plan> ParseSession<'plan> {
                 self.plan
                     .stages
                     .iter()
+                    .skip(self.last_stage.get())
                     .find(|stage| stage.tool == tool_id)?
                     .config
                     .as_deref()
@@ -106,6 +108,7 @@ impl<'plan> ParseSession<'plan> {
     pub fn new(plan: &'plan ParsePlan, shard: &'plan str, scratch_parent: &'plan Path) -> Self {
         Self {
             clippy_fixes: RefCell::default(),
+            last_stage: Cell::default(),
             last_stderr: RefCell::new(Vec::new()),
             plan,
             scratch_parent,
@@ -208,6 +211,7 @@ impl<'plan> ParseSession<'plan> {
             .map(|stage| StageSpec {
                 check_only: Vec::new(),
                 class_ids: stage.classes.clone(),
+                config: stage.config.clone(),
                 source_paths: stage.files.clone(),
                 tool_id: stage.tool.clone(),
             })
@@ -221,6 +225,7 @@ impl<'plan> ParseSession<'plan> {
             |_tool| true,
             |initial, _known| converge(initial),
             |call| {
+                self.last_stage.set(call.index);
                 let planned = self.plan.stages.get(call.index).ok_or_else(|| {
                     execution(
                         &call.stage.tool_id,
@@ -476,6 +481,27 @@ mod tests {
                 .located(execution("black", "exit 2".to_owned()))
                 .to_string(),
             "tool execution failed for black: exit 2 (shard py): first\nboom"
+        );
+    }
+
+    #[test]
+    fn a_failure_names_the_config_of_the_stage_that_ran_last() {
+        let stage = |config: &str| ParseStage {
+            config: Some(config.to_owned()),
+            tool: "ruff".to_owned(),
+            ..ParseStage::default()
+        };
+        let plan = ParsePlan {
+            stages: vec![stage("ruff.toml"), stage("sub/ruff.toml")],
+            ..ParsePlan::default()
+        };
+        let session = ParseSession::new(&plan, "py", Path::new("/scratch"));
+        session.last_stage.set(1);
+        assert_eq!(
+            session
+                .located(execution("ruff", "exit 2".to_owned()))
+                .to_string(),
+            "tool execution failed for ruff: exit 2 (shard py, config sub/ruff.toml)"
         );
     }
 

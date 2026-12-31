@@ -1,0 +1,14 @@
+load("//core:defs.bzl", "starlark_library")
+load(":ignored_result_tests.bzl", "ignored_result_tests")
+
+package(default_testonly = True)
+
+ignored_result_tests(name = "ignored_result")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "ignored_result_tests.bzl",
+    ],
+)

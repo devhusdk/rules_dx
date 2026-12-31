@@ -7,14 +7,8 @@ const MODULE: &str = r#"module(name = "proof")
 bazel_dep(name = "dep", version = "1")
 local_path_override(module_name = "dep", path = "dep")
 
-bazel_dep(name = "rules_haskell", version = "1")
-local_path_override(module_name = "rules_haskell", path = "rules_haskell")
-
 bazel_dep(name = "proof_cc", version = "1", repo_name = "rules_cc")
 local_path_override(module_name = "proof_cc", path = "proof_cc")
-
-bazel_dep(name = "rules_rust", version = "1")
-local_path_override(module_name = "rules_rust", path = "rules_rust")
 
 patched = use_repo_rule("//:defs.bzl", "patched")
 patched(name = "patched", patch = "//:fix.patch", source = "//:upstream.txt")
@@ -26,7 +20,7 @@ const CC_INFO: &str = "CcInfo = provider(fields = [\"compilation_context\"])\n";
 
 const DEFS: &str = r#"load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
-_TYPE = "@rules_rust//rust:toolchain_type"
+_TYPE = "//d:toolchain_type"
 
 def _patched_impl(rctx):
     rctx.file("source.txt", rctx.read(rctx.attr.source))
@@ -46,16 +40,26 @@ mode = rule(
 )
 
 def _toolchain_impl(ctx):
-    wrapper = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(wrapper, ctx.attr.script, is_executable = True)
-    return [platform_common.ToolchainInfo(wrapper = wrapper)]
+    started = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.symlink(output = started, target_file = ctx.file.launcher, is_executable = True)
+    descriptor = ctx.actions.declare_file(ctx.label.name + ".launch")
+    ctx.actions.write(descriptor, ctx.attr.starts)
+    return [platform_common.ToolchainInfo(started = started, files = [descriptor, ctx.file.program])]
 
-toolchain_impl = rule(implementation = _toolchain_impl, attrs = {"script": attr.string()})
+toolchain_impl = rule(
+    implementation = _toolchain_impl,
+    attrs = {
+        "launcher": attr.label(allow_single_file = True),
+        "program": attr.label(allow_single_file = True),
+        "starts": attr.string(),
+    },
+)
 
 def _tool_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.run(
-        executable = ctx.toolchains[_TYPE].wrapper,
+        executable = ctx.toolchains[_TYPE].started,
+        tools = ctx.toolchains[_TYPE].files,
         arguments = [ctx.attr.mode[ModeInfo].value, out.path],
         inputs = ctx.files.srcs,
         outputs = [out],
@@ -78,7 +82,8 @@ tool = rule(
 def _object_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".o")
     ctx.actions.run(
-        executable = ctx.toolchains[_TYPE].wrapper,
+        executable = ctx.toolchains[_TYPE].started,
+        tools = ctx.toolchains[_TYPE].files,
         arguments = ["-isystem", "system", out.path],
         inputs = ctx.files.srcs + ctx.files.discovered,
         outputs = [out],
@@ -127,13 +132,15 @@ mode(
 
 toolchain_impl(
     name = "compiler",
-    script = "compile v1",
+    launcher = "//cli/launcher:exec_launcher",
+    program = "program.txt",
+    starts = "compile v1",
 )
 
 toolchain(
     name = "registered",
     toolchain = ":compiler",
-    toolchain_type = "@rules_rust//rust:toolchain_type",
+    toolchain_type = "//d:toolchain_type",
 )
 
 tool(
@@ -196,6 +203,16 @@ impl Proof {
             ("declared.h", "declared 1\n"),
             ("system/system.h", "system\n"),
             ("private.h", "private 1\n"),
+            ("program.txt", "program 1\n"),
+            (
+                "cli/launcher/BUILD.bazel",
+                "exports_files([\"exec_launcher\"])\n",
+            ),
+            ("cli/launcher/exec_launcher", "launcher 1\n"),
+            (
+                "d/BUILD.bazel",
+                "toolchain_type(name = \"toolchain_type\", visibility = [\"//visibility:public\"])\n",
+            ),
             (
                 "proof_cc/MODULE.bazel",
                 "module(name = \"proof_cc\", version = \"1\")\n",
@@ -210,21 +227,6 @@ impl Proof {
             ("dep/lib.txt", "release 1\n"),
         ] {
             case.write(path, text);
-        }
-        for (module, package, name) in [
-            ("rules_haskell", "haskell", "toolchain"),
-            ("rules_rust", "rust", "toolchain_type"),
-        ] {
-            case.write(
-                format!("{module}/MODULE.bazel"),
-                &format!("module(name = \"{module}\", version = \"1\")\n"),
-            );
-            case.write(
-                format!("{module}/{package}/BUILD.bazel"),
-                &format!(
-                    "toolchain_type(name = \"{name}\", visibility = [\"//visibility:public\"])\n"
-                ),
-            );
         }
         case.write("fingerprint.bzl", &read(&env_file("DX_FINGERPRINT_BZL")));
         copy_executable(&env_file("DX_FINGERPRINT_DIGEST"), &case.join("digest.bin"));
@@ -261,12 +263,16 @@ fn changing_any_input_of_the_build_changes_the_fingerprint() {
     let mut seen = vec![proof.fingerprint(&[])];
     proof.case.write("unrelated.txt", "changed\n");
     assert_eq!(proof.fingerprint(&[]), seen[0], "an unrelated file");
+    proof
+        .case
+        .write("cli/launcher/exec_launcher", "launcher 2\n");
+    assert_eq!(proof.fingerprint(&[]), seen[0], "the launcher");
     assert_eq!(
         proof.fingerprint(&["-c", "dbg"]),
         seen[0],
         "the caller's mode"
     );
-    let changes: [Change; 7] = [
+    let changes: [Change; 8] = [
         ("a source file", &[], |edited| {
             edited.case.write("main.txt", "changed\n");
         }),
@@ -277,6 +283,9 @@ fn changing_any_input_of_the_build_changes_the_fingerprint() {
         }),
         ("a flag of the build", &[], |edited| {
             edited.rewrite_build("\"plain\"", "\"static\"");
+        }),
+        ("the program the toolchain starts", &[], |edited| {
+            edited.case.write("program.txt", "program 2\n");
         }),
         ("a generated file of the toolchain", &[], |edited| {
             edited.rewrite_build("compile v1", "compile v2");

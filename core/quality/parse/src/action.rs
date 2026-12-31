@@ -108,7 +108,7 @@ fn report_plan(request: &RealRequest) -> Result<ParsePlan, RunnerError> {
                 })?;
             Ok(ParseStage {
                 classes: stage.class_ids.clone(),
-                config: tool.config_rel.clone(),
+                config: stage.config.clone(),
                 files: stage.source_paths.clone(),
                 tool: stage.tool_id.clone(),
                 upstream: Some(upstream_reports(tool)),

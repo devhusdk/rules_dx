@@ -17,6 +17,7 @@ fn stage(tool: &str, sources: &[&str]) -> StageSpec {
     StageSpec {
         check_only: Vec::new(),
         class_ids: vec!["rust".to_owned()],
+        config: None,
         source_paths: sources.iter().map(ToString::to_string).collect(),
         tool_id: tool.to_owned(),
     }

@@ -69,6 +69,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
 
 pub(crate) struct Surroundings<'plan> {
     pub check_only: &'plan [String],
+    pub context: &'plan BTreeMap<String, String>,
     pub known: &'plan BTreeSet<String>,
     pub listed: &'plan [String],
     pub resolves: &'plan [String],
@@ -272,6 +273,13 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
 
 pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
     matches!(tool_id, "fsharplint" | "helm" | "sqlfluff" | "trivy_config")
+}
+
+pub(crate) fn config_names_sources(tool_id: &str) -> bool {
+    matches!(
+        tool_id,
+        "gersemi" | "psscriptanalyzer" | "tflint" | "yamllint"
+    )
 }
 
 pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
@@ -527,6 +535,7 @@ fn fortitude(input: &CheckInput<'_>, files: &[String]) -> Explicit {
             &input.tool.binary,
             &refs,
             input.config,
+            &input.tool.nested_dir(),
         )],
         ..Explicit::default()
     }

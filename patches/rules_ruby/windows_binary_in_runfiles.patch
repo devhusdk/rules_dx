@@ -1,9 +1,34 @@
 Upstream: held (bazel-contrib/rules_ruby)
-Why: the Windows launcher of `rb_binary` named a script of the main repository by a path relative to the working directory, so it stopped with `LoadError` when started anywhere but the runfiles root. It now looks the script up in the runfiles, as it does for other repositories
+Why: the Windows launcher of `rb_binary` named a script of the main repository by a path relative to the working directory, so it stopped with `LoadError` when started anywhere but the runfiles root. It now looks the script up in the runfiles, as it does for other repositories, and runs the copy in the runfiles tree where there is one: the manifest names the source file, which without symlinks is a different file from the one in the tree
+diff -ruN a/ruby/private/binary/binary.cmd.tpl b/ruby/private/binary/binary.cmd.tpl
+--- a/ruby/private/binary/binary.cmd.tpl
++++ b/ruby/private/binary/binary.cmd.tpl
+@@ -52,6 +52,13 @@
+   set "binary={binary}"
+ )
+ 
++if "{binary_in_tree}" neq "" (
++  set "in_tree={binary}"
++  set "in_tree=!in_tree:/=\!"
++  if exist "%~f0.runfiles\!in_tree!" set "binary=%~f0.runfiles\!in_tree!"
++  if defined RUNFILES_DIR if exist "%RUNFILES_DIR%\!in_tree!" set "binary=%RUNFILES_DIR%\!in_tree!"
++)
++
+ if "%COVERAGE%" == "1" (
+   call :rlocation {coverage_helper} _coverage_helper_path
+   for %%a in ("!_coverage_helper_path!\..") do set "RUBYLIB=%%~fa;!RUBYLIB!"
 diff -ruN a/ruby/private/binary.bzl b/ruby/private/binary.bzl
 --- a/ruby/private/binary.bzl
 +++ b/ruby/private/binary.bzl
-@@ -88,15 +88,12 @@
+@@ -80,6 +80,7 @@
+     binary_path = ""
+     binary_fallback_path = ""
+     locate_binary_in_runfiles = ""
++    binary_in_tree = ""
+     ruby_binary_name = toolchain.ruby.basename
+     if binary and binary != toolchain.ruby:
+         binary_path = binary.short_path
+@@ -88,15 +89,14 @@
          # locatable through runfiles. Binaries in the main repository are
          # resolved through runfiles when possible, so that they can be
          # executed from any working directory (e.g. via --run_under or by
@@ -20,6 +45,16 @@ diff -ruN a/ruby/private/binary.bzl b/ruby/private/binary.bzl
 -            # The batch rlocation function exits on a miss, so the Windows
 -            # launcher has no fallback and uses the relative path.
 -            binary_path = _normalize_path(ctx, binary_path)
++            if not binary.short_path.startswith("../"):
++                binary_in_tree = "true"
          else:
              binary_path = _to_rlocation_path(ctx, binary)
              binary_fallback_path = _normalize_path(ctx, binary.short_path)
+@@ -145,6 +145,7 @@
+             "{java_bin}": java_bin,
+             "{rlocation_function}": rlocation_function,
+             "{locate_binary_in_runfiles}": locate_binary_in_runfiles,
++            "{binary_in_tree}": binary_in_tree,
+             "{coverage_helper}": coverage_helper,
+             "{runfiles_helper}": runfiles_helper,
+             "{is_jruby}": "true" if is_jruby else "",

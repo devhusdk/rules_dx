@@ -180,6 +180,11 @@ def _generated_tsconfig(ctx, name, options, files, base):
     }))
     return tsconfig, defaults
 
+def _svelte_config(file):
+    if file.basename.startswith(("svelte.config.", "vite.config.")):
+        return file.path.removeprefix(file.root.path + "/")
+    return None
+
 def _js_inputs(target, base, base_info, files):
     """Returns what a checker reads to resolve the imports of a js_library."""
     info = target[JsInfo]
@@ -209,6 +214,13 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_info):
     args = ctx.actions.args()
     args.add("--project", bin_relative(ctx, tsconfig))
     args.add("--pretty", "false")
+    if framework == "svelte":
+        # Why: an action without a sandbox, as on Windows, sees the configs that other actions left in the output tree, whose packages are not its inputs.
+        args.add_all(
+            depset(transitive = [target[JsInfo].sources, target[JsInfo].transitive_sources]),
+            format_each = "--svelte-config=%s",
+            map_each = _svelte_config,
+        )
     _run_tsc(
         ctx,
         tool_label = _checker(ctx, framework).label,

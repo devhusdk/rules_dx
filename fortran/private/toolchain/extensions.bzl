@@ -1,13 +1,13 @@
 """Module extension for fortran/private/toolchain."""
 
-load("//cli/prebuilt:hub.bzl", "archive_pin", "read_prebuilt")
+load("//cli/prebuilt:hub.bzl", "asset_pin", "read_prebuilt")
 load(":pins.bzl", "FLANG_RT")
 load(":repos.bzl", "FLANG_RT_NAME", "flang_rt_repo", "flang_rt_sources")
 
 visibility("private")
 
 def _flang_rt_archive(prebuilt):
-    pin = archive_pin(prebuilt, "flang_rt", "any")
+    pin = asset_pin(prebuilt, "flang_rt", "any")
     if not pin:
         return None
     return struct(inputs_sha256 = prebuilt["tools"]["flang_rt"]["inputs_sha256"], sha256 = pin.sha256, urls = pin.urls)

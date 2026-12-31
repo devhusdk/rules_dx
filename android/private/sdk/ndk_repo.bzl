@@ -9,6 +9,7 @@ ANDROID_NDK_CLANG_VERSION = "18"
 NDK_TRIPLES = ["aarch64-linux-android", "x86_64-linux-android"]
 
 NDK_RUNTIME_LIBS = {
+    "linux_arm64": ["bin/llvm"],
     "linux_x86_64": ["lib/libxml2.so.2"],
     "macos_arm64": ["lib/libc++.dylib", "lib/libxml2.2.dylib"],
     "windows_arm64": ["bin/libwinpthread-1.dll", "bin/libxml2.dll"],
@@ -122,6 +123,22 @@ def _ndk_build(anchor, host, prebuilt, suffix):
         ndk_toolchain_build("extracted", host, prebuilt, suffix),
     ])
 
+def _replace_with_llvm(ctx):
+    """Swaps the archive's x86_64 compiler programs and builtin headers for LLVM's, keeping its sysroot and clang runtimes."""
+    ctx.watch(ctx.attr.llvm)
+    prebuilt = "extracted/" + ctx.attr.prebuilt
+    llvm = str(ctx.path(ctx.attr.llvm))
+    ctx.download(url = "file:///" + llvm.removeprefix("/"), output = prebuilt + "/bin/llvm", executable = True)
+    for tool in _NDK_TOOLS.values():
+        ctx.delete(prebuilt + "/bin/" + tool)
+        ctx.symlink(prebuilt + "/bin/llvm", prebuilt + "/bin/" + tool)
+    versions = ctx.path(ctx.attr.llvm).dirname.dirname.get_child("lib").get_child("clang").readdir()
+    if len(versions) != 1:
+        fail("android: the LLVM archive holds %d clang versions, not one" % len(versions))
+    headers = "%s/lib/clang/%s/include" % (prebuilt, ANDROID_NDK_CLANG_VERSION)
+    ctx.delete(headers)
+    ctx.symlink(versions[0].get_child("include"), headers)
+
 def _parents(paths):
     return {"/".join(parts[:depth]): True for parts in [path.split("/") for path in paths] for depth in range(1, len(parts))}.keys()
 
@@ -143,6 +160,8 @@ def _delete_unused_ndk(ctx):
 
 def _android_ndk_repo_impl(ctx):
     acquire_archive(ctx, lambda anchor: _ndk_build(anchor, ctx.attr.host, ctx.attr.prebuilt, ctx.attr.exe_suffix))
+    if ctx.attr.llvm:
+        _replace_with_llvm(ctx)
     _delete_unused_ndk(ctx)
     return ctx.repo_metadata(reproducible = True)
 
@@ -154,6 +173,7 @@ android_ndk_repo = repository_rule(
             mandatory = True,
             values = sorted(NDK_RUNTIME_LIBS.keys()),
         ),
+        "llvm": attr.label(doc = "LLVM multicall binary replacing the archive's programs and builtin headers, for a host Google ships no NDK for."),
         "prebuilt": attr.string(doc = "Directory of the host's LLVM prebuilt inside the NDK.", mandatory = True),
     },
 )

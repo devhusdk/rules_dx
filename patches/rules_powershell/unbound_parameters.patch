@@ -1,0 +1,145 @@
+Upstream: periareon/rules_powershell#31
+Why: a pwsh_test whose parameters cannot be bound, or whose `#Requires` or required module fails, passes without running
+diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process_wrapper.ps1
+--- a/powershell/private/process_wrapper.ps1
++++ b/powershell/private/process_wrapper.ps1
+@@ -168,22 +168,25 @@ $ErrorActionPreference = 'Continue'
+ #   - `exit N` inside the script becomes the process exit code, but on Unix a nonzero
+ #     multiple of 256 becomes 1,
+ #   - an uncaught terminating error exits 1 (it propagates out of this wrapper),
+-#   - a script that fails to parse, including one whose `using module` statement
+-#     fails, exits 1,
++#   - a script that fails to parse, has an unmet `#Requires` or whose parameters cannot
++#     be bound exits 1,
+ #   - anything else exits 0, regardless of `$LASTEXITCODE` left behind by native
+ #     commands the script ran.
+ #
+ # A nested script's `exit N` only ends that script; it leaves `$?` false and
+-# `$LASTEXITCODE` set to N. A parse failure likewise only fails the call itself,
+-# recording a ParseException. Both have to be turned into exit codes here.
++# `$LASTEXITCODE` set to N. Parse, `#Requires` and binding errors likewise only
++# fail the call, without the script in the stack trace.
++# An error in a parameter default has the same stack, so `exit N` takes precedence.
++$RulesPowerShellMainPath = $ExecutionContext.InvokeCommand.GetCommand($RulesPowerShellMain, 'ExternalScript').Path
+ $global:LASTEXITCODE = 0
+ $RulesPowerShellErrorCount = $Error.Count
+ & $RulesPowerShellMain @args
+ $RulesPowerShellSucceeded = $?
+ 
+ if (-not $RulesPowerShellSucceeded) {
+-    if ($Error.Count -gt $RulesPowerShellErrorCount -and
+-        $Error[0].Exception -is [System.Management.Automation.ParseException]) {
++    if ($LASTEXITCODE -eq 0 -and $Error.Count -gt $RulesPowerShellErrorCount -and
++        "$($Error[0].ScriptStackTrace)".Contains(", ${PSCommandPath}:") -and
++        -not "$($Error[0].ScriptStackTrace)".Contains(", ${RulesPowerShellMainPath}:")) {
+         exit 1
+     }
+     if ($LASTEXITCODE -ne 0) {
+diff --git a/powershell/private/tests/executable/BUILD.bazel b/powershell/private/tests/executable/BUILD.bazel
+--- a/powershell/private/tests/executable/BUILD.bazel
++++ b/powershell/private/tests/executable/BUILD.bazel
+@@ -1,4 +1,5 @@
+ load("//powershell:pwsh_binary.bzl", "pwsh_binary")
++load("//powershell:pwsh_library.bzl", "pwsh_library")
+ load("//powershell:pwsh_test.bzl", "pwsh_test")
+ 
+ # Arguments must survive the launcher untouched, including spaces and `!`.
+@@ -49,6 +50,32 @@ pwsh_binary(
+     srcs = ["missing_module.ps1"],
+ )
+ 
++pwsh_binary(
++    name = "parameter_default",
++    srcs = ["parameter_default.ps1"],
++)
++
++pwsh_binary(
++    name = "parameter_error",
++    srcs = ["parameter_error.ps1"],
++)
++
++pwsh_library(
++    name = "throwing_module_library",
++    srcs = ["ThrowingModule/ThrowingModule.psm1"],
++)
++
++pwsh_binary(
++    name = "throwing_module",
++    srcs = ["throwing_module.ps1"],
++    deps = [":throwing_module_library"],
++)
++
++pwsh_binary(
++    name = "write_error",
++    srcs = ["write_error.ps1"],
++)
++
+ # Exit codes must propagate through the launcher with `pwsh -File` semantics.
+ pwsh_test(
+     name = "exit_code_test",
+@@ -58,8 +85,12 @@ pwsh_test(
+         ":exit_42",
+         ":missing_module",
+         ":nonterminating_error",
++        ":parameter_default",
++        ":parameter_error",
+         ":parse_error",
+         ":terminating_error",
++        ":throwing_module",
++        ":write_error",
+     ],
+     deps = ["//powershell/runfiles"],
+ )
+diff --git a/powershell/private/tests/executable/ThrowingModule/ThrowingModule.psm1 b/powershell/private/tests/executable/ThrowingModule/ThrowingModule.psm1
+new file mode 100644
+--- /dev/null
++++ b/powershell/private/tests/executable/ThrowingModule/ThrowingModule.psm1
+@@ -0,0 +1 @@
++throw "This module cannot be loaded"
+diff --git a/powershell/private/tests/executable/exit_code_test.ps1 b/powershell/private/tests/executable/exit_code_test.ps1
+--- a/powershell/private/tests/executable/exit_code_test.ps1
++++ b/powershell/private/tests/executable/exit_code_test.ps1
+@@ -28,6 +28,10 @@ $expected = [ordered]@{
+     'terminating_error'    = 1
+     'parse_error'          = 1
+     'missing_module'       = 1
++    'parameter_error'      = 1
++    'parameter_default'    = 5
++    'throwing_module'      = 1
++    'write_error'          = 0
+ }
+ 
+ $checked = 0
+diff --git a/powershell/private/tests/executable/parameter_default.ps1 b/powershell/private/tests/executable/parameter_default.ps1
+new file mode 100644
+--- /dev/null
++++ b/powershell/private/tests/executable/parameter_default.ps1
+@@ -0,0 +1,3 @@
++param($Tool = (Get-Command no-such-tool -ErrorAction SilentlyContinue))
++
++exit 5
+diff --git a/powershell/private/tests/executable/parameter_error.ps1 b/powershell/private/tests/executable/parameter_error.ps1
+new file mode 100644
+--- /dev/null
++++ b/powershell/private/tests/executable/parameter_error.ps1
+@@ -0,0 +1,3 @@
++param([int]$Number = 'abc')
++
++Write-Output "never reached"
+diff --git a/powershell/private/tests/executable/throwing_module.ps1 b/powershell/private/tests/executable/throwing_module.ps1
+new file mode 100644
+--- /dev/null
++++ b/powershell/private/tests/executable/throwing_module.ps1
+@@ -0,0 +1,3 @@
++using module ThrowingModule
++
++Write-Output "never reached"
+diff --git a/powershell/private/tests/executable/write_error.ps1 b/powershell/private/tests/executable/write_error.ps1
+new file mode 100644
+--- /dev/null
++++ b/powershell/private/tests/executable/write_error.ps1
+@@ -0,0 +1,4 @@
++[CmdletBinding()]
++param()
++
++$PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new('oops', 'Oops', 'NotSpecified', $null))

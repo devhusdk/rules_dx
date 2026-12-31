@@ -168,8 +168,13 @@ targets of locked `@swiftpkg` packages get their resources too.
 
 Your targets use Swift 6 with `-warnings-as-errors`,
 `-strict-concurrency=complete`, `-strict-memory-safety` and several upcoming
-features such as `ExistentialAny` and `InternalImportsByDefault`. Loosen one
-target:
+features such as `ExistentialAny` and `InternalImportsByDefault`.
+
+To keep one warning group from failing the build, set
+`copts = ["-Wwarning", "DeprecatedDeclaration"]`. The build still prints it, and
+`dx typecheck` still fails on it. Swift can't turn off one group for a target.
+
+Loosen one target:
 
 ```python
 swift_library(

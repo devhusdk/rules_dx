@@ -41,7 +41,6 @@ TOOLS = [
             "clippy::iter_next_loop": "error",
             "clippy::iter_skip_zero": "error",
             "clippy::let_underscore_lock": "error",
-            "clippy::lint_groups_priority": "error",
             "clippy::match_str_case_mismatch": "error",
             "clippy::mem_replace_with_uninit": "error",
             "clippy::min_max": "error",

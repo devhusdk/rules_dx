@@ -1,5 +1,6 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "json_library", "shell_binary", "starlark_library", "toml_library", "yaml_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
@@ -544,16 +545,18 @@ rust_test(
     data = [
         "//.github:actions/free-disk-report/report.sh",
         "//.github:actions/ios-simulator/create.sh",
+        "//.github:actions/linux-runner/add_swap.sh",
         "//.github:actions/setup-bazel/free_macos.sh",
         "//tools/testing/process_probe",
     ],
     env = {
+        "DX_ADD_SWAP_SH": "$(rootpath //.github:actions/linux-runner/add_swap.sh)",
         "DX_CREATE_SIMULATOR_SH": "$(rootpath //.github:actions/ios-simulator/create.sh)",
         "DX_FREE_DISK_REPORT_SH": "$(rootpath //.github:actions/free-disk-report/report.sh)",
         "DX_FREE_MACOS_SH": "$(rootpath //.github:actions/setup-bazel/free_macos.sh)",
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
     },
-    # Why: the scripts run on macOS runners only, and Windows cannot start their stand-in tools.
+    # Why: the scripts run on macOS and Linux runners only, and Windows cannot start their stand-in tools.
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -778,8 +781,28 @@ rust_test(
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
         "DX_STUB_TOOL": "$(rootpath //tools/testing/stub_tool)",
     },
-    # Why: only the Linux runner action runs disk_watch.sh, and the test names its pipes through /proc.
+    # Why: the test names its pipes through /proc, which only Linux has; disk_watch_host_test covers Windows.
     target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "disk_watch_host_test",
+    srcs = ["tests/disk_watch_host_test.rs"],
+    data = [
+        "disk_watch.sh",
+        "processes.ps1",
+        "//tools/testing/process_probe",
+    ] + SCRIPT_SHELL_DATA,
+    env = {
+        "DX_DISK_WATCH_SCRIPT": "$(rootpath disk_watch.sh)",
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+    } | SCRIPT_SHELL_ENV,
+    # Why: disk_watch.sh reads /proc/meminfo and GNU df, which macOS lacks, and macOS runners leave it off.
+    target_compatible_with = except_on(["@platforms//os:macos"]),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -891,6 +914,7 @@ shell_binary(
 shell_binary(
     name = "disk_watch_bin",
     srcs = ["disk_watch.sh"],
+    data = ["processes.ps1"],
 )
 
 shell_binary(
@@ -911,4 +935,9 @@ shell_binary(
 shell_binary(
     name = "unchecked_commit_bin",
     srcs = ["unchecked_commit.sh"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = ["processes.ps1"],
 )

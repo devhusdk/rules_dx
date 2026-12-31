@@ -22,7 +22,8 @@ use prost::encoding::{WireType, decode_key, decode_varint};
 use proto::{BuildEvent, build_event, build_event_id};
 
 pub use evidence::{
-    AnalysisLoss, FailureEvidence, LoadError, ServerLoss, SourcePlace, collect_failure_evidence,
+    AnalysisLoss, FailedAction, FailureEvidence, LoadError, ServerLoss, SourcePlace,
+    collect_failure_evidence,
 };
 pub use failures::{
     BuildFailure, BuildFailures, FailedTargetKind, FailureStage, StderrRef, collect_build_failures,
@@ -48,6 +49,8 @@ use outputs::OutputScan;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
+const ABORTED_FIELD: u32 = 4;
+const ID_FIELD: u32 = 1;
 const MAX_VARINT_BYTES: usize = 10;
 
 #[must_use]
@@ -408,7 +411,16 @@ where
     Ok(Length::Cut("frame length is not a varint"))
 }
 
-pub(crate) fn id_tag(mut frame: &[u8]) -> Option<u32> {
+pub(crate) fn id_tag(frame: &[u8]) -> Option<u32> {
+    let mut id = field_body(frame, ID_FIELD)?;
+    decode_key(&mut id).ok().map(|(tag, _)| tag)
+}
+
+pub(crate) fn is_aborted(frame: &[u8]) -> bool {
+    field_body(frame, ABORTED_FIELD).is_some()
+}
+
+fn field_body(mut frame: &[u8], wanted: u32) -> Option<&[u8]> {
     while !frame.is_empty() {
         let (field, wire) = decode_key(&mut frame).ok()?;
         let skip = match wire {
@@ -422,9 +434,8 @@ pub(crate) fn id_tag(mut frame: &[u8]) -> Option<u32> {
             WireType::StartGroup | WireType::EndGroup => return None,
         };
         let (body, rest) = frame.split_at_checked(skip)?;
-        if field == 1 && wire == WireType::LengthDelimited {
-            let mut id = body;
-            return decode_key(&mut id).ok().map(|(tag, _)| tag);
+        if field == wanted && wire == WireType::LengthDelimited {
+            return Some(body);
         }
         frame = rest;
     }
@@ -560,6 +571,19 @@ where
 pub(crate) fn visit_kinds<R, V>(
     reader: R,
     kinds: &[build_event_id::Id],
+    visit: V,
+) -> Result<(), BepError>
+where
+    R: BufRead,
+    V: FnMut(BuildEvent) -> bool,
+{
+    visit_kinds_or_aborted(reader, kinds, &[], visit)
+}
+
+pub(crate) fn visit_kinds_or_aborted<R, V>(
+    reader: R,
+    kinds: &[build_event_id::Id],
+    aborted_kinds: &[build_event_id::Id],
     mut visit: V,
 ) -> Result<(), BepError>
 where
@@ -567,9 +591,13 @@ where
     V: FnMut(BuildEvent) -> bool,
 {
     let tags: Vec<u32> = kinds.iter().filter_map(kind_tag).collect();
+    let aborted_tags: Vec<u32> = aborted_kinds.iter().filter_map(kind_tag).collect();
     let mut events = Events::new(reader);
     while events.next_frame()?.is_some() {
-        if !id_tag(events.frame()).is_some_and(|tag| tags.contains(&tag)) {
+        let wanted = id_tag(events.frame()).is_some_and(|tag| {
+            tags.contains(&tag) || (aborted_tags.contains(&tag) && is_aborted(events.frame()))
+        });
+        if !wanted {
             continue;
         }
         if let Ok(event) = BuildEvent::decode(events.frame())

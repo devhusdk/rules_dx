@@ -394,6 +394,50 @@ mod tests {
     }
 
     #[test]
+    fn a_test_step_passes_over_the_named_targets_only() {
+        let failure = |target: &str, category: &str| {
+            json!({"event": "build_failure", "target": target, "category": category}).to_string()
+        };
+        let unbuilt = |target: &str| {
+            json!({"event": "test_outcome", "status": "failed_to_build", "target": target})
+                .to_string()
+        };
+        let named = failure("//:cli", "action_failed");
+        let consequence = failure("//:cli_test", "target_not_built");
+        let other = failure("//:lib", "action_failed");
+        let skipped = unbuilt("//:cli_test");
+        let unexplained = unbuilt("//:lib_test");
+        let red = r#"{"event":"error","code":"bazel_failed","message":"Bazel test failed"}"#;
+        let finished = r#"{"event":"command_finished","exit_code":1,"results_complete":false}"#;
+        for (lines, want) in [
+            (
+                vec![named.as_str(), &consequence, &skipped, red, finished],
+                None,
+            ),
+            (
+                vec![&named, &other, red, finished],
+                Some("does not name a failure: build_failure: //:lib"),
+            ),
+            (
+                vec![&named, &unexplained, red, finished],
+                Some("//:lib_test does not name every case"),
+            ),
+            (vec![red, finished], Some("Bazel test failed")),
+        ] {
+            let mut fixture = fixture("outside-test-past", &only("test", &lines, 1));
+            fixture.repo.expect_failed_builds = vec![FailedBuild {
+                target: "//:cli".to_owned(),
+                reason: "imports a file the project does not have".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            match want {
+                Some(want) => assert_fails(&report, "test", want),
+                None => assert_eq!(step_of(&report, "test"), rerun_step("test"), "{report}"),
+            }
+        }
+    }
+
+    #[test]
     fn a_check_passes_over_the_named_targets_only() {
         let failure = |target: &str| {
             json!({"event": "build_failure", "target": target, "category": "action_failed"})

@@ -671,6 +671,29 @@ func TestGenerateKeepsPlainTestWithoutSource(t *testing.T) {
 	}
 }
 
+func TestGenerateNamesALibraryApartFromAnotherLanguagesTarget(t *testing.T) {
+	for _, tc := range []struct {
+		other string
+		want  string
+	}{
+		{other: "add_person", want: "add_person_python"},
+		{other: "list_people", want: "add_person"},
+	} {
+		root := t.TempDir()
+		fixture.Write(t, root, "pkg/add_person.py", "x = 1\n")
+		result := newLang().GenerateRules(language.GenerateArgs{
+			Config:       &config.Config{RepoRoot: root},
+			Dir:          filepath.Join(root, "pkg"),
+			Rel:          "pkg",
+			RegularFiles: []string{"add_person.py"},
+			OtherGen:     []*rule.Rule{rule.NewRule("cc_binary", tc.other)},
+		})
+		if len(result.Gen) != 1 || result.Gen[0].Name() != tc.want {
+			t.Errorf("beside cc_binary %s generated %d rules, want one named %s", tc.other, len(result.Gen), tc.want)
+		}
+	}
+}
+
 func TestGeneratePackageLibrary(t *testing.T) {
 	result := fixture.GenerateAt(t, NewLanguage(), "pkg/tests", map[string]string{
 		"pkg/__init__.py":        "",

@@ -260,6 +260,7 @@ mod tests {
         let stage = StageSpec {
             check_only: Vec::new(),
             class_ids: vec!["rust".to_owned()],
+            config: None,
             source_paths: vec!["src/missing.rs".to_owned()],
             tool_id: "lint-a".to_owned(),
         };

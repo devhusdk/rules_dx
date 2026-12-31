@@ -233,7 +233,7 @@ mod tests {
         let dx = dir.path().join("dx");
         dx_testing::executable_script(
             &dx,
-            "#!/bin/sh\nsleep 600 &\ntrap 'kill $!; echo stopped > \"$DX_RECORD\"; exit 130' INT\nkill -INT \"$DX_STEP_PID\"\nwait\n",
+            "#!/bin/sh\ntrap 'echo stopped > \"$DX_RECORD\"; exit 130' INT\nkill -INT \"$DX_STEP_PID\"\nwhile :; do sleep 1; done\n",
         );
         for watched in ["", dir.path().to_str().expect("utf-8 path")] {
             let record = dir.path().join("record");

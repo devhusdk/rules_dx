@@ -1,7 +1,7 @@
 use super::{command, plan, run_plan, running, stage, step, temp};
 use crate::execute;
 use crate::schema::{
-    Convergence, EXECROOT, Report, Results, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Step,
+    Convergence, EXECROOT, Globs, Report, Results, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Step,
 };
 use dx_testing::fake_tool;
 use std::fs;
@@ -38,6 +38,19 @@ fn check_only_records_the_run_with_scratch_tokens() {
         String::from_utf8_lossy(&run.stderr).trim_end(),
         format!("cwd={SCRATCH}")
     );
+}
+
+#[test]
+fn relative_names_start_at_the_working_directory() {
+    let root = temp("relative_names");
+    let mut only = stage(&["a/[x].toml", "a/y.toml"], None);
+    let mut check = command("check");
+    check.cwd = "a".to_owned();
+    check.globs = Globs::Relative;
+    only.checks = vec![step(check)];
+    let sources = [("a/[x].toml", "UP"), ("a/y.toml", "UP")];
+    let capture = run_plan(&root, &plan(&root, &sources, vec![only]));
+    assert_eq!(capture.runs[0].args, ["check", "[x].toml", "y.toml"]);
 }
 
 #[test]

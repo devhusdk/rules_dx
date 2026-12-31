@@ -79,17 +79,23 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "taplo lint",
-            taplo_lint(bin, &[file], None, Path::new("/s")),
+            taplo_lint(bin, &[file], None, Path::new("/s"), ""),
         ),
         (
             "taplo lint configured",
-            taplo_lint(bin, &[file], taplo_toml, Path::new("/s")),
+            taplo_lint(bin, &[file], taplo_toml, Path::new("/s"), "cfg"),
         ),
-        ("taplo format check", taplo_format(bin, &[file], None, true)),
-        ("taplo format fix", taplo_format(bin, &[file], None, false)),
+        (
+            "taplo format check",
+            taplo_format(bin, &[file], None, true, ""),
+        ),
+        (
+            "taplo format fix",
+            taplo_format(bin, &[file], None, false, ""),
+        ),
         (
             "taplo format check configured",
-            taplo_format(bin, &[file], taplo_toml, true),
+            taplo_format(bin, &[file], taplo_toml, true, "cfg"),
         ),
         ("tombi lint", tombi_lint(bin, &[file], tombi_report, "cfg")),
         (
@@ -383,7 +389,9 @@ fn cases() -> Vec<(&'static str, Invocation)> {
                 Path::new("/scratch/dx-detekt-default/detekt.yml"),
                 None,
                 Path::new("/scratch/.dx-detekt/report.xml"),
-            ),
+                &[],
+            )
+            .expect("detekt"),
         ),
         (
             "detekt with a baseline",
@@ -393,7 +401,9 @@ fn cases() -> Vec<(&'static str, Invocation)> {
                 Path::new("/scratch/detekt.yml"),
                 Some(Path::new("/scratch/detekt-baseline.xml")),
                 Path::new("/scratch/.dx-detekt/report.xml"),
-            ),
+                &[Path::new("/scratch/dx-detekt/aux/0-a.jar")],
+            )
+            .expect("detekt"),
         ),
         ("clang-format check", clang_format_check(bin, &[c], None)),
         (
@@ -525,7 +535,7 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "file:///s/dx-taplo-lint/schema.json",
                 FILE,
             ],
-            "",
+            "cfg",
         ),
         (
             "taplo format check",
@@ -556,7 +566,7 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "/s/t.toml",
                 FILE,
             ],
-            "",
+            "cfg",
         ),
         (
             "tombi lint",
@@ -1343,6 +1353,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "/scratch/detekt.yml",
                 "--baseline",
                 "/scratch/detekt-baseline.xml",
+                "--classpath",
+                "/scratch/dx-detekt/aux/0-a.jar",
                 "--report",
                 "xml:/scratch/.dx-detekt/report.xml",
                 "--input",

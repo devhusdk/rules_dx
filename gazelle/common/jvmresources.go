@@ -145,7 +145,7 @@ func finishedResourceGroups(c *config.Config) map[string]bool {
 	return Cached(c, "resource files", "", func() map[string]bool { return make(map[string]bool) })
 }
 
-func resourceGlob(args language.GenerateArgs, excludes ...string) build.Expr {
+func AllFilesGlob(args language.GenerateArgs, excludes ...string) build.Expr {
 	name := args.Config.DefaultBuildFileName()
 	if args.File != nil {
 		name = filepath.Base(args.File.Path)
@@ -239,7 +239,7 @@ func FinishResourceLibrary(args language.GenerateArgs, _ map[string]rule.KindInf
 	r := rule.NewRule(JavaLibraryKind, ResourceFiles)
 	for _, attr := range attrs {
 		if old == nil || old.Attr(attr) == nil {
-			r.SetAttr(attr, resourceEntries(resourceGlob(args), ResourceFiles, groups))
+			r.SetAttr(attr, resourceEntries(AllFilesGlob(args), ResourceFiles, groups))
 			continue
 		}
 		written := old.Attr(attr)
@@ -265,7 +265,7 @@ func FinishResourceGroup(args language.GenerateArgs, rules []*rule.Rule) languag
 	switch {
 	case wanted && old == nil:
 		r := rule.NewRule(resourceGroupKind, ResourceFiles)
-		r.SetAttr("srcs", resourceGlob(args))
+		r.SetAttr("srcs", AllFilesGlob(args))
 		r.SetAttr("visibility", []string{"//visibility:public"})
 		return language.GenerateResult{Gen: []*rule.Rule{r}, Imports: []any{nil}}
 	case !wanted && !taken && old != nil && !old.ShouldKeep():

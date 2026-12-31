@@ -1,8 +1,8 @@
-Upstream: hermeticbuild/hermetic-llvm#1081, hermeticbuild/hermetic-llvm#517
-Why: The macOS SDK repo reads the symlinks from a listing of the package and writes a copy of each target, drops dangling ones, and flattens each `.framework` to its `Versions/Current` contents, so the sysroot has no symlinks, each header has one path, and the fetch works on Windows without the symlink privilege; each framework keeps its `.tbd` at `Versions/<version>/` so ld64.lld resolves re-exports by install name. The fetch fails when a link that is left on disk would lead a read or a copy out of the sysroot
+Upstream: hermeticbuild/hermetic-llvm#517, hermeticbuild/pkgutil#10, held (hermeticbuild/hermetic-llvm)
+Why: The macOS SDK repo reads the symlinks from a listing of the package and leaves them out of the extraction, then bsdtar writes a new sysroot with a copy of each target and its mode. Dangling links are dropped and each `.framework` is flattened to its `Versions/Current` contents, so the sysroot holds only regular files, each header has one path, and the fetch works on Windows without the symlink privilege; each framework keeps its `.tbd` at `Versions/<version>/` so ld64.lld resolves re-exports by install name. hermeticbuild/pkgutil#10 covers only the privilege for packages, not the flat frameworks
 --- a/http_pkg_archive.bzl
 +++ b/http_pkg_archive.bzl
-@@ -1,6 +1,221 @@
+@@ -1,38 +1,275 @@
  load("@bazel_lib//lib:repo_utils.bzl", "repo_utils")
  load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
  
@@ -19,6 +19,13 @@ Why: The macOS SDK repo reads the symlinks from a listing of the package and wri
 +
 +_BYTE_VALUES = {_BYTES[i]: i for i in range(len(_BYTES))}
 +
++_MTREE_SAFE = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+"
++
++_MTREE = {
++    byte: byte if byte in _MTREE_SAFE else "\\{}{}{}".format(value // 64, value // 8 % 8, value % 8)
++    for byte, value in _BYTE_VALUES.items()
++}
++
 +_XZ_MAGIC = "\375" + "7zXZ\000"
 +
 +def _uint64(data, offset):
@@ -27,7 +34,7 @@ Why: The macOS SDK repo reads the symlinks from a listing of the package and wri
 +        value = value * 256 + _BYTE_VALUES[data[i]]
 +    return value
 +
-+def _unwrap_pbzx(payload):
++def _unwrap_pbzx(rctx, bsdtar, payload):
 +    if not payload.startswith("pbzx"):
 +        return payload
 +    chunks = []
@@ -40,191 +47,209 @@ Why: The macOS SDK repo reads the symlinks from a listing of the package and wri
 +        offset = start + _uint64(payload, offset + 8)
 +        chunk = payload[start:offset]
 +        if not chunk.startswith(_XZ_MAGIC):
-+            fail("Unsupported pbzx payload: the chunk at byte {} is not an xz stream".format(start))
++            rctx.file(".downloaded/chunk", chunk)
++            chunk = _execute(rctx, [bsdtar, "-cf", "-", "--format=raw", "--xz", ".downloaded/chunk"])
 +        chunks.append(chunk)
 +    return "".join(chunks)
++
++def _escape_mtree(text):
++    return "".join([_MTREE[byte] for byte in text.elems()])
 +
 +def _unescape_mtree(text):
 +    parts = text.split("\\")
 +    return parts[0] + "".join([_BYTES[int(part[:3], 8)] + part[3:] for part in parts[1:]])
 +
-+def _parse_symlinks(mtree):
++def _parse_listing(mtree, strip_prefix):
++    files = []
 +    symlinks = {}
++    directories = {}
 +    for line in mtree.splitlines():
 +        path, _, keywords = line.partition(" ")
-+        if " link=" in " " + keywords:
-+            target = (" " + keywords).partition(" link=")[2].partition(" ")[0]
-+            symlinks[_unescape_mtree(path).removeprefix("./")] = _unescape_mtree(target)
-+    return symlinks
++        path = _unescape_mtree(path).removeprefix("./")
++        if not path.startswith(strip_prefix):
++            continue
++        path = path.removeprefix(strip_prefix)
++        parent = path.rpartition("/")[0]
++        for _ in range(len(path)):
++            if parent in directories:
++                break
++            directories[parent] = True
++            parent = parent.rpartition("/")[0]
++        kind, _, target = keywords.partition(" link=")
++        if target:
++            symlinks[path] = _unescape_mtree(target)
++        elif kind == "type=file":
++            files.append(path)
++        elif kind == "type=dir":
++            directories[path] = True
++    return files, symlinks, directories
 +
-+def _resolve(path, symlinks):
-+    resolved = []
++def _resolve(path, symlinks, directories):
++    resolved = ""
 +    pending = path.split("/")
 +    for _ in range(10000):
 +        if not pending:
-+            return "/".join(resolved)
++            return resolved
++        if resolved and resolved not in directories:
++            return None
 +        part = pending.pop(0)
 +        if part in ["", "."]:
 +            continue
 +        if part == "..":
 +            if not resolved:
 +                return None
-+            resolved.pop()
++            resolved = resolved.rpartition("/")[0]
 +            continue
-+        resolved.append(part)
-+        target = symlinks.get("/".join(resolved))
++        parent = resolved
++        resolved = parent + "/" + part if parent else part
++        target = symlinks.get(resolved)
 +        if target != None:
 +            if target.startswith("/"):
 +                return None
-+            resolved.pop()
++            resolved = parent
 +            pending = target.split("/") + pending
 +    return None
 +
-+def _framework_versions(symlinks):
++def _framework_versions(symlinks, directories):
 +    versions = {}
 +    for path in symlinks:
 +        framework = path.removesuffix("/Versions/Current")
 +        if framework == path or not framework.endswith(".framework"):
 +            continue
-+        current = _resolve(path, symlinks)
++        current = _resolve(path, symlinks, directories)
 +        if current and current.startswith(framework + "/Versions/"):
 +            versions[framework] = current.removeprefix(framework + "/Versions/")
-+    return sorted(versions.items(), key = lambda item: -len(item[0]))
++    return versions
 +
 +def _flat_path(path, versions):
-+    for framework, version in versions:
-+        current = framework + "/Versions/" + version
-+        if path == current or path.startswith(current + "/"):
-+            path = framework + path.removeprefix(current)
-+        elif path.startswith(framework + "/Versions/"):
++    pieces = path.split("/Versions/")
++    parent = pieces[0]
++    flat = parent
++    for piece in pieces[1:]:
++        version = versions.get(parent)
++        parent += "/Versions/" + piece
++        if version == None:
++            flat += "/Versions/" + piece
++        elif piece == version or piece.startswith(version + "/"):
++            flat += piece.removeprefix(version)
++        else:
 +            return None
-+    return path
++    return flat
 +
-+def _check_inside(root, path):
-+    directory = root.realpath
-+    existing = path
-+    for _ in range(len(str(path))):
-+        if existing.exists:
-+            break
-+        existing = existing.dirname
-+    resolved = existing.realpath
-+    if resolved != directory and not str(resolved).startswith(str(directory).removesuffix("/") + "/"):
-+        fail("{} leads out of {}, to {}".format(path, root, resolved))
++def _add_source(sources, contents, path, source):
++    if path in sources:
++        return
++    sources[path] = source
++    directory = path
++    for _ in range(path.count("/")):
++        directory = directory.rpartition("/")[0]
++        if directory in contents:
++            contents[directory].append(path)
 +
-+def _flatten_frameworks(rctx, root, versions):
-+    for framework, version in versions:
-+        directory = root.get_child(framework)
-+        current = directory.get_child("Versions", version)
-+        _check_inside(root, current)
-+        if current.exists:
-+            for child in current.readdir():
-+                rctx.rename(child, directory.get_child(child.basename))
-+        rctx.delete(directory.get_child("Versions"))
++def _sysroot_files(files, symlinks, directories):
++    versions = _framework_versions(symlinks, directories)
 +
-+def _copy_file(rctx, root, source, destination):
-+    _check_inside(root, source)
-+    _check_inside(root, destination)
-+    rctx.file(destination, rctx.read(source))
-+
-+def _copy_directory(rctx, root, directory, copy_root):
-+    pending = [(directory, copy_root)]
-+    for _ in range(1000000):
-+        if not pending:
-+            return
-+        source, destination = pending.pop()
-+        for child in source.readdir():
-+            copy = destination.get_child(child.basename)
-+            if child == copy_root:
-+                continue
-+            if child.is_dir:
-+                pending.append((child, copy))
-+            else:
-+                _copy_file(rctx, root, child, copy)
-+
-+def copy_symlink_targets(rctx, root, symlinks, versions):
-+    directories = {}
++    copies = {}
++    directory_copies = {}
 +    for path in symlinks:
 +        destination = _flat_path(path, versions)
-+        resolved = _resolve(path, symlinks)
++        resolved = _resolve(path, symlinks, directories)
 +        source = resolved and _flat_path(resolved, versions)
-+        if not destination or not source or root.get_child(destination).exists:
++        if not destination or not source or destination == source:
 +            continue
-+        if not root.get_child(source).exists:
-+            continue
-+        if root.get_child(source).is_dir:
-+            directories[destination] = source
++        if resolved in directories:
++            directory_copies[destination] = source
 +        else:
-+            _copy_file(rctx, root, root.get_child(source), root.get_child(destination))
++            copies[destination] = source
 +
-+    for _ in range(len(directories)):
++    sources = {}
++    contents = {source: [] for source in directory_copies.values()}
++    for path in files:
++        flat = _flat_path(path, versions)
++        if flat in sources:
++            fail("{} and {} are both {} in the sysroot".format(sources[flat], path, flat))
++        if flat:
++            _add_source(sources, contents, flat, path)
++    for destination, source in copies.items():
++        if source in sources:
++            _add_source(sources, contents, destination, sources[source])
++
++    for _ in range(len(directory_copies)):
 +        ready = [
 +            destination
-+            for destination, source in directories.items()
-+            if not [other for other in directories if other != destination and other.startswith(source + "/")]
++            for destination, source in directory_copies.items()
++            if not [other for other in directory_copies if other != destination and other.startswith(source + "/")]
 +        ]
 +        for destination in ready:
-+            _copy_directory(rctx, root, root.get_child(directories.pop(destination)), root.get_child(destination))
-+    if directories:
-+        fail("Directory symlinks contain each other: {}".format(directories))
++            source = directory_copies.pop(destination)
++            for path in list(contents[source]):
++                _add_source(sources, contents, destination + path.removeprefix(source), sources[path])
++    if directory_copies:
++        fail("Directory symlinks contain each other: {}".format(directory_copies))
++
++    current = {_flat_path(framework, versions): version for framework, version in versions.items()}
++    for path in sources.keys():
++        framework, _, name = path.rpartition("/")
++        if framework in current and name.endswith(".tbd"):
++            sources["/".join([framework, "Versions", current[framework], name])] = sources[path]
++    return sources
 +
 +def _execute(rctx, args):
 +    res = rctx.execute(args)
-+    if res.return_code != 0:
++    if res.return_code != 0 or "we cannot insert" in res.stderr:
 +        fail("Failed to extract package: {}".format(res.stderr))
++    return res.stdout
 +
-+def _selection(rctx, bsdtar, archive, strip_components):
-+    excludes = [arg for exclude in rctx.attr.excludes for arg in ["--exclude", "/".join(strip_components + [exclude])]]
-+    includes = ["/".join(strip_components + [include]) for include in rctx.attr.includes]
-+    res = rctx.execute([bsdtar, "-tf", archive] + excludes + [arg for include in includes for arg in ["--include", include]])
++def _escape_glob(path):
++    for special in ["\\", "*", "?", "[", "^", "$"]:
++        path = path.replace(special, "\\" + special)
++    for separator in ["\n", "\r"]:
++        path = path.replace(separator, "[\001-\037]")
++    return path
++
++def _selection(rctx, bsdtar, archive, strip_prefix):
++    prefix = "^" + _escape_glob(strip_prefix)
++    excludes = [arg for exclude in rctx.attr.excludes for arg in ["--exclude", prefix + exclude]]
++    includes = [prefix + include for include in rctx.attr.includes or ["*"]]
++    res = rctx.execute([bsdtar, "-tvvvf", archive] + excludes + [arg for include in includes for arg in ["--include", include]])
++    _, separator, archive_format = res.stdout.rpartition("Archive Format: ")
++    if not separator or "cpio" not in archive_format:
++        fail("The Payload of the package is not a cpio archive: {}{}".format(archive_format, res.stderr))
 +    matching = [include for include in includes if include + ": Not found in archive" not in res.stderr]
-+    if not res.stdout or (includes and not matching):
++    if not matching:
 +        fail("Nothing to extract from the package: {}".format(res.stderr))
++    return excludes + [arg for include in matching for arg in ["--include", include]]
 +
-+    depth = len(strip_components) + (1 if res.stdout.startswith(".") else 0)
-+    return excludes + [arg for include in matching for arg in ["--include", include]] + ["--strip-components", str(depth)]
++def _extract_payload(rctx, bsdtar, archive, strip_prefix):
++    selection = _selection(rctx, bsdtar, archive, strip_prefix)
++    listing = _execute(rctx, [bsdtar, "-cf", "-", "--format=mtree", "--options=!all,type,link"] + selection + ["@" + archive])
++    files, symlinks, directories = _parse_listing(listing, strip_prefix)
++    if not files:
++        fail("The package has no files to extract in {}".format(repr(rctx.attr.strip_prefix)))
 +
-+def _extract_payload(rctx, archive, strip_components, dst):
-+    platform = repo_utils.platform(rctx)
-+    bsdtar = rctx.path(Label("@bsd_tar_toolchains_{}//:{}".format(
-+        platform,
-+        "tar.exe" if platform.startswith("windows_") else "tar",
-+    )))
-+    selection = _selection(rctx, bsdtar, archive, strip_components)
++    rctx.file(".downloaded/symlinks", "".join(["^" + _escape_glob(strip_prefix + path) + "\n" for path in symlinks]))
++    rctx.file(".downloaded/tree/.keep")
++    _execute(rctx, [bsdtar, "-xf", archive, "-C", ".downloaded/tree", "-X", ".downloaded/symlinks"] + selection)
++    rctx.delete(archive)
++    if " type=link" in _execute(rctx, [bsdtar, "-cf", "-", "--format=mtree", "--options=!all,type", "-C", ".downloaded/tree", "."]):
++        fail("The package has a symlink that is not excluded from the extraction")
 +
-+    _execute(rctx, [bsdtar, "-cf", ".downloaded.mtree", "--format=mtree", "--options=!all,type,link"] + selection + ["@" + archive])
-+    symlinks = _parse_symlinks(rctx.read(".downloaded.mtree"))
-+    rctx.delete(".downloaded.mtree")
-+
-+    excludes = []
-+    for path in symlinks:
-+        for special in ["\\", "*", "?", "[", "^", "$"]:
-+            path = path.replace(special, "\\" + special)
-+        for separator in ["\n", "\r"]:
-+            path = path.replace(separator, "?")
-+        excludes.append("/".join(strip_components + [path]) + "\n")
-+    rctx.file(".downloaded.symlinks", "".join(excludes))
-+    rctx.file(dst + "/.keep", "")
-+    _execute(rctx, [bsdtar, "-xf", archive, "-C", dst, "-X", ".downloaded.symlinks"] + selection)
-+    rctx.delete(dst + "/.keep")
-+    rctx.delete(".downloaded.symlinks")
-+
-+    root = rctx.path(dst)
-+    versions = _framework_versions(symlinks)
-+    _flatten_frameworks(rctx, root, versions)
-+    copy_symlink_targets(rctx, root, symlinks, versions)
-+
-+    for framework, version in versions:
-+        framework = _flat_path(framework, versions)
-+        if not framework or not root.get_child(framework).exists:
-+            continue
-+        for child in root.get_child(framework).readdir():
-+            if child.basename.endswith(".tbd"):
-+                _copy_file(rctx, root, child, root.get_child(framework, "Versions", version, child.basename))
++    rctx.file(".downloaded/sysroot.mtree", "#mtree\n" + "".join([
++        "./{} type=file nlink=1 contents={}\n".format(
++            _escape_mtree(rctx.attr.dst + "/" + path),
++            _escape_mtree(".downloaded/tree/" + strip_prefix + source),
++        )
++        for path, source in _sysroot_files(files, symlinks, directories).items()
++    ]))
++    _execute(rctx, [bsdtar, "-xf", ".downloaded/sysroot.mtree", "--options=mtree:checkfs"])
 +
  def _http_pkg_archive_impl(rctx):
      rctx.download(
          url = rctx.attr.urls,
-@@ -10,29 +225,21 @@
+-        output = ".downloaded.pkg",
++        output = ".downloaded/package.pkg",
+         sha256 = rctx.attr.sha256,
+         canonical_id = " ".join(rctx.attr.urls),
          auth = get_auth(rctx, rctx.attr.urls),
      )
  
@@ -233,10 +258,19 @@ Why: The macOS SDK repo reads the symlinks from a listing of the package and wri
 -        strip_prefix = rctx.attr.strip_prefix
 -
 -    args = []
--
++    package_path, separator, strip_prefix = (rctx.attr.strip_prefix + "/").partition("Payload/")
++    if not separator:
++        fail("strip_prefix must start with the path of the Payload in the package, not {}".format(repr(rctx.attr.strip_prefix)))
+ 
 -    for include in rctx.attr.includes:
 -        args.extend(["--include", strip_prefix + "/" + include])
--
++    platform = repo_utils.platform(rctx)
++    host_pkgutil = Label("@toolchain-extra-prebuilts-%s//:bin/pkgutil" % platform.replace("_", "-"))
++    bsdtar = rctx.path(Label("@bsd_tar_toolchains_{}//:{}".format(
++        platform,
++        "tar.exe" if platform.startswith("windows_") else "tar",
++    )))
+ 
 -    for exclude in rctx.attr.excludes:
 -        args.extend(["--exclude", strip_prefix + "/" + exclude])
 -
@@ -244,25 +278,24 @@ Why: The macOS SDK repo reads the symlinks from a listing of the package and wri
 -        args.extend(["--strip-components", str(len(strip_prefix.split("/")))])
 -
 -    args.extend(["--expand-full", ".downloaded.pkg", rctx.attr.dst])
-+    parts = rctx.attr.strip_prefix.split("/")
-+    if "Payload" not in parts:
-+        fail("strip_prefix must start with the path of the Payload in the package, not {}".format(repr(rctx.attr.strip_prefix)))
-+    payload_parts = parts[:parts.index("Payload") + 1]
-+    strip_components = parts[len(payload_parts):]
-+    payload = "/".join(payload_parts)
- 
-     host_pkgutil = Label("@toolchain-extra-prebuilts-%s//:bin/pkgutil" % (repo_utils.platform(rctx).replace("_", "-")))
+-
+-    host_pkgutil = Label("@toolchain-extra-prebuilts-%s//:bin/pkgutil" % (repo_utils.platform(rctx).replace("_", "-")))
 -    res = rctx.execute([rctx.path(host_pkgutil)] + args)
 -    if res.return_code != 0:
 -        fail("Failed to extract package: {}".format(res.stderr))
--
-+    _execute(rctx, [rctx.path(host_pkgutil), "--include", payload, "--expand", ".downloaded.pkg", ".downloaded.expanded"])
-     rctx.delete(".downloaded.pkg")
-+    rctx.file(".downloaded.payload", _unwrap_pbzx(rctx.read(".downloaded.expanded/" + payload)))
-+    rctx.delete(".downloaded.expanded")
-+
-+    _extract_payload(rctx, ".downloaded.payload", strip_components, rctx.attr.dst)
-+    rctx.delete(".downloaded.payload")
++    _execute(rctx, [rctx.path(host_pkgutil), "--include", package_path + "Payload", "--expand", ".downloaded/package.pkg", ".downloaded/expanded"])
++    rctx.delete(".downloaded/package.pkg")
++    expanded = rctx.path(".downloaded/expanded")
++    payload = expanded.get_child(package_path + "Payload")
++    if payload.realpath != expanded.realpath.get_child(package_path + "Payload"):
++        fail("The Payload of the package is a symlink to {}".format(payload.realpath))
++    data = rctx.read(payload)
++    rctx.delete(".downloaded/expanded")
++    rctx.file(".downloaded/payload", _unwrap_pbzx(rctx, bsdtar, data))
+ 
+-    rctx.delete(".downloaded.pkg")
++    _extract_payload(rctx, bsdtar, ".downloaded/payload", strip_prefix)
++    rctx.delete(".downloaded")
  
      for file, label in rctx.attr.files.items():
          rctx.file(file, rctx.read(label))

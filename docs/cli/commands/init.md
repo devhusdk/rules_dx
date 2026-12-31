@@ -131,7 +131,7 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 
 - Ranges and floating versions take the version in `packages.lock.json`. Without that file, a `[` range takes its lowest version, and dx names floating versions for you to choose. For Paket, dx uses `paket.lock`; run `paket install` if it is missing, or [leave out the folder](config.md#leave-out-a-folder).
 - dx copies assembly names, `defines`, language version, `nullable`, `unsafe`, content files, resources, `InternalsVisibleTo` and implicit usings (to `GlobalUsings.cs`, or `ImplicitUsings.cs`) to the new targets.
-- Compiler warnings fail the build. Fix them or set `warnings_as_errors = False`.
+- Compiler warnings fail the build. Fix them, or turn off one with `nowarn`, such as `nowarn = ["CS0219"]`. `warnings_as_errors = False` lets a target build until you have fixed them.
 - dx locks one target framework and names the others, and names package sources other than nuget.org.
 - An existing root `Directory.Packages.props` only gets the missing packages; one with conditions or variables is replaced. When dx changes the file, it keeps yours as `Directory.Packages.props.old`.
 

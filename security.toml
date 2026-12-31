@@ -647,3 +647,51 @@ set = "dx_nuxt_fixture"
 versions = "=10.2.6"
 reason = "Build tools of nuxt need minimatch 10; the fix is minimatch 11.0.8. Only affects matching escaped file names, and the names come from the checked repository. Not shipped."
 expires = "2027-06-01"
+
+[[exception]]
+advisory = "CVE-2026-137951"
+package = "libexpat"
+set = "bazel"
+versions = "2.11.0"
+reason = "Fixed by libexpat pull request 1534, which patches/libexpat/security.patch backports. OSV lists versions up to 2.11.0 and no release has the fix."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "CVE-2026-137992"
+package = "libexpat"
+set = "bazel"
+versions = "2.11.0"
+reason = "Fixed by libexpat pull request 1537, which patches/libexpat/security.patch backports. OSV lists versions up to 2.11.0 and no release has the fix."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "CVE-2026-139881"
+package = "libexpat"
+set = "bazel"
+versions = "2.11.0"
+reason = "Fixed by libexpat pull request 1542, which patches/libexpat/security.patch backports. OSV lists versions up to 2.11.0 and no release has the fix."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "CVE-2026-141595"
+package = "libexpat"
+set = "bazel"
+versions = "2.11.0"
+reason = "Fixed by libexpat pull request 1535, which patches/libexpat/security.patch backports. OSV lists versions up to 2.11.0 and no release has the fix."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "CVE-2026-141596"
+package = "libexpat"
+set = "bazel"
+versions = "2.11.0"
+reason = "Fixed by libexpat pull request 1545, which patches/libexpat/security.patch backports. OSV lists versions up to 2.11.0 and no release has the fix."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "CVE-2026-154165"
+package = "libexpat"
+set = "bazel"
+versions = "2.11.0"
+reason = "Fixed by libexpat pull request 1575, which patches/libexpat/security.patch backports. OSV lists versions up to 2.11.0 and no release has the fix."
+expires = "2027-06-01"

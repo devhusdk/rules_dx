@@ -27,6 +27,7 @@ exports_files(
         "remark.mjs",
         "stylelint.mjs",
         "svelte_component_meta.mjs",
+        "svelte_configs.mjs",
         "svelte_tsc.mjs",
         "tsc_common.mjs",
         "typedoc.mjs",
@@ -69,6 +70,16 @@ js_library(
     name = "mdx_tsc_mjs",
     srcs = [
         "mdx_tsc.mjs",
+        "tsc_common.mjs",
+    ],
+    visibility = ["//javascript/tests:__pkg__"],
+)
+
+js_library(
+    name = "svelte_tsc_mjs",
+    srcs = [
+        "svelte_configs.mjs",
+        "svelte_tsc.mjs",
         "tsc_common.mjs",
     ],
     visibility = ["//javascript/tests:__pkg__"],
@@ -190,6 +201,7 @@ js_binary(
 js_binary(
     name = "svelte_tsc",
     data = [
+        "svelte_configs.mjs",
         "tsc_common.mjs",
         "//javascript/private/quality:node_modules/svelte",
         "//javascript/private/quality:node_modules/svelte-check",

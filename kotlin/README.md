@@ -128,7 +128,25 @@ For gRPC, use the `java_grpc_library` stubs.
 
 ### Writing targets
 
-Warnings fail the build unless you set `warnings_as_errors = False`.
+Warnings fail the build. Turn off one by its Kotlin name:
+
+```python
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlinc_options")
+
+kotlinc_options(
+    name = "legacy_opts",
+    base = "@rules_dx//kotlin:kotlinc_opts",
+    x_warning_level = {"DEPRECATION": "disabled"},
+)
+
+kotlin_library(
+    name = "legacy",
+    srcs = ["Legacy.kt"],
+    kotlinc_opts = ":legacy_opts",
+)
+```
+
+`warnings_as_errors = False` lets a target build until you have fixed them.
 
 `kotlin_test` without `test_class` runs every top-level test class in `srcs`.
 Java sources get the same lint as `java_library`; change it with a
@@ -286,8 +304,9 @@ Android instrumented tests get no target.
 | Lint      | `ast_grep`, `detekt`, `typos` |
 | Typecheck | `kotlinc`                     |
 
-`detekt` runs every rule except `AbsentOrWrongFileLicense`, without a classpath,
-so rules needing types are skipped. `kotlinc` uses `-Wextra` and `-Werror`, plus
+`detekt` runs every rule except `AbsentOrWrongFileLicense`. It gets the classpath
+of a Kotlin target, so rules that need types run. Files outside a JVM target are
+checked without them. `kotlinc` uses `-Wextra` and `-Werror`, plus
 `-Xjsr305=strict` unless you set your own compiler options. For your own `detekt.yml` or
 baseline, see [detekt config](../docs/cli/commands/config.md#detekt-config).
 Java files in a Kotlin target are not typechecked with Error Prone; move them to a

@@ -14,7 +14,14 @@ TOOLS = [
         id = "clang_format",
         suppressions = unguarded(["clang-format off"], LAYOUT_ONLY),
         adapters = {"format": ["c", "cpp", "cuda", "objc", "objcpp"]},
-        config = config(suffixes = [".clang-format"], files = [".clang-format"], ships_config = True),
+        config = config(
+            suffixes = [".clang-format", "_clang-format"],
+            files = [".clang-format", "_clang-format"],
+            ext = "clang-format",
+            comment = "#",
+            ships_config = True,
+            nearest = True,
+        ),
         support = [
             row(
                 capability = "format",
@@ -52,6 +59,13 @@ TOOLS = [
                 pattern = "^#\\s*pragma\\s+clang\\s+diagnostic\\s+ignored",
                 reason = "[^/\\n]*/[/*]",
                 template = "#pragma clang diagnostic ignored \"{rules}\" // {reason}",
+            ),
+            ignore(
+                ["#pragma warning"],
+                [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".tcc"],
+                pattern = "^#\\s*pragma\\s+warning\\s*\\([^\\n]*\\b(disable|suppress)\\s*:",
+                reason = "[^/\\n]*/[/*]",
+                template = "#pragma warning(disable : {rules}) // {reason}",
             ),
         ]),
         adapters = {"typecheck": ["c", "cpp", "objc", "objcpp"]},
@@ -106,7 +120,8 @@ TOOLS = [
             ext = "clang-tidy",
             comment = "#",
             ships_config = True,
-            refused = {"yaml:InheritParentConfig": "dx reads no config above the workspace root"},
+            refused = {"yaml:InheritParentConfig": "dx runs a file on one config and does not read the ones above it, so copy the checks you need from the parent config"},
+            nearest = True,
         ),
         severity = severity(categories = {
             "bugprone-": "warning",

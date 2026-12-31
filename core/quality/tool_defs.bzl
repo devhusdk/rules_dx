@@ -46,7 +46,7 @@ def config(
         format_needs_config = False,
         nearest = False,
         sets_layout = ""):
-    """Returns a tool's config metadata; beside lists the files that the tool takes next to its config and no config names, such as a baseline, companions maps an npm package that a JavaScript config imports to the packages it loads and does not declare, of which dx binds the first one present, base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the references that dx or the tool itself supplies, a folder with a slash at its end, refused maps the specs of refused_settings() to the reason why dx cannot follow such a setting, config_rule names the rule that a root BUILD file wraps the config in to give it dependencies, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool, and nearest marks a tool that reads the config closest above each file, so a config in a folder is bound too, and sets_layout names the family whose layout a root config of this tool decides, so dx does not format it unless the user owns a config of its formatter."""
+    """Returns a tool's config metadata; beside lists the files that the tool takes next to its config and no config names, such as a baseline, companions maps an npm package that a JavaScript config imports to the packages it loads and does not declare, of which dx binds the first one present, base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the references that dx or the tool itself supplies, a folder with a slash at its end, refused maps the specs of refused_settings() to the reason why dx cannot follow such a setting, config_rule names the rule that a root BUILD file wraps the config in to give it dependencies, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool, and nearest marks a tool that runs on the config closest above each file, so a config in a folder is bound too: dx passes that config, or a stage_native tool finds it itself, and sets_layout names the family whose layout a root config of this tool decides, so dx does not format it unless the user owns a config of its formatter."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
@@ -91,6 +91,10 @@ def config(
     )
 
 _NO_CONFIG = config(kind = "none")
+
+def applies_in_folder(config):
+    """Returns whether a tool's config in a folder applies to the files below that folder."""
+    return (config.extend_base or config.nearest or config.kind == "flags") and not config.root_only
 
 _LEVELS = ["error", "warning", "info"]
 

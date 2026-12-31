@@ -30,5 +30,6 @@ starlark_library(
         "defs.bzl",
         "grpc.bzl",
         "proto.bzl",
+        "warning_copts.bzl",
     ],
 )

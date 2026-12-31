@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -215,6 +215,32 @@ fn is_mapped_at_execution(
         shares_a_path = true;
     }
     Ok(shares_a_path)
+}
+
+// Why: Bazel maps the paths of a worker action when it runs it, though the arguments known during analysis name the configuration, so only its outputs show it.
+fn is_written_mapped(
+    action: &Value,
+    argv: &[String],
+    staged: impl Fn(&str) -> Result<PathBuf, String>,
+) -> Result<bool, String> {
+    if !flag(&action["maps_paths"]) || argv.iter().any(|arg| arg.contains("bazel-out/cfg/")) {
+        return Ok(false);
+    }
+    for out in list(&action["outputs"]) {
+        let path = text(&out[0]);
+        let mut files = Outputs::new();
+        read_output(&staged(&path)?, String::new(), &mut files)
+            .map_err(|err| format!("{path}: {err}"))?;
+        let names_cfg = |bytes: &Vec<u8>| {
+            [&b"bazel-out/cfg/"[..], &b"bazel-out\\cfg\\"[..]]
+                .iter()
+                .any(|root| bytes.windows(root.len()).any(|part| part == *root))
+        };
+        if files.values().any(names_cfg) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 // Why: Bazel lists the files of a directory in these commands only when it runs them, so the arguments known during analysis name the directory.
@@ -565,9 +591,30 @@ fn system_env() -> [(&'static str, OsString); 0] {
     []
 }
 
+const UNDECLARED: [(&str, &str); 4] = [
+    ("Cargo.toml", "[workspace]\nmembers = []\n"),
+    ("go.mod", "module undeclared\n"),
+    ("package.json", "{\"type\": \"module\"}\n"),
+    ("pyproject.toml", "[project]\nname = \"undeclared\"\n"),
+];
+
+fn write_undeclared(root: &Path) -> Result<(), String> {
+    for (name, content) in UNDECLARED {
+        let path = root.join(name);
+        match fs::File::create_new(&path) {
+            Ok(mut file) => file.write_all(content.as_bytes()),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+            Err(err) => Err(err),
+        }
+        .map_err(|err| format!("{}: {err}", path.display()))?;
+    }
+    Ok(())
+}
+
 fn other_host(root: &Path) -> Result<[(&'static str, OsString); 4], String> {
     let home = root.join("home");
     fs::create_dir_all(&home).map_err(|err| format!("{}: {err}", home.display()))?;
+    write_undeclared(root)?;
     Ok([
         ("HOME", home.into_os_string()),
         ("LANG", OsString::from("C.UTF-8")),
@@ -668,9 +715,11 @@ pub fn replay(
 ) -> Result<Outputs, String> {
     let staged = text(&manifest["staged"]);
     let analyzed = argv_of(action);
-    let is_mapped_late = is_mapped_at_execution(action, |path| {
+    let staged_path = |path: &str| {
         dx_testing_base::rlocation(&format!("{staged}/{path}")).map_err(|err| err.to_string())
-    })?;
+    };
+    let is_mapped_late = is_mapped_at_execution(action, staged_path)?
+        || is_written_mapped(action, &analyzed, staged_path)?;
     let strip = is_mapped_late || is_path_mapped(&analyzed, &action["outputs"]);
     let argv = if is_mapped_late {
         analyzed

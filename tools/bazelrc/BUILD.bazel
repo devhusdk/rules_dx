@@ -29,7 +29,7 @@ rust_test(
         "//platforms:platforms.json",
     ],
     crate = ":dx_preset",
-    env = {"DX_PRESET_SETTINGS": " ".join(PRESET_SETTINGS)},
+    rustc_env = {"DX_PRESET_SETTINGS": " ".join(PRESET_SETTINGS)},
     deps = ["@dx_crates//serde_json"],
 )
 

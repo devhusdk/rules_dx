@@ -110,7 +110,8 @@ filterwarnings = [
 ]
 ```
 
-To allow every warning of a target, set `warnings_as_errors = False` on it.
+To allow one for a single target, set `interpreter_options`, such as
+`["-Wdefault::DeprecationWarning"]`. To allow every warning of a target, set `warnings_as_errors = False` on it.
 `tempfile` writes under `TEST_TMPDIR`.
 
 `pytest-asyncio` warns until you name its fixture loop scope, so every test fails

@@ -30,6 +30,7 @@ load(":nvcc_syntax_tests.bzl", "nvcc_syntax_unit_tests")
 load(":path_mapping_tests.bzl", "dependency_files_test", "path_mapping_tests")
 load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolchain", "resolved_cc_toolchain_analyzes_test")
 load(":toolchain_tests.bzl", "cc_toolchain_identity_tests")
+load(":warning_tests.bzl", "cc_warning_tests")
 load(":windows_extensions_tests.bzl", "windows_extensions_tests")
 
 rust_test(
@@ -609,6 +610,8 @@ cc_toolchain_test(
     test = "//cc/tests/fixtures/sanitize:tsan_test",
 )
 
+cc_warning_tests(name = "warnings")
+
 cc_toolchain_files(
     name = "msvc_hello",
     testonly = True,
@@ -854,6 +857,7 @@ test_suite(
         "//cc/tests/gcc_linux_x86_64:artifacts_test",
         "//cc/tests/gcc_linux_x86_64:imports_test",
         "//cc/tests/msvc_x86_64:archive_test",
+        "//cc/tests/msvc_x86_64:header_warnings_test",
         "//cc/tests/msvc_x86_64:imports_test",
         "//cc/tests/msvc_x86_64:producer_test",
         "//tools/coverage/collect:gcov_native_test",
@@ -1010,6 +1014,7 @@ starlark_library(
         "resolved_toolchain.bzl",
         "resource_dir.bzl",
         "toolchain_tests.bzl",
+        "warning_tests.bzl",
         "windows_extensions_tests.bzl",
     ],
 )

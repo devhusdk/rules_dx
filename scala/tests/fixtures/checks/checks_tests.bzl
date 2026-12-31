@@ -21,6 +21,7 @@ def scala_checks_tests(name):
     scala_library(name = name + "_mixed", srcs = ["Loud.java", "LoudGreet.scala"])
     scala_library(name = name + "_no_lint", srcs = ["Greet.scala"], tags = ["negative-fixture", "no-lint"])
     scala_library(name = name + "_typecheck_dirty", srcs = ["TypecheckDirty.scala"], tags = ["manual"], warnings_as_errors = False)
+    scala_library(name = name + "_typecheck_relaxed", srcs = ["TypecheckRelaxed.scala"], scalacopts = ["-Wconf:cat=unused:s"], tags = ["manual"])
     scala_binary(name = name + "_binary", srcs = ["Main.scala"], main_class = "checks.Main", deps = deps)
     scala_test(name = name + "_unit", srcs = ["GreetTest.scala"], deps = deps + _SCALATEST)
     scala_fuzz_test(name = name + "_fuzz", srcs = ["GreetFuzz.scala"], target_class = "checks.GreetFuzz", deps = deps)
@@ -28,5 +29,6 @@ def scala_checks_tests(name):
     jvm_checks_tests(
         name = name,
         owners = {suffix: _SHARDS for suffix in ["_library", "_binary", "_unit", "_fuzz_bin", "_bench_bin"]} | {"_mixed": _WITH_JAVA_SHARDS},
+        relaxed = {"_typecheck_relaxed": "TypecheckRelaxed.scala"},
         typecheck_error = {"lang": "scala", "line": 4, "rule": "wartremover:Null", "source": "TypecheckDirty.scala"},
     )

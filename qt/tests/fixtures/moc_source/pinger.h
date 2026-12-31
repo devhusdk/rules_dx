@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DX_QT_MOC_SOURCE_PINGER_H
+#define DX_QT_MOC_SOURCE_PINGER_H
 
 #include <QObject>
 
@@ -21,3 +22,5 @@ signals:
   void publicPinged();
 #endif
 };
+
+#endif

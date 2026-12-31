@@ -6,6 +6,7 @@ load(":real_result_cases_config.bzl", "CONFIG_CASES")
 load(":real_result_cases_dependencies.bzl", "DEPENDENCY_CASES")
 load(":real_result_cases_docs.bzl", "DOCS_CASES")
 load(":real_result_cases_dotnet.bzl", "DOTNET_CASES")
+load(":real_result_cases_folders.bzl", "FOLDER_CASES")
 load(":real_result_cases_functional.bzl", "FUNCTIONAL_CASES")
 load(":real_result_cases_go.bzl", "GO_CASES")
 load(":real_result_cases_iac.bzl", "IAC_CASES")
@@ -18,7 +19,7 @@ load(":real_results.bzl", "real_result_test")
 
 visibility(["//core/..."])
 
-REAL_RESULT_CASES = (NATIVE_CASES + GO_CASES + JVM_CASES + DOTNET_CASES + RUST_CASES + BEAM_CASES + FUNCTIONAL_CASES + SCRIPTING_CASES + IAC_CASES + SCHEMA_CASES + CONFIG_CASES + DOCS_CASES + DEPENDENCY_CASES)
+REAL_RESULT_CASES = (NATIVE_CASES + GO_CASES + JVM_CASES + DOTNET_CASES + RUST_CASES + BEAM_CASES + FUNCTIONAL_CASES + SCRIPTING_CASES + IAC_CASES + SCHEMA_CASES + CONFIG_CASES + FOLDER_CASES + DOCS_CASES + DEPENDENCY_CASES)
 
 def real_result_evidence(case):
     """Returns a matrix-shaped evidence case for one real-result case."""

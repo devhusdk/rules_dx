@@ -55,7 +55,15 @@ object Cli {
 
             else -> {
                 val students = loadOrNull(file, env["BUILD_WORKING_DIRECTORY"], err)
-                if (students == null) BAD_FILE else report(command, students, operands, out, err)
+                if (students == null) BAD_FILE
+                else
+                    report(
+                        command = command,
+                        students = students,
+                        operands = operands,
+                        out = out,
+                        err = err,
+                    )
             }
         }
     }
@@ -86,7 +94,7 @@ object Cli {
             err.println("grades: cannot read grade file")
             null
         } catch (e: GradeException) {
-            err.println("grades: ${e.message}")
+            err.println("grades: ${e.message.orEmpty()}")
             null
         }
 
@@ -119,7 +127,7 @@ object Cli {
             }
 
             else -> {
-                show(students, operands[0], out, err)
+                show(students = students, name = operands[0], out = out, err = err)
             }
         }
 

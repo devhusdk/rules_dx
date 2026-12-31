@@ -4,7 +4,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "archive_pin", "consumer_build", "downloads_bzl", "dx_subcommand_build", "jvm_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "asset_pin", "consumer_build", "downloads_bzl", "dx_subcommand_build", "jvm_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARCHIVE", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
 
@@ -424,8 +424,8 @@ def _prebuilt_file_checks():
         expect_contains("an archive entry names the hash of its inputs", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes an inputs_sha256, a release name"),
         expect_equal("an archive built from pinned files alone names no hash of its inputs", _prebuilt_error({"source_files": source_files}), ""),
         expect_contains("an archive built from pinned files alone takes no hash of its inputs", _prebuilt_error({"source_files": source_files | {"inputs_sha256": "k"}}), "source_files: takes a release name"),
-        expect_equal("an archive pin names the asset of its release at every url", archive_pin({"tools": {"source_files": source_files}, "urls": _PREBUILT_URLS}, "source_files", "any"), struct(sha256 = _HASH, urls = ["https://one/source_files-1a2b/dx-source-files.tar.gz", "https://two/dx-source-files.tar.gz?of=source_files-1a2b"])),
-        expect_equal("an archive without an entry has no pin", archive_pin({"tools": {}, "urls": _PREBUILT_URLS}, "source_files", "any"), None),
+        expect_equal("an archive pin names the asset of its release at every url", asset_pin({"tools": {"source_files": source_files}, "urls": _PREBUILT_URLS}, "source_files", "any"), struct(sha256 = _HASH, urls = ["https://one/source_files-1a2b/dx-source-files.tar.gz", "https://two/dx-source-files.tar.gz?of=source_files-1a2b"])),
+        expect_equal("an archive without an entry has no pin", asset_pin({"tools": {}, "urls": _PREBUILT_URLS}, "source_files", "any"), None),
         expect_contains("an archive entry keys are its platforms", _prebuilt_error({"llvm_runtimes": archive | {"sha256": {"linux_x86_64": _HASH}}}), "llvm_runtimes: platform keys are among"),
     ]
 

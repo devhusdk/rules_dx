@@ -16,6 +16,12 @@ pressure=${DX_DISK_WATCH_PRESSURE:-/proc/pressure}
 proc_root=${DX_DISK_WATCH_PROC:-/proc}
 ticks=${DX_DISK_WATCH_TICKS-}
 found=()
+processes=(ps -Ao "rss=,pid=,args=")
+if command -v cygpath >/dev/null; then
+  system=$(cygpath -S)
+  script=$(cygpath -w "${BASH_SOURCE[0]%/*}/processes.ps1")
+  processes=("${system}/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${script}")
+fi
 
 existing() {
   local root
@@ -34,7 +40,7 @@ report() {
   echo "disk watch ${now}: $1"
   df -h / ${found[@]+"${found[@]}"} | awk '!seen[$0]++'
   if [[ -r ${meminfo} ]]; then
-    awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/ { line = line sprintf(" %s %d MB", $1, $2 / 1024) } END { print "memory:" line }' "${meminfo}"
+    awk '/^(MemTotal|MemFree|MemAvailable|SwapTotal|SwapFree):/ { line = line sprintf(" %s %d MB", $1, $2 / 1024) } END { print "memory:" line }' "${meminfo}"
   fi
 }
 
@@ -54,15 +60,15 @@ low_memory() {
   local kind now rows rss pid args cwd
   now=$(date -u +%H:%M:%S)
   echo "disk watch ${now}: less than ${mem_floor_mb} MB of memory available"
-  awk '/^(MemAvailable|SwapFree|Dirty|Writeback):/ { line = line sprintf(" %s %d MB", $1, $2 / 1024) } END { print "memory:" line }' "${meminfo}"
+  awk '/^(MemFree|MemAvailable|SwapFree|Dirty|Writeback):/ { line = line sprintf(" %s %d MB", $1, $2 / 1024) } END { print "memory:" line }' "${meminfo}"
   for kind in memory io cpu; do
     if [[ -r ${pressure}/${kind} ]]; then
       awk -v kind="${kind}" '{ print "pressure " kind ": " $0 }' "${pressure}/${kind}"
     fi
   done
-  echo "largest processes (RSS MB, pid, cwd, command):"
-  if ! rows=$(ps -Ao rss=,pid=,args= | sort -rn | awk 'NR <= 8'); then
-    echo "ps failed"
+  echo "largest processes (MB, pid, cwd, command):"
+  if ! rows=$("${processes[@]}" | tr -d '\r' | sort -rn | awk 'NR <= 8'); then
+    echo "could not list processes"
     return
   fi
   while read -r rss pid args; do
@@ -81,7 +87,7 @@ nap_once() {
 
 memory_mb() {
   if [[ -r ${meminfo} ]]; then
-    awk '/^MemAvailable:/ { avail = int($2 / 1024) } /^SwapFree:/ { swap = int($2 / 1024) } END { print avail, swap + 0 }' "${meminfo}"
+    awk '{ mb[$1] = int($2 / 1024) } END { print ("MemAvailable:" in mb) ? mb["MemAvailable:"] : mb["MemFree:"], mb["SwapFree:"] + 0 }' "${meminfo}"
   fi
 }
 
@@ -130,13 +136,26 @@ watch() {
   done
 }
 
+command_pid=
+missed=
+forward() {
+  if [[ -n ${command_pid} ]]; then
+    kill "-$1" -- "-${command_pid}" 2>/dev/null || true
+  else
+    missed=$1
+  fi
+}
+
+trap 'forward INT' INT
+trap 'forward TERM' TERM
 report "start"
 set -m
 "$@" &
 command_pid=$!
 set +m
-trap 'kill -INT -- "-${command_pid}" 2> /dev/null || true' INT
-trap 'kill -TERM -- "-${command_pid}" 2> /dev/null || true' TERM
+if [[ -n ${missed} ]]; then
+  forward "${missed}"
+fi
 watch "${command_pid}" &
 watch_pid=$!
 code=0

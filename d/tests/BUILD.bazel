@@ -107,8 +107,8 @@ dx_wrapper_contract_tests(
                 },
             )["dopts"],
             [
-                "-release",
                 "-w",
+                "-release",
             ],
         ),
         expect_equal(

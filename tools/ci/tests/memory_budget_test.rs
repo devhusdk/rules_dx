@@ -44,7 +44,7 @@ mod tests {
             arch: "X64",
             total_kb: 16_776_192,
             spawn_mb: 5406,
-            heap_mb: 9441,
+            heap_mb: 6143,
             worker_mb: None,
         },
         Host {
@@ -65,7 +65,7 @@ mod tests {
         },
     ];
 
-    fn run(host: &Host) -> (String, String) {
+    fn run(host: &Host) -> String {
         let scratch = dx_test_scratch::tempdir("memory_budget");
         let work = scratch.path();
         let bin = work.join("bin");
@@ -86,33 +86,30 @@ mod tests {
             ),
         )
         .expect("meminfo");
-        let rc = work.join("user.bazelrc");
-        let env_file = work.join("github_env");
-        fs::write(&rc, "common --color=yes\n").expect("rc");
-        fs::write(&env_file, "").expect("env file");
+        let output = work.join("github_output");
         let done = dx_testing::script_command(&bin)
             .arg(dx_testing::env_file("DX_MEMORY_BUDGET_SH"))
             .current_dir(work)
             .env("RUNNER_OS", host.os)
             .env("RUNNER_ARCH", host.arch)
             .env("DX_MEMINFO", &meminfo)
-            .env("GITHUB_ENV", &env_file)
+            .env("GITHUB_OUTPUT", &output)
             .run_output()
             .expect("run script");
         dx_testing::assert_success(&done);
-        (
-            fs::read_to_string(&rc).expect("rc"),
-            fs::read_to_string(&env_file).expect("env file"),
-        )
+        fs::read_to_string(&output).expect("step output")
     }
 
     #[test]
     fn the_server_heap_workers_and_local_actions_fit_in_runner_memory_with_room_to_spare() {
         for host in HOSTS {
             let label = format!("{} {}", host.os, host.arch);
-            let (rc, env) = run(&host);
+            let output = run(&host);
             let small_mac = host.os == "macOS" && host.arch == "ARM64";
-            let mut lines = vec!["common --color=yes".to_owned()];
+            let mut lines = vec![
+                "bazelrc<<END_OF_BAZELRC".to_owned(),
+                format!("startup --host_jvm_args=-Xmx{}m", host.heap_mb),
+            ];
             if small_mac {
                 lines.extend(
                     [
@@ -133,8 +130,8 @@ mod tests {
                 ));
             }
             lines.push(format!("common --local_resources=memory={}", host.spawn_mb));
-            assert_eq!(rc.lines().collect::<Vec<_>>(), lines, "{label}");
-            assert_eq!(env, format!("DX_BAZEL_HEAP={}m\n", host.heap_mb), "{label}");
+            lines.push("END_OF_BAZELRC".to_owned());
+            assert_eq!(output.lines().collect::<Vec<_>>(), lines, "{label}");
             assert!(
                 host.heap_mb + host.spawn_mb + host.worker_mb.unwrap_or(0) + RESERVE_MB
                     <= host.total_kb >> 10,

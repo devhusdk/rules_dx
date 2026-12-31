@@ -83,6 +83,7 @@ pub(super) fn families_languages_json(
             "setup",
             "commands",
             "test_layout",
+            "warnings",
         ] {
             if !manifest[key].is_null() {
                 let _previous_2 = row.insert(key.to_owned(), manifest[key].clone());

@@ -4,7 +4,7 @@ using Test: @test, @testset
 
 module Tool
 exit(::Any) = nothing
-function main end
+function cli end
 end
 
 const SCRIPT = something(rlocation(ENV["DX_JULIA_FORMAT"]))
@@ -37,7 +37,7 @@ end
     write(broken, "boom = 1\n")
     write(dirty, "x  =  1\n")
     status, out, err = captured() do
-        Base.invokelatest(Tool.main, ["--apply", broken, dirty])
+        Base.invokelatest(Tool.cli, ["--apply", broken, dirty])
     end
     @test status == 1
     @test out == "$dirty\n"

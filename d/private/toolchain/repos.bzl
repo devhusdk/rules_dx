@@ -1,7 +1,7 @@
 """LDC cell repository names and the cross cell BUILD files."""
 
 load("@dx_pins_data//:dx_seven_zip.bzl", "DATA")
-load("//cli/prebuilt:hub.bzl", "archive_pin")
+load("//cli/prebuilt:hub.bzl", "asset_pin")
 load("//cli/prebuilt:tools.bzl", "ARCHIVES")
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:jammy_runtime.bzl", "jammy_packages")
@@ -27,7 +27,7 @@ def ldc_runtime_archive(prebuilt, cell):
         return None
     for platform in ARCHIVES["ldc_runtime"].platforms:
         if LDC_CELLS[platform].sha256 == LDC_CELLS[cell].sha256:
-            return archive_pin(prebuilt, "ldc_runtime", platform)
+            return asset_pin(prebuilt, "ldc_runtime", platform)
     return None
 
 def ldc_runtime(cell):

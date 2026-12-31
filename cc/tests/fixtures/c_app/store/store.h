@@ -7,8 +7,10 @@
 extern "C" {
 #endif
 
+enum { STORE_NAME_CAPACITY = 32 };
+
 typedef struct {
-  char name[32];
+  char name[STORE_NAME_CAPACITY];
   long long qty;
   long long price_cents;
 } store_item;

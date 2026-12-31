@@ -115,12 +115,13 @@ pub enum Globs {
     Literal,
     Paths,
     CwdPaths,
+    Relative,
 }
 
 impl Globs {
     #[inline]
     pub fn from_name(name: &str) -> Result<Self, Malformed> {
-        [Self::Literal, Self::Paths, Self::CwdPaths]
+        [Self::Literal, Self::Paths, Self::CwdPaths, Self::Relative]
             .into_iter()
             .find(|known| known.name() == name)
             .ok_or_else(|| bad(format!("unknown globs mode {name:?}")))
@@ -133,6 +134,7 @@ impl Globs {
             Self::Literal => "literal",
             Self::Paths => "paths",
             Self::CwdPaths => "cwd_paths",
+            Self::Relative => "relative",
         }
     }
 }

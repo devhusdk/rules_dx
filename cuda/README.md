@@ -49,9 +49,9 @@ __global__ void __launch_bounds__(256) saxpy(int n, float a, const float* x, flo
 saxpy<<<static_cast<unsigned int>((n + 255) / 256), 256, 0, stream>>>(n, a, x, y);
 ```
 
-`warnings_as_errors = False` keeps the warnings on one target without failing.
-`copts`, `host_copts` and `cuda_copts` (nvcc flags on `cuda_binary` and
-`cuda_test`) can't silence warnings or relax device code.
+Warnings fail the build. `copts`, `host_copts` and `cuda_copts` (nvcc flags on
+`cuda_binary` and `cuda_test`) can't silence warnings or relax device code, so fix
+the code. `warnings_as_errors = False` lets a target build until you have.
 
 `clang_tidy` also fails when you ignore the status returned by a CUDA, cuBLAS,
 cuFFT or cuRAND call, except calls a CUDA header renames by macro, such as

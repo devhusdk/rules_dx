@@ -90,8 +90,24 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 	const (
 		djangoTest = "from django.test import TestCase\n\n\nclass AccountTest(TestCase):\n    def test_sum(self):\n        self.assertEqual(2, 2)\n"
 		page       = "<a href=\"/logo.svg\">home</a>\n"
+		wrappers   = "def my_filegroup(name, **kwargs):\n    native.filegroup(name = name, **kwargs)\n    native.genrule(name = name + \"_list\", outs = [name + \".yaml\"], cmd = \"touch $@\")\n\ndef my_genrule(name, outs = [], **kwargs):\n    native.genrule(name = name, outs = [name + \".txt\"], cmd = \"touch $@\")\n    native.genrule(name = name + \"_list\", outs = [name + \".yaml\"], cmd = \"touch $@\")\n"
+		group      = "my_filegroup(\n    name = \"docs\",\n    srcs = [\"o.bin\"],\n)\n"
 		site       = "load(\"@rules_dx//markup:defs.bzl\", \"html_library\")\n\nhtml_library(\n    name = \"html_files\",\n    srcs = [\"index.html\"],\n    site_root = \"site\",\n)\n"
 	)
+	writes := func(directives, own, target, language, library string, sources files) files {
+		macro, _, _ := strings.Cut(target, "(")
+		written := files{
+			"BUILD.bazel":   directives,
+			"p/o.bin":       "",
+			"p/BUILD.bazel": "load(\"//tools:defs.bzl\", \"" + macro + "\")\nload(\"@rules_dx//" + language + ":defs.bzl\", \"" + language + "_library\")\n\n" + own + target + "\n" + language + "_library(\n" + library + ")\n",
+		}
+		maps.Copy(written, sources)
+		return written
+	}
+	listed := func(entry string) string {
+		return "    name = \"yaml_files\",\n    srcs = [\n        \"a.yaml\",\n        \"" + entry + "\",\n    ],\n"
+	}
+	yaml := files{"p/a.yaml": "a: 1\n"}
 	for _, tc := range []struct {
 		name   string
 		files  files
@@ -288,12 +304,57 @@ func TestRenamedMacrosGetTheSameTargets(t *testing.T) {
 			remove: "p/d.txt",
 			want:   files{"p/BUILD.bazel": "\"m.ts\""},
 		},
+		{
+			name:  "a file that a mapped filegroup also writes",
+			files: writes(rename("filegroup"), "", group, "yaml", listed("docs.yaml"), yaml),
+			want:  files{"p/BUILD.bazel": "\"docs.yaml\""},
+		},
+		{
+			name:  "a file that no mapped filegroup writes",
+			files: writes(rename("filegroup"), "", group, "yaml", listed("gone.yaml"), yaml),
+			want:  files{"p/BUILD.bazel": "srcs = [\"a.yaml\"]"},
+		},
+		{
+			name:  "a file that a filegroup mapped in the same file also writes",
+			files: writes("", rename("filegroup"), group, "yaml", listed("docs.yaml"), yaml),
+			want:  files{"p/BUILD.bazel": "\"docs.yaml\""},
+		},
+		{
+			name:  "a file that a mapped genrule also writes",
+			files: writes(rename("genrule"), "", "my_genrule(\n    name = \"docs\",\n    outs = [\"docs.txt\"],\n)\n", "yaml", listed("docs.yaml"), yaml),
+			want:  files{"p/BUILD.bazel": "\"docs.yaml\""},
+		},
+		{
+			name:  "a file that a mapped genrule without outs does not write",
+			files: writes(rename("genrule"), "", "my_genrule(name = \"g\")\n", "yaml", listed("gone.yaml"), yaml),
+			want:  files{"p/BUILD.bazel": "srcs = [\"a.yaml\"]"},
+		},
+		{
+			name:  "Ruby data that a mapped filegroup also writes",
+			files: writes(rename("filegroup"), "", group, "ruby", "    name = \"p\",\n    srcs = [\"a.rb\"],\n    data = [\"docs.yaml\"],\n", files{"p/a.rb": "A = 1\n"}),
+			want:  files{"p/BUILD.bazel": "data = [\"docs.yaml\"]"},
+		},
+		{
+			name:  "PHP data that a filegroup behind two mappings also writes",
+			files: writes("# gazelle:map_kind filegroup mid_filegroup //tools:defs.bzl\n# gazelle:map_kind mid_filegroup my_filegroup //tools:defs.bzl\n\n", "", group, "php", "    name = \"p\",\n    srcs = [\"A.php\"],\n    data = [\"docs.yaml\"],\n", files{"p/A.php": "<?php\nnamespace App;\nclass A {}\n"}),
+			want:  files{"p/BUILD.bazel": "data = [\"docs.yaml\"]"},
+		},
+		{
+			name: "an unchecked filegroup behind a macro of another module",
+			files: files{
+				"BUILD.bazel":   "# gazelle:map_kind filegroup my_filegroup @ext//tools:defs.bzl\n",
+				"p/a.yaml":      "a: 1\n",
+				"p/b.yaml":      "b: 1\n",
+				"p/BUILD.bazel": "filegroup(\n    name = \"raw\",\n    srcs = [\"b.yaml\"],\n    tags = [\n        \"no-format\",\n        \"no-lint\",\n        \"no-typecheck\",\n    ],\n)\n",
+			},
+			want: files{"p/BUILD.bazel": "srcs = [\"a.yaml\"]"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			targets := func(mapped bool) files {
 				root := t.TempDir()
-				treetest.Write(t, root, files{"MODULE.bazel": "", "tools/BUILD.bazel": "", "tools/defs.bzl": ""})
+				treetest.Write(t, root, files{"MODULE.bazel": "", "tools/BUILD.bazel": "", "tools/defs.bzl": wrappers})
 				written := maps.Clone(tc.files)
 				if !mapped {
 					for name, content := range written {

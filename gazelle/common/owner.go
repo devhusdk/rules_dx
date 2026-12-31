@@ -703,7 +703,11 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		if in.file.builtin(call, filegroupKind) && f.tagsUnchecked(call, in) {
 			return ownerSymbol{class: uncheckedGroup, kind: filegroupKind}, fn.Name
 		}
-		return f.resolve(fn.Name, in.file, in.top), fn.Name
+		symbol := f.resolve(fn.Name, in.file, in.top)
+		if f.unreadGroup(symbol, fn.Name, in) && f.tagsUnchecked(call, in) {
+			return ownerSymbol{class: uncheckedGroup, kind: filegroupKind}, fn.Name
+		}
+		return symbol, fn.Name
 	case *build.DotExpr:
 		if owner, ok := fn.X.(*build.Ident); ok && owner.Name == "native" {
 			if f.languageKind(fn.Name) {
@@ -720,6 +724,11 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		return ownerSymbol{class: unreadableCall}, build.FormatString(fn)
 	}
 	return ownerSymbol{class: unreadableCall}, build.FormatString(call.X)
+}
+
+func (f *ownerFinder) unreadGroup(symbol ownerSymbol, name string, in starlarkScope) bool {
+	unread := symbol.class == unreadableCall || symbol.class == externalRule
+	return unread && in.top && mappedKind(f.args.Config.KindMap, filegroupKind) == name
 }
 
 func (f *ownerFinder) tagsUnchecked(call *build.CallExpr, in starlarkScope) bool {

@@ -100,33 +100,20 @@ func GeneratedSources(file *rule.File, r *rule.Rule, attr string) []string {
 }
 
 func undeclaredOutputs(args language.GenerateArgs, kinds map[string]rule.KindInfo) *macroOutputs {
+	args.Config = withFolderKinds(args.Config, args.Rel)
 	m := &macroOutputs{starlarkReader: starlarkReader{args, kinds}}
 	if args.File == nil {
 		return m
 	}
-	defer UnmapKinds(args.Config, args.File, kinds)()
-	calls := make(map[string][]build.Expr)
 	in := newStarlarkFile(args.Rel, args.File.File)
 	for _, stmt := range args.File.File.Stmt {
 		switch s := stmt.(type) {
 		case *build.Comprehension:
 			m.statement(s, in)
 		case *build.CallExpr:
-			kind := (&build.Rule{Call: s}).Kind()
-			calls[kind] = append(calls[kind], s)
-		}
-	}
-	followed := make(map[string]bool)
-	for _, r := range args.File.Rules {
-		if followed[r.Kind()] || m.languageKind(r.Kind()) {
-			continue
-		}
-		followed[r.Kind()] = len(calls[r.Kind()]) > 0
-		if len(calls[r.Kind()]) == 0 && len(declaredOutputs(r)) == 0 && !declaresOutputs(r.Kind()) {
-			m.patterns = append(m.patterns, anyName)
-		}
-		for _, call := range calls[r.Kind()] {
-			m.statement(call, in)
+			if !m.languageKind((&build.Rule{Call: s}).Kind()) {
+				m.statement(s, in)
+			}
 		}
 	}
 	return m

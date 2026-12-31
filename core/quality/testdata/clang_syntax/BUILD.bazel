@@ -427,6 +427,14 @@ cc_library(
 )
 
 cc_library(
+    name = "tidy_pragma_once",
+    srcs = ["tidy_pragma_once.cc"],
+    hdrs = ["tidy_pragma_once.h"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+cc_library(
     name = "tidy_header",
     srcs = [
         "tidy_header_first.c",

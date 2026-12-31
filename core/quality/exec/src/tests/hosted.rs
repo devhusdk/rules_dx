@@ -24,7 +24,7 @@ fn call(argv: &[OsString]) -> Call<'_> {
         cwd: Path::new("/s"),
         env: &[],
         limit: time_left(),
-        serve: false,
+        serve: None,
     }
 }
 

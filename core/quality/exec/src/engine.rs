@@ -790,7 +790,7 @@ impl Engine<'_> {
                     cwd: &cwd,
                     env: &env,
                     limit: time_limit(tool, self.timeout),
-                    serve: command.serve,
+                    serve: command.serve.as_deref(),
                 })
             })
             .transpose()

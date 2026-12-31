@@ -73,7 +73,7 @@ pub(super) fn locate<'input>(
     included_from: &[(&'input str, u64)],
     files: &[&'input str],
 ) -> Option<(&'input str, u64, u64, String)> {
-    let relative = file.strip_prefix("./").unwrap_or(file);
+    let relative = strip_current_dir(file);
     if let Some(owned) = files
         .iter()
         .copied()
@@ -84,7 +84,7 @@ pub(super) fn locate<'input>(
     let (outer, outer_line) = included_from.iter().find_map(|pair| {
         let path = &pair.0;
         let at = &pair.1;
-        let rel = path.strip_prefix("./").unwrap_or(path);
+        let rel = strip_current_dir(path);
         files
             .iter()
             .copied()
@@ -104,6 +104,12 @@ pub(super) fn locate<'input>(
             .shown_in(relative)
         ),
     ))
+}
+
+pub(super) fn strip_current_dir(path: &str) -> &str {
+    path.strip_prefix("./")
+        .or_else(|| path.strip_prefix(".\\"))
+        .unwrap_or(path)
 }
 
 pub(super) fn split_rule(message: &str) -> (String, String) {
@@ -236,10 +242,12 @@ mod tests {
     }
 
     #[test]
-    fn leading_dot_slash_is_normalized() {
-        let text = "./cc/a.c:3:1: error: boom\n";
-        let found = parse_clang_syntax(text.as_bytes(), Some(1i32), &[FILE]).expect("parsed");
-        assert_eq!(found[0].file, FILE);
+    fn a_leading_current_directory_names_the_checked_file() {
+        for prefix in ["./", ".\\"] {
+            let text = format!("{prefix}cc/a.c:3:1: error: boom\n");
+            let found = parse_clang_syntax(text.as_bytes(), Some(1i32), &[FILE]).expect("parsed");
+            assert_eq!(found[0].file, FILE, "{prefix}");
+        }
     }
 
     #[test]

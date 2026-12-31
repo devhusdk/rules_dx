@@ -65,7 +65,7 @@ const reader = (stream) => {
 	};
 };
 
-test("a server answers each request as a fresh process would", async () => {
+const serving = () => {
 	const server = spawn(process.execPath, [tool, "--dx-serve"], {
 		cwd: process.env.TEST_TMPDIR,
 		stdio: ["pipe", "pipe", "inherit"],
@@ -74,13 +74,20 @@ test("a server answers each request as a fresh process would", async () => {
 	const served = async (cwd) => {
 		server.stdin.write(`${JSON.stringify({ argv, cwd, env })}\n`);
 		const [verb, status, out, err] = (await replies.line()).trim().split(" ");
-		assert.equal(verb, "ran");
+		if (verb !== "ran") {
+			throw new Error(`the server replied ${verb}`);
+		}
 		return {
 			status: Number(status),
 			stdout: await replies.bytes(Number(out)),
 			stderr: await replies.bytes(Number(err)),
 		};
 	};
+	return { server, served };
+};
+
+test("a server answers each request as a fresh process would", async () => {
+	const { server, served } = serving();
 	const matches = async (loaded, floating, strict = true) => {
 		const cwd = scratch(loaded, strict);
 		const answer = await served(cwd);
@@ -103,6 +110,31 @@ test("a server answers each request as a fresh process would", async () => {
 		server.stdin.end();
 		const [code] = await once(server, "exit");
 		assert.equal(code, 0);
+	} finally {
+		server.kill();
+	}
+});
+
+test("a server reads a CommonJS module of the workspace again on the next request", async () => {
+	const { server, served } = serving();
+	const cwd = scratch("Promise<void>", true);
+	fs.writeFileSync(
+		path.join(cwd, "config.mjs"),
+		`import { createRequire } from "node:module";\nimport base from ${JSON.stringify(pathToFileURL(config).href)};\n\nexport default [...base, { rules: createRequire(import.meta.url)("./rules.cjs") }];\n`,
+	);
+	const floating = async (severity) => {
+		fs.writeFileSync(
+			path.join(cwd, "rules.cjs"),
+			`module.exports = { "@typescript-eslint/no-floating-promises": "${severity}" };\n`,
+		);
+		const answer = await served(cwd);
+		return JSON.parse(answer.stdout)[0].messages.some(
+			({ ruleId }) => ruleId === "@typescript-eslint/no-floating-promises",
+		);
+	};
+	try {
+		assert.equal(await floating("error"), true);
+		assert.equal(await floating("off"), false);
 	} finally {
 		server.kill();
 	}

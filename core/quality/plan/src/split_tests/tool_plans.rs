@@ -239,6 +239,7 @@ fn selene_plans_the_shipped_std_at_the_root_unless_the_user_ships_one() {
 fn a_selene_library_beside_a_nested_config_replaces_the_one_at_the_root() {
     let (_dir, root, request) = tool_request(&SELENE, "lint", "local x = 1\n");
     let names = [
+        "cfg/cfg/selene.toml",
         "cfg/selene.toml",
         "cfg/std/acme.yml",
         "own.yml",
@@ -257,7 +258,12 @@ fn a_selene_library_beside_a_nested_config_replaces_the_one_at_the_root() {
         .collect();
     assert_eq!(
         staged,
-        BTreeSet::from(["cfg/selene.toml", "cfg/std/acme.yml", "own.yml"])
+        BTreeSet::from([
+            "cfg/cfg/selene.toml",
+            "cfg/selene.toml",
+            "cfg/std/acme.yml",
+            "own.yml",
+        ])
     );
 }
 

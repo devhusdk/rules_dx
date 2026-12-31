@@ -382,18 +382,16 @@ fn selene_config_dir(tool: &RealTool) -> &Path {
 }
 
 pub(super) fn drop_shadowing_selene_stds(tool: &RealTool, tool_files: &mut Vec<(String, String)>) {
+    let folder = selene_config_dir(tool);
     let beside: BTreeSet<PathBuf> = tool_files
         .iter()
-        .filter_map(|pair| {
-            Path::new(&pair.0)
-                .strip_prefix(selene_config_dir(tool))
-                .ok()
-        })
+        .filter_map(|pair| Path::new(&pair.0).strip_prefix(folder).ok())
         .map(|rel| rel.with_extension(""))
         .collect();
-    if selene_config_dir(tool) != Path::new("") {
-        tool_files.retain(|pair| !beside.contains(&Path::new(&pair.0).with_extension("")));
-    }
+    tool_files.retain(|pair| {
+        let rel = Path::new(&pair.0);
+        rel.starts_with(folder) || !beside.contains(&rel.with_extension(""))
+    });
 }
 
 pub(crate) fn selene_std_rel<'rel, I>(tool: &RealTool, rels: I) -> Option<&'static str>

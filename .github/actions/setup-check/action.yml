@@ -17,7 +17,7 @@ runs:
       with:
         build-dx: true
         build-dx-flags: --//config:cross_tests
-        build-dx-targets: //dx:generate_check
+        build-dx-targets: //dx:generate_check //tools/ci/input_validation:input_validation_bin
         free-disk: true
         local-cache: ${{ env.BAZEL_CONFIG == '' }}
         local-repo-contents-cache: false

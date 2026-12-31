@@ -230,7 +230,9 @@ kotlin_library(
 `dx generate` doesn't run a KSP processor that you build yourself, so wire it
 by hand. Declare it next to the processor's library. The library needs a
 `META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider`
-resource that names the provider class:
+resource that names the provider class. KSP finds processors through that file,
+not through `processor_class`. Without it the build runs KSP, generates nothing,
+and fails only where your code uses a generated class.
 
 ```python
 load("@rules_kotlin//kotlin:core.bzl", "kt_ksp_plugin")

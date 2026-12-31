@@ -52,6 +52,11 @@ test_suite(
     tests = ["@gazelle//tests/bzlmod/shared_repos:shared_repos_test"],
 )
 
+test_suite(
+    name = "skip_without_symlinks_test",
+    tests = ["@gazelle//v2/walk:walk_test"],
+)
+
 module_srcs(name = "module_srcs")
 
 starlark_library(

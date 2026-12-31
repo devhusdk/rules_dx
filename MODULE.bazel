@@ -232,6 +232,7 @@ _LLVM_RUNTIMES_PATCHES = [
     "//patches/llvm:clang_cl_runtime_flags.patch",
     "//patches/llvm:wide_stdio_record.patch",
     "//patches/llvm:prebuilt_runtimes_musl.patch",
+    "//patches/llvm:libcxx_wrap_iter_difference.patch",
 ]
 
 # floor: equals tested
@@ -433,6 +434,7 @@ single_version_override(
         "//patches/gazelle:merge_folders_into_parent.patch",
         "//patches/gazelle:map_kind_keep.patch",
         "//patches/gazelle:cel_go_build_files.patch",
+        "//patches/gazelle:skip_without_symlinks.patch",
     ],
     version = "0.54.0",
 )

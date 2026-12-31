@@ -69,6 +69,18 @@ fn the_config_derives_the_root_from_the_test_tmpdir_and_fails_without_one() {
 }
 
 #[test]
+fn the_config_takes_the_outputs_directory_of_the_test() {
+    let fixture = Fixture::new();
+    assert_eq!(fixture.config(&[]).outputs, None);
+    assert_eq!(
+        fixture
+            .config(&[("TEST_UNDECLARED_OUTPUTS_DIR", "/out")])
+            .outputs,
+        Some(PathBuf::from("/out"))
+    );
+}
+
+#[test]
 fn the_config_takes_the_heap_override() {
     let fixture = Fixture::new();
     assert_eq!(fixture.config(&[]).heap, "1g");

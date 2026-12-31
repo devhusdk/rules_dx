@@ -1,0 +1,35 @@
+Upstream: held (llvm/llvm-project)
+Why: nvcc drops the candidate when the trailing return type of `__wrap_iter`'s `operator-` names the private member of another `__wrap_iter`, so `insert` and `erase` on a `std::vector` do not compile in a `.cu` file. The public `operator->()` gives the same pointer.
+--- /dev/null
++++ b/3rd_party/llvm-project/x.x/patches/libcxx-wrap-iter-difference.patch
+@@ -0,0 +1,20 @@
++--- a/libcxx/include/__iterator/wrap_iter.h
+++++ b/libcxx/include/__iterator/wrap_iter.h
++@@ -215,14 +215,15 @@
++ #ifndef _LIBCPP_CXX03_LANG
++   template <class _Iter2>
++   [[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI friend _LIBCPP_CONSTEXPR_SINCE_CXX14 auto
++-  operator-(const __wrap_iter& __x, const __wrap_iter<_Iter2>& __y) _NOEXCEPT->decltype(__x.__i_ - __y.__i_)
+++  operator-(const __wrap_iter& __x, const __wrap_iter<_Iter2>& __y) _NOEXCEPT
+++      ->decltype(__x.operator->() - __y.operator->())
++ #else
++   template <class _Iter2>
++   [[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI friend _LIBCPP_CONSTEXPR_SINCE_CXX14
++   typename __wrap_iter::difference_type operator-(const __wrap_iter& __x, const __wrap_iter<_Iter2>& __y) _NOEXCEPT
++ #endif // C++03
++   {
++-    return __x.__i_ - __y.__i_;
+++    return __x.operator->() - __y.operator->();
++   }
++ 
++   [[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI friend _LIBCPP_CONSTEXPR_SINCE_CXX14 __wrap_iter
+--- a/extensions/llvm.bzl
++++ b/extensions/llvm.bzl
+@@ -88,6 +88,7 @@
+     "//3rd_party/llvm-project/x.x/patches:llvm-macho-arm64e-x1.patch",
+     "//3rd_party/llvm-project/x.x/patches:clang-bazel-static-windows.patch",
+     "//3rd_party/llvm-project/x.x/patches:libcxx-vcruntime-nothrow.patch",
++    "//3rd_party/llvm-project/x.x/patches:libcxx-wrap-iter-difference.patch",
+     "//3rd_party/llvm-project/22.x/patches:lld-coff-thinlto-lazy-index.patch",
+     "//3rd_party/llvm-project/23.x/patches:lld-coff-lto-weak-alias-prevailing.patch",
+     "//3rd_party/llvm-project/x.x/patches:llvm-http-windows-gnu.patch",

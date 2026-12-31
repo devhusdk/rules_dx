@@ -62,7 +62,10 @@ pub fn wrapper_argv(config: &Config, user_root: &Path, rc: &Path) -> Vec<String>
 #[must_use]
 #[inline]
 pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
-    let mut text = format!("common --local_resources=cpu={CPUS}\n");
+    let mut text = format!(
+        "common --local_resources=cpu={CPUS}\ncommon --profiles_to_retain={}\n",
+        i32::MAX
+    );
     match config.shared.as_ref() {
         Some(shared) => {
             text.extend([format!(

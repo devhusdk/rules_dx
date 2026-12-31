@@ -3,6 +3,8 @@ package erlang
 import (
 	"regexp"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 type AppSrc struct {
@@ -20,7 +22,6 @@ var (
 	vsnPattern     = regexp.MustCompile(`\{\s*vsn\s*,\s*"([^"\\]*)"`)
 	modPattern     = regexp.MustCompile(`\{\s*mod\s*,\s*\{\s*` + atomSource)
 	mkVariable     = regexp.MustCompile(`(?m)^(PROJECT(?:_VERSION|_DESCRIPTION|_MOD)?)[ \t]*[:?]?=[ \t]*([^#\r\n]*?)[ \t]*\r?$`)
-	mkInclude      = regexp.MustCompile(`(?m)^-?include[ \t].*erlang\.mk\b`)
 )
 
 var unescape = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\n`, "\n")
@@ -42,7 +43,7 @@ func ParseAppSrc(content []byte) AppSrc {
 }
 
 func parseErlangMk(makefile []byte) AppSrc {
-	if !mkInclude.Match(makefile) {
+	if !common.IncludesErlangMk(makefile) {
 		return AppSrc{}
 	}
 	variables := map[string]string{}

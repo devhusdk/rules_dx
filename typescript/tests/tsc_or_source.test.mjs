@@ -287,60 +287,6 @@ for (const { name, files, compilerOptions, base, codes } of [
 	}
 }
 
-for (const [name, store] of [
-	["a directory", "node_modules/base"],
-	["a link into a store", "node_modules/.store/base@1/node_modules/base"],
-]) {
-	test(`a config that is extended through a package that is ${name} reads the sources next to its links`, async () => {
-		const temp = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "linked-"));
-		const [linked, real] = ["linked", "real"].map((root) =>
-			path.join(temp, root, "bazel-out", "cfg", "bin"),
-		);
-		const up = path.posix.relative(store, ".");
-		const files = {
-			[`${store}/tsconfig.json`]: JSON.stringify({
-				compilerOptions: {
-					lib: ["ES2022"],
-					module: "ESNext",
-					moduleResolution: "Bundler",
-					noEmit: true,
-					rootDirs: [up, `${up}/types`],
-					strict: true,
-					types: [],
-				},
-			}),
-			"tsconfig.json": JSON.stringify({
-				extends: "base/tsconfig.json",
-				files: ["src/user.ts"],
-			}),
-			"types/src/$types.d.ts": "export type Title = string;\n",
-			"src/user.ts":
-				'import type { Title } from "./$types";\nexport const title: Title = "x";\n',
-		};
-		for (const [file, text] of Object.entries(files)) {
-			fs.mkdirSync(path.dirname(path.join(real, file)), { recursive: true });
-			fs.writeFileSync(path.join(real, file), text);
-		}
-		const link = (dir, target) => {
-			const at = path.join(linked, dir);
-			if (!fs.existsSync(at)) {
-				fs.mkdirSync(path.dirname(at), { recursive: true });
-				fs.symlinkSync(path.join(real, target), at, "junction");
-			}
-		};
-		link("node_modules/base", store);
-		for (const dir of [store, "src", "types"]) {
-			link(dir, dir);
-		}
-		fs.copyFileSync(
-			path.join(real, "tsconfig.json"),
-			path.join(linked, "tsconfig.json"),
-		);
-		const { codes, stdout } = await compile(linked);
-		assert.deepEqual(codes, [], stdout);
-	});
-}
-
 test("declaration files are checked only when the project asks for it", async () => {
 	const files = {
 		"typed.d.ts": "export declare const value: Missing;\n",
@@ -394,6 +340,66 @@ test("a worker answers each request with the exit code and errors of that compil
 		fs.writeFileSync(path.join(dir, "count.ts"), "export const count = 2;\n");
 		assert.deepEqual(await ask(2), { exitCode: 0, output: "", requestId: 2 });
 		assert.equal(emitted(), "export const count = 2;\n");
+	} finally {
+		worker.stdin.end();
+	}
+});
+
+test("a persistent worker keeps the rootDirs of a linked package config in its sandbox", async () => {
+	const root = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "tsc-"));
+	const built = path.join(root, "execroot/bazel-out/k8-fastbuild/bin");
+	const staged = path.join(root, "sandbox/bazel-out/cfg/bin");
+	const write = (file, text) => {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, text);
+	};
+	write(
+		path.join(built, "node_modules/kit/tsconfig.json"),
+		JSON.stringify({
+			compilerOptions: {
+				lib: ["ES2022"],
+				module: "ESNext",
+				moduleResolution: "Bundler",
+				noEmit: true,
+				rootDirs: ["../..", "../../generated"],
+				types: [],
+			},
+		}),
+	);
+	write(
+		path.join(staged, "generated/src/types.d.ts"),
+		"export type Count = number;\n",
+	);
+	write(
+		path.join(staged, "src/count.ts"),
+		'import type { Count } from "./types";\nexport const count: Count = 1;\n',
+	);
+	write(
+		path.join(staged, "tsconfig.json"),
+		JSON.stringify({ extends: "kit/tsconfig", files: ["src/count.ts"] }),
+	);
+	fs.symlinkSync(
+		path.join(built, "node_modules"),
+		path.join(staged, "node_modules"),
+		"junction",
+	);
+	const worker = spawn(process.execPath, [tool, "--persistent_worker"], {
+		cwd: staged,
+		env: { ...process.env, JS_BINARY__EXECROOT: path.join(root, "sandbox") },
+		stdio: ["pipe", "pipe", "inherit"],
+	});
+	const replies = createInterface({ input: worker.stdout })[
+		Symbol.asyncIterator
+	]();
+	try {
+		worker.stdin.write(
+			`${JSON.stringify({ arguments: ["--project", "tsconfig.json"] })}\n`,
+		);
+		assert.deepEqual(JSON.parse((await replies.next()).value), {
+			exitCode: 0,
+			output: "",
+			requestId: 0,
+		});
 	} finally {
 		worker.stdin.end();
 	}

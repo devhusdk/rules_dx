@@ -58,7 +58,8 @@ function source_copies(key)
             end
         end
     end
-    return unique(filter(isfile, copies))
+    # Why: CoverageTools finds .cov files by comparing whole paths, so `/` for `\` on Windows finds none.
+    return unique(map(normpath, filter(isfile, copies)))
 end
 
 function lcov_records(workspace, sources)

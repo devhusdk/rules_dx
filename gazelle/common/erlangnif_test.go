@@ -25,6 +25,19 @@ func TestIsErlangNifDir(t *testing.T) {
 	write("appsrc/src/demo.app.src")
 	write("appsrc/c_src/a.c")
 	write("plain/c_src/a.c")
+	write("mk/c_src/a.c")
+	write("make/c_src/a.c")
+	write("mix/c_src/a.c")
+	write("mix/mix.exs")
+	for dir, makefile := range map[string]string{
+		"mk":   "PROJECT = demo\ninclude ../erlang.mk\n",
+		"make": "all:\n",
+		"mix":  "include erlang.mk\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, dir, "Makefile"), []byte(makefile), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	write("c_src/a.c")
 	cases := map[string]bool{
 		"rebar/c_src":        true,
@@ -32,6 +45,9 @@ func TestIsErlangNifDir(t *testing.T) {
 		"appsrc/c_src":       true,
 		"rebar":              false,
 		"plain/c_src":        false,
+		"mk/c_src":           true,
+		"make/c_src":         false,
+		"mix/c_src":          false,
 		"c_src":              false,
 		"":                   false,
 	}

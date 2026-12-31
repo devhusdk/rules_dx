@@ -81,7 +81,7 @@ A root `.ansible-lint` (or `.yml`, `.yaml`, `.config/ansible-lint.yml`) replaces
 
 ### Redocly config
 
-A root `redocly.yaml` replaces the shipped config. Start with `dx config override redocly`. `extends` takes only built-in rulesets, and `plugins` and `resolve` fail. `.redocly.lint-ignore.yaml` applies only next to your own `redocly.yaml`.
+A `redocly.yaml` replaces the shipped config for its folder and below. Start with `dx config override redocly`. `extends` takes only built-in rulesets, and `plugins` and `resolve` fail. `.redocly.lint-ignore.yaml` applies only next to your own `redocly.yaml`.
 
 ### actionlint config
 
@@ -127,7 +127,7 @@ To give a tool a second config, for example for your editor, use a [`dx_tool_con
 
 ### Configs of csharpier, latexindent and prettier
 
-A root `.csharpierrc`, `localSettings.yaml` or `.prettierrc` replaces the shipped config of `dx format`. Start with `dx config override csharpier` or `dx config override prettier`. Write `localSettings.yaml` yourself. Then run `dx sync` and commit `.dx/bazelrc`.
+Your own `.csharpierrc` or `.prettierrc` replaces the shipped config of `dx format` for its folder and below. Start with `dx config override csharpier` or `dx config override prettier`. `latexindent` reads a root `localSettings.yaml`, which you write yourself. Then run `dx sync` and commit `.dx/bazelrc`.
 
 `prettier` JavaScript configs, the `package.json` key and `.prettierignore` are not read. `plugins` may only name `prettier-plugin-astro`, `-svelte`, `-gherkin`, `-sh`, `@prettier/plugin-xml`, `@prettier/plugin-php` and `prettier-plugin-tailwindcss`, which dx loads at its own versions. The Tailwind plugin runs only when you name it.
 

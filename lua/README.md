@@ -153,7 +153,8 @@ calls; `pcall(require, "x")` is optional, and dynamic names are skipped.
 
 `stylua` formats, `selene` and `typos` lint and `luals` typechecks. Turn a tool
 off with [`dx.tools`](../docs/cli/commands/config.md#dxtools). For your own settings, put
-`stylua.toml`, `selene.toml` or `.luarc.json` at the root
+`stylua.toml` or `selene.toml` at the root or in the folder it is for, and
+`.luarc.json` at the root
 ([configs you copy](../docs/cli/commands/config.md#configs-you-copy), or
 `dx config override luals`). StyLua ignores `.editorconfig`;
 selene uses `std = "lua53+lua54"` and has no autofix; luals assumes Lua 5.4.

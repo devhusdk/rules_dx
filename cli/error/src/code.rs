@@ -802,7 +802,7 @@ error_codes! {
         cause: Bazel,
         summary: "A compiler warning stopped the build.",
         explanation: "Compiler warnings fail the build in the rules_dx targets, so that nobody misses one. Code that built with looser settings can have warnings that never stopped it before.",
-        next: "fix the compiler warnings above, or allow them with `warnings_as_errors = False` on the target, and run the command again.",
+        next: "fix the compiler warnings above, or turn off one with its own compiler flag in the BUILD file of its target, and run the command again.",
     }
     WatchFailed = "watch_failed" {
         cause: Operational,

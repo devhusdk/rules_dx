@@ -11,6 +11,6 @@ bazel test //cc/tests/fixtures/adopt_cpp/...
 
 Both tests pass (`greet_test`, `pure_test`).
 
-`copts` reaches the compiler exactly as written, so `-std=c++17` here stays C++17. Warnings are errors by default. To allow them on one target, set `warnings_as_errors = False` on it.
+`copts` reaches the compiler exactly as written, so `-std=c++17` here stays C++17. Warnings are errors by default. Turn off one with its flag, such as `copts = ["-Wno-undef"]`, and give the reason in a comment on the line above.
 
 See `cc/README.md` for the wrapper contract.

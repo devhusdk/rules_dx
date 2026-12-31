@@ -250,7 +250,7 @@ cc_library(
 ```
 
 Your flags come after the defaults, so they win. The others still fail the build.
-Set `warnings_as_errors = False` to only print the warnings of a target.
+`warnings_as_errors = False` lets a target build until you have fixed them.
 
 ## Shared libraries
 

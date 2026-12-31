@@ -78,6 +78,19 @@
 		"@rules_cc//cc/private/rules_impl:cc_test.bzl",
 		"@rules_cc//cc/private/rules_impl:objc_library.bzl"
 	],
+	"warnings": [
+		{
+			"actions": ["CppCompile", "ObjcCompile"],
+			"signs": ["\\[-Werror", "error C2220"],
+			"attribute": "copts",
+			"reason": true,
+			"flags": {
+				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
+				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"
+			},
+			"advice": "MSVC takes the number of a warning in `copts`, such as `copts = [\"/wd4101\"]`"
+		}
+	],
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
 		"classes": ["c", "cpp"],

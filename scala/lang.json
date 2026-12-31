@@ -25,6 +25,24 @@
 		"@rules_scala//scala/private:rules/scala_library.bzl",
 		"@rules_scala//scala/private:rules/scala_test.bzl"
 	],
+	"warnings": [
+		{
+			"actions": ["Scalac"],
+			"signs": [
+				"incurred under -Werror",
+				"-- \\[E029\\] Pattern Match Exhaustivity Error:",
+				"(?m)^ *\\| .* is deprecated since "
+			],
+			"attribute": "scalacopts",
+			"flags": {
+				"warning: Unused import": "-Wconf:cat=unused-imports:s",
+				" is deprecated \\(?since ": "-Wconf:cat=deprecation:s",
+				"warning: match may not be exhaustive": "-Wconf:cat=other-match-analysis:s",
+				"-- \\[(E029)\\] Pattern Match Exhaustivity Error:": "-Wconf:id=$1:s"
+			},
+			"advice": "add `-Wconf:any:wv` to `scalacopts` to print the category of each Scala warning, then turn one off with `-Wconf:cat=NAME:s`"
+		}
+	],
 	"quality": {
 		"bzl": "scala/private/quality:scala.bzl",
 		"file_extensions": [".sc", ".scala"]

@@ -78,6 +78,16 @@
 	},
 	"pins": ["pins.json"],
 	"rule_files": ["@rules_haskell//haskell:defs.bzl"],
+	"warnings": [
+		{
+			"actions": ["HaskellBuildBinary", "HaskellBuildLibrary"],
+			"signs": ["Werror="],
+			"attribute": "ghcopts",
+			"flags": {
+				", -?Werror=([\\w-]+)\\]": "-Wno-$1"
+			}
+		}
+	],
 	"quality": {
 		"bzl": "haskell/private/quality:haskell.bzl",
 		"file_extensions": [".hs"]

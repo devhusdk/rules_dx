@@ -50,6 +50,17 @@
 		"target": "@dx_elixir//:toolchain"
 	},
 	"pins": ["pins.json"],
+	"warnings": [
+		{
+			"actions": ["ELIXIRC"],
+			"signs": ["using the --warnings-as-errors option"],
+			"attribute": "no_warn_undefined",
+			"flags": {
+				"is undefined \\(module (\\S+) is not available": "$1"
+			},
+			"advice": "Elixir has no flag that turns off one warning; until you can fix the code, set `warnings_as_errors = False` on the target"
+		}
+	],
 	"quality": {
 		"bzl": "erlang/private/quality:beam.bzl",
 		"file_extensions": [".ex", ".exs"]

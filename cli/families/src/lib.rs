@@ -228,6 +228,8 @@ struct Manifest {
     test_layout: Option<String>,
     #[serde(default)]
     title: String,
+    #[serde(default)]
+    warnings: Vec<WarningRow>,
 }
 
 #[derive(Deserialize)]
@@ -264,6 +266,19 @@ struct Setup {
     hubs: Vec<Hub>,
     import: Option<Import>,
     licenses: Vec<License>,
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct WarningRow {
+    pub actions: Vec<String>,
+    pub advice: Option<String>,
+    pub attribute: String,
+    pub flags: BTreeMap<String, String>,
+    pub reason: bool,
+    pub rules: String,
+    pub signs: Vec<String>,
 }
 
 #[inline]
@@ -709,6 +724,18 @@ fn owners_of<'table>(
         })
         .collect();
     RuleOwners { language, shared }
+}
+
+#[inline]
+#[must_use]
+pub fn warning_rows() -> &'static [WarningRow] {
+    static ALL: OnceLock<Vec<WarningRow>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        shipped()
+            .into_iter()
+            .flat_map(|manifest| manifest.warnings)
+            .collect()
+    })
 }
 
 #[cfg(test)]

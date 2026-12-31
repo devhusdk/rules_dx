@@ -95,6 +95,16 @@
 		]
 	},
 	"pins": ["pins.json"],
+	"warnings": [
+		{
+			"actions": ["CompileOCamlModule"],
+			"signs": ["Error \\(warning "],
+			"attribute": "opts",
+			"flags": {
+				"Error \\(warning (\\d+)": "-w=-$1"
+			}
+		}
+	],
 	"quality": {
 		"bzl": "ocaml/private/quality:ocaml.bzl",
 		"file_extensions": [".ml", ".mli"]

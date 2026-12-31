@@ -55,6 +55,18 @@
 		"@rules_go//go/private/rules:library.bzl",
 		"@rules_go//go/private/rules:test.bzl"
 	],
+	"warnings": [
+		{
+			"actions": ["GoCompilePkg", "GoCompilePkgExternal"],
+			"signs": ["\\[-Werror"],
+			"attribute": "copts",
+			"reason": true,
+			"flags": {
+				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
+				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"
+			}
+		}
+	],
 	"quality": {
 		"bzl": "go/private/quality:go.bzl",
 		"file_extensions": [".go"],

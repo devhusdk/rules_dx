@@ -183,6 +183,16 @@
 		"//rust/private:upstream.bzl",
 		"@rules_rust//rust/private:rust.bzl"
 	],
+	"warnings": [
+		{
+			"actions": ["Rustc"],
+			"signs": ["implied by `-D warnings`"],
+			"attribute": "rustc_flags",
+			"flags": {
+				"`-D ([\\w-]+)` implied by `-D warnings`": "-A$1"
+			}
+		}
+	],
 	"quality": {
 		"bzl": "rust/private/quality:rust.bzl",
 		"file_extensions": [".rs"],

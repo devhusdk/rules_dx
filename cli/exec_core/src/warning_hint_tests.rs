@@ -1,0 +1,438 @@
+use super::warnings_as_errors;
+use dx_bep::FailedAction;
+use dx_families::warning_rows;
+use regex::Regex;
+
+const FLAGS: &[(&str, &str, &str, &str)] = &[
+    (
+        "CppCompile",
+        "cc_library",
+        "zz_hints/a.cc:3:5: error: 'DX_MISSING' is not defined, evaluates to 0 [-Werror,-Wundef]
+    3 | #if DX_MISSING
+      |     ^
+zz_hints/a.cc:7:12: error: use of old-style cast [-Werror,-Wold-style-cast]
+    7 |     return (int)n;
+      |            ^    ~
+zz_hints/a.cc:6:9: error: unused variable 'unused' [-Werror,-Wunused-variable]
+    6 |     int unused = 0;
+      |         ^~~~~~
+3 errors generated.",
+        r#"copts = ["-Wno-old-style-cast", "-Wno-undef", "-Wno-unused-variable"]"#,
+    ),
+    (
+        "CppCompile",
+        "cc_library",
+        "zz_hints/ctl/c.c: In function ‘dx_a’:
+zz_hints/ctl/c.c:4:5: error: ‘DX_MISSING’ is not defined, evaluates to ‘0’ [-Werror=undef]
+    4 | #if DX_MISSING
+      |     ^~~~~~~~~~
+cc1: all warnings being treated as errors",
+        r#"copts = ["-Wno-undef"]"#,
+    ),
+    (
+        "GoCompilePkg",
+        "go_library",
+        "zz_hints/b.go:4:5: error: 'ZZ' is not defined, evaluates to 0 [-Werror,-Wundef]
+    4 | #if ZZ
+      |     ^
+1 error generated.
+compilepkg: error running subcommand external/+go+main___download_0_linux_amd64/pkg/tool/linux_amd64/cgo: exit status 2",
+        r#"copts = ["-Wno-undef"]"#,
+    ),
+    (
+        "Rustc",
+        "rust_library",
+        "error: unused import: `std::fmt`
+ --> zz_hints/a.rs:1:5
+  |
+1 | use std::fmt;
+  |     ^^^^^^^^
+  |
+  = note: `-D unused-imports` implied by `-D warnings`
+  = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error: unused variable: `unused`
+ --> zz_hints/a.rs:2:18
+  |
+2 | pub fn a() { let unused = 1; }
+  |                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`
+  |
+  = note: `-D unused-variables` implied by `-D warnings`
+  = help: to override `-D warnings` add `#[allow(unused_variables)]`
+
+error: aborting due to 2 previous errors",
+        r#"rustc_flags = ["-Aunused-imports", "-Aunused-variables"]"#,
+    ),
+    (
+        "Javac",
+        "java_library",
+        "zz_hints/Prone.java:4: error: [JavaUtilDate] Date has a bad API that leads to bugs; prefer java.time.Instant or LocalDate.
+    static long f() { return new Date().getTime(); }
+                                               ^
+    (see https://errorprone.info/bugpattern/JavaUtilDate)
+zz_hints/Prone.java:4: error: [JavaUtilDate] Date has a bad API that leads to bugs; prefer java.time.Instant or LocalDate.
+    static long f() { return new Date().getTime(); }
+                             ^
+    (see https://errorprone.info/bugpattern/JavaUtilDate)
+zz_hints/Prone.java:5: error: [EmptyCatch] Caught exceptions should not be ignored
+    static void g(Runnable r) { try { r.run(); } catch (RuntimeException e) { } }
+                                                 ^
+    (see https://google.github.io/styleguide/javaguide.html#s6.2-caught-exceptions)",
+        r#"javacopts = ["-Xep:EmptyCatch:OFF", "-Xep:JavaUtilDate:OFF"]"#,
+    ),
+    (
+        "Javac",
+        "scala_library",
+        "zz_hints/Lint.java:4: error: [rawtypes] found raw type: List
+    static int f(List<String> x) { List raw = x; return raw.size(); }
+                                   ^
+  missing type arguments for generic class List<E>
+  where E is a type-variable:
+    E extends Object declared in interface List
+zz_hints/Lint.java:5: error: [unchecked] unchecked cast
+    static int g(Object o) { return ((List<String>) o).size(); }
+                                                    ^
+  required: List<String>
+  found:    Object
+zz_hints/Lint.java:6: error: [removal] Integer(int) in Integer has been deprecated and marked for removal
+    static Integer h() { return new Integer(3); }
+                                ^
+error: warnings found and -Werror specified",
+        r#"javacopts = ["-Xlint:-rawtypes", "-Xlint:-removal", "-Xlint:-unchecked"]"#,
+    ),
+    (
+        "Scalac",
+        "scala_library",
+        "zz_hints/a.scala:2: warning: Unused import
+import scala.collection.mutable
+                        ^
+zz_hints/a.scala:5: warning: method old in object A is deprecated (since 1): x
+  def f(): Int = old()
+                 ^
+zz_hints/a.scala:6: warning: match may not be exhaustive.
+It would fail on the following input: None
+  def g(x: Option[Int]): Int = x match { case Some(n) => n }
+                               ^
+error: No warnings can be incurred under -Werror.
+3 warnings
+1 error
+Build failure with errors.",
+        r#"scalacopts = ["-Wconf:cat=deprecation:s", "-Wconf:cat=other-match-analysis:s", "-Wconf:cat=unused-imports:s"]"#,
+    ),
+    (
+        "Scalac",
+        "scala_library",
+        "-- Error: zz_hints/ctl/s2.scala:5:17 -------------------------------------------
+5 |  def f(): Int = old()
+  |                 ^^^
+  |                 method old in object Old is deprecated since 1: x
+1 error found
+Build failure with errors.",
+        r#"scalacopts = ["-Wconf:cat=deprecation:s"]"#,
+    ),
+    (
+        "HaskellBuildLibrary",
+        "_haskell_library",
+        "zz_hints/A.hs:2:1: error: [GHC-66111] [-Wunused-imports, Werror=unused-imports]
+    The import of `Data.List' is redundant
+      except perhaps to import instances from `Data.List'
+    To import instances alone, use: import Data.List()
+  |
+2 | import Data.List
+  | ^^^^^^^^^^^^^^^^
+
+zz_hints/A.hs:4:11: error: [GHC-40910] [-Wunused-local-binds, Werror=unused-local-binds]
+    Defined but not used: `y'
+  |
+4 | f x = let y = 1 in x
+  |           ^
+
+zz_hints/A.hs:4:15: error: [GHC-18042] [-Wtype-defaults, Werror=type-defaults]
+    * Defaulting the type variable `a0' to type `Integer' in the following constraint
+        Num a0 arising from the literal `1'
+    * In the expression: 1
+      In an equation for `y': y = 1
+      In the expression: let y = 1 in x
+  |
+4 | f x = let y = 1 in x
+  |               ^",
+        r#"ghcopts = ["-Wno-type-defaults", "-Wno-unused-imports", "-Wno-unused-local-binds"]"#,
+    ),
+    (
+        "CompileOCamlModule",
+        "ocaml_module",
+        r#"File "zz_hints/a.ml", line 1, characters 0-9:
+1 | open List
+    ^^^^^^^^^
+Error (warning 33 [unused-open]): unused open Stdlib.List.
+
+File "zz_hints/a.ml", line 2, characters 6-12:
+2 | let f unused = 1
+          ^^^^^^
+Error (warning 27 [unused-var-strict]): unused variable unused."#,
+        r#"opts = ["-w=-27", "-w=-33"]"#,
+    ),
+    (
+        "ERLC",
+        "_erlang_bytecode",
+        "compile: warnings being treated as errors
+a.erl:3:1: missing specification for function f/1
+a.erl:3:3: variable 'X' is unused
+a.erl:3:9: variable 'Y' is unused
+a.erl:4:1: function g/0 is unused",
+        r#"erlc_opts = ["+nowarn_missing_spec", "+nowarn_unused_function", "+nowarn_unused_vars"]"#,
+    ),
+    (
+        "ELIXIRC",
+        "elixir_bytecode",
+        "    warning: Missing.call/0 is undefined (module Missing is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+    │
+  4 │   def g, do: Missing.call()
+    │                      ~
+    │
+    └─ ex.ex:4:22: ZzEx.g/0
+
+Compilation failed due to warnings while using the --warnings-as-errors option",
+        r#"no_warn_undefined = ["Missing"]"#,
+    ),
+    (
+        "FortranCompile",
+        "fortran_library",
+        "error: Semantic errors in zz_hints/a.f90
+zz_hints/a.f90:6:13: warning: Value of local variable 'y' is never used [-Wunused-variable]
+      real :: y
+              ^",
+        r#"copts = ["-Wno-unused-variable"]"#,
+    ),
+];
+
+const ADVICE: &[(&str, &str, &str)] = &[
+    (
+        "KotlinCompile",
+        "kt_jvm_library",
+        "error: warnings found and -Werror specified
+zz_hints/a.kt:4:11: warning: 'fun old(): Int' is deprecated. no.
+fun g() = old()
+          ^^^
+Dec 31, 2026 1:24:55 AM worker request 0
+SEVERE: Compilation failure: compile phase failed:
+error: warnings found and -Werror specified
+zz_hints/a.kt:4:11: warning: 'fun old(): Int' is deprecated. no.
+fun g() = old()
+          ^^^",
+    ),
+    (
+        "Javac",
+        "kt_jvm_library",
+        "zz_hints/ctl/Lint.java:11: error: [rawtypes] found raw type: List
+    List raw = values;
+    ^
+  missing type arguments for generic class List<E>
+  where E is a type-variable:
+    E extends Object declared in interface List
+error: warnings found and -Werror specified",
+    ),
+    (
+        "CudaCompile",
+        "cuda_library",
+        r#"zz_hints/a.cu(2): error #177-D: variable "unused" was declared but never referenced
+  __attribute__((global)) void k(int* p) { int unused; p[0] = 1; }
+                                               ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+zz_hints/a.cu(3): error #177-D: variable "u2" was declared but never referenced
+  int dx_cu(int n) { int u2; return 1; }
+                         ^
+
+2 errors detected in the compilation of "zz_hints/a.cu"."#,
+    ),
+    (
+        "CudaCompile",
+        "cuda_library",
+        "zz_hints/host.cu:2:37: error: implicit conversion loses integer precision: 'unsigned long' to 'int' [-Werror,-Wshorten-64-to-32]
+    2 | int dx_h(unsigned long n) { int x = n; return x; } 
+      |                                 ~   ^
+1 error generated.",
+    ),
+    (
+        "SwiftCompile",
+        "swift_library",
+        "zz_hints/a.swift:2:19: error: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]\n1 | @available(*, deprecated) public func old() {}\n2 | public func f() { old(); let unused = 1 }\n  |                   `- error: 'old()' is deprecated [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\u{1b}\\DeprecatedDeclaration\u{1b}]8;;\u{1b}\\]\n3 | \n\nzz_hints/a.swift:2:30: error: initialization of immutable value 'unused' was never used; consider replacing with assignment to '_' or removing it [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\u{1b}\\NoUsage\u{1b}]8;;\u{1b}\\]\n1 | @available(*, deprecated) public func old() {}\n2 | public func f() { old(); let unused = 1 }\n  |                              `- error: initialization of immutable value 'unused' was never used; consider replacing with assignment to '_' or removing it [#\u{1b}]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\u{1b}\\NoUsage\u{1b}]8;;\u{1b}\\]\n3 | \n\n[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>\n[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>",
+    ),
+];
+
+const NO_HINT: &[(&str, &str, &str)] = &[
+    (
+        "Dcompile",
+        "d_library",
+        "zz_hints/b.d(2): Error: switch case fallthrough - use 'goto case;' if intended
+int f(int x) { switch (x) { case 1: x = 2; case 2: return x; default: return 0; } }
+                                           ^
+zz_hints/b.d(3): Error: `x + 1` has no effect
+int g(int x) { x + 1; return x; }
+                 ^",
+    ),
+    (
+        "CSharpCompile",
+        "csharp_library",
+        "zz_hints/a.cs(2,78): error CS8600: Converting null literal or possible null value to non-nullable type.
+zz_hints/a.cs(2,55): error CS0219: The variable 'unused' is assigned but its value is never used
+zz_hints/a.cs(2,74): error CS0219: The variable 's' is assigned but its value is never used",
+    ),
+    (
+        "CppCompile",
+        "cc_library",
+        "zz_hints/a.c:1:1: error: unknown type name 'x'",
+    ),
+];
+
+fn failed(mnemonic: &str, kind: &str, label: &str, output: &str) -> String {
+    format!(
+        "ERROR: /w/a/BUILD.bazel:3:10: Compiling a failed: (Exit 1): tool failed: error executing {mnemonic} command (from {kind} rule target {label} [25dbe47f78]) tool a\n{output}\n"
+    )
+}
+
+fn action(mnemonic: &str, label: &str, output: &str) -> FailedAction {
+    FailedAction {
+        label: label.to_owned(),
+        mnemonic: mnemonic.to_owned(),
+        output: output.to_owned(),
+    }
+}
+
+fn next(stderr: &str, actions: &[FailedAction]) -> Option<String> {
+    warnings_as_errors(stderr, actions).map(|hint| hint.next)
+}
+
+fn turn_off(settings: &str) -> String {
+    let comment = if settings.starts_with("copts = ") {
+        " (give the reason in a comment on the line above)"
+    } else {
+        ""
+    };
+    format!(
+        "next: fix the compiler warnings above; or turn them off in the BUILD file of their target with `{settings}`{comment}; then run the command again."
+    )
+}
+
+#[test]
+fn a_named_warning_gets_the_flag_that_turns_it_off() {
+    for (mnemonic, kind, output, settings) in FLAGS {
+        let want = Some(turn_off(settings));
+        assert_eq!(
+            next(&failed(mnemonic, kind, "//a:x", output), &[]),
+            want,
+            "{mnemonic} on stderr"
+        );
+        assert_eq!(
+            next("", &[action(mnemonic, "//a:x", output)]),
+            want,
+            "{mnemonic} in the build events"
+        );
+    }
+}
+
+#[test]
+fn a_warning_without_a_flag_gets_the_advice_of_its_language() {
+    for (mnemonic, kind, output) in ADVICE {
+        let advice = warning_rows()
+            .iter()
+            .filter(|row| row.actions.iter().any(|name| name == mnemonic))
+            .filter(|row| kind.starts_with(&row.rules))
+            .max_by_key(|row| row.rules.len())
+            .and_then(|row| row.advice.as_deref())
+            .expect("advice");
+        let header = failed(mnemonic, kind, "//a:x", "");
+        assert_eq!(
+            next(&header, &[action(mnemonic, "//a:x", output)]),
+            Some(format!(
+                "next: fix the compiler warnings above; {advice}; then run the command again."
+            )),
+            "{mnemonic} {kind}"
+        );
+    }
+}
+
+#[test]
+fn an_error_that_is_no_warning_gets_no_hint() {
+    for (mnemonic, kind, output) in NO_HINT {
+        assert_eq!(
+            next(&failed(mnemonic, kind, "//a:x", output), &[]),
+            None,
+            "{mnemonic}"
+        );
+    }
+    let (_, _, clippy, _) = FLAGS
+        .iter()
+        .find(|(mnemonic, ..)| *mnemonic == "Rustc")
+        .expect("rust");
+    let passed = format!(
+        "{}INFO: From Running Clippy on //a:y:\n{clippy}\n",
+        failed(
+            "Rustc",
+            "rust_library",
+            "//a:x",
+            "error[E0425]: cannot find `x`"
+        )
+    );
+    assert_eq!(next(&passed, &[]), None);
+}
+
+#[test]
+fn many_failures_give_one_short_hint() {
+    let mut stderr = String::new();
+    for at in 0..40 {
+        let label = format!("//a:c{at}");
+        let warning = format!("a{at}.c:1:1: error: x [-Werror,-Wname-{:02}]", at % 7);
+        stderr.push_str(&failed("CppCompile", "cc_library", &label, &warning));
+        stderr.push_str(&failed(
+            "Rustc",
+            "rust_library",
+            &format!("//a:r{at}"),
+            "  = note: `-D dead-code` implied by `-D warnings`",
+        ));
+    }
+    assert_eq!(
+        next(&stderr, &[]).as_deref(),
+        Some(
+            "next: fix the compiler warnings above; or turn them off in the BUILD file of their target with `copts = [\"-Wno-name-00\", \"-Wno-name-01\", \"-Wno-name-02\", \"-Wno-name-03\", \"-Wno-name-04\"]` and 2 more (give the reason in a comment on the line above) and `rustc_flags = [\"-Adead-code\"]`; then run the command again."
+        )
+    );
+}
+
+#[test]
+fn a_dependency_or_a_generated_file_gets_no_flag() {
+    const UNDEF: &str = "error: 'DX_MISSING' is not defined, evaluates to 0 [-Werror,-Wundef]";
+    let own = format!("zz_hints/a.c:3:5: {UNDEF}");
+    let header = format!("external/+dep/a.h:3:5: {UNDEF}");
+    let made = format!("bazel-out/cfg/bin/zz_hints/gen/gen.c:1:5: {UNDEF}");
+    let dependency = "next: update or patch the external dependency that has warnings; then run the command again.";
+    let generator =
+        "next: fix what generates the file that has warnings; then run the command again.";
+    let flag = turn_off("copts = [\"-Wno-undef\"]");
+    for (label, output, want) in [
+        ("@@+dep//lib:x", &own, dependency),
+        ("@@//a:x", &own, &flag),
+        ("//a:x", &header, &flag),
+        ("//a:x", &made, generator),
+    ] {
+        let stderr = failed("CppCompile", "cc_library", label, output);
+        assert_eq!(
+            next(&stderr, &[]).as_deref(),
+            Some(want),
+            "{label} {output}"
+        );
+        let events = [action("CppCompile", label, output)];
+        assert_eq!(next("", &events).as_deref(), Some(want), "{label} {output}");
+    }
+}
+
+#[test]
+fn every_pattern_of_a_language_compiles() {
+    for row in warning_rows() {
+        for pattern in row.signs.iter().chain(row.flags.keys()) {
+            assert!(Regex::new(pattern).is_ok(), "{pattern}");
+        }
+    }
+}

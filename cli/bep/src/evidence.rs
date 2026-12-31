@@ -41,8 +41,15 @@ pub enum ServerLoss {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FailedAction {
+    pub label: String,
+    pub mnemonic: String,
+    pub output: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FailureEvidence {
-    pub action_output: String,
+    pub actions: Vec<FailedAction>,
     pub analysis: Option<AnalysisLoss>,
     pub incompatible_target: Option<String>,
     pub load_errors: Vec<LoadError>,
@@ -79,9 +86,20 @@ pub fn collect_failure_evidence<R: BufRead>(
                 evidence.analysis = metrics.analysis_cache_discard.map(analysis_loss);
             }
             Some(Payload::Action(action)) if !action.success => {
-                for output in [action.stderr.as_ref(), action.stdout.as_ref()] {
-                    keep(&mut evidence.action_output, output, artifacts);
-                }
+                let label = match id {
+                    Some(Id::ActionCompleted(completed)) => completed.label,
+                    _ => String::new(),
+                };
+                let output = [action.stderr.as_ref(), action.stdout.as_ref()]
+                    .into_iter()
+                    .filter_map(|file| read_text(file, artifacts))
+                    .collect();
+                evidence.actions.push(FailedAction {
+                    label,
+                    mnemonic: action.r#type,
+                    output,
+                });
+                keep_last(&mut evidence.actions);
             }
             Some(Payload::Aborted(aborted)) => {
                 let failed = matches!(
@@ -145,28 +163,36 @@ fn analysis_loss(discard: AnalysisCacheDiscard) -> AnalysisLoss {
     }
 }
 
-fn keep(kept: &mut String, output: Option<&File>, artifacts: &dyn ArtifactReader) {
+fn read_text(output: Option<&File>, artifacts: &dyn ArtifactReader) -> Option<String> {
     let Some(file::File::Uri(uri)) = output.and_then(|found| found.file.as_ref()) else {
-        return;
+        return None;
     };
     if is_bytestream_uri(uri) {
-        return;
+        return None;
     }
-    let Some(bytes) = file_uri_to_path(uri)
-        .ok()
-        .and_then(|path| artifacts.read_artifact(&path).ok())
-    else {
-        return;
-    };
-    kept.push_str(&String::from_utf8_lossy(&bytes));
-    if !kept.ends_with('\n') {
-        kept.push('\n');
+    let path = file_uri_to_path(uri).ok()?;
+    let bytes = artifacts.read_artifact(&path).ok()?;
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    if !text.ends_with('\n') {
+        text.push('\n');
     }
-    let excess = kept.len().saturating_sub(KEEP_BYTES);
-    let cut = (excess..kept.len())
-        .find(|at| kept.is_char_boundary(*at))
-        .unwrap_or(kept.len());
-    drop(kept.drain(..cut));
+    Some(text)
+}
+
+fn keep_last(actions: &mut Vec<FailedAction>) {
+    let total = actions
+        .iter()
+        .map(|action| action.output.len())
+        .sum::<usize>();
+    let mut excess = total.saturating_sub(KEEP_BYTES);
+    for output in actions.iter_mut().map(|action| &mut action.output) {
+        let cut = (excess..output.len())
+            .find(|at| output.is_char_boundary(*at))
+            .unwrap_or(output.len());
+        drop(output.drain(..cut));
+        excess = excess.saturating_sub(cut);
+    }
+    actions.retain(|action| !action.output.is_empty());
 }
 
 fn place(detail: &FailureDetail) -> Option<SourcePlace> {
@@ -236,7 +262,7 @@ mod tests {
         let json = format!(
             "{}\n{}",
             format_args!(
-                r#"{{"id":{{"actionCompleted":{{"label":"//a:x"}}}},"action":{{"stderr":{{"uri":"{}"}},"stdout":{{"uri":"{}"}}}}}}"#,
+                r#"{{"id":{{"actionCompleted":{{"label":"//a:x"}}}},"action":{{"type":"CppCompile","stderr":{{"uri":"{}"}},"stdout":{{"uri":"{}"}}}}}}"#,
                 uri("err"),
                 uri("out")
             ),
@@ -246,8 +272,12 @@ mod tests {
             ),
         );
         assert_eq!(
-            collected(&json, &files).action_output,
-            "on stderr\non stdout\n"
+            collected(&json, &files).actions,
+            [FailedAction {
+                label: "//a:x".to_owned(),
+                mnemonic: "CppCompile".to_owned(),
+                output: "on stderr\non stdout\n".to_owned(),
+            }]
         );
     }
 

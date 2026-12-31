@@ -65,6 +65,13 @@
 		"@rules_cuda//cuda/private:rules/cuda_library.bzl",
 		"@rules_cuda//cuda/private:rules/cuda_objects.bzl"
 	],
+	"warnings": [
+		{
+			"actions": ["CudaCompile"],
+			"signs": ["\\[-Werror", "error #\\d+(?:-D)?:"],
+			"advice": "CUDA has no flag that turns off a warning; until you can fix the code, set `warnings_as_errors = False` on the target"
+		}
+	],
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
 		"file_extensions": []

@@ -44,7 +44,7 @@ mod tests {
             arch: "X64",
             total_kb: 16_776_192,
             spawn_mb: 5406,
-            heap_mb: 9441,
+            heap_mb: 6143,
             worker_mb: None,
         },
         Host {

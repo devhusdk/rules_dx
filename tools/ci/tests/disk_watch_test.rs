@@ -128,7 +128,7 @@ mod tests {
         assert_eq!(done.status.code(), Some(0), "{out}");
         assert!(
             out.contains(
-                "memory: MemTotal: 16384 MB MemAvailable: 1024 MB SwapTotal: 0 MB SwapFree: 0 MB\n"
+                "memory: MemTotal: 16384 MB MemFree: 512 MB MemAvailable: 1024 MB SwapTotal: 0 MB SwapFree: 0 MB\n"
             ),
             "{out}"
         );
@@ -189,7 +189,7 @@ mod tests {
             "{out}"
         );
         let listed: Vec<&str> = out
-            .split("largest processes (RSS MB, pid, cwd, command):\n")
+            .split("largest processes (MB, pid, cwd, command):\n")
             .nth(1)
             .map(|rest| rest.lines().take(2).collect())
             .unwrap_or_default();
@@ -204,7 +204,7 @@ mod tests {
             ],
             "{out}"
         );
-        assert!(!out.contains("ps failed"), "{out}");
+        assert!(!out.contains("could not list processes"), "{out}");
     }
 
     #[test]

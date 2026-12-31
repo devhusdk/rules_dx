@@ -311,7 +311,10 @@ mod tests {
             let drive = used.trim_end_matches('/');
             assert_eq!(
                 roots.env,
-                format!("TEMP={drive}\\dx-temp\nTMP={drive}\\dx-temp\n")
+                format!(
+                    "DX_DISK_WATCH_PATHS={drive}/bz {} {tests}\nTEMP={drive}\\dx-temp\nTMP={drive}\\dx-temp\n",
+                    contents_cache(&roots)
+                )
             );
         }
     }
@@ -381,7 +384,10 @@ mod tests {
                     "DX_DISK_WATCH_PATHS=/home/runner/.cache/bazel {}\n",
                     used.join(" ")
                 ),
-                "Windows" => "TEMP=D:\\dx-temp\nTMP=D:\\dx-temp\n".to_owned(),
+                "Windows" => format!(
+                    "DX_DISK_WATCH_PATHS=D:/bz {}\nTEMP=D:\\dx-temp\nTMP=D:\\dx-temp\n",
+                    used.join(" ")
+                ),
                 _ => String::new(),
             };
             assert_eq!(roots.env, env, "{os}");

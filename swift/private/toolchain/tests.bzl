@@ -10,9 +10,9 @@ load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "arch_name")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
-load(":archives.bzl", "SWIFT_HOST_LIBS", "swift_linux_impl", "swift_linux_unused")
+load(":archives.bzl", "SWIFT_HOST_LIBS", "SWIFT_LINUX_CPUS", "swift_linux_impl", "swift_linux_unused")
 load(":extensions.bzl", "swift_toolchain_build")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_toolchain_pair")
+load(":repos.bzl", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_toolchain_pair")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
 
 visibility(["//swift/tests", "//swift/tests/fixtures/cross"])
@@ -229,16 +229,18 @@ def _linux_fetch_fake(target_only, events):
     )
 
 def _linux_fetch_checks():
-    checks = []
-    for target_only in [False, True]:
-        events = []
-        swift_linux_impl(_linux_fetch_fake(target_only, events))
-        checks.append(expect_equal(
-            "the Linux toolchain finds and watches every host library before it extracts, target_only = " + str(target_only),
-            events,
+    full = []
+    swift_linux_impl(_linux_fetch_fake(False, full))
+    target_only = []
+    swift_linux_impl(_linux_fetch_fake(True, target_only))
+    return [
+        expect_equal(
+            "the Linux toolchain finds and watches every host library before it extracts",
+            full,
             ["look up BUILD.bazel"] + ["watch host_libs/" + lib for lib in SWIFT_HOST_LIBS] + ["extract"] + ["copy host_libs/" + lib for lib in SWIFT_HOST_LIBS],
-        ))
-    return checks
+        ),
+        expect_equal("the target-only Linux toolchain reads no host library, so a new one does not fetch it again", target_only, ["extract"]),
+    ]
 
 _STUB_FILEGROUPS = ["files", "swift_target_inputs", "swift_tool_inputs", "linux_dynamic_runtime", "linux_static_runtime"]
 

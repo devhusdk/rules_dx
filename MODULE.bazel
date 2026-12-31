@@ -3141,6 +3141,7 @@ single_version_override(
         "//patches:rules_swift/macos_fuzz_runtimes.patch",
         "//patches:rules_swift/vendorless_linux_triple.patch",
         "//patches:rules_swift/linux_tool_platform.patch",
+        "//patches:rules_swift/zz_probe.patch",
     ],
     version = "4.5.0",
 )

@@ -31,6 +31,9 @@ use_repo(dx, "dx_workspace")
 
 local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")
 local_repository(name = "dx_tools_registry", path = "registry")
+
+dx_lang_settings = use_repo_rule("//config:lang_settings.bzl", "dx_lang_settings")
+dx_lang_settings(name = "dx_lang_settings")
 "#;
 
     const EXTENSIONS: &str = r#"load("//core/quality:workspace_extension.bzl", _dx = "dx")

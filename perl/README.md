@@ -74,10 +74,9 @@ Loads inside `eval`, POD, strings or after `__END__` are not dependencies.
 ## Quality
 
 `perltidy` 20260826 formats, and Perl::Critic 1.156 (`perlcritic`, severity 1) and
-`typos` lint. [`perl -c` is the type check](#type-check). For your own policies, put a
-`.perlcriticrc` at the root
-([configs you copy](../docs/cli/commands/config.md#configs-you-copy)); perltidy
-reads no profile. To use another binary, pass a `dx_quality_tool` to
+`typos` lint. [`perl -c` is the type check](#type-check). For your own settings, put a
+`.perlcriticrc` or `.perltidyrc` at the root or
+[in a folder](../docs/cli/commands/config.md#config-in-a-subfolder). To use another binary, pass a `dx_quality_tool` to
 `--@rules_dx//config:tool_perltidy` or `--@rules_dx//config:tool_perlcritic`.
 
 ### Type check

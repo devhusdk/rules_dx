@@ -3,6 +3,7 @@
 load("//config:tool_defaults.bzl", "RESOLVED_TOOLS", "TOOL_DEFAULTS")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:root_config.bzl", "base_path", "root_name", "root_text", "shipped_files")
+load("//core/quality:tool_defs.bzl", "applies_in_folder")
 load("//core/quality:tools.bzl", "TOOLS")
 load("//core/quality/configs/ast_grep:pack.bzl", "GENERATED_CONFIGS")
 
@@ -725,10 +726,6 @@ def _binding(rctx, tool, file, given):
 def owned_root(names, owned):
     """Returns the first of the names that the user owns in the workspace root, or None."""
     return ([name for name in names if name in owned] or [None])[0]
-
-def applies_in_folder(config):
-    """Returns whether a tool's config in a folder applies to the files below that folder."""
-    return (config.extend_base or config.nearest or config.kind == "flags") and not config.root_only
 
 def owned_folders(names, owned):
     """Maps each folder below the root to the first of the names that the user owns in it."""

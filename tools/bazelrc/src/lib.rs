@@ -1010,7 +1010,7 @@ mod tests {
             .filter_map(|line| line.split_once("--@rules_dx"))
             .filter_map(|(_, setting)| setting.split('=').next())
             .collect();
-        let covered = std::env::var("DX_PRESET_SETTINGS").expect("DX_PRESET_SETTINGS");
+        let covered = env!("DX_PRESET_SETTINGS");
         assert_eq!(preset, covered.split(' ').collect());
     }
 

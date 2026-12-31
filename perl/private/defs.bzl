@@ -5,6 +5,7 @@ load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_cand
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_key.bzl", "path_list_separator", "target_is_windows", "windows_os_attr")
 load("//core:platform_support.bzl", "compatible_with")
+load("//core:resources.bzl", "dx_without_resource_tags")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_run_environment", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
@@ -124,7 +125,7 @@ def perl_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     main = dx_infer_main("perl_test", name, main, srcs, dx_main_candidates(name, ".pl"))
     kwargs = dx_language_kwargs(kwargs, PERL_COMPATIBLE_WITH)
     upstream = dict(kwargs, main = main)
-    dx_wrap_test(name, _perl_test, _perl_forward_test, srcs, checks = PERL_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = declare_program_check(name, dict(upstream, srcs = srcs, testonly = True)) | {"deps": kwargs.get("deps", [])}, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _perl_test, _perl_forward_test, srcs, checks = PERL_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = declare_program_check(name, dict(upstream, srcs = srcs, tags = dx_without_resource_tags(kwargs.get("tags")), testonly = True)) | {"deps": kwargs.get("deps", [])}, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _perl_benchmark_lib = dx_private_dep_rule(
     Label("//perl/private:bench"),

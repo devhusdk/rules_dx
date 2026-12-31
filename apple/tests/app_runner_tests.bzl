@@ -97,7 +97,7 @@ def app_runner_tests(name, template):
             claim_simulator = simulator.claim,
             runner = subject + "_hooks",
             tags = ["manual"],
-            test_cpu = 2,
+            test_resources = ["resources:cpu:2"],
         )
         test(
             name = subject + "_test",

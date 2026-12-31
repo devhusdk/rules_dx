@@ -92,9 +92,13 @@ fn php_args(request: &Request, sources: &Sources, clover: &Path) -> Vec<OsString
         joined("pcov.directory=", sources.above.as_os_str()),
         request.phpunit.clone(),
     ]);
-    for dir in &sources.dirs {
-        args.extend(["--coverage-filter".into(), dir.into()]);
-    }
+    // Why: Pest drops every repeat of an argument, so each folder is one argument with its flag.
+    args.extend(
+        sources
+            .dirs
+            .iter()
+            .map(|dir| joined("--coverage-filter=", dir.as_os_str())),
+    );
     args.extend(["--coverage-clover".into(), clover.into()]);
     args.extend(request.rest.iter().cloned());
     args
@@ -306,6 +310,22 @@ mod tests {
     }
 
     #[test]
+    fn no_argument_of_phpunit_repeats_when_several_folders_hold_sources() {
+        let parsed = request(&words("v/a.php pcov php -- phpunit.phar T.php")).unwrap();
+        let sources = Sources {
+            above: "o".into(),
+            dirs: vec!["o/tree".into(), "o/linked".into()],
+        };
+        let args = php_args(&parsed, &sources, Path::new("clover.xml"));
+        let script = args.iter().position(|arg| arg == "phpunit.phar").unwrap();
+        let mut given: Vec<&OsString> = args.iter().skip(script).collect();
+        let all = given.len();
+        given.sort_unstable();
+        given.dedup();
+        assert_eq!(given.len(), all, "{args:?}");
+    }
+
+    #[test]
     fn folders_linked_out_of_the_tree_are_sources() {
         let dir = dx_test_scratch::tempdir("coverage_run_sources");
         let root = dx_path::without_verbatim(&dir.path().canonicalize().unwrap());
@@ -365,7 +385,7 @@ mod tests {
                 Path::new("/scratch/c.xml")
             ),
             words(
-                "-n -d extension=pcov.so -d pcov.enabled=1 -d pcov.directory=/real phpunit.phar --coverage-filter /real/run/t.php --coverage-filter /real/out/t.php/src --coverage-clover /scratch/c.xml --bootstrap x T.php"
+                "-n -d extension=pcov.so -d pcov.enabled=1 -d pcov.directory=/real phpunit.phar --coverage-filter=/real/run/t.php --coverage-filter=/real/out/t.php/src --coverage-clover /scratch/c.xml --bootstrap x T.php"
             )
         );
     }

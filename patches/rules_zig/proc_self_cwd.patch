@@ -214,14 +214,14 @@ diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/provider
      "zig_cache": "String, The Zig cache directory prefix used for the global and local cache.",
 +    "proc_self_cwd": "bool, Whether actions can name the execution root /proc/self/cwd, which is the same in every action. False for a Zig installation at absolute paths.",
      "validation": "File, Validation output ensuring that the configured Zig version matches.",
-     "translate_c_cache": "File or None, A Zig cache directory that already holds the translate-c tool built for the execution platform.",
+     "translate_c": "File or None, The translate-c tool built for the execution platform.",
  }
 @@ -19,7 +20,7 @@ ZigToolchainInfo = provider(
      fields = FIELDS,
  )
  
--def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache, validation, translate_c_cache):
-+def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache, validation, translate_c_cache, proc_self_cwd):
+-def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache, validation, translate_c):
++def zig_file_toolchain_info(*, zig_exe, zig_h, zig_lib, zig_version, zig_cache, validation, translate_c, proc_self_cwd):
      return ZigToolchainInfo(
          mode = "file",
          zig_exe = struct(
@@ -230,7 +230,7 @@ diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/provider
          zig_cache = zig_cache,
          validation = validation,
 +        proc_self_cwd = proc_self_cwd,
-         translate_c_cache = translate_c_cache,
+         translate_c = translate_c,
      )
  
 @@ -52,6 +54,7 @@ def zig_path_toolchain_info(*, zig_exe_path, zig_lib_path, zig_version, zig_cach
@@ -238,7 +238,7 @@ diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/provider
          zig_cache = zig_cache,
          validation = validation,
 +        proc_self_cwd = False,
-         translate_c_cache = None,
+         translate_c = None,
      )
  
 diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
@@ -278,6 +278,6 @@ diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
          zig_cache = zig_cache,
          validation = validation,
 +        proc_self_cwd = ctx.attr._validation_exec_platform[_ExecPlatformInfo].proc_self_cwd,
-         translate_c_cache = _translate_c_cache(ctx, zig_exe = zig_exe, zig_lib = zig_lib),
+         translate_c = _translate_c(ctx, zig_exe = zig_exe, zig_lib = zig_lib, zig_version = zig_version),
      )
  

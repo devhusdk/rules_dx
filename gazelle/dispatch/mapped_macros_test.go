@@ -702,6 +702,57 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 			)
 		}
 	}
+	unitTested := func(content string) string {
+		return content + "\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n"
+	}
+	const crateLibrary = "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\nload(\"//p:defs.bzl\", \"lax\")\n\nrust_library(\n    name = \"c\",\n    srcs = [\"src/lib.rs\"],\n    visibility = [\"//visibility:public\"],\n)\n\nlax(\n    name = \"c_test\",\n    crate = \":c\",\n)\n"
+	ended := []step{
+		{
+			write: files{
+				"BUILD.bazel":     "# gazelle:lang dx_dispatch,rust\n",
+				"p/BUILD.bazel":   mapKind("rust_test", "lax", "//p:defs.bzl"),
+				"p/defs.bzl":      "load(\"@rules_dx//rust:defs.bzl\", \"rust_test\")\n\ndef lax(name, srcs = None, **kwargs):\n    rust_test(name = name, srcs = srcs or native.glob([\"src/**/*.rs\"]), **kwargs)\n",
+				"p/c/src/main.rs": unitTested("fn main() {}\n"),
+				app:               crateLibrary,
+			},
+			remove: []string{"p/c/a.cc"},
+			want:   files{app: "load(\"@rules_dx//rust:defs.bzl\", \"rust_binary\")\nload(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c_test\",\n    crate = \":c_bin\",\n)\n\nrust_binary(\n    name = \"c_bin\",\n    srcs = [\"src/main.rs\"],\n    crate_name = \"c\",\n)\n"},
+		},
+		{
+			write: files{"p/c/src/lib.rs": unitTested("pub fn f() {}\n"), "p/c/src/main.rs": "fn main() {}\n", app: crateLibrary},
+			want:  files{app: strings.Replace(crateLibrary, "\"rust_library\"", "\"rust_binary\", \"rust_library\"", 1) + "\nrust_binary(\n    name = \"c_bin\",\n    srcs = [\"src/main.rs\"],\n    crate_name = \"c\",\n)\n"},
+		},
+		{
+			write:  files{"p/defs.bzl": "load(\"@rules_dx//rust:defs.bzl\", \"rust_test\")\n\ndef lax(name, **kwargs):\n    rust_test(name = name, **kwargs)\n    rust_test(name = name + \"_extra\", srcs = [\"src/main.rs\"])\n", app: crateLibrary},
+			remove: []string{"p/c/src/lib.rs"},
+			want:   files{app: "load(\"@rules_dx//rust:defs.bzl\", \"rust_binary\")\n\nrust_binary(\n    name = \"c_bin\",\n    srcs = [\"src/main.rs\"],\n    crate_name = \"c\",\n)\n"},
+		},
+
+		{
+			write: files{
+				"BUILD.bazel":   "# gazelle:lang dx_dispatch,go\n",
+				"go.mod":        "module example.com/top\n\ngo 1.24\n",
+				"p/BUILD.bazel": mapKind("go_library", "lax", "//p:defs.bzl"),
+				"p/defs.bzl":    "load(\"@rules_dx//go:defs.bzl\", \"go_library\", \"go_test\")\n\ndef lax(name, **kwargs):\n    go_library(name = name, **kwargs)\n    go_test(name = name + \"_extra\", srcs = [\"a_test.go\"])\n",
+				"p/c/a_test.go": "package c\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+				app:             "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/top/p/c\",\n)\n",
+			},
+			remove: []string{"p/c/src/main.rs"},
+			want:   files{app: "load(\"@rules_dx//go:defs.bzl\", \"go_test\")\n\ngo_test(\n    name = \"c_test\",\n    srcs = [\"a_test.go\"],\n)\n"},
+		},
+		{
+			write: files{
+				"BUILD.bazel":   "# gazelle:lang dx_dispatch,elixir,ownership\n",
+				"p/BUILD.bazel": mapKind("elixir_app", "lax", "//p:defs.bzl"),
+				"p/defs.bzl":    "load(\"@rules_dx//elixir:defs.bzl\", \"elixir_app\")\n\ndef lax(name, srcs = None, **kwargs):\n    elixir_app(name = name, srcs = srcs or native.glob([\"**\"]), **kwargs)\n",
+				"p/c/mix.exs":   "defmodule C.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :c, version: \"0.1.0\"]\n  end\nend\n",
+				"p/c/lib/c.ex":  "defmodule C do\nend\n",
+				app:             "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c_app\",\n    app_name = \"c\",\n    app_version = \"9.9.9\",\n)\n",
+			},
+			remove: []string{"p/c/a_test.go", "go.mod"},
+			want:   files{app: "load(\"@rules_dx//core:defs.bzl\", \"starlark_library\")\nload(\"@rules_dx//elixir:defs.bzl\", \"elixir_library\")\nload(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c_app\",\n    srcs = [\"lib/c.ex\"],\n    app_name = \"c\",\n    app_version = \"9.9.9\",\n    visibility = [\"//visibility:public\"],\n)\n\nstarlark_library(\n    name = \"starlark_files\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//visibility:public\"],\n)\n\nelixir_library(\n    name = \"elixir_files\",\n    srcs = [\"mix.exs\"],\n    visibility = [\"//visibility:public\"],\n)\n"},
+		},
+	}
 	switched := "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"c\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/top/p/c\",\n    test = False,\n    visibility = [\"//visibility:public\"],\n)\n"
 	switchedOff := step{
 		write: files{
@@ -855,10 +906,10 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 						"p/BUILD.bazel": mapKind("ocaml_binary", "lax", "//p:defs.bzl"),
 						"p/defs.bzl":    "load(\"@rules_dx//ocaml:defs.bzl\", \"ocaml_binary\")\n\ndef lax(name, main = None, **kwargs):\n    ocaml_binary(name = name, main = main or name + \".ml\", **kwargs)\n",
 						"p/c/tool.ml":   "let () = print_endline \"tool\"\n",
-						app:             "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"tool\",\n    tags = [\"mine\"],\n)\n",
+						app:             "load(\"//p:defs.bzl\", \"lax\")\n\nlax(name = \"tool\")\n",
 					},
 					remove: []string{"p/c/a.cc"},
-					want:   files{app: "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"tool\",\n    tags = [\"mine\"],\n)\n"},
+					want:   files{app: "load(\"//p:defs.bzl\", \"lax\")\n\nlax(name = \"tool\")\n"},
 				},
 				{
 					write: files{
@@ -874,6 +925,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				},
 			},
 		},
+		{name: "files that a wrapper stops claiming in the same run", steps: ended},
 		{
 			name: "a macro that no mapping names",
 			steps: []step{{

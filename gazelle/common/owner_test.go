@@ -181,6 +181,8 @@ func TestMappedMacrosClaimOnlyPlainTargets(t *testing.T) {
 		{"a glob", srcs, create + "    _lib(name = name + \"_all\", " + glob + ")\n", written},
 		{"a glob in place of the sources", srcs, "    kwargs.pop(\"srcs\")\n    _lib(name = name, " + glob + ", **kwargs)\n", written},
 		{"a glob on a negated comparison", srcs, "    if not kwargs.get(\"srcs\") == None:\n        kwargs[\"srcs\"] = native.glob([\"*.go\"])\n" + create, written},
+		{"a source or none", srcs, "    _lib(name = name + \"_b\", src = \"b.go\" if kwargs.get(\"test\") else None)\n", written},
+		{"another call for the target itself", srcs, "    _lib(name = name, srcs = [\"b.go\"])\n", written},
 		{"a condition", srcs, "    if True:\n        " + second, written},
 		{"a loop", srcs, "    for _ in [1]:\n        " + second, written},
 		{"a comprehension", srcs, "    [_lib(name = src, srcs = [src]) for src in [\"b.go\"]]\n", written},
@@ -189,12 +191,13 @@ func TestMappedMacrosClaimOnlyPlainTargets(t *testing.T) {
 		{"a changed name", srcs, "    name = name + \"_x\"\n    " + second, written},
 		{"a parameter in place of the rule", srcs, "    _lib = kwargs.pop(\"rule\")\n    " + second, written},
 		{"sources that cannot be read", "srcs = find()", create + "    _lib(name = name + \"_all\", " + glob + ")\n", nil},
+		{"attributes that cannot be read", "**find()", "    _lib(name = name, " + glob + ", **kwargs)\n", nil},
 		{"files that are always loaded", "autoload_files = [\"a.go\"]", "    _lib(name = name, " + glob + ", **kwargs)\n", nil},
 		{"no sources", "", "    _lib(name = name, " + glob + ", **kwargs)\n", both},
 		{"an empty list", "srcs = []", "    kwargs.pop(\"srcs\")\n    _lib(name = name, " + glob + ", **kwargs)\n", both},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if claimed := mappedClaims(t, "//pkg:defs.bzl", tc.attrs, map[string]string{
+			if claimed := mappedClaims(t, "app", "//pkg:defs.bzl", tc.attrs, map[string]string{
 				"defs.bzl": "load(\"@rules_go//go:def.bzl\", _lib = \"go_library\")\n\ndef app(name, **kwargs):\n" + tc.body,
 			}); !slices.Equal(claimed, tc.want) {
 				t.Errorf("claimed = %q, want %q", claimed, tc.want)
@@ -206,29 +209,44 @@ func TestMappedMacrosClaimOnlyPlainTargets(t *testing.T) {
 func TestMappedSymbolicMacroDefaultsBelongToItsPackage(t *testing.T) {
 	const content = "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ndef _app(name, visibility, srcs):\n    go_library(name = name, srcs = srcs)\n\napp = macro(implementation = _app, attrs = {\"srcs\": attr.%s(default = [\"b.go\"])})\n"
 	for _, tc := range []struct {
-		name, file, load, attr string
-		want                   []string
+		name, macro, file, load, attr string
+		want                          []string
 	}{
-		{"a label of another package", "../tools/defs.bzl", "//tools:defs.bzl", "label_list", nil},
-		{"a label of the same package", "defs.bzl", "//pkg:defs.bzl", "label_list", []string{"b.go"}},
-		{"a string", "../tools/defs.bzl", "//tools:defs.bzl", "string_list", []string{"b.go"}},
+		{"a label of another package", "app", "../tools/defs.bzl", "//tools:defs.bzl", "label_list", nil},
+		{"a label of the same package", "app", "defs.bzl", "//pkg:defs.bzl", "label_list", []string{"b.go"}},
+		{"a string", "app", "../tools/defs.bzl", "//tools:defs.bzl", "string_list", []string{"b.go"}},
+		{"a label of another package in an unmapped macro", "other", "../tools/defs.bzl", "//tools:defs.bzl", "label_list", []string{"b.go"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if claimed := mappedClaims(t, tc.load, "", map[string]string{tc.file: strings.Replace(content, "%s", tc.attr, 1)}); !slices.Equal(claimed, tc.want) {
+			if claimed := mappedClaims(t, tc.macro, tc.load, "", map[string]string{tc.file: strings.Replace(content, "%s", tc.attr, 1)}); !slices.Equal(claimed, tc.want) {
 				t.Errorf("claimed = %q, want %q", claimed, tc.want)
 			}
 		})
 	}
 }
 
-func mappedClaims(t *testing.T, load, attrs string, files map[string]string) []string {
+func TestMappedAliasIsDecidedByItsAttributes(t *testing.T) {
+	args := ownerArgs(t, "# gazelle:map_kind app strict //pkg:defs.bzl\n\nload(\"//pkg:defs.bzl\", \"app\")\n\napp(name = \"b\", srcs = [\"a.go\"])\n", map[string]string{
+		"defs.bzl": "load(\"@rules_go//go:def.bzl\", _lib = \"go_library\")\n\ndef app(name, **kwargs):\n    _lib(name = name, **kwargs)\n    _lib(name = name + \"_b\", srcs = [\"b.go\"])\n",
+	})
+	args.Config.KindMap = map[string]config.MappedKind{"app": {FromKind: "app", KindName: "strict", KindLoad: "//pkg:defs.bzl"}}
+	args.Config.AliasMap = map[string]string{"app": "go_library"}
+	if claimed, want := claims(args), []string{"a.go"}; !slices.Equal(claimed, want) {
+		t.Errorf("claimed = %q, want %q", claimed, want)
+	}
+}
+
+func mappedClaims(t *testing.T, macro, load, attrs string, files map[string]string) []string {
 	t.Helper()
-	args := ownerArgs(t, "# gazelle:map_kind go_library app "+load+"\n\nload(\""+load+"\", \"app\")\n\napp(name = \"b\", "+attrs+")\n", files)
-	args.Config.KindMap = map[string]config.MappedKind{"go_library": {FromKind: "go_library", KindName: "app", KindLoad: load}}
+	args := ownerArgs(t, "# gazelle:map_kind go_library "+macro+" "+load+"\n\nload(\""+load+"\", \"app\")\n\napp(name = \"b\", "+attrs+")\n", files)
+	args.Config.KindMap = map[string]config.MappedKind{"go_library": {FromKind: "go_library", KindName: macro, KindLoad: load}}
+	return claims(args)
+}
+
+func claims(args language.GenerateArgs) (claimed []string) {
 	args.Config.MapsKinds = true
 	FollowMappedMacros(args.Config, args.File)
 	owners := FileOwners(args, ownedKinds)
-	var claimed []string
 	for _, name := range args.RegularFiles {
 		if len(owners.files[name]) > 0 {
 			claimed = append(claimed, name)

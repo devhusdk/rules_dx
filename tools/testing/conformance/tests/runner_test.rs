@@ -9,7 +9,9 @@ mod tests {
     use dx_testing::Run;
     use quick_junit::{NonSuccessKind, Report, TestCaseStatus};
     use std::{
-        env, fs,
+        env,
+        ffi::OsString,
+        fs,
         io::ErrorKind,
         path::{Path, PathBuf},
         process::Command,
@@ -625,9 +627,18 @@ mod tests {
             .collect()
     }
 
-    // Why: a launcher tells a test from a build action by the `bazel-out/<config>/bin` in its path.
+    fn config_name(subject: &Path) -> OsString {
+        let built = fs::canonicalize(subject).expect("subject must resolve");
+        built
+            .iter()
+            .skip_while(|part| *part != "bazel-out")
+            .nth(1)
+            .map_or_else(|| "subject".into(), ToOwned::to_owned)
+    }
+
+    // Why: a launcher finds the files of its build by the `bazel-out/<config>/bin` in its own path.
     fn stage(subject: &Path, key: &str, tmp: &Path, mirror: bool) -> PathBuf {
-        let config = tmp.join("bazel-out").join("subject");
+        let config = tmp.join("bazel-out").join(config_name(subject));
         let dir = config.join("bin");
         fs::create_dir_all(&dir).expect("stage dir must be creatable");
         let staged = dir.join(subject.file_name().expect("subject must have a name"));

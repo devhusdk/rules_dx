@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/bazel-gazelle)
-Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no target could stay on the plain rule in a folder that maps it, and moved the `load` a kept rule uses to another file or added one over a kept built-in rule. It also left an empty target in place when two mappings lead to its macro, and the rules of such a macro lost their `deps`, because no resolver was found. A kept rule now keeps its kind and its `load`, Gazelle adds no second target next to it, and empty targets and resolvers follow every mapping. Without a `map_kind` directive, kept rules are handled as before
+Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no target could stay on the plain rule in a folder that maps it, and moved the `load` a kept rule uses to another file or added one over a kept built-in rule. It also left an empty target in place when two mappings lead to its macro, and the rules of such a macro lost their `deps`, because no resolver was found. A kept rule now keeps its kind and its `load`, Gazelle adds no second target next to it, empty targets and resolvers follow every mapping, and comments around a `load` stay when it is merged into another. Without a `map_kind` directive, kept rules are handled as before
 --- a/v2/cmd/gazelle/update/metaresolver.go
 +++ b/v2/cmd/gazelle/update/metaresolver.go
 @@ -17,6 +17,7 @@
@@ -241,7 +241,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  				KindName: vals[1],
 --- a/v2/merger/fix.go
 +++ b/v2/merger/fix.go
-@@ -66,23 +66,36 @@
+@@ -66,23 +66,55 @@
  // It should be called after FixFile and MergeFile, since those may introduce
  // symbols that are not loaded. Fix calls File.Sync before processing loads.
  func (fixer *LoadFixer) Fix(f *rule.File) {
@@ -253,6 +253,25 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
 +func (fixer *LoadFixer) FixUnkept(f *rule.File) {
 +	f.Sync()
 +	fixer.fix(f, symbolsInKept(f))
++	f.Sync()
++
++	// Formatting merges the loads of a file into the first one and drops the
++	// comments around the others, which may be directives. Move them to the first.
++	first := make(map[string]*bzl.LoadStmt)
++	for _, stmt := range f.File.Stmt {
++		load, ok := stmt.(*bzl.LoadStmt)
++		if !ok {
++			continue
++		}
++		to, ok := first[load.Module.Value]
++		if !ok {
++			first[load.Module.Value] = load
++			continue
++		}
++		to.Before = append(to.Before, load.Before...)
++		to.After = append(to.After, load.After...)
++		load.Before, load.After = nil, nil
++	}
 +}
 +
 +func (fixer *LoadFixer) fix(f *rule.File, keptSymbols map[string]bool) {
@@ -282,7 +301,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  		}
  	}
  
-@@ -158,17 +171,17 @@
+@@ -158,17 +190,17 @@
  				continue
  			}
  			if first {
@@ -303,7 +322,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  			if load != nil {
  				index := newLoadIndex(f, known.after)
  				load.Insert(f, index)
-@@ -178,12 +191,40 @@
+@@ -178,12 +210,40 @@
  	}
  }
  
@@ -346,7 +365,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  	if load == nil {
  		if len(symbols) == 0 {
  			return nil
-@@ -195,7 +236,7 @@
+@@ -195,7 +255,7 @@
  		load.Add(k)
  	}
  	for _, k := range load.Symbols() {
@@ -365,7 +384,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  	}
  	fixer := merger.NewLoadFixer(knownLoads)
  	for name, tc := range map[string]testCase{
-@@ -323,6 +324,60 @@
+@@ -323,6 +324,83 @@
  )
  `,
  		},
@@ -397,6 +416,29 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
 +[foo_test(name = name) for name in ["d"]]
 +`,
 +		},
++		"kept rule in the second load of a file": {
++			fix: (*merger.LoadFixer).FixUnkept,
++			input: `load("@foo", "foo_library")
++
++# gazelle:exclude a
++load("@foo", "foo_binary")
++# gazelle:exclude b
++
++foo_library(name = "c")
++
++# keep
++foo_binary(name = "a")
++`,
++			want: `# gazelle:exclude a
++load("@foo", "foo_binary", "foo_library")
++# gazelle:exclude b
++
++foo_library(name = "c")
++
++# keep
++foo_binary(name = "a")
++`,
++		},
 +		"kept rule loaded from another known file, no mappings": {
 +			input: `load("@bar", "foo_binary", "foo_library", "foo_test")
 +
@@ -426,7 +468,7 @@ Why: `# gazelle:map_kind` also changed the kind of a rule marked `# keep`, so no
  	} {
  		t.Run(name, func(t *testing.T) {
  			f, err := rule.LoadData("", "", []byte(tc.input))
-@@ -330,7 +385,10 @@
+@@ -330,7 +408,10 @@
  				t.Fatalf("unexpected error: %v", err)
  			}
  

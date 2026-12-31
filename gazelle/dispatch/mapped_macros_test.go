@@ -490,6 +490,7 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 		groups    = "# keep\nfilegroup(name = \"first\")\n\nfilegroup(name = \"second\")\n"
 		deep      = "p/c/deep/BUILD.bazel"
 		foreign   = "load(\"@rules_cc//cc:defs.bzl\", \"cc_library\")\nload(\"@rules_dx//cc:defs.bzl\", \"cc_test\")\n\ncc_library(\n    name = \"z\",\n    srcs = [\"z.cc\"],\n)\n\ncc_test(\n    name = \"own\",\n    srcs = [\n        \"gone.cc\",\n        \"z_test.cc\",\n    ],\n)\n"
+		keptHeader = "load(\"//p:defs.bzl\", \"lax\")\n\n# keep\nlax(\n    name = \"own\",\n    hdrs = [\"a.h\"],\n)\n"
 		wrapper   = "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ndef %s(**kwargs):\n    cc_library(**kwargs)\n"
 	)
 	macro := func(name string) string { return strings.ReplaceAll(wrapper, "%s", name) }
@@ -498,6 +499,12 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 	}
 	target := func(file, name string) string {
 		return "load(\"" + file + "\", \"" + name + "\")\n\n" + name + "(\n    name = \"own\",\n    srcs = [\"a.cc\"],\n    copts = [\"-Wall\"],\n    tags = [\"mine\"],\n    visibility = [\"//visibility:public\"],\n    deps = [\"//q\"],\n)\n"
+	}
+	yamlFiles := func(name string) string {
+		return "load(\"@rules_dx//core:defs.bzl\", \"starlark_library\")\nload(\"//p:defs.bzl\", \"" + name + "\")\n\n" + name + "(\n    name = \"yaml_files\",\n    srcs = [\"a.yml\"],\n    tags = [\"mine\"],\n    visibility = [\"//visibility:public\"],\n)\n\nstarlark_library(\n    name = \"starlark_files\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//visibility:public\"],\n)\n"
+	}
+	goTest := func(file, name string) string {
+		return "load(\"" + file + "\", \"" + name + "\")\n\n" + name + "(\n    name = \"c_test\",\n    size = \"small\",\n    srcs = [\"a_test.go\"],\n    tags = [\"mine\"],\n)\n"
 	}
 	pair := func(library, binary, file string) string {
 		return "# gazelle:map_kind cc_binary " + binary + " " + file + "\n" + mapKind("cc_library", library, file)
@@ -1099,6 +1106,77 @@ func TestTargetsFollowTheNearestMappedMacro(t *testing.T) {
 				remove: []string{"p/c/a.cc"},
 				want:   files{app: ""},
 			}},
+		},
+		{
+			name: "file groups above a folder without a BUILD file",
+			steps: []step{
+				{
+					write: files{
+						"BUILD.bazel":   "# gazelle:lang dx_dispatch,ownership,zig\n" + mapKind("yaml_library", "lax", "//p:defs.bzl"),
+						"p/BUILD.bazel": "",
+						"p/defs.bzl":    strings.NewReplacer("//cc:", "//core:", "cc_library", "yaml_library").Replace(macro("lax") + macro("laxer")),
+						"p/c/a.yml":     "a: 1\n",
+						"p/c/sub/x.txt": "",
+						app:             mapKind("yaml_library", "laxer", "//p:defs.bzl") + yamlFiles("lax"),
+					},
+					want: files{app: mapKind("yaml_library", "laxer", "//p:defs.bzl") + yamlFiles("laxer")},
+				},
+				{
+					write: files{
+						app:                  yamlFiles("lax"),
+						"p/c/deep/b.yml":     "b: 1\n",
+						"p/c/deep/sub/x.txt": "",
+						deep:                 mapKind("yaml_library", "laxer", "//p:defs.bzl") + "load(\"//p:defs.bzl\", \"lax\")\n\n# keep\nlax(\n    name = \"kept\",\n    srcs = [\"b.yml\"],\n)\n",
+					},
+					want: files{app: yamlFiles("lax")},
+				},
+			},
+		},
+		{
+			name: "rules of another project become the macro",
+			steps: []step{
+				{
+					write: files{
+						"BUILD.bazel":   "# gazelle:lang dx_dispatch,go\n" + mapKind("go_test", "lax", "//p:defs.bzl"),
+						"go.mod":        "module example.com/top\n\ngo 1.24\n",
+						"p/BUILD.bazel": "",
+						"p/defs.bzl":    strings.NewReplacer("//cc:", "//go:", "cc_library", "go_test").Replace(macro("lax")),
+						"p/c/a_test.go": "package c\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+						app:             goTest("@rules_go//go:def.bzl", "go_test"),
+					},
+					want: files{app: "load(\"@rules_go//go:def.bzl\", \"go_test\")\n" + goTest("//p:defs.bzl", "lax")},
+				},
+				{
+					write: files{
+						"BUILD.bazel": "# gazelle:lang dx_dispatch,go\n# gazelle:map_kind go_test mid //p:defs.bzl\n" + mapKind("mid", "lax", "//p:defs.bzl"),
+						app:           goTest("@rules_go//go:def.bzl", "go_test"),
+					},
+					want: files{app: "load(\"@rules_go//go:def.bzl\", \"go_test\")\n" + goTest("//p:defs.bzl", "lax")},
+				},
+			},
+		},
+		{
+			name: "a dependency on a kept target of the outer macro",
+			steps: []step{
+				{
+					write: files{
+						"p/c/defs.bzl":    macro("laxer"),
+						"p/c/a.h":         "",
+						app:               mapKind("cc_library", "laxer", "//p/c:defs.bzl") + keptHeader,
+						"p/d/d.cc":        "#include \"p/c/a.h\"\n",
+						"p/d/BUILD.bazel": "",
+					},
+					remove: []string{"p/c/a.cc"},
+					want: files{
+						app:               mapKind("cc_library", "laxer", "//p/c:defs.bzl") + keptHeader,
+						"p/d/BUILD.bazel": "load(\"//p:defs.bzl\", \"lax\")\n\nlax(\n    name = \"d\",\n    srcs = [\"d.cc\"],\n    visibility = [\"//visibility:public\"],\n    deps = [\"//p/c:own\"],\n)\n",
+					},
+				},
+				{
+					write: files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + strings.Replace(keptHeader, "\n", "\nload(\"//p/c:defs.bzl\", \"laxer\")\n", 1) + "\nlaxer(\n    name = \"stale\",\n    srcs = [\"gone.cc\"],\n)\n"},
+					want:  files{app: mapKind("cc_library", "laxer", "//p/c:defs.bzl") + strings.Replace(keptHeader, "\n", "\nload(\"//p/c:defs.bzl\", \"laxer\")\n", 1) + "\nlaxer(\n    name = \"stale\",\n    srcs = [\"gone.cc\"],\n)\n"},
+				},
+			},
 		},
 		{
 			name: "one macro for two rules that a folder splits",

@@ -15,7 +15,10 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
-const mappedMacrosKey = "dx_mapped_macros"
+const (
+	mappedMacrosKey = "dx_mapped_macros"
+	keptMacrosKey   = "dx_kept_macros"
+)
 
 type mappedMacro struct{ kind, name, load string }
 
@@ -158,20 +161,25 @@ func (m loadedMacro) firstArg(r *rule.Rule) *build.Ident {
 	return nil
 }
 
+func (m loadedMacro) kinds(c *config.Config, f *rule.File, seen []mappedMacro) []string {
+	var kinds []string
+	for _, macro := range seen {
+		between := slices.ContainsFunc(seen, func(other mappedMacro) bool { return other.name == macro.kind && other.kind != macro.kind })
+		if !between && !slices.Contains(kinds, macro.kind) && m.is(c, f, config.MappedKind{KindName: macro.name, KindLoad: macro.load}) {
+			kinds = append(kinds, macro.kind)
+		}
+	}
+	return kinds
+}
+
 func (m loadedMacro) mappings(c *config.Config, f *rule.File, seen []mappedMacro) []config.MappedKind {
 	var now []config.MappedKind
-	add := func(kind string) {
+	for _, kind := range m.kinds(c, f, seen) {
 		to, ok := finalMapping(c.KindMap, kind)
 		if ok && !slices.ContainsFunc(now, func(other config.MappedKind) bool {
 			return other.KindName == to.KindName && macroFile(c, f.Pkg, other.KindLoad) == macroFile(c, f.Pkg, to.KindLoad)
 		}) {
 			now = append(now, to)
-		}
-	}
-	for _, macro := range seen {
-		between := slices.ContainsFunc(seen, func(other mappedMacro) bool { return other.name == macro.kind && other.kind != macro.kind })
-		if !between && m.is(c, f, config.MappedKind{KindName: macro.name, KindLoad: macro.load}) {
-			add(macro.kind)
 		}
 	}
 	return now
@@ -206,8 +214,62 @@ func FollowMappedMacros(c *config.Config, f *rule.File) {
 		macro.replace(c, f, now[0])
 		return true
 	}
+	moved := false
 	for slices.ContainsFunc(loadedMacros(c, f), move) {
+		moved = true
 	}
+	if moved {
+		planBuildFile(c, f)
+	}
+	aliasKeptMacros(c, f, seen)
+}
+
+type keptAliases struct {
+	here     map[string]string
+	byFolder map[string]map[string]string
+}
+
+func keptMacros(c *config.Config) map[string]string {
+	return As[keptAliases](c.Exts[keptMacrosKey]).here
+}
+
+func aliasKeptMacros(c *config.Config, f *rule.File, seen []mappedMacro) {
+	written := func(name string) bool {
+		return slices.ContainsFunc(f.Directives, func(d rule.Directive) bool {
+			return d.Key == "alias_kind" && slices.Index(strings.Fields(d.Value), name) == 0
+		})
+	}
+	maps.DeleteFunc(c.AliasMap, func(name, _ string) bool { return keptMacros(c)[name] != "" && !written(name) })
+	kept := make(map[string]string)
+	for _, macro := range loadedMacros(c, f) {
+		if _, aliased := c.AliasMap[macro.name]; aliased || !macro.keptIn(f) {
+			continue
+		}
+		if kinds := macro.kinds(c, f, seen); len(kinds) == 1 && mappedKind(c.KindMap, kinds[0]) != macro.name {
+			kept[macro.name] = kinds[0]
+		}
+	}
+	byFolder := map[string]map[string]string{f.Pkg: kept}
+	for folder, macros := range As[keptAliases](c.Exts[keptMacrosKey]).byFolder {
+		if folder != f.Pkg {
+			byFolder[folder] = macros
+		}
+	}
+	setKeptMacros(c, keptAliases{kept, byFolder})
+}
+
+func setKeptMacros(c *config.Config, kept keptAliases) {
+	c.Exts[keptMacrosKey] = kept
+	if c.AliasMap == nil {
+		c.AliasMap = make(map[string]string)
+	}
+	maps.Copy(c.AliasMap, kept.here)
+}
+
+func useKeptMacrosOf(c *config.Config, folder string) {
+	kept := As[keptAliases](c.Exts[keptMacrosKey])
+	maps.DeleteFunc(c.AliasMap, func(name, _ string) bool { return kept.here[name] != "" })
+	setKeptMacros(c, keptAliases{kept.byFolder[folder], kept.byFolder})
 }
 
 func (m loadedMacro) taken(c *config.Config, f *rule.File, to config.MappedKind) bool {

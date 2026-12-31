@@ -115,11 +115,12 @@ func undeclaredOutputs(args language.GenerateArgs, kinds map[string]rule.KindInf
 		case *build.Comprehension:
 			m.statement(s, in)
 		case *build.CallExpr:
-			r := rules[i]
-			if r == nil || m.languageKind(r.Kind()) {
+			r, written := rules[i], (&build.Rule{Call: s}).Kind()
+			_, kept := keptMacros(args.Config)[written]
+			if r == nil || !kept && m.languageKind(r.Kind()) {
 				continue
 			}
-			if !m.languageKind((&build.Rule{Call: s}).Kind()) {
+			if kept || !m.languageKind(written) {
 				m.statement(s, in)
 			} else if len(declaredOutputs(r)) == 0 && !declaresOutputs(r.Kind()) {
 				m.patterns = append(m.patterns, anyName)

@@ -84,15 +84,20 @@ type plannedBuild struct {
 }
 
 func WithBuildFile(c *config.Config, file *rule.File) *config.Config {
+	with := c.Clone()
+	planBuildFile(with, file)
+	with.Exts[dirCacheKey] = listingsOf(c)
+	return with
+}
+
+func planBuildFile(c *config.Config, file *rule.File) {
 	planned := map[string]plannedBuild{}
 	if before, ok := c.Exts[plannedBuildsKey].(map[string]plannedBuild); ok {
 		maps.Copy(planned, before)
 	}
-	planned[file.Pkg] = plannedBuild{file.Path, file.Format()}
-	with := c.Clone()
-	with.Exts[plannedBuildsKey] = planned
-	with.Exts[dirCacheKey] = listingsOf(c)
-	return with
+	file.Sync()
+	planned[file.Pkg] = plannedBuild{file.Path, build.FormatWithoutRewriting(file.File)}
+	c.Exts[plannedBuildsKey] = planned
 }
 
 func BuildFile(c *config.Config, dir string) *rule.File {
@@ -146,6 +151,7 @@ func withFolderKinds(c *config.Config, rel string) *config.Config {
 	}
 	there := c.Clone()
 	there.KindMap = kindMap
+	useKeptMacrosOf(there, rel)
 	return there
 }
 

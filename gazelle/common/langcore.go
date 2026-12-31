@@ -90,19 +90,25 @@ func replaceKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindI
 	for i, r := range written {
 		wrapped := unaliased(c, r.Kind())
 		kind, ok := unmapped(wrapped)
-		if ok {
-			kind = choose(r.Kind(), kind)
-		} else {
+		if !ok {
 			kind = plainKind(c.KindMap, wrapped)
-			if _, own := kinds[kind]; !own && wrapped != r.Kind() {
+			if _, ok = kinds[kind]; !ok && wrapped != r.Kind() {
 				kind = r.Kind()
 			}
+		}
+		if ok && (r.ShouldKeep() || !convertedKind(c, r.Kind())) {
+			kind = choose(r.Kind(), kind)
 		}
 		if kind != r.Kind() {
 			file.Rules[i] = withKind(r, kind)
 		}
 	}
 	return func() { file.Rules = written }
+}
+
+func convertedKind(c *config.Config, kind string) bool {
+	_, aliased := c.AliasMap[kind]
+	return c.MapsKinds && !aliased && mappedKind(c.KindMap, kind) != kind
 }
 
 func unaliased(c *config.Config, kind string) string {

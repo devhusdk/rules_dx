@@ -207,6 +207,7 @@ func (f *ownerFinder) sourcesFrom(pkg string) map[label.Label]Owner {
 		if len(kindMaps) > 0 {
 			there.KindMap = kindMaps[len(kindMaps)-1]
 		}
+		useKeptMacrosOf(there, pkg)
 		other := newOwnerFinder(language.GenerateArgs{Config: there, Dir: absPath(c, pkg), File: file, Rel: pkg}, f.kinds)
 		for _, kindMap := range slices.Backward(kindMaps) {
 			above := c.Clone()
@@ -707,6 +708,9 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		if f.unreadGroup(symbol, fn.Name, in) && f.tagsUnchecked(call, in) {
 			return ownerSymbol{class: uncheckedGroup, kind: filegroupKind}, fn.Name
 		}
+		if symbol.class == thirdPartyRule && f.converted(call, fn.Name) {
+			symbol.class = ourRule
+		}
 		return symbol, fn.Name
 	case *build.DotExpr:
 		if owner, ok := fn.X.(*build.Ident); ok && owner.Name == "native" {
@@ -724,6 +728,10 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		return ownerSymbol{class: unreadableCall}, build.FormatString(fn)
 	}
 	return ownerSymbol{class: unreadableCall}, build.FormatString(call.X)
+}
+
+func (f *ownerFinder) converted(call *build.CallExpr, kind string) bool {
+	return f.languageKind(kind) && convertedKind(f.args.Config, kind) && !rule.ShouldKeep(call) && slices.Contains(f.args.File.File.Stmt, build.Expr(call))
 }
 
 func (f *ownerFinder) unreadGroup(symbol ownerSymbol, name string, in starlarkScope) bool {

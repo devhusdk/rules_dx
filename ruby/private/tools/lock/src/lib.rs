@@ -1208,7 +1208,13 @@ fn platforms_for(host: &str, built: &[Indexed]) -> Vec<String> {
 
 fn previous_state(text: &str) -> Result<Previous, dx_lockfiles::Error> {
     if text.trim().is_empty() {
-        return Ok(Previous::default());
+        return Ok(Previous {
+            platforms: HOST_PLATFORMS
+                .iter()
+                .filter_map(|&host| gem_platform(host))
+                .collect(),
+            ..Previous::default()
+        });
     }
     let mut previous = Previous {
         bundled: section(text, "BUNDLED WITH"),

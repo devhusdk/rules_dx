@@ -1,7 +1,7 @@
 """Shared Jest, vitest and plain Node test core for the JavaScript and TypeScript wrappers."""
 
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
-load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_list", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info")
+load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_list", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_resources_attr", "dx_test_resources_execution_info")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 visibility(["//javascript/...", "//typescript/..."])
@@ -141,7 +141,7 @@ def node_test_forward_rule(what, allow_files, quality_specs, extra_attrs = {}):
                 dependency_attributes = ["upstream"],
                 extensions = _COMPONENT_EXTENSIONS,
             ),
-        ] + dx_forwarded_quiet(ctx.attr.upstream, [OutputGroupInfo]) + dx_test_cpu_execution_info(ctx)
+        ] + dx_forwarded_quiet(ctx.attr.upstream, [OutputGroupInfo]) + dx_test_resources_execution_info(ctx)
 
     return rule(
         implementation = _impl,
@@ -151,7 +151,7 @@ def node_test_forward_rule(what, allow_files, quality_specs, extra_attrs = {}):
         attrs = dx_forward_attrs(
             allow_files = allow_files,
             upstream_providers = [[DefaultInfo]],
-            extra_attrs = dx_lcov_merger_attr() | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr() | PLATFORMS_ATTRS | extra_attrs,
+            extra_attrs = dx_lcov_merger_attr() | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_resources_attr() | PLATFORMS_ATTRS | extra_attrs,
         ),
     )
 

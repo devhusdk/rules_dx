@@ -35,7 +35,7 @@ def dx_sized_bench_test(name, bench, args = [], tags = [], **kwargs):
             "args": ["$(rootpath :%s_bin)" % name] + args,
             "size": "small",
             "tags": tags,
-            "test_cpu": 0,
+            "test_resources": [],
             "timeout": "short",
         },
         runner = name,

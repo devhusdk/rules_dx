@@ -1,6 +1,6 @@
 """Resource cost declarations for heavy actions and tests."""
 
-visibility(["//android/...", "//api_spec/...", "//apple/...", "//capnproto/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/...", "//erlang/...", "//go/...", "//java/...", "//javascript/...", "//kotlin/...", "//perl/...", "//qt/...", "//rust/...", "//scala/...", "//tools/...", "//typescript/..."])
+visibility(["//android/...", "//api_spec/...", "//apple/...", "//capnproto/...", "//cc/...", "//core/...", "//cuda/...", "//deploy/...", "//dotnet/...", "//erlang/...", "//go/...", "//java/...", "//javascript/...", "//kotlin/...", "//perl/...", "//qt/...", "//rust/...", "//scala/...", "//tools/...", "//typescript/..."])
 
 def dx_bundler_resources(_os_name, _inputs_size):
     """Resource set for JavaScript bundler actions."""
@@ -76,6 +76,12 @@ _HEAVY_TEST_CPU = {
     "enormous": 4,
 }
 
+_RESOURCE_PREFIX = "resources:"
+
+def _resource(reservation):
+    """Returns the resource that resources:<name>:<amount> reserves."""
+    return reservation.removeprefix(_RESOURCE_PREFIX).rpartition(":")[0]
+
 def _is_cpu_tag(tag):
     """Reports whether tag reserves CPUs."""
     return tag.startswith("cpu:") or tag.startswith("resources:cpu:")
@@ -84,6 +90,10 @@ def dx_without_cpu_tags(tags):
     """Returns tags minus cpu:N and resources:cpu:N, which Bazel would copy onto every action of the target."""
     return [tag for tag in (tags or []) if not _is_cpu_tag(tag)]
 
+def dx_without_resource_tags(tags):
+    """Returns tags minus every reservation: cpu:N and resources:<name>:<amount>."""
+    return [tag for tag in dx_without_cpu_tags(tags) if not tag.startswith(_RESOURCE_PREFIX)]
+
 def _cpu_count(tag):
     """Returns the CPUs a cpu tag asks for, a fraction rounded up to a whole CPU."""
     whole, _, fraction = tag.rpartition(":")[2].partition(".")
@@ -91,14 +101,25 @@ def _cpu_count(tag):
         fail("tag '%s' must end in a number of CPUs, such as cpu:2" % tag)
     return int(whole or "0") + (1 if fraction.strip("0") else 0)
 
-def dx_test_cpu(size, tags):
+def _test_cpu(size, tags):
     """Returns the CPUs a test action reserves: its cpu:N or resources:cpu:N tag, else the large or enormous default, else 0."""
     for tag in tags or []:
         if _is_cpu_tag(tag):
             return _cpu_count(tag)
     return _HEAVY_TEST_CPU.get(size, 0)
 
-def dx_test_execution_info(cpu, requirements = {}):
-    """Returns the testing.ExecutionInfo that adds requirements and a reservation of cpu CPUs to the test action alone, or no provider when it would be empty."""
-    merged = requirements | ({"resources:cpu:%d" % cpu: ""} if cpu else {})
+def dx_test_resources(size, tags):
+    """Returns the resources:<name>:<amount> reservations of a test action: whole CPUs from its tags or size, then its other resource tags."""
+    cpu = _test_cpu(size, tags)
+    return (["resources:cpu:%d" % cpu] if cpu else []) + [tag for tag in dx_without_cpu_tags(tags) if tag.startswith(_RESOURCE_PREFIX)]
+
+def dx_test_requirements(resources, requirements = {}):
+    """Returns requirements plus the reservations in resources, which replace those that requirements make of the same resource, because Bazel rejects two amounts."""
+    reserved = [_resource(reservation) for reservation in resources]
+    kept = {key: value for key, value in requirements.items() if not key.startswith(_RESOURCE_PREFIX) or _resource(key) not in reserved}
+    return kept | {reservation: "" for reservation in resources}
+
+def dx_test_execution_info(resources, requirements = {}):
+    """Returns the testing.ExecutionInfo that adds requirements and the reservations in resources to the test action alone, or no provider when it would be empty."""
+    merged = dx_test_requirements(resources, requirements)
     return [testing.ExecutionInfo(merged)] if merged else []

@@ -476,7 +476,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, de
     if extends != None:
         ts_kwargs["extends"] = extends
     ts_kwargs["transpiler"] = typescript_transpiler(transpiler)
-    ts_kwargs.update(typescript_inner_kwargs(kwargs))
+    ts_kwargs.update(typescript_inner_kwargs(kwargs, test = is_test))
     user_tags = ts_kwargs.get("tags", None)
     ts_kwargs["tags"] = dx_upstream_tags(user_tags)
     if declaration != None:
@@ -538,7 +538,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
                 testonly = True,
                 deps = [":" + name + "_ts_upstream"] + dx_list(deps),
                 visibility = ["//visibility:private"],
-                **typescript_inner_kwargs(kwargs),
+                **typescript_inner_kwargs(kwargs, test = True),
             )
             data.append(":" + name + "_dx_sources")
     else:

@@ -4,6 +4,7 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher"
 load("//core:coverage_tools.bzl", "coverage_tool")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:platform_key.bzl", "on_os", "on_windows")
+load("//core:resources.bzl", "dx_without_resource_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_upstream_tags", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:checked_source_libraries.bzl", "SHELL_CHECKS")
@@ -119,7 +120,7 @@ _shell_forward_test = dx_executable_forward_rule(
     ),
 )
 
-def _declare(wrap, upstream_rule, forward_rule, name, srcs, kwargs):
+def _declare(wrap, upstream_rule, forward_rule, name, srcs, sources_tags, kwargs):
     """Declares a shell target whose checks read the sources only, so that they need neither its data nor the bash for Windows."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = _COMPATIBLE_WITH)
     sources = name + "_sources"
@@ -127,7 +128,7 @@ def _declare(wrap, upstream_rule, forward_rule, name, srcs, kwargs):
         name = sources,
         srcs = srcs,
         deps = kwargs.get("deps"),
-        tags = dx_upstream_tags(kwargs.get("tags")),
+        tags = dx_upstream_tags(sources_tags),
         testonly = kwargs.get("testonly"),
         visibility = ["//visibility:private"],
     )
@@ -144,9 +145,9 @@ def _declare(wrap, upstream_rule, forward_rule, name, srcs, kwargs):
 
 def shell_binary(name, *, srcs, **kwargs):
     """Runs one bash or sh script, with the shell of the machine on Linux and macOS and the pinned bash on Windows."""
-    _declare(dx_wrap_binary, _shell_binary, _shell_forward_binary, name, srcs, kwargs)
+    _declare(dx_wrap_binary, _shell_binary, _shell_forward_binary, name, srcs, kwargs.get("tags"), kwargs)
 
 def shell_test(name, *, srcs, **kwargs):
     """A test that passes when its bash or sh script exits with 0, or when every test of its .bats file passes. The script runs as that of shell_binary does."""
     upstream_rule = _shell_bats_test if str(srcs[0]).endswith(".bats") else _shell_test
-    _declare(dx_wrap_test, upstream_rule, _shell_forward_test, name, srcs, kwargs)
+    _declare(dx_wrap_test, upstream_rule, _shell_forward_test, name, srcs, dx_without_resource_tags(kwargs.get("tags")), kwargs)

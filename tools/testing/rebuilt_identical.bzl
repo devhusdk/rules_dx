@@ -4,7 +4,7 @@ load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_cov
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_test_execution_info")
 load("//core:rlocation.bzl", "rlocation_path")
-load(":action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "STAGED", "full_replay_aspect_requiring", "is_exec", "replay_tool", "skip_reason", "staged_runfiles")
+load(":action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "STAGED", "full_replay_aspect_requiring", "is_exec", "replay_files", "replay_record", "replay_tool", "skip_reason", "staged_runfiles")
 
 visibility(["//cc/...", "//core/...", "//csharp/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//rust/...", "//tools/...", "//zig/..."])
 
@@ -120,7 +120,7 @@ def _collect(targets, given):
                 action = spawned[f.path]
                 if action.outputs[0].path not in actions:
                     actions[action.outputs[0].path] = action
-                    inputs.append(action.files)
+                    inputs.append(replay_files(action))
             elif f.path in direct:
                 links[f.path] = direct[f.path]
                 inputs.append(direct[f.path].inputs)
@@ -214,7 +214,7 @@ def _unstable_problems(pairs, files, unstable):
         if f.path in default
     ]
 
-def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothing, unmapped):
+def _compared_actions(ctx, variants, tools, given, unstable, compiles, compiles_nothing, unmapped):
     """Returns the manifest entries of the actions of both variants, except those with a mnemonic in unstable, the files they need and the problems that leave a file without a second build.
 
     Where unmapped, Bazel keeps the configuration in every path, so for an action whose two keys differ in nothing but that and the varied variables, a replay against the first build with the variables of the second decides whether they differ.
@@ -230,8 +230,8 @@ def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothi
     for action, other in pairs:
         if action.outputs[0].path == other.outputs[0].path:
             continue
-        record = json.decode(action.record)
-        other_record = json.decode(other.record)
+        record = replay_record(ctx, action)
+        other_record = replay_record(ctx, other)
         shared = record["argv"] == other_record["argv"] and record["env"] == other_record["env"]
         if action.mnemonic in unstable:
             if shared:
@@ -247,7 +247,7 @@ def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothi
         if reason:
             problems.append(_error("both builds share %s %s, and it cannot be replayed: %s" % (action.label, action.mnemonic, reason)))
             continue
-        staged += [action.files if replayed else depset(action.outputs), depset(other.outputs)]
+        staged += [replay_files(action) if replayed else depset(action.outputs), depset(other.outputs)]
         builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, (_with_varied(record, other_record) if moved else record) if replayed else None, moved))
     compared = {build["mnemonic"]: True for build in builds}
     problems += [_difference("compiles", [mnemonic], "the test compares no %s action" % mnemonic) for mnemonic in compiles if mnemonic not in compared]
@@ -318,7 +318,7 @@ def _impl(ctx):
     if bool(ctx.attr.pending) != bool(ctx.attr.expected or ctx.attr.intermittent):
         fail("pending needs a difference in expected or intermittent, and they need pending")
     variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
-    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics, ctx.attr.compiles, ctx.attr.compiles_nothing, target_is_windows(ctx))
+    compared = _compared_actions(ctx, variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics, ctx.attr.compiles, ctx.attr.compiles_nothing, target_is_windows(ctx))
     return _check_providers(
         ctx,
         compared,
@@ -375,12 +375,12 @@ def _replayed_impl(ctx):
     problems = []
     staged = []
     for action in depset(transitive = [info.actions for info in infos]).to_list():
-        record = json.decode(action.record)
+        record = replay_record(ctx, action)
         reason = skip_reason(record, tools)
         if reason:
             problems.append(_error("%s %s cannot be replayed: %s" % (action.label, action.mnemonic, reason)))
             continue
-        staged.append(action.files)
+        staged.append(replay_files(action))
         builds.append(_build(action.label, action.mnemonic, action.outputs, action.outputs, record))
     return _check_providers(ctx, struct(builds = builds, problems = problems, staged = staged, tools = tools), [info.tool_runfiles for info in infos])
 

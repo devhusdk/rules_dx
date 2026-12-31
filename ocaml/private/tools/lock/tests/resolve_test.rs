@@ -344,6 +344,30 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256={sha256}" }
         }
     }
 
+    #[test]
+    fn local_packages_that_need_each_other_at_one_version_solve() {
+        for declared in ["", "version: \"3.1.0\"\n"] {
+            let published = format!("opam-version: \"2.0\"\n{declared}depends: [\"fmt-lite\"]\n");
+            let dir = dx_lock_testing::dir_with(&[
+                ("either-sum.opam", published.as_str()),
+                (
+                    "either-sum-bench.opam",
+                    "opam-version: \"2.0\"\ndepends: [\"either-sum\" {= version}]\n",
+                ),
+            ]);
+            assert_eq!(
+                lock(dir.path(), &Site::default()),
+                Ok(Outcome::Written),
+                "{declared}"
+            );
+            assert_eq!(
+                versions(dir.path()),
+                pairs(&[("fmt-lite", "0.9.0")]),
+                "{declared}"
+            );
+        }
+    }
+
     const OLD_FMT_LITE: &str = r#"opam-version: "2.0"
 name: "app"
 depends: [

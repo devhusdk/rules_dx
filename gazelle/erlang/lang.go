@@ -166,7 +166,7 @@ func matching(files []string, keep func(string) bool) []string {
 
 func inBuildOutput(c *config.Config, rel string) bool {
 	return common.InsideProject(rel, []string{"deps", "_build"}, func(dir string) bool {
-		return common.IsFile(c, path.Join(dir, RebarConfig))
+		return common.IsFile(c, path.Join(dir, RebarConfig)) || common.IsErlangMkProject(c, dir)
 	})
 }
 
@@ -176,7 +176,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	rep.Adopt(adoption(args, rep))
-	if appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig) {
+	if appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig) && !common.IsErlangMkProject(args.Config, args.Rel) {
 		return mergeStale(args, language.GenerateResult{}, kinds)
 	}
 	fail := func(format string, a ...any) language.GenerateResult {

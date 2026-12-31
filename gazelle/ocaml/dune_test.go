@@ -235,3 +235,22 @@ ocaml_library(name = "shop", manifest = [":cart"], module_name = "shop")
 		},
 	)
 }
+
+func TestModulesThatOnlyADuneRuleWritesAreReported(t *testing.T) {
+	const dune = `(library (name lib) (modules top table scan copied held))
+(rule (targets table.ml held.ml) (deps gen/table.in) (action (run %{exe:gen.exe})))
+(rule (copy top.ml copied.ml))
+(rule (with-stdout-to other.ml (run %{exe:gen.exe})))`
+	fixture.Rerun(t, NewLanguage, `ocaml_module(name = "held", src = ":written")
+`,
+		fixture.Step{
+			Write:   map[string]string{"dune": dune, "top.ml": "", "scan.mll": ""},
+			Want:    map[string]string{"top": ModuleKind, "table": ""},
+			Skipped: []string{"pkg/demo/table.ml is written by a dune rule that dx does not translate; add a rule that writes it"},
+		},
+		fixture.Step{
+			Write: map[string]string{"table.ml": ""},
+			Want:  map[string]string{"table": ModuleKind},
+		},
+	)
+}

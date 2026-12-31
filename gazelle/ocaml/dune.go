@@ -4,6 +4,7 @@ import (
 	"cmp"
 	_ "embed"
 	"encoding/json"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -48,7 +49,7 @@ type dunePackage struct {
 	modules   [][]sexp
 	copies    map[string]string
 	libraries []duneLibrary
-	made      map[string]bool
+	made      map[string]string
 	passes    []pass
 }
 
@@ -65,7 +66,7 @@ func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
 	if !ok {
 		return nil
 	}
-	dune := &dunePackage{programs: make(map[string]string), copies: make(map[string]string), made: make(map[string]bool)}
+	dune := &dunePackage{programs: make(map[string]string), copies: make(map[string]string), made: make(map[string]string)}
 	copied := make(map[string]int)
 	joined := false
 	checked, installed := make(map[string]bool), make(map[string]bool)
@@ -177,10 +178,24 @@ func (d *dunePackage) kind(stem string) string {
 func (d *dunePackage) makes(rule sexp) {
 	for _, item := range rule.list {
 		if stem, source := strings.CutSuffix(item.atom, sourceExt); item.leaf && source {
-			d.made[syntax.ModuleName(stem)] = true
+			d.made[syntax.ModuleName(stem)] = item.atom
 		}
 		d.makes(item)
 	}
+}
+
+func (d *dunePackage) unwritten(present map[string]bool) []string {
+	if d == nil {
+		return nil
+	}
+	var files []string
+	for _, module := range slices.Sorted(maps.Keys(d.made)) {
+		file := d.made[module]
+		if d.builds(strings.TrimSuffix(file, sourceExt)) && !present[file] && d.copies[file] == "" {
+			files = append(files, file)
+		}
+	}
+	return files
 }
 
 func (d *dunePackage) library(stem string) string {
@@ -206,7 +221,7 @@ func (d *dunePackage) unnamedLibraries(files []string) []string {
 	var names []string
 	for _, library := range d.libraries {
 		module := syntax.ModuleName(library.name)
-		written := d.made[module] || slices.ContainsFunc(files, func(file string) bool {
+		written := d.made[module] != "" || slices.ContainsFunc(files, func(file string) bool {
 			stem, ext, _ := strings.Cut(file, ".")
 			return strings.HasPrefix(ext, "ml") && syntax.ModuleName(stem) == module
 		})

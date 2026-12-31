@@ -16,7 +16,7 @@ visibility(["//core/env/private/proto", "//core/quality/testdata", "//dotnet/tes
 ReplayInfo = provider(
     doc = "Spawn actions an aspect collected.",
     fields = {
-        "actions": "Depset of structs of a spawn action's label, repository, mnemonic, output files, JSON record and the depset of files it reads and writes.",
+        "actions": "Depset of structs of a spawn action, the label of its target, its mnemonic, its output files, the depset of its inputs, the variables its environment leaves out and whether Bazel maps its paths.",
         "direct": "Depset of structs of the label, mnemonic, input depset and output files of an action Bazel runs itself, like a symlink.",
         "tool_runfiles": "Runfiles of the executables in the attributes of the visited rules whose runfiles trees an action reads.",
         "tools": "Depset of structs of the runfiles path of such an executable and the tuple of the runfiles paths in its tree, each with whether it is a link Bazel does not resolve.",
@@ -114,6 +114,30 @@ def _is_runfiles_tree(file):
     """Returns whether file is the runfiles tree of a tool."""
     return not file.is_source and file.path.endswith(".runfiles")
 
+def _runfiles_trees(ctx, inputs):
+    """Returns the runfiles paths of the executables whose runfiles trees are among inputs."""
+    return [runfiles_path(ctx.workspace_name, f.short_path)[:-len(".runfiles")] for f in inputs if _is_runfiles_tree(f)]
+
+def replay_files(collected):
+    """Returns the depset of the files that an action of ReplayInfo.actions reads and writes, without runfiles trees."""
+    return depset([f for f in collected.inputs.to_list() if not _is_runfiles_tree(f)] + list(collected.outputs))
+
+def replay_record(ctx, collected):
+    """Returns the manifest entry of an action of ReplayInfo.actions."""
+    action = collected.action
+    inputs = collected.inputs.to_list()
+    return {
+        "argv": action.argv,
+        "env": action.env | dict(collected.extra_env),
+        "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory, f.is_symlink] for f in inputs if not _is_runfiles_tree(f)],
+        "label": collected.label,
+        "maps_paths": collected.maps_paths,
+        "mnemonic": collected.mnemonic,
+        "outputs": [[f.path, f.is_directory] for f in collected.outputs],
+        "param_file": _param_file(action),
+        "runfiles_trees": _runfiles_trees(ctx, inputs),
+    }
+
 def maps_paths(execution_info):
     """Returns whether Bazel may map the paths of an action with these execution requirements."""
     return (
@@ -190,28 +214,15 @@ def _replay_info(target, ctx, edges, info_of):
             ))
             continue
         action_inputs = _action_inputs(target, action)
-        inputs = action_inputs.to_list()
-        trees = [runfiles_path(ctx.workspace_name, f.short_path)[:-len(".runfiles")] for f in inputs if _is_runfiles_tree(f)]
-        inputs = [f for f in inputs if not _is_runfiles_tree(f)]
-        read_trees.update({tree: True for tree in trees})
-        outputs = action.outputs.to_list()
+        read_trees.update({tree: True for tree in _runfiles_trees(ctx, action_inputs.to_list())})
         records.append(struct(
-            files = depset(inputs + outputs),
+            action = action,
+            extra_env = tuple(cl_compile_env(ctx).items()) if action.mnemonic == "CppCompile" else (),
+            inputs = action_inputs,
             label = str(target.label),
+            maps_paths = ctx.attr._path_mapping[_PathMappingInfo].enabled and maps_paths(action.execution_info),
             mnemonic = action.mnemonic,
-            outputs = tuple(outputs),
-            repository = target.label.repo_name,
-            record = json.encode({
-                "argv": action.argv,
-                "env": action.env | cl_compile_env(ctx) if action.mnemonic == "CppCompile" else action.env,
-                "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory, f.is_symlink] for f in inputs],
-                "label": str(target.label),
-                "maps_paths": ctx.attr._path_mapping[_PathMappingInfo].enabled and maps_paths(action.execution_info),
-                "mnemonic": action.mnemonic,
-                "outputs": [[f.path, f.is_directory] for f in outputs],
-                "param_file": _param_file(action),
-                "runfiles_trees": trees,
-            }),
+            outputs = tuple(action.outputs.to_list()),
         ))
     deps = [target[AspectReplayInfo].replay] if AspectReplayInfo in target else []
     for dep in _attr_targets(ctx, edges):
@@ -301,7 +312,7 @@ def _action_replay_impl(ctx):
     replay = []
     skipped = []
     for action in collected:
-        record = json.decode(action.record)
+        record = replay_record(ctx, action)
         reason = skip_reason(record, tools)
         if reason:
             skipped.append({"label": record["label"], "mnemonic": record["mnemonic"], "output": record["outputs"][0][0] if record["outputs"] else "", "reason": reason})
@@ -317,7 +328,7 @@ def _action_replay_impl(ctx):
     }))
     return [DefaultInfo(
         files = depset([manifest]),
-        runfiles = staged_runfiles(ctx, manifest, depset(transitive = [action.files for action in collected]).to_list()).merge_all(tool_runfiles),
+        runfiles = staged_runfiles(ctx, manifest, depset(transitive = [replay_files(action) for action in collected]).to_list()).merge_all(tool_runfiles),
     )]
 
 _action_replay = rule(

@@ -55,7 +55,7 @@ def _windows_cell(cell, lib, compiler_flags = [], data_globs = [], addon = None)
         linkopts = ["/NODEFAULTLIB:legacy_stdio_definitions.lib"],
         phobos = lib + "/phobos2-ldc.lib",
         runtime = [],
-        runtime_deps = ["//d/private/toolchain:msvc_iso_stdio"],
+        runtime_deps = ["@rules_dx//d/private/toolchain:msvc_iso_stdio"],
     )
 
 _LINUX_RUNTIME = ["gcc-12-base", "libgcc-s1", "zlib1g"]

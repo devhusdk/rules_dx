@@ -14,13 +14,13 @@ visibility(["//cc"])
 
 _LDFLAGS = ["-static-libasan", "-static-libtsan", "-static-libubsan", "-lm"]
 
-_EXTRA_ENABLED = [str(Label("//cc/private/toolchain/gcc_features:dx_static_cxx_runtime"))]
+_EXTRA_ENABLED = ["@rules_dx//cc/private/toolchain/gcc_features:dx_static_cxx_runtime"]
 
 _EXTRA_KNOWN = [
-    str(Label("//cc/private/toolchain/gcc_features:dynamic_libstdcxx")),
-    str(Label("//cc/private/toolchain/gcc_features:static_link_cpp_runtimes")),
-    str(Label("//cc/private/toolchain/gcc_features:static_linking_mode")),
-    str(Label("//cc/private/toolchain/gcc_features:dynamic_linking_mode")),
+    "@rules_dx//cc/private/toolchain/gcc_features:dynamic_libstdcxx",
+    "@rules_dx//cc/private/toolchain/gcc_features:static_link_cpp_runtimes",
+    "@rules_dx//cc/private/toolchain/gcc_features:static_linking_mode",
+    "@rules_dx//cc/private/toolchain/gcc_features:dynamic_linking_mode",
 ]
 
 def _declare_gcc(name, release):

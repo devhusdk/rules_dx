@@ -1,1 +1,1 @@
-int header_value(void);
+int header_value();

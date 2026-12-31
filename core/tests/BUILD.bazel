@@ -377,6 +377,11 @@ shell_library(
     srcs = ["native_test_fixture.sh"],
 )
 
+shell_library(
+    name = "test_resources_script",
+    srcs = ["test_resources_subject.sh"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [

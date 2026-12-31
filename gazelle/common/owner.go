@@ -746,7 +746,7 @@ func (f *ownerFinder) plainTarget(call *build.CallExpr, in starlarkScope) (*buil
 		}
 		readable := attr != "" && !slices.ContainsFunc(texts, func(text build.Expr) bool {
 			_, literal := f.eval(text, in).single()
-			return !literal || !joinsName(text)
+			return !literal || !joinsName(text, in)
 		})
 		switch {
 		case attr == "name":
@@ -765,13 +765,19 @@ func (f *ownerFinder) plainTarget(call *build.CallExpr, in starlarkScope) (*buil
 	return plain, named && sourced
 }
 
-func joinsName(expr build.Expr) bool {
+func joinsName(expr build.Expr, in starlarkScope) bool {
 	joins := true
-	build.Walk(expr, func(e build.Expr, _ []build.Expr) {
+	build.Walk(expr, func(e build.Expr, stack []build.Expr) {
+		if len(stack) > 0 {
+			if named, ok := stack[len(stack)-1].(*build.AssignExpr); ok && named.LHS == e {
+				return
+			}
+		}
 		switch e := e.(type) {
-		case *build.StringExpr, *build.ParenExpr, *build.TupleExpr:
+		case *build.StringExpr, *build.ParenExpr, *build.TupleExpr, *build.AssignExpr:
 		case *build.Ident:
-			joins = joins && e.Name == "name"
+			_, known := in.vars[e.Name].single()
+			joins = joins && known
 		case *build.BinaryExpr:
 			joins = joins && (e.Op == "+" || e.Op == "%")
 		case *build.DotExpr:
@@ -918,6 +924,10 @@ func (f *ownerFinder) tagsUnchecked(call *build.CallExpr, in starlarkScope) bool
 }
 
 func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
+	f.run(symbol.def.Body, f.bind(call, symbol, in))
+}
+
+func (f *ownerFinder) bind(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) starlarkScope {
 	callee := starlarkScope{file: symbol.file, vars: make(map[string]starlarkValue), depth: in.depth + 1}
 	defaults := starlarkScope{file: symbol.file, vars: maps.Clone(f.globals(symbol.file, in.depth+1)), top: true, depth: in.depth + 1}
 	passed := starlarkValue{keys: make(map[string]starlarkValue)}
@@ -966,7 +976,7 @@ func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starla
 		}
 		callee.vars[name] = written
 	}
-	f.run(symbol.def.Body, callee)
+	return callee
 }
 
 func (f *ownerFinder) attrDefaults(made *build.CallExpr, in starlarkScope) starlarkValue {

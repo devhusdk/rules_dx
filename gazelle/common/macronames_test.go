@@ -39,6 +39,9 @@ func TestNamesAMappedMacroDeclares(t *testing.T) {
 		{name: "text on both sides", defs: namesMacro + "    go_library(name = \"b_\" + name + \"_c\")\n", want: []string{"b_own_c"}},
 		{name: "a percent template", defs: namesMacro + "    go_library(name = \"%s_b\" % name)\n", want: []string{"own_b"}},
 		{name: "a format template", defs: namesMacro + "    go_library(name = \"{}_b\".format(name))\n", want: []string{"own_b"}},
+		{name: "a format template with keys", defs: namesMacro + "    go_library(name = \"{own}_{}\".format(\"b\", own = name))\n", want: []string{"own_b"}},
+		{name: "a returned call", defs: namesMacro + "    return go_library(name = name + \"_b\")\n", want: []string{"own_b"}},
+		{name: "a macro called by position", defs: "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ndef _more(base, end = \"_b\"):\n    go_library(name = base + end)\n\ndef app(name, **kwargs):\n    _more(name)\n    _more(base = name, end = \"_c\")\n    _more(name, kwargs[\"end\"])\n", want: []string{"own_b", "own_c"}},
 		{name: "a native rule", defs: namesMacro + "    native.genrule(name = name + \"_b\", outs = [\"b\"])\n", want: []string{"own_b"}},
 		{name: "a condition", defs: namesMacro + "    if kwargs:\n        " + second},
 		{name: "after a return", defs: namesMacro + "    if kwargs:\n        return\n    " + second},
@@ -64,6 +67,7 @@ func TestNamesAMappedMacroDeclares(t *testing.T) {
 			maps.Copy(files, tc.more)
 			args := namesArgs(t, namesLoad, files)
 			f := newOwnerFinder(args, ownedKinds)
+			f.mapped = true
 			macro, found := f.mappedMacro(args.Config.KindMap["go_library"])
 			if !found {
 				t.Fatal("the macro is not found")
@@ -116,6 +120,14 @@ func TestNewTargetsYieldToAMappedMacro(t *testing.T) {
 			notices: []string{
 				`pkg/a.go gets no go_library "own": app "own" also declares "own_b", and existing go_test "own_b" in pkg/BUILD.bazel has that name; rename or delete it to get the target`,
 				`pkg/z.go gets no go_test "z": it needs go_library "own", which dx does not generate`,
+			},
+		},
+		{
+			name: "a target in the file that would need a dropped one", build: "go_test(name = \"own_b\", srcs = [\"b.go\"])\ngo_test(name = \"z\", srcs = [\"z.go\"], deps = [\":own\"])\n",
+			gen: []*rule.Rule{made("go_library", "own", "a.go"), made("go_test", "own_b", "b.go", ":own"), made("go_test", "z", "z.go", ":own")}, want: []string{"z"},
+			notices: []string{
+				`pkg/BUILD.bazel keeps go_test "own_b" as it is: it needs go_library "own", which dx does not generate`,
+				`pkg/a.go gets no go_library "own": app "own" also declares "own_b", and existing go_test "own_b" in pkg/BUILD.bazel has that name; rename or delete it to get the target`,
 			},
 		},
 	} {

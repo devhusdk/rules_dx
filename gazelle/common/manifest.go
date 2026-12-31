@@ -333,7 +333,7 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 		Files:            []IntendedFile{},
 		IgnoredImports:   []IntendedIgnoredImport{},
 		AncestorOwned:    []AncestorOwnedNotice{},
-		NamesTaken:       []NameTakenNotice{},
+		NamesTaken:       TakeNamesOfMappedMacros(),
 		MissingMains:     []BuildNotice{},
 		LostDeps:         []BuildNotice{},
 		DepNotices:       []BuildNotice{},

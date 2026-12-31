@@ -14,41 +14,63 @@ import (
 )
 
 func (f *ownerFinder) declaredNames(macro ownerSymbol, name string) []string {
+	in := starlarkScope{file: macro.file, vars: make(map[string]starlarkValue), depth: 1}
+	for _, param := range parameters(macro.def) {
+		in.vars[param] = unreadValue
+		if param == "name" {
+			in.vars[param] = starlarkString(name)
+		}
+	}
 	found := make(map[string]bool)
-	f.collectNames(macro, name, 0, found)
+	f.collectNames(macro, in, found)
 	delete(found, name)
 	return slices.Sorted(maps.Keys(found))
 }
 
-func (f *ownerFinder) collectNames(macro ownerSymbol, name string, depth int, found map[string]bool) {
-	params, locals := parameters(macro.def), localNames(macro.def)
-	if depth == maxMacroDepth || !slices.Contains(params, "name") || slices.Contains(locals, "name") {
+func (f *ownerFinder) collectNames(macro ownerSymbol, in starlarkScope, found map[string]bool) {
+	if in.depth > maxMacroDepth {
 		return
 	}
-	in := starlarkScope{file: macro.file, vars: map[string]starlarkValue{"name": starlarkString(name)}, depth: 1}
-	for _, stmt := range macro.def.Body {
-		if returns(stmt) {
-			return
+	for _, local := range localNames(macro.def) {
+		in.vars[local] = unreadValue
+	}
+	for _, call := range directCalls(macro.def) {
+		if fn, plain := call.X.(*build.Ident); plain {
+			if _, local := in.vars[fn.Name]; local {
+				continue
+			}
 		}
-		call, direct := stmt.(*build.CallExpr)
-		if !direct {
+		callee, target := f.namedCall(call, macro.file)
+		if callee.class == localMacro {
+			f.collectNames(callee, f.bind(call, callee, in), found)
 			continue
 		}
 		written := writtenName(call)
-		if written == nil || !joinsName(written) {
+		if !target || written == nil || !joinsName(written, in) {
 			continue
 		}
-		declared, readable := f.eval(written, in).single()
-		if fn, plain := call.X.(*build.Ident); !readable || plain && slices.Contains(append(params, locals...), fn.Name) {
-			continue
-		}
-		switch callee, target := f.namedCall(call, macro.file); {
-		case callee.class == localMacro:
-			f.collectNames(callee, declared, depth+1, found)
-		case target:
+		if declared, readable := f.eval(written, in).single(); readable {
 			found[declared] = true
 		}
 	}
+}
+
+func directCalls(def *build.DefStmt) (calls []*build.CallExpr) {
+	for _, stmt := range def.Body {
+		result, last := stmt.(*build.ReturnStmt)
+		if last {
+			stmt = result.Result
+		} else if returns(stmt) {
+			return calls
+		}
+		if call, direct := stmt.(*build.CallExpr); direct {
+			calls = append(calls, call)
+		}
+		if last {
+			return calls
+		}
+	}
+	return calls
 }
 
 func writtenName(call *build.CallExpr) build.Expr {
@@ -122,10 +144,7 @@ func (f *ownerFinder) writtenHolders(removed []*rule.Rule) nameHolders {
 		return slices.ContainsFunc(removed, func(r *rule.Rule) bool { return r.Name() == name })
 	}
 	in := starlarkScope{file: newStarlarkFile(f.args.Rel, file.File), vars: make(map[string]starlarkValue), top: true}
-	for name, symbol := range in.file.loads {
-		symbol.from = macroFile(f.args.Config, f.args.Rel, symbol.from.String())
-		in.file.loads[name] = symbol
-	}
+	in.file.followWorkspaces(f.args.Config)
 	for _, stmt := range file.File.Stmt {
 		if macro, name := f.writtenCall(stmt, in); name != "" && !goes(name) {
 			holders.add(fmt.Sprintf("existing %s %q in %s", macro.kind, name, fileBuildPath(file)), remedy, name, f.declaredNames(macro, name))
@@ -147,15 +166,19 @@ func WithoutMacroNames(args language.GenerateArgs, languageName string, result l
 	removed := RemovedRules(args)
 	kinds := registeredKinds()
 	f := newOwnerFinder(args, kinds)
-	f.strict = true
+	f.mapped = true
 	holders := f.writtenHolders(removed)
-	stays := func(r *rule.Rule) bool {
-		if args.File == nil {
-			return false
-		}
-		written := slices.DeleteFunc(slices.Clone(args.File.Rules), func(r *rule.Rule) bool { return slices.Contains(removed, r) })
+	var written []*rule.Rule
+	if args.File != nil {
+		written = slices.DeleteFunc(slices.Clone(args.File.Rules), func(r *rule.Rule) bool { return slices.Contains(removed, r) })
+	}
+	existing := func(r *rule.Rule) (old *rule.Rule, stays bool) {
 		old, err := merger.Match(written, r, kinds[r.Kind()], args.Config.AliasMap)
-		return err != nil || old != nil
+		return old, err != nil || old != nil
+	}
+	stays := func(r *rule.Rule) bool {
+		_, found := existing(r)
+		return found
 	}
 	declares := func(r *rule.Rule) (macro ownerSymbol, declared []string) {
 		if to, mapped := finalMapping(args.Config.KindMap, r.Kind()); mapped {
@@ -174,17 +197,28 @@ func WithoutMacroNames(args language.GenerateArgs, languageName string, result l
 			generated(r)
 		}
 	}
+	buildFile := BuildFilePath(args.Config, args.Rel)
+	if args.File != nil {
+		buildFile = fileBuildPath(args.File)
+	}
+	notice := func(file, message string) {
+		macroNamesTaken.add(NameTakenNotice{Path: file, Language: languageName, Message: message})
+	}
 	yielded := make(map[*rule.Rule]bool)
 	yield := func(r *rule.Rule, holder string) {
 		yielded[r] = true
-		sources := ruleSources(args.File, r)
+		var sources []string
+		for _, src := range ruleSources(args.File, r) {
+			if name, local := LocalSource(args.Rel, src); local {
+				sources = append(sources, path.Join(args.Rel, name))
+			}
+		}
 		if len(sources) == 0 {
-			sources = []string{""}
+			sources = []string{buildFile}
 		}
 		for _, src := range sources {
-			name, _ := LocalSource(args.Rel, src)
-			lost := Claimant{Name: r.Name(), Source: path.Join(args.Rel, name), Kind: r.Kind()}
-			namesTaken.add(NameTakenNotice{Path: lost.Source, Language: languageName, Message: lost.lost() + ": " + holder})
+			lost := Claimant{Name: r.Name(), Source: src, Kind: r.Kind()}
+			notice(src, lost.lost()+": "+holder)
 		}
 	}
 	created := slices.DeleteFunc(slices.Clone(result.Gen), stays)
@@ -204,12 +238,28 @@ func WithoutMacroNames(args language.GenerateArgs, languageName string, result l
 	if len(yielded) == 0 {
 		return result
 	}
+	needs := func(r, old *rule.Rule) string {
+		for _, lost := range created {
+			if yielded[lost] && uses(r, lost.Name()) && (old == nil || !uses(old, lost.Name())) {
+				return fmt.Sprintf("it needs %s %q, which dx does not generate", lost.Kind(), lost.Name())
+			}
+		}
+		return ""
+	}
 	for again := true; again; {
 		again = false
 		for _, r := range created {
-			if lost := slices.IndexFunc(created, func(other *rule.Rule) bool { return yielded[other] && uses(r, other.Name()) }); !yielded[r] && lost >= 0 {
-				yield(r, fmt.Sprintf("it needs %s %q, which dx does not generate", created[lost].Kind(), created[lost].Name()))
+			if need := needs(r, nil); need != "" && !yielded[r] {
+				yield(r, need)
 				again = true
+			}
+		}
+	}
+	for _, r := range result.Gen {
+		if old, found := existing(r); found {
+			if need := needs(r, old); need != "" {
+				yielded[r] = true
+				notice(buildFile, fmt.Sprintf("%s keeps %s %q as it is: %s", buildFile, r.Kind(), r.Name(), need))
 			}
 		}
 	}

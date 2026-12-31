@@ -5,7 +5,7 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/quality:adapters.bzl", "CHECK_ONLY_CLASSES", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "UNSAFE_FIX_TOOLS")
 load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
-load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "check_only_sources", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources")
+load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_skipped_tools", "check_only_sources", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "without_skipped_tools")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "own_source_files", "plain_source_class", "quality_admits", "served_path", "spec_extensions", "spec_source_files", "upstream_source_class")
@@ -891,8 +891,10 @@ def _shard_stages(cfg, target, ctx, capability, allowed_tools, what):
 
 def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits, what):
     (resolved, direct_files, path_to_file) = _shard_stages(cfg, target, ctx, capability, allowed_tools, what)
+    resolved, opted_out = without_skipped_tools(resolved, aspect_skipped_tools(ctx.rule.attr, capability))
+    stem = "-real-" + capability + output_suffix
     if len(resolved) == 0:
-        return []
+        return [OutputGroupInfo(**_skip_groups(ctx, target, stem, opted_out, []))] if opted_out else []
 
     shared = struct(path_to_file = path_to_file, direct_files = direct_files, has_toolchain = has_toolchain)
     contexts = {}
@@ -920,7 +922,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             marked[tool] = True
     unavailable = real_unavailable_tools(cfg.tools, stage_tools, delegated, pinned_counts, marked)
     checked = [found for tool, found in contexts.items() if tool not in unavailable]
-    notes = [note for found in checked for note in found.notes] + real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
+    notes = opted_out + [note for found in checked for note in found.notes] + real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
     note_files = [note_file for found in checked for note_file in found.note_files]
     resolved = [stage for stage in resolved if stage["tool"] not in unavailable]
     stage_tools = [stage["tool"] for stage in resolved]
@@ -932,7 +934,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         resolved = [stage for stage in resolved if stage["tool"] in configs_by_tool or not format_needs_config(stage["tool"])]
     stage_tools = [stage["tool"] for stage in resolved]
 
-    skip_groups = _skip_groups(ctx, target, "-real-" + capability + output_suffix, notes, note_files)
+    skip_groups = _skip_groups(ctx, target, stem, notes, note_files)
     if len(resolved) == 0:
         return [OutputGroupInfo(**skip_groups)]
     contexts = {tool: found for tool, found in contexts.items() if tool in stage_tools}
@@ -1119,7 +1121,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             path_tools = [_path_tool(refs, helper) for helper in options.get("path_tools", [])],
         )
 
-    prefix = target.label.name + "-real-" + capability + output_suffix
+    prefix = target.label.name + stem
     tiers = [cfg.tools[tool]["resources"] for tool in sorted(tool_binaries.keys())]
     direct_inputs = tool_file_inputs + upstream_inputs + inputs
     plan_inputs = depset(direct_inputs, transitive = staged_inputs)
@@ -1373,7 +1375,7 @@ def _claimed_paths(recognizers, target, ctx):
     return {f.short_path: True for sources in known for f in sources.files} if known else None
 
 def _require_tools(run_classes, recognizers, target, ctx, capability, what):
-    """Fails when the policy selects a tool for a source of the target and no member of its check runs the tool on the class of that source, and returns the classes of the sources. A tool config that the checked target hints is none of its sources."""
+    """Fails when the policy selects a tool for a source of the target and no member of its check runs the tool on the class of that source, unless a tag of the target turns the tool off, and returns the classes of the sources. A tool config that the checked target hints is none of its sources."""
     if DxNativeConfigInfo in target:
         return []
     if QualitySourcesInfo in target and target.label.repo_name == "":
@@ -1385,7 +1387,7 @@ def _require_tools(run_classes, recognizers, target, ctx, capability, what):
         if claimed != None:
             paths = {class_id: [path for path in found if path in claimed] for class_id, found in paths.items()}
     missing = []
-    for stage in stages:
+    for stage in without_skipped_tools(stages, aspect_skipped_tools(ctx.rule.attr, capability))[0]:
         run = run_classes.get(stage["tool"], {})
         sources = stage_sources(paths, [class_id for class_id in stage["classes"] if class_id not in run])
         if len(sources) > 0:

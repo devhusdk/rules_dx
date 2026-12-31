@@ -10,6 +10,12 @@ use std::process::{self, Command, ExitCode};
 const DROPPED: [&str; 2] = ["vendor/", "external/"];
 
 #[derive(Debug, PartialEq, Eq)]
+struct Sources {
+    above: PathBuf,
+    dirs: Vec<PathBuf>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 struct Request {
     autoload: PathBuf,
     flags: Vec<OsString>,
@@ -75,7 +81,7 @@ fn joined(prefix: &str, value: &OsStr) -> OsString {
     out
 }
 
-fn php_args(request: &Request, tree: &Path, clover: &Path) -> Vec<OsString> {
+fn php_args(request: &Request, sources: &Sources, clover: &Path) -> Vec<OsString> {
     let mut args = request.flags.clone();
     args.extend([
         "-d".into(),
@@ -83,13 +89,13 @@ fn php_args(request: &Request, tree: &Path, clover: &Path) -> Vec<OsString> {
         "-d".into(),
         "pcov.enabled=1".into(),
         "-d".into(),
-        joined("pcov.directory=", tree.as_os_str()),
+        joined("pcov.directory=", sources.above.as_os_str()),
         request.phpunit.clone(),
-        "--coverage-filter".into(),
-        tree.into(),
-        "--coverage-clover".into(),
-        clover.into(),
     ]);
+    for dir in &sources.dirs {
+        args.extend(["--coverage-filter".into(), dir.into()]);
+    }
+    args.extend(["--coverage-clover".into(), clover.into()]);
     args.extend(request.rest.iter().cloned());
     args
 }
@@ -114,12 +120,47 @@ fn tree_above(autoload: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{}: no tree above it", autoload.display()))
 }
 
+fn common_ancestor(one: &Path, other: &Path) -> PathBuf {
+    one.components()
+        .zip(other.components())
+        .take_while(|(left, right)| left == right)
+        .map(|(component, _)| component)
+        .collect()
+}
+
+fn sources_of(tree: &Path) -> Result<Sources, String> {
+    let failed = |err: io::Error| format!("{}: {err}", tree.display());
+    let mut linked = Vec::new();
+    for entry in fs::read_dir(tree).map_err(failed)? {
+        let path = entry.map_err(failed)?.path();
+        let dropped = DROPPED.iter().any(|dir| path.ends_with(dir));
+        if dropped || !path.is_dir() {
+            continue;
+        }
+        let real = path
+            .canonicalize()
+            .map_err(|err| format!("{}: {err}", path.display()))?;
+        let dir = dx_path::without_verbatim(&real);
+        if !dir.starts_with(tree) {
+            linked.push(dir);
+        }
+    }
+    linked.sort_unstable();
+    let above = linked.iter().fold(tree.to_path_buf(), |above, dir| {
+        common_ancestor(&above, dir)
+    });
+    let mut dirs = vec![tree.to_path_buf()];
+    dirs.extend(linked);
+    Ok(Sources { above, dirs })
+}
+
 fn run(request: &Request) -> Result<u8, String> {
     let tree = real_tree(&request.autoload)?;
+    let sources = sources_of(&tree)?;
     let scratch = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
     let clover = scratch.join(format!("clover.{}.xml", process::id()));
     let exit =
-        run_command_streamed(Command::new(&request.php).args(php_args(request, &tree, &clover)))
+        run_command_streamed(Command::new(&request.php).args(php_args(request, &sources, &clover)))
             .map_err(|err| format!("cannot run {}: {err}", Path::new(&request.php).display()))?;
     let written = fs::metadata(&clover).is_ok_and(|meta| meta.len() > 0);
     if let Some(dir) = env::var_os("COVERAGE_DIR").filter(|value| written && !value.is_empty()) {
@@ -265,6 +306,34 @@ mod tests {
     }
 
     #[test]
+    fn folders_linked_out_of_the_tree_are_sources() {
+        let dir = dx_test_scratch::tempdir("coverage_run_sources");
+        let root = dx_path::without_verbatim(&dir.path().canonicalize().unwrap());
+        let out = root.join("out").join("t.php");
+        let tree = root.join("run").join("t.php");
+        for made in [out.join("src"), out.join("vendor"), tree.join("lib")] {
+            fs::create_dir_all(made).unwrap();
+        }
+        for name in ["src", "vendor"] {
+            dx_os_sys_core::fs::link_dir(&out.join(name), &tree.join(name)).unwrap();
+        }
+        assert_eq!(
+            sources_of(&tree),
+            Ok(Sources {
+                above: root,
+                dirs: vec![tree, out.join("src")],
+            })
+        );
+        assert_eq!(
+            sources_of(&out),
+            Ok(Sources {
+                above: out.clone(),
+                dirs: vec![out],
+            })
+        );
+    }
+
+    #[test]
     fn a_request_without_phpunit_is_rejected() {
         assert_eq!(
             request(&words("o/t.php/vendor/autoload.php pcov.so bin/php -n")),
@@ -286,11 +355,17 @@ mod tests {
         assert_eq!(
             php_args(
                 &parsed,
-                Path::new("/real/t.php"),
+                &Sources {
+                    above: PathBuf::from("/real"),
+                    dirs: vec![
+                        PathBuf::from("/real/run/t.php"),
+                        PathBuf::from("/real/out/t.php/src"),
+                    ],
+                },
                 Path::new("/scratch/c.xml")
             ),
             words(
-                "-n -d extension=pcov.so -d pcov.enabled=1 -d pcov.directory=/real/t.php phpunit.phar --coverage-filter /real/t.php --coverage-clover /scratch/c.xml --bootstrap x T.php"
+                "-n -d extension=pcov.so -d pcov.enabled=1 -d pcov.directory=/real phpunit.phar --coverage-filter /real/run/t.php --coverage-filter /real/out/t.php/src --coverage-clover /scratch/c.xml --bootstrap x T.php"
             )
         );
     }

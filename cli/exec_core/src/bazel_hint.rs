@@ -1195,7 +1195,7 @@ mod tests {
             ),
             (
                 vec![untrusted, apart, &a_in_transition],
-                transition_event.clone(),
+                transition_event,
                 ErrorCode::FetchFailed,
                 None,
                 None,

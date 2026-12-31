@@ -53,7 +53,7 @@ initial ERROR ast_grep rubocop_suppression matrix/suppressions/ruby/a.rb 6 46 fi
 initial ERROR ast_grep scalac_suppression matrix/suppressions/scala/A.scala 31 38 fixable=false "This scalac ignore needs a rule and a reason. Write: // <reason>, then on the next line: @nowarn(\"cat=<rule>\")"
 initial ERROR ast_grep stylelint_suppression matrix/suppressions/scss/a.scss 0 23 fixable=false "Do not suppress stylelint with stylelint-disable. Fix the cause instead."
 initial ERROR ast_grep shellcheck_suppression matrix/suppressions/shell/a.sh 0 27 fixable=false "This shellcheck ignore needs a rule and a reason. Write: # shellcheck disable=<rule> # <reason>"
-initial ERROR ast_grep buildifier_suppression matrix/suppressions/starlark/BUILD 0 37 fixable=false "This buildifier ignore needs a rule and a reason. Write: # <reason> buildifier: disable=<rule>"
+initial ERROR ast_grep buildifier_suppression matrix/suppressions/starlark/BUILD 2 2 fixable=false "This buildifier ignore needs a rule and a reason. Write: # <reason> buildifier: disable=<rule>"
 initial ERROR ast_grep eslint_suppression matrix/suppressions/svelte/a.svelte 5 5 fixable=false "This eslint ignore needs a rule and a reason. Write: /* eslint-disable <rule> -- <reason> */"
 initial ERROR ast_grep swift_lint_suppression matrix/suppressions/swift/a.swift 0 22 fixable=false "This swift_lint ignore needs a rule and a reason. Write: // <reason>, then on the next line: // swift-format-ignore: <rule>"
 initial ERROR ast_grep tflint_suppression matrix/suppressions/terraform/main.tf 0 43 fixable=false "This tflint ignore needs a rule and a reason. Write: # tflint-ignore: <rule> # <reason>"

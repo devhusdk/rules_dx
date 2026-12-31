@@ -49,8 +49,6 @@ _LANGUAGES = {
     ".tsx": "tsx",
     ".yaml": "yaml",
     ".yml": "yaml",
-    "BUILD": "python",
-    "WORKSPACE": "python",
 }
 
 def parsed_languages(suffixes):

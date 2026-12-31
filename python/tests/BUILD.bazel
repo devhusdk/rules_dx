@@ -605,3 +605,13 @@ python_test(
         "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
+
+python_test(
+    name = "test_jsii_node",
+    srcs = ["test_jsii_node.py"],
+    data = ["//javascript:node"],
+    env = {"JSII_NODE": "$(rootpath //javascript:node)"},
+    imports = ["."],
+    main = "test_jsii_node.py",
+    runner = "plain",
+)

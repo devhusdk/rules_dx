@@ -338,6 +338,24 @@ with your own `grpcio-tools`:
 
 Every `python_grpc_library` of the build uses that one tool.
 
+### Node for jsii packages
+
+Packages built with jsii, such as `aws-cdk-lib` and `constructs`, start `node`
+when they are imported. Give the target the node that rules_dx pins:
+
+```starlark
+python_test(
+    name = "app_test",
+    srcs = ["app_test.py"],
+    data = ["@rules_dx//javascript:node"],
+    env = {"JSII_NODE": "$(rootpath @rules_dx//javascript:node)"},
+    deps = ["@pypi//aws_cdk_lib"],
+)
+```
+
+Without it the import fails with `No such file or directory: 'node'`, or uses
+whatever `node` is on your machine. `python_binary` takes the same two lines.
+
 ## Quality
 
 | Check     | Default tools                            |

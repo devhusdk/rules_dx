@@ -135,7 +135,7 @@ impl Related {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ColumnEncoding {
     Scalars,
     ScalarsAcrossLines,

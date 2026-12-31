@@ -21,5 +21,6 @@ LuaEntryInfo = provider(
 )
 
 LUA_ENTRY_SUFFIX = ".luaentry"
+LUA_INTERPRETER_SUFFIX = ".lua-interpreter"
 
 LUA_COVERAGE_MODULE = "dx_coverage"

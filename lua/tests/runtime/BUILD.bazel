@@ -127,3 +127,11 @@ starlark_library(
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+lua_test(
+    name = "interpreter_test",
+    testonly = True,
+    srcs = ["interpreter_test.lua"],
+    main = "interpreter_test.lua",
+    deps = [":lib"],
+)

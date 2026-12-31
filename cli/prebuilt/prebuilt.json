@@ -98,8 +98,8 @@
 		},
 		"julia_codegen": {
 			"fingerprint": {
-				"linux_arm64": "9f77ef79ba552fb66fb024b0578e5e37b8b33fbf2c7bdfdf8fea7e34e74ffe08",
-				"linux_x86_64": "6b1e471e1e4d691a69785a63cc0ad152d4d01fc1a88b9c46ce0364c0bf51ec77"
+				"linux_arm64": "0169cd18ea7131ac2b0f6da309e9a7b26efcc9fe24e8e576c5ded2e28077524a",
+				"linux_x86_64": "af046db69444d48de3eec855c579f29bc26b0e4cf3647e0ca13c0f209d9b8370"
 			},
 			"release": "prebuilt-julia_codegen-7f1facfd1a04",
 			"sha256": {
@@ -107,15 +107,33 @@
 				"linux_x86_64": "0bb17f072443231870150855c1ecc7a04a73e962fd1e143fb14463d8a40b5fa3"
 			}
 		},
+		"julia_codegen_windows": {
+			"fingerprint": {
+				"windows_x86_64": "5b93652c560b53b83387b6ea12979007e9de8579027bd713f5a22a74d91a8e7a"
+			},
+			"release": "prebuilt-julia_codegen_windows-8582b3338397",
+			"sha256": {
+				"windows_x86_64": "a05e26fd1134d38ff01326c8db6867e2ebb652d256d6bdf3b9cb370d99bb2a14"
+			}
+		},
 		"julia_internal": {
 			"fingerprint": {
-				"linux_arm64": "e5de11da09e14afba8e2551a21511890e4d447e8ca50e3409cf4aeb175661781",
-				"linux_x86_64": "a75ccfc01ae431d80c00e3fb97b64842fe552c7a308cf92b3c9b63984cd1e663"
+				"linux_arm64": "ad5d603758290f4ce5d3d18677b995ce4899069ae7443a518d39893c8667397e",
+				"linux_x86_64": "9f661bed3150e646812667cf2e1cae6f6799bbf320eae076bd23ece15b739424"
 			},
 			"release": "prebuilt-julia_internal-a324558702de",
 			"sha256": {
 				"linux_arm64": "383868077a92454df1e26975ba36a368648a9811f62856ebdc8acc39f4f46701",
 				"linux_x86_64": "730775cf858141c11ce6c28a7abbb8204cb3bdb6738bc5c88997d7cb0796ce95"
+			}
+		},
+		"julia_internal_windows": {
+			"fingerprint": {
+				"windows_x86_64": "88084c8c5c91132ee47cabae86f18a013a62a3636c1c869bb2d1d134a856ae24"
+			},
+			"release": "prebuilt-julia_internal_windows-3497ae677a13",
+			"sha256": {
+				"windows_x86_64": "b9d074d6db5e0a6254a6b54bb4a03818ab25439df97c2fbe42c28eba0683e8d8"
 			}
 		},
 		"kcov": {

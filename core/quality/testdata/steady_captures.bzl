@@ -7,7 +7,7 @@ load("//core/quality:quality_tool.bzl", "DxQualityToolInfo", "helper_attr", "hel
 load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:config_subject.bzl", "config_attr", "config_transition")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "replay_aspect_requiring", "replay_tool")
+load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "replay_aspect_requiring", "replay_record", "replay_tool")
 load("//tools/testing:rebuilt_identical.bzl", "replayed_identical_test")
 load(":all_languages.bzl", "real_asciidoctor_lint_aspect", "real_captured_tools", "real_rust_typecheck_aspect")
 load(":real_aspect_subject.bzl", "REAL_ASPECTS")
@@ -50,7 +50,7 @@ def _captures_impl(ctx):
     actions = [action for action in replay.actions.to_list() if action.mnemonic.startswith("DxRealQuality")]
     if not actions:
         fail("no tool runs on %s" % target.label)
-    trees = {tree: True for action in actions for tree in json.decode(action.record)["runfiles_trees"]}
+    trees = {tree: True for action in actions for tree in replay_record(ctx, action)["runfiles_trees"]}
     tools = {}
     for tool in target[_ToolsInfo].tools:
         name = runfiles_path(ctx.workspace_name, tool[DefaultInfo].files_to_run.executable.short_path)

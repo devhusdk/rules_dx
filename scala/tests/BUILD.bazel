@@ -11,7 +11,7 @@ load(":scalac_check_tests.bzl", "scalac_check_scalatest_test", "scalac_check_ver
 load(":scalacopts_tests.bzl", "scala_scalacopts_tests")
 load(":scalafix_tests.bzl", "scala_scalafix_tests")
 load(":skip_notes_tests.bzl", "scala_skip_notes_tests")
-load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_unused_not_downgraded_tests", "scala_version_resolves_tests")
+load(":toolchain_tests.bzl", "scala_scalac_workers_tests", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_unused_not_downgraded_tests", "scala_version_resolves_tests")
 
 _ON = {"warnings_as_errors": True}
 
@@ -172,6 +172,11 @@ scala_unused_not_downgraded_tests(name = "unused_not_downgraded_test")
 
 scala_scalafix_tests(
     name = "scalafix_classpath_test",
+    size = "small",
+)
+
+scala_scalac_workers_tests(
+    name = "scalac_workers_test",
     size = "small",
 )
 

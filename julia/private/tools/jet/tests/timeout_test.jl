@@ -15,8 +15,10 @@ function times_out(statement, limit)
 end
 
 @testset "a top-level statement" begin
-    waits = "value = (Libc.systemsleep(3); length(string(1)))"
-    @test !times_out(waits, 2)
+    waits(seconds) = "value = (Libc.systemsleep($seconds); length(string(1)))"
+    compiles_what_the_next_one_runs = waits(0)
+    @test !times_out(compiles_what_the_next_one_runs, Inf)
+    @test !times_out(waits(3), 2)
     works = "value = (while true end; 1)"
     @test times_out(works, 0.1)
     keeps_waiting = "value = (while true Libc.systemsleep(0.01) end; 1)"

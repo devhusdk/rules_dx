@@ -163,6 +163,9 @@ function main(config, scratch, report)
             ],
             # Why: a helper that is written to throw is ordinary code, and JET ignores it in a package too.
             ignore_throws = true,
+            # Why: the default stops a statement after 10 wall-clock seconds, so a slow host got a
+            # finding that a fast one did not, and Bazel cached it.
+            concretization_timeout = Inf,
         )
         analyzer = JET.JETAnalyzer(; ignore_throws = true)
         for found in JET.get_reports(result)

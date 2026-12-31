@@ -157,27 +157,41 @@ zig_mode_test(
 )
 
 opt_files(
-    name = "opt_binaries",
+    name = "opt_executable",
     testonly = True,
-    targets = [
-        "//zig/tests/fixtures/hello",
-        "//zig/tests/fixtures/zig_app/digest:digest_test",
-    ],
+    targets = ["//zig/tests/fixtures/hello"],
 )
 
 rebuilt_identical_test(
-    name = "opt_identical_test",
+    name = "opt_executable_identical_test",
     size = "small",
     given_toolchains = [
         "cc",
         "zig",
     ],
-    targets = [":opt_binaries"],
+    targets = [":opt_executable"],
     unstable_mnemonics = select({
-        "@platforms//os:macos": [
-            "ZigBuildExe",
-            "ZigBuildTest",
-        ],
+        "@platforms//os:macos": ["ZigBuildExe"],
+        "//conditions:default": [],
+    }),
+)
+
+opt_files(
+    name = "opt_test",
+    testonly = True,
+    targets = ["//zig/tests/fixtures/zig_app/digest:digest_test"],
+)
+
+rebuilt_identical_test(
+    name = "opt_test_identical_test",
+    size = "small",
+    given_toolchains = [
+        "cc",
+        "zig",
+    ],
+    targets = [":opt_test"],
+    unstable_mnemonics = select({
+        "@platforms//os:macos": ["ZigBuildTest"],
         "//conditions:default": [],
     }),
 )

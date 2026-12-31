@@ -51,7 +51,7 @@ fn npm_call(
         argv.push("--repository_disable_download".to_owned());
     }
     for word in [
-        "@pnpm//:pnpm",
+        "@rules_dx//javascript/private/tools/pnpm:pnpm",
         "--",
         "--node_options=--use-system-ca",
         "--dir",

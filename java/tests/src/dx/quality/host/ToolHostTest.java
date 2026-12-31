@@ -12,7 +12,6 @@ import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,8 +42,12 @@ public final class ToolHostTest {
   }
 
   private static void test(final String jar) throws IOException {
-    final InetAddress local = InetAddress.getLocalHost();
-    expect(local.isLoopbackAddress(), "the machine's own name is loopback", local.toString());
+    final Ran local =
+        run(HostedTool.of("dx.quality.host.FixtureTool.localIsLoopback", List.of(jar)));
+    expect(
+        local.stdout().equals("true"),
+        "the machine's own name is loopback, also when a tool is the first to ask",
+        local.toString());
     testResults(jar);
     testStreams(jar);
     testFiles(jar);

@@ -16,6 +16,8 @@ pub const SHIM_ENV: &str = "DX_NESTED_BAZEL_SHIM";
 
 pub const TMPDIR_ENV: &str = "TEST_TMPDIR";
 
+const OUTPUTS_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
+
 pub const REMOTE_RC: &str = "remote.bazelrc";
 
 const SYSTEM_RC: &str = "/etc/bazel.bazelrc";
@@ -115,6 +117,7 @@ pub struct Config {
     pub bazel: PathBuf,
     pub heap: String,
     pub limit: u64,
+    pub outputs: Option<PathBuf>,
     pub remote: Option<PathBuf>,
     pub root: PathBuf,
     pub shared: Option<PathBuf>,
@@ -192,6 +195,7 @@ impl Config {
             bazel,
             heap,
             limit,
+            outputs: env_path(lookup, OUTPUTS_ENV),
             remote,
             root,
             shared,

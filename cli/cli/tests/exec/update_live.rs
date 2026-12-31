@@ -1,7 +1,6 @@
 use alloc::rc::Rc;
 use core::cell::RefCell;
 use dx_process::{ChildStatus, Runner};
-use dx_update::backend;
 use dx_update::backend::UV_VERSION_LINE;
 use std::collections::HashMap;
 use std::fs;
@@ -40,7 +39,7 @@ impl ScriptRunner {
                 .unwrap_or_default();
             format!("consumer-uv:{dir}")
         } else if let Some(dir) = argv
-            .contains(&backend::pnpm_label())
+            .contains(&pnpm())
             .then(|| argv.iter().skip_while(|arg| *arg != "--dir").nth(1))
             .flatten()
             .filter(|dir| dx_path::posix_str(dir).contains("/consumer-npm/"))
@@ -70,13 +69,13 @@ impl ScriptRunner {
             format!("consumer-cargo:{dir}")
         } else if argv.contains(&"//rust/tests/fixtures/hello:hello".to_owned()) {
             "cargo".to_owned()
-        } else if argv.contains(&backend::pnpm_label())
+        } else if argv.contains(&pnpm())
             && argv
                 .iter()
                 .any(|arg| arg.contains("javascript/private/quality"))
         {
             "npm-tools".to_owned()
-        } else if argv.contains(&backend::pnpm_label()) {
+        } else if argv.contains(&pnpm()) {
             "npm".to_owned()
         } else if argv.contains(&maven_pin()) {
             "maven".to_owned()
@@ -230,6 +229,12 @@ impl Runner for ScriptRunner {
     fn tool_version(&self, _path: &Path) -> Option<String> {
         self.version.clone()
     }
+}
+
+fn pnpm() -> String {
+    dx_families::command("javascript", "pnpm")
+        .expect("pnpm")
+        .to_owned()
 }
 
 fn maven_pin() -> String {

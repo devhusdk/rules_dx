@@ -31,7 +31,7 @@ powershell_test(
 dx_conformance_fail_test(
     name = "describe_command_test",
     subject = ":describe_command_subject_test",
-    text = "DescribeCommand.ps1:7: 'Describe' must run through Invoke-Pester.",
+    text = "DescribeCommand.ps1 has a failed test or no tests.",
 )
 
 powershell_test(
@@ -52,18 +52,44 @@ powershell_test(
 )
 
 powershell_test(
-    name = "describe_sourced_subject_test",
-    srcs = ["DescribeSourced.ps1"],
-    data = ["Empty.Describe.ps1"],
+    name = "sourced_pass_test",
+    srcs = ["Sourced.ps1"],
+    data = ["DescribePlain.ps1"],
+    env = {"SOURCED_FILES": "DescribePlain.ps1"},
+    deps = ["//powershell:pester"],
+)
+
+powershell_test(
+    name = "sourced_subject_test",
+    srcs = ["Sourced.ps1"],
+    data = [
+        "BrokenDiscovery.Describe.ps1",
+        "DescribePlain.ps1",
+        "Empty.Describe.ps1",
+        "Exiting.Tests.ps1",
+        "Fail.Describe.ps1",
+    ],
     tags = ["manual"],
     deps = ["//powershell:pester"],
 )
 
-dx_conformance_fail_test(
-    name = "describe_sourced_test",
-    subject = ":describe_sourced_subject_test",
-    text = "Empty.Describe.ps1:1: 'Describe' must run through Invoke-Pester.",
-)
+[
+    dx_conformance_fail_test(
+        name = "sourced_%s_test" % case,
+        env = env,
+        subject = ":sourced_subject_test",
+        text = env["SOURCED_FILES"].split(" ")[0] + " has a failed test or no tests.",
+    )
+    for case, env in {
+        "discovery_error": {"SOURCED_FILES": "BrokenDiscovery.Describe.ps1"},
+        "empty": {"SOURCED_FILES": "Empty.Describe.ps1"},
+        "fail": {"SOURCED_FILES": "Fail.Describe.ps1 DescribePlain.ps1"},
+        "run_exit": {
+            "PESTER_RUN_EXIT": "1",
+            "SOURCED_FILES": "Fail.Describe.ps1 DescribePlain.ps1",
+        },
+    }.items()
+]
 
 powershell_test(
     name = "describe_unused_test",
@@ -104,10 +130,12 @@ powershell_test(
     data = [
         ":exiting_subject_test",
         ":normal_subject_test",
+        ":sourced_subject_test",
     ],
     env = {
         "EXITING_TEST": "$(rlocationpath :exiting_subject_test)",
         "FAILING_TEST": "$(rlocationpath :normal_subject_test)",
+        "SOURCED_TEST": "$(rlocationpath :sourced_subject_test)",
     },
     deps = ["//powershell:runfiles"],
 )
@@ -193,12 +221,14 @@ powershell_source_library(
     name = "powershell_sources",
     srcs = [
         "Blank.Tests.ps1",
+        "BrokenDiscovery.Describe.ps1",
         "DescribeCommand.ps1",
-        "DescribeSourced.ps1",
         "Empty.Describe.ps1",
         "Exiting.Tests.ps1",
+        "Fail.Describe.ps1",
         "OnlySetup.Tests.ps1",
         "PlainFails.ps1",
+        "Sourced.ps1",
         "UnboundParameter.ps1",
     ],
 )

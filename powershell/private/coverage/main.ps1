@@ -18,11 +18,16 @@ $DxTestPath = $ExecutionContext.InvokeCommand.GetCommand($DxTest.Path, 'External
 $DxTestErrorCount = $Error.Count
 $DxTestArguments = $args
 $DxTestRun = @{ Succeeded = $false }
+$DxPesterRun = Watch-DxPesterRun
 & {
     & $DxTest.Path @DxTestArguments | Out-Default
     $DxTestRun.Succeeded = $?
 } 2>&1 | & $DxTestErrors.Command -Found $DxTestErrors.Found
 
+if ($DxPesterRun.Path.Count) {
+    [Console]::Error.WriteLine("$($DxPesterRun.Path -join ', ') has a failed test or no tests.")
+    exit 1
+}
 if (-not $DxTestRun.Succeeded) {
     if ($LASTEXITCODE -eq 0 -and $Error.Count -gt $DxTestErrorCount -and
         "$($Error[0].ScriptStackTrace)".Contains(", ${PSCommandPath}:") -and

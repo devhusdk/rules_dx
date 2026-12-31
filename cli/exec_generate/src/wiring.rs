@@ -125,8 +125,9 @@ pub(super) fn wire_module<'tree>(
     for found in &unlocked {
         let UnlockedManifest { dir, manifest } = found;
         let lock = found.beside(lock_for(manifest));
+        let folder = if dir.is_empty() { "." } else { dir };
         let applies = match resolver_hub(manifest)
-            .map(|hub| dependency_sets::resolver_applies(workspace, hub, "."))
+            .map(|hub| dependency_sets::resolver_applies(workspace, hub, folder))
             .transpose()
         {
             Ok(applies) => applies,
@@ -154,9 +155,9 @@ pub(super) fn wire_module<'tree>(
             seed_pnpm_lock(request, env, &mut wiring, dir, &lock);
         } else if let Some(hub) = resolver_hub(manifest) {
             if applies == Some(false) && hub.ecosystem == Ecosystem::Pub.name() {
-                seed_flutter_lock(request, env, &mut wiring, hub, &lock);
+                seed_flutter_lock(request, env, &mut wiring, hub, folder, &lock);
             } else {
-                seed_resolver_lock(request, env, &mut wiring, hub);
+                seed_resolver_lock(request, env, &mut wiring, hub, dir);
             }
         } else {
             let closure = uv_closure.get_or_insert_with(|| {
@@ -438,8 +439,13 @@ fn pnpm_lock_matches(request: &GenerateRequest, env: &Env<'_>, dir: &str) -> Res
         "--loglevel=error",
     ]
     .map(str::to_owned);
+    let label = dx_families::command("javascript", "pnpm")
+        .ok_or("javascript/lang.json names no pnpm command")?;
+    let pnpm = dx_module_bazel::workspace_label(env.workspace, label)
+        .map_err(|error| error.to_string())?;
     let argv = backend::pnpm_run_argv(
         &lock_tools::keep_analysis_state(request.bazel_head()),
+        &pnpm,
         false,
         from,
         layout != PnpmLayout::Own,
@@ -749,11 +755,18 @@ pub(super) fn seed_resolver_lock(
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
     hub: &dx_families::Hub,
+    folder: &str,
 ) {
-    let (Some(lock), Some(resolver)) = (hub.lock.as_deref(), hub.resolver.as_deref()) else {
+    let (Some(name), Some(resolver)) = (hub.lock.as_deref(), hub.resolver.as_deref()) else {
         return;
     };
-    let Some(dir) = env.workspace.to_str() else {
+    let (path, lock) = if folder.is_empty() {
+        (env.workspace.to_path_buf(), name.to_owned())
+    } else {
+        (env.workspace.join(folder), format!("{folder}/{name}"))
+    };
+    let lock = lock.as_str();
+    let Some(dir) = path.to_str() else {
         wiring.failed(env.err, format!("{lock} not created: non-UTF-8 path"));
         return;
     };
@@ -820,8 +833,12 @@ pub(super) fn with_warnings<'tree, T>(
 }
 
 fn root_set(hub: &dx_families::Hub, ecosystem: Ecosystem, lock: &str) -> ResolvedSet {
+    folder_set(hub, ecosystem, ".", lock)
+}
+
+fn folder_set(hub: &dx_families::Hub, ecosystem: Ecosystem, dir: &str, lock: &str) -> ResolvedSet {
     ResolvedSet {
-        dir: ".".to_owned(),
+        dir: dir.to_owned(),
         ecosystem,
         locks: vec![lock.to_owned()],
         manifests: vec![hub.manifest.clone()],
@@ -869,9 +886,10 @@ fn seed_flutter_lock(
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
     hub: &dx_families::Hub,
+    folder: &str,
     lock: &str,
 ) {
-    let set = root_set(hub, Ecosystem::Pub, lock);
+    let set = folder_set(hub, Ecosystem::Pub, folder, lock);
     let head = lock_tools::keep_analysis_state(request.bazel_head());
     let run = match backend::plan_flutter_lock(env.workspace, &set, &head) {
         Ok(run) => run,
@@ -972,8 +990,12 @@ pub(super) fn seed_pnpm_lock(
         }
     };
     let command = ["install".to_owned(), "--lockfile-only".to_owned()];
+    let Some(pnpm) = lang_tool_label(env, wiring, lock, "javascript", "pnpm") else {
+        return;
+    };
     let argv = backend::pnpm_run_argv(
         &lock_tools::keep_analysis_state(request.bazel_head()),
+        &pnpm,
         false,
         from,
         is_below_workspace,

@@ -2,6 +2,10 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 
+mod nested_profiles;
+
+pub use crate::nested_profiles::collect_nested_profiles;
+
 pub const PLATFORMS_ENV: &str = "DX_PLATFORMS";
 pub const DEPLOYABLES_ENV: &str = "DX_DEPLOYABLES";
 pub const INVOCATION_ENV: &str = "DX_INVOCATION_ID";
@@ -11,6 +15,7 @@ pub const NEEDS_ENV: &str = "DX_NEEDS";
 pub const SUPERSEDED_PASSES_ENV: &str = "DX_SUPERSEDED_PASSES";
 pub const CHECK_RUN_ENV: &str = "DX_CHECK_RUN_ID";
 pub const JOBS_ENV: &str = "DX_JOBS";
+pub const PROFILE_DIR_ENV: &str = "DX_PROFILE_DIR";
 
 pub const AGGREGATE_JOB: &str = "dx-ci (aggregate)";
 

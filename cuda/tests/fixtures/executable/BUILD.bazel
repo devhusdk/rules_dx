@@ -62,6 +62,16 @@ cuda_test(
     local_defines = ["DX_EXEC_N=1024"],
 )
 
+cuda_binary(
+    name = "vector_binary",
+    srcs = [
+        "vector.cu",
+        "vector_main.cc",
+    ],
+    hdrs = ["vector.h"],
+    gpu_archs = _ARCHS,
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

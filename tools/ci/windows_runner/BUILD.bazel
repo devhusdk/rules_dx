@@ -1,0 +1,44 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
+load("//powershell:defs.bzl", "powershell_library", "powershell_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+powershell_test(
+    name = "windows_runner_test",
+    size = "medium",
+    timeout = "short",
+    srcs = ["windows_runner.Tests.ps1"],
+    data = [
+        "WindowsRunner.psm1",
+        "windows_runner.Describe.ps1",
+    ],
+    # Why: the module under test is Windows-only PowerShell.
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = [
+        ":windows_runner",
+        "//powershell/private/coverage:dx_coverage",
+    ],
+)
+
+module_srcs(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+)
+
+powershell_library(
+    name = "windows_runner",
+    srcs = ["WindowsRunner.psm1"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = [
+        "prepare.ps1",
+        "windows_runner.Describe.ps1",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

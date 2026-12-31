@@ -1,0 +1,27 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+js_binary(
+    name = "pnpm",
+    copy_data_to_bin = False,
+    data = ["@pnpm//:pkg"],
+    entry_point = "run.cjs",
+    env = {"DX_PNPM": "$(rlocationpath @pnpm//:pkg)"},
+    include_npm = False,
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "run",
+    srcs = ["run.cjs"],
+)

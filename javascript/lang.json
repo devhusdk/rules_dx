@@ -71,7 +71,8 @@
 		]
 	},
 	"commands": {
-		"eslint_packages": "@rules_dx//javascript/private/ide:eslint_packages"
+		"eslint_packages": "@rules_dx//javascript/private/ide:eslint_packages",
+		"pnpm": "@rules_dx//javascript/private/tools/pnpm:pnpm"
 	},
 	"tools": ["biome", "eslint"],
 	"served_folders": [

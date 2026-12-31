@@ -113,6 +113,31 @@ mod tests {
     }
 
     #[test]
+    fn packages_beside_the_set_resolve_even_when_they_point_back() {
+        let pubspec = |name: &str, dependency: &str| {
+            format!(
+                "name: {name}\nenvironment:\n  sdk: ^3.0.0\ndependencies:\n  {dependency}:\n    path: ../{dependency}\n"
+            )
+        };
+        let app = pubspec("app", "helper");
+        let helper = pubspec("helper", "app");
+        let scratch = dx_lock_testing::dir_with(&[
+            ("pkgs/app/pubspec.yaml", &app),
+            ("pkgs/helper/pubspec.yaml", &helper),
+        ]);
+        let dir = scratch.path().join("pkgs/app");
+        assert_eq!(lock(&dart(), &request(&dir, false)), Ok(Outcome::Written));
+        let text = dx_testing::read(&dir.join("pubspec.lock"));
+        assert!(
+            text.lines()
+                .any(|line| line.trim() == "path: \"../helper\""),
+            "{text}"
+        );
+        assert_eq!(lock(&dart(), &request(&dir, true)), Ok(Outcome::Fresh));
+        assert!(!scratch.path().join("pkgs/helper/pubspec.lock").exists());
+    }
+
+    #[test]
     fn upgrade_reruns_pub_on_a_fresh_lock() {
         let scratch = set();
         let dir = scratch.path();

@@ -5,14 +5,12 @@ avail() { df --output=avail -k "$1" | tail -n 1; }
 
 output_base=""
 user_root=""
-temp=""
 case "${RUNNER_OS:?}" in
 Windows)
   drive="${DX_BAZEL_DRIVE:-D:}"
   user_root="${drive}/bz"
   contents="${drive}/dx-repo-contents"
   nested="${drive}/dx-nested"
-  temp="${drive}/dx-temp"
   ;;
 *)
   contents="${RUNNER_TEMP:?}/dx-repo-contents"
@@ -39,7 +37,7 @@ esac
 if [[ ${LOCAL_REPO_CONTENTS_CACHE:?} != true ]]; then
   contents=""
 fi
-for dir in ${contents:+"${contents}"} "${nested}" ${temp:+"${temp}"}; do
+for dir in ${contents:+"${contents}"} "${nested}"; do
   if [[ ${RUNNER_OS} == Windows ]]; then
     dir="$(cygpath -u "${dir}")"
   fi
@@ -62,9 +60,6 @@ done
 } >>user.bazelrc
 if [[ ${RUNNER_OS} != macOS ]]; then
   echo "DX_DISK_WATCH_PATHS=${user_root:-${HOME}/.cache/bazel} ${contents:+${contents} }${nested}" >>"${GITHUB_ENV:?}"
-fi
-if [[ -n ${temp} ]]; then
-  printf '%s\n' "TEMP=${temp//\//\\}" "TMP=${temp//\//\\}" >>"${GITHUB_ENV:?}"
 fi
 {
   echo "output-base=${output_base}"

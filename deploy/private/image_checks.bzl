@@ -1,7 +1,7 @@
 """oci_image with its check targets."""
 
 load("@rules_oci//oci:defs.bzl", _rules_oci_oci_image = "oci_image")
-load("//core:wrapper.bzl", "dx_declare_checked", "dx_upstream_tags")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_public_tag", "dx_upstream_tags")
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/oci_image.bzl", _OCI_IMAGE_MEMBER = "MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
@@ -33,7 +33,7 @@ _OCI_IMAGE_CHECKS = {
 def image_owner_tags(name, tags):
     """Returns the tags of the target that owns the config of an image. It keeps the no-<kind> tags as written, because dx reads them to know which checks its owner leaves out."""
     opt_outs = ["no-" + kind for kind in _OCI_IMAGE_CHECKS if "no-" + kind in tags]
-    return dx_upstream_tags([tag for tag in tags if tag not in opt_outs]) + opt_outs + ["dx-public-" + name]
+    return dx_upstream_tags([tag for tag in tags if tag not in opt_outs]) + opt_outs + [dx_public_tag(name)]
 
 def _declare_image(name, image_rule, structure_tests, tags, target_compatible_with = None, testonly = None, **kwargs):
     """Declares an image and the target that owns its config. The owner alone gets the tag of a checked target, because the image rule passes its tags on to targets that have no checks."""

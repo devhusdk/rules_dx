@@ -1,6 +1,6 @@
 """Shared argument handling for the fuzz and bench macros."""
 
-load("//core:wrapper.bzl", "dx_testonly_rejection", "dx_upstream_tags")
+load("//core:wrapper.bzl", "dx_public_tag", "dx_testonly_rejection", "dx_upstream_tags")
 
 visibility(["//apple/...", "//cc/...", "//core/...", "//csharp/...", "//cuda/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//flutter/...", "//fortran/...", "//fsharp/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/...", "//zig/..."])
 
@@ -37,7 +37,7 @@ def merge_tags(tags, *extra):
 
 def dx_public_tags(name, tags):
     """Returns the tags of a private binary whose check targets dx also selects by the public name."""
-    return merge_tags(tags, "dx-public-" + name)
+    return merge_tags(tags, dx_public_tag(name))
 
 def dx_bench_lib(name, lib_rule, tags):
     """Declares the private <name>_dx_bench harness library with `lib_rule` and returns its label."""

@@ -1,6 +1,6 @@
 """Hook helpers shared by the quality family files."""
 
-load("//core/quality:pipeline.bzl", "drop_pipeline_tool")
+load("//core/quality:pipeline.bzl", "drop_pipeline_tool", "skip_note")
 load("//core/quality:real_core.bzl", "real_context", "real_resolve_list")
 
 visibility(["//bicep/...", "//cc/...", "//core/...", "//dart/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//scala/...", "//swift/...", "//terraform/..."])
@@ -31,10 +31,6 @@ LISTED_ONLY = "the target only lists them; put them in a library, binary or test
 def not_planned(resolved, tool):
     """Context that drops a tool from the pipeline without a note, for files the user does not have to act on."""
     return real_context(resolved = drop_pipeline_tool(resolved, tool))
-
-def skip_note(tool, paths, reason):
-    """Returns the line dx prints about files a tool skips."""
-    return tool + " on " + " ".join(paths) + ": skipped, " + reason
 
 def without(resolved, tool, reason, notes = []):
     """Context that drops a tool from the pipeline, with a note that names its files and the reason, after the notes about files it already leaves out."""

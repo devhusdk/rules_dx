@@ -1,12 +1,14 @@
 """Tests for sources that must not compile: they run the real compile action of a target and check its message."""
 
+load("//cc/private/toolchain:compile_env.bzl", "cl_compile_env")
 load("//cc/private/toolchain:select.bzl", "toolchain_transition")
 load("//cc/private/toolchain:xcode.bzl", "XCODE_REPLAY_ATTRS", "xcode_replay")
+load("//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
 load("//rust:defs.bzl", "rust_test")
 
 visibility(["//cc/tests/...", "//cli/subcommand", "//core/tests/fixtures/warnings", "//flutter/tests/...", "//haskell/tests/...", "//java/tests/...", "//julia/tests/...", "//ocaml/tests/...", "//rust/tests/...", "//scala/tests/..."])
 
-_ActionsInfo = provider(doc = "The actions of one target.", fields = {"actions": "List of actions."})
+_ActionsInfo = provider(doc = "The actions of one target.", fields = {"actions": "List of actions.", "cl_env": "Variables cl.exe needs that action.env of a compile leaves out."})
 
 def _actions_aspect_impl(target, ctx):
     upstream = getattr(ctx.rule.attr, "upstream", None)
@@ -14,12 +16,14 @@ def _actions_aspect_impl(target, ctx):
         upstream = upstream[0]
     if upstream and _ActionsInfo in upstream:
         return [upstream[_ActionsInfo]]
-    return [_ActionsInfo(actions = target.actions)]
+    return [_ActionsInfo(actions = target.actions, cl_env = cl_compile_env(ctx))]
 
 _actions_aspect = aspect(
     implementation = _actions_aspect_impl,
     doc = "Returns the actions of a target, or of the target it wraps.",
     attr_aspects = ["upstream"],
+    fragments = ["cpp"],
+    toolchains = OPTIONAL_CC_TOOLCHAINS,
 )
 
 def _output_dir(file):
@@ -39,7 +43,7 @@ def _compile_log_impl(ctx):
     args.add(log)
     args.add_all(action.outputs, expand_directories = False, map_each = _output_dir, uniquify = True)
     args.add("--")
-    replay = xcode_replay(ctx, action, action.env | {"LC_ALL": "C"})
+    replay = xcode_replay(ctx, action, action.env | target[_ActionsInfo].cl_env | {"LC_ALL": "C"})
     ctx.actions.run(
         executable = ctx.executable._capture,
         arguments = [args] + action.args,

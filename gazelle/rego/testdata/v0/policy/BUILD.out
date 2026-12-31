@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rego:defs.bzl", "rego_library", "rego_test")
+
+rego_library(
+    name = "policy",
+    srcs = ["policy.rego"],
+    rego_version = 0,
+    visibility = ["//visibility:public"],
+)
+
+rego_test(
+    name = "policy_test",
+    srcs = ["policy_test.rego"],
+    rego_version = 0,
+    deps = [":policy"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

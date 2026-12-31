@@ -11,14 +11,18 @@ import (
 
 var testFolderNames = []string{"tests", "test"}
 
-const testProjectSuffix = ".Tests"
+var testProjectSuffixes = []string{".Tests", ".Test"}
 
 func InTestFolder(dir string) bool {
 	return slices.ContainsFunc(strings.Split(dir, "/"), func(name string) bool { return slices.Contains(testFolderNames, name) })
 }
 
 func inDotnetTestFolder(dir string) bool {
-	return InTestFolder(dir) || slices.ContainsFunc(strings.Split(dir, "/"), func(name string) bool { return strings.HasSuffix(name, testProjectSuffix) })
+	return InTestFolder(dir) || slices.ContainsFunc(strings.Split(dir, "/"), isTestProjectName)
+}
+
+func isTestProjectName(name string) bool {
+	return slices.ContainsFunc(testProjectSuffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
 }
 
 func TestFolderMove(file, target string) string {
@@ -91,14 +95,14 @@ func (s ClassLangSpec) requireTestFolders(args language.GenerateArgs, kind strin
 		switch {
 		case project == "" && !inDotnetTestFolder(path.Dir(file)):
 			rep.Fail(InPackage(args.Rel), "%s: %s holds tests, and test files are in a tests or test folder or a *%s project: %s",
-				s.LanguageName, file, testProjectSuffix, TestFolderMove(file, path.Join(path.Dir(file), testFolderNames[0], path.Base(file))))
+				s.LanguageName, file, testProjectSuffixes[0], TestFolderMove(file, path.Join(path.Dir(file), testFolderNames[0], path.Base(file))))
 		case project != "" && !inDotnetTestFolder(args.Rel):
 			sibling := args.Rel
 			if sibling == "" {
 				sibling = project
 			}
 			rep.Fail(InPackage(args.Rel), "%s: %s holds tests, and a tests folder inside a project is compiled into it, so tests are in a sibling test project: %s",
-				s.LanguageName, file, TestFolderMove(file, path.Join(sibling+testProjectSuffix, src)))
+				s.LanguageName, file, TestFolderMove(file, path.Join(sibling+testProjectSuffixes[0], src)))
 		}
 	}
 }

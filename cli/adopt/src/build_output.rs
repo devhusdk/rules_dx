@@ -146,7 +146,19 @@ fn cargo_build_dir(root: &Path, parent: &[&str]) -> Result<bool, AdoptError> {
     }))
 }
 
-fn output_dir(root: &Path, path: &str) -> Result<Option<String>, AdoptError> {
+fn holds_files(files: &BTreeSet<String>, dir: &str) -> bool {
+    let prefix = format!("{dir}/");
+    files
+        .range(prefix.clone()..)
+        .next()
+        .is_some_and(|file| file.starts_with(&prefix))
+}
+
+fn output_dir(
+    root: &Path,
+    base: &BTreeSet<String>,
+    path: &str,
+) -> Result<Option<String>, AdoptError> {
     let parts: Vec<&str> = path.split('/').collect();
     for (index, part) in parts.iter().enumerate().take(parts.len().saturating_sub(1)) {
         let Some(prefix) = parts.get(..=index) else {
@@ -160,6 +172,7 @@ fn output_dir(root: &Path, path: &str) -> Result<Option<String>, AdoptError> {
             return Ok(Some(dir));
         }
         if *part == "build"
+            && !holds_files(base, &dir)
             && !has_manifest(root, &dir)?
             && !cargo_build_dir(root, parts.get(..index).unwrap_or_default())?
         {
@@ -199,6 +212,7 @@ fn is_convenience_link(root: &Path, path: &str) -> bool {
 
 fn classify_kinds(
     root: &Path,
+    base: &BTreeSet<String>,
     paths: &[(String, bool)],
 ) -> Result<Vec<(BuildOutputFinding, bool)>, AdoptError> {
     let allow = allowed(root)?;
@@ -208,7 +222,7 @@ fn classify_kinds(
         if is_allowed(&allow, path) {
             continue;
         }
-        if added && let Some(dir) = output_dir(root, path)? {
+        if added && let Some(dir) = output_dir(root, base, path)? {
             if seen_dirs.insert(dir.clone()) {
                 findings.push((
                     BuildOutputFinding {
@@ -255,7 +269,7 @@ pub fn classify(
     root: &Path,
     paths: &[(String, bool)],
 ) -> Result<Vec<BuildOutputFinding>, AdoptError> {
-    Ok(classify_kinds(root, paths)?
+    Ok(classify_kinds(root, &BTreeSet::new(), paths)?
         .into_iter()
         .map(|(finding, _)| finding)
         .collect())
@@ -349,7 +363,12 @@ pub fn scan(tree: &SourceTree, merge_base: Option<&str>) -> Result<ScanReport, D
     }
     paths.sort();
     paths.dedup_by(|next, current| next.0 == current.0);
-    let found = classify_kinds(root, &paths).map_err(|error| DxError::infra(error.to_string()))?;
+    let base = match reference {
+        Some(reference) => files_at(git, reference)?,
+        None => BTreeSet::new(),
+    };
+    let found =
+        classify_kinds(root, &base, &paths).map_err(|error| DxError::infra(error.to_string()))?;
     let oversized: Vec<String> = found
         .iter()
         .filter(|&&(_, size)| size)
@@ -367,6 +386,14 @@ pub fn scan(tree: &SourceTree, merge_base: Option<&str>) -> Result<ScanReport, D
             .filter(|finding| !lfs.contains(&finding.path)),
     );
     Ok(report)
+}
+
+fn files_at(git: &Git<'_>, reference: &str) -> Result<BTreeSet<String>, DxError> {
+    git.stdout(&["ls-tree", "-r", "-z", "--name-only", reference])?
+        .split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty())
+        .map(|field| git_path(field).map(str::to_owned))
+        .collect()
 }
 
 fn git_path(field: &[u8]) -> Result<&str, DxError> {
@@ -721,6 +748,22 @@ mod tests {
             "{}",
             error.message()
         );
+    }
+
+    #[test]
+    fn a_build_folder_that_the_base_already_tracks_is_source() {
+        let root = repo_on_main();
+        dx_testing::write(&root.join("build/gator/Dockerfile"), b"x");
+        let git = |args: &[&str]| drop(dx_test_git::git_ok(&root, sandbox_of(&root), args));
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "images"]);
+        git(&["switch", "-q", "-c", "feature"]);
+        dx_testing::write(&root.join("build/gator/BUILD.bazel"), b"x");
+        dx_testing::write(&root.join("app/build/out.o"), b"x");
+        assert_eq!(found(&root), ["app/build/out.o"]);
+        git(&["add", "-f", "-A"]);
+        git(&["commit", "-q", "-m", "work"]);
+        assert_eq!(found(&root), ["app/build/out.o"]);
     }
 
     #[test]

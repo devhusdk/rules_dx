@@ -108,7 +108,7 @@ the build. Turn off one with `nowarn`, such as `nowarn = ["FS1182"]`.
 
 ## Tests
 
-Put tests in a `tests/` or `test/` folder, or in a project named `*.Tests`.
+Put tests in a `tests/` or `test/` folder, or in a project named `*.Tests` or `*.Test`.
 `dx generate` fails on a test next to other code and names the `git mv` to run.
 A `tests/` folder inside a project is still part of that project, so use a
 sibling `*.Tests` project there. To test `internal` values, add the test's target

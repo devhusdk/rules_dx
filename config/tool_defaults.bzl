@@ -148,6 +148,7 @@ HELPER_DEFAULTS = {
     "helper_dart_doc": "@dx_prebuilt//dx:dart_doc",
     "helper_dart_extract": "@dx_prebuilt//dx:dart_extract",
     "helper_dart_summary_analyzer": "@rules_dart//dart/private:summary_analyzer",
+    "helper_detekt_stdlib": "@jvm_detekt//file",
     "helper_dokka_extract": "@dx_prebuilt//:dokka_extract",
     "helper_dotnet_extract": "@dx_prebuilt//dx:dotnet_extract",
     "helper_doxygen": "@dx_doxygen//:binary_or_marker",

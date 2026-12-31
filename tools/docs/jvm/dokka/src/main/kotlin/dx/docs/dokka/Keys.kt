@@ -5,6 +5,8 @@ import org.jetbrains.dokka.links.DRI
 import org.jetbrains.dokka.links.JavaClassReference
 import org.jetbrains.dokka.links.Nullable
 import org.jetbrains.dokka.links.PointingToDeclaration
+import org.jetbrains.dokka.links.RecursiveType
+import org.jetbrains.dokka.links.StarProjection
 import org.jetbrains.dokka.links.TypeConstructor
 import org.jetbrains.dokka.links.TypeParam
 import org.jetbrains.dokka.links.TypeReference
@@ -21,7 +23,9 @@ internal object Keys {
             is TypeParam -> reference.bounds.firstOrNull()?.let { erased(it) } ?: ANY
             is Vararg -> erased(reference.elementType) + "[]"
             is JavaClassReference -> reference.name.substringAfterLast('.')
-            else -> ANY
+            is RecursiveType,
+            StarProjection,
+            null -> ANY
         }
 
     fun overload(callable: Callable): List<String> =
@@ -45,12 +49,18 @@ internal object Keys {
         return when {
             dri.target !is PointingToDeclaration -> null
             callable == null -> classQualified(dri).ifEmpty { null }
-            callable.isProperty ->
-                qualified(dri).let { base ->
-                    callable.receiver?.let { "$base@${erased(it)}" } ?: base
-                }
+            callable.isProperty -> propertyTarget(dri, callable)
             else -> qualified(dri) + "(" + overload(callable).joinToString(",") + ")"
         }
+    }
+
+    private fun propertyTarget(
+        dri: DRI,
+        property: Callable,
+    ): String {
+        val base = qualified(dri)
+        val receiver = property.receiver ?: return base
+        return "$base@${erased(receiver)}"
     }
 
     private fun join(left: String, right: String?): String =

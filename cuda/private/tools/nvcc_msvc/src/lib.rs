@@ -12,6 +12,7 @@ const CICC_PATH: &str = "CICC_PATH";
 const CICC: &str = "DX_NVCC_CICC";
 const CUDAFE: &str = "DX_NVCC_CUDAFE";
 const SYSTEM_INCLUDES: &str = "DX_NVCC_SYSTEM_INCLUDES";
+const USER_INCLUDES: &str = "DX_NVCC_USER_INCLUDES";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Plan {
@@ -25,6 +26,17 @@ struct Host<'host> {
     cwd: &'host Path,
     include: Option<OsString>,
     own_dir: &'host Path,
+}
+
+struct SearchDirs {
+    system: Vec<Vec<u8>>,
+    user: Vec<Vec<u8>>,
+}
+
+struct File {
+    dir: Vec<u8>,
+    path: Vec<u8>,
+    system: bool,
 }
 
 fn unescaped(path: &[u8]) -> Vec<u8> {
@@ -46,37 +58,49 @@ fn line_path(line: &[u8]) -> Option<Vec<u8>> {
     Some(unescaped(path.strip_prefix(b"\"")?.strip_suffix(b"\"")?))
 }
 
-fn parent(path: &[u8]) -> &[u8] {
-    let separator = path.iter().rposition(|byte| matches!(byte, b'/' | b'\\'));
-    separator
-        .and_then(|end| path.get(..end))
-        .unwrap_or_default()
+fn backslashed(path: &[u8]) -> Vec<u8> {
+    path.iter()
+        .map(|byte| if *byte == b'/' { b'\\' } else { *byte })
+        .collect()
 }
 
-fn depth(path: &[u8], dir: &[u8]) -> Option<usize> {
-    path.strip_prefix(dir)?
-        .starts_with(b"\\")
-        .then_some(dir.len())
+fn before_last(path: &[u8], separators: &[u8]) -> Option<Vec<u8>> {
+    let end = path.iter().rposition(|byte| separators.contains(byte))?;
+    path.get(..end).map(backslashed)
 }
 
-// Why: a package on -isystem can also hold the source, whose directory cl.exe spells the same, so the deepest directory decides and the one of the source wins a tie
-fn is_system(path: &[u8], source: &[u8], system_dirs: &[PathBuf]) -> bool {
-    let system = system_dirs
-        .iter()
-        .filter_map(|dir| depth(path, dir.as_os_str().as_encoded_bytes()))
-        .max();
-    system > depth(path, parent(source))
+// Why: cl.exe joins the directory that found a header and the name in the source with a backslash and keeps the slashes of that name. A directory that can also have found it for user code decides for user code, so that no warning is lost.
+fn is_system(path: &[u8], open: &[File], dirs: &SearchDirs) -> bool {
+    let Some(found_in) = before_last(path, b"\\") else {
+        return false;
+    };
+    let beside_user = open.iter().any(|file| !file.system && file.dir == found_in);
+    if beside_user || dirs.user.contains(&found_in) {
+        return false;
+    }
+    dirs.system.contains(&found_in) || open.last().is_some_and(|file| file.dir == found_in)
+}
+
+fn enter(path: Vec<u8>, open: &mut Vec<File>, dirs: &SearchDirs) -> bool {
+    if let Some(index) = open.iter().rposition(|file| file.path == path) {
+        open.truncate(index.saturating_add(1));
+    } else {
+        let system = !open.is_empty() && is_system(&path, open, dirs);
+        open.push(File {
+            dir: before_last(&path, b"/\\").unwrap_or_default(),
+            path,
+            system,
+        });
+    }
+    open.last().is_some_and(|file| file.system)
 }
 
 // Why: a raw string in user code can hold a line that looks like a directive, so only the lines that need the flag change
-fn mark_system_headers(text: &[u8], system_dirs: &[PathBuf]) -> Vec<u8> {
+fn mark_system_headers(text: &[u8], dirs: &SearchDirs) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
-    let mut source = None;
+    let mut open = Vec::new();
     for line in text.split_inclusive(|byte| *byte == b'\n') {
-        let system = line_path(line).is_some_and(|path| {
-            let source = source.get_or_insert_with(|| path.clone());
-            is_system(&path, source, system_dirs)
-        });
+        let system = line_path(line).is_some_and(|path| enter(path, &mut open, dirs));
         if !system {
             out.extend_from_slice(line);
             continue;
@@ -91,17 +115,22 @@ fn mark_system_headers(text: &[u8], system_dirs: &[PathBuf]) -> Vec<u8> {
 }
 
 // Why: cl.exe writes the path of a header as the include directory it was given or, under flags such as /pathmap, as the absolute one
-fn system_dirs(args: &[OsString], include: Option<&OsStr>, cwd: &Path) -> Vec<PathBuf> {
-    let toolchain = include.into_iter().flat_map(env::split_paths);
-    let flags = args.iter().zip(args.iter().skip(1));
-    let isystem = flags
-        .filter(|(flag, _)| *flag == "-isystem")
-        .map(|(_, dir)| PathBuf::from(dir));
-    toolchain
-        .chain(isystem)
+fn both_spellings(dirs: impl Iterator<Item = PathBuf>, cwd: &Path) -> Result<OsString, String> {
+    let spellings = dirs
         .filter(|dir| !dir.as_os_str().is_empty())
-        .flat_map(|dir| [cwd.join(&dir).components().collect(), dir])
-        .collect()
+        .flat_map(|dir| [cwd.join(&dir).components().collect(), dir]);
+    env::join_paths(spellings).map_err(|error| error.to_string())
+}
+
+fn flag_dirs(args: &[OsString], flag: &str) -> impl Iterator<Item = PathBuf> {
+    args.iter().enumerate().filter_map(move |(index, arg)| {
+        let joined = arg.to_str()?.strip_prefix(flag)?;
+        if joined.is_empty() {
+            args.get(index.saturating_add(1)).map(PathBuf::from)
+        } else {
+            Some(PathBuf::from(joined))
+        }
+    })
 }
 
 fn front_end_env(
@@ -110,8 +139,9 @@ fn front_end_env(
     cicc_path: &Path,
     host: &Host<'_>,
 ) -> Result<Vec<(&'static str, OsString)>, String> {
-    let dirs = system_dirs(args, host.include.as_deref(), host.cwd);
-    let system_includes = env::join_paths(dirs).map_err(|error| error.to_string())?;
+    let toolchain = host.include.iter().flat_map(env::split_paths);
+    let system = both_spellings(toolchain.chain(flag_dirs(args, "-isystem")), host.cwd)?;
+    let user = both_spellings(flag_dirs(args, "-I"), host.cwd)?;
     let real = |dir: &Path, name: &str| {
         let path = host.cwd.join(dir).join(format!("{name}{EXE_SUFFIX}"));
         path.components().collect::<PathBuf>().into_os_string()
@@ -121,7 +151,8 @@ fn front_end_env(
         (CICC_PATH, host.own_dir.as_os_str().to_owned()),
         (CICC, real(cicc_path, "cicc")),
         (CUDAFE, real(bin, "cudafe++")),
-        (SYSTEM_INCLUDES, system_includes),
+        (SYSTEM_INCLUDES, system),
+        (USER_INCLUDES, user),
     ])
 }
 
@@ -151,10 +182,18 @@ fn launch(args: Vec<OsString>, host: &Host<'_>) -> Result<Plan, String> {
     Ok(Plan { args, env, program })
 }
 
+fn passed_dirs(dirs: &OsStr) -> Vec<Vec<u8>> {
+    env::split_paths(dirs)
+        .map(|dir| backslashed(dir.as_os_str().as_encoded_bytes()))
+        .collect()
+}
+
 fn front_end(variable: &str, args: Vec<OsString>) -> Result<Plan, String> {
     let program = env::var_os(variable).ok_or_else(|| format!("{variable} is not set"))?;
-    let system_includes = env::var_os(SYSTEM_INCLUDES).unwrap_or_default();
-    let dirs: Vec<PathBuf> = env::split_paths(&system_includes).collect();
+    let dirs = SearchDirs {
+        system: passed_dirs(&env::var_os(SYSTEM_INCLUDES).unwrap_or_default()),
+        user: passed_dirs(&env::var_os(USER_INCLUDES).unwrap_or_default()),
+    };
     for path in args.iter().map(Path::new) {
         if path.extension().is_some_and(|extension| extension == "ii") {
             let failed = |error| format!("{}: {error}", path.display());

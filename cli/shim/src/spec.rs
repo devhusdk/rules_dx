@@ -124,8 +124,12 @@ impl Spec {
         if fs::read_to_string(&path).is_ok_and(|current| current == body) {
             return Ok(());
         }
-        dx_atomic_fs::write_scratch(&path, body.as_bytes())
-            .map_err(|error| format!("cannot write {}: {error}", path.display()))
+        match dx_atomic_fs::write_scratch(&path, body.as_bytes()) {
+            Err(error) if !dx_atomic_fs::holds(&path, body.as_bytes()) => {
+                Err(format!("cannot write {}: {error}", path.display()))
+            }
+            Ok(()) | Err(_) => Ok(()),
+        }
     }
 
     #[inline]
@@ -149,6 +153,25 @@ mod tests {
         fs::create_dir_all(file.parent().expect("spec dir")).expect("spec dir");
         fs::write(&file, spec).expect("spec");
         root
+    }
+
+    #[test]
+    fn builds_that_record_the_same_flags_at_once_all_succeed() {
+        let root = checkout(
+            r#"{"binary": "out/tool", "flags": "state/flags.json", "target": "//app:tool"}"#,
+        );
+        let spec = Spec::read(root.path()).expect("spec");
+        let flags = Flags::new(Vec::new(), vec!["--config=dev".into()]);
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for _ in 0u8..8 {
+                let _writer = scope.spawn(|| {
+                    let _leader = start.wait();
+                    assert_eq!(spec.write_flags(root.path(), &flags), Ok(()));
+                });
+            }
+        });
+        assert_eq!(spec.flags(root.path()), Some(flags));
     }
 
     #[test]

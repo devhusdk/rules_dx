@@ -52,6 +52,7 @@
 	},
 	"pnpm": {
 		"overrides": {
+			"glob@>=10 <15.0.14": "^15.0.14",
 			"@jazzer.js/fuzzer>cmake-js": "-",
 			"brace-expansion@<2": "^1.1.21",
 			"brace-expansion@>=2 <3": "^2.1.7"

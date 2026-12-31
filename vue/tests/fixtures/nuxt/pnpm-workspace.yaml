@@ -4,4 +4,5 @@ hoist: false
 packages:
   - .
 overrides:
-  tar@<8.2.1: ^8.2.1
+  tar@<8.2.2: ^8.2.2
+  glob@>=10 <15.0.14: ^15.0.14

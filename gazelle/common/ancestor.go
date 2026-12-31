@@ -130,6 +130,25 @@ func kindMapsAt(c *config.Config, dir string) []map[string]config.MappedKind {
 	})
 }
 
+func withFolderKinds(c *config.Config, rel string) *config.Config {
+	if c == nil {
+		return c
+	}
+	if configured, ok := c.Exts[excludesKey].(excludeConfig); !ok || configured.rel == rel {
+		return c
+	}
+	var kindMap map[string]config.MappedKind
+	if kindMaps := kindMapsAt(c, rel); len(kindMaps) > 0 {
+		kindMap = kindMaps[len(kindMaps)-1]
+	}
+	if len(kindMap) == 0 && len(c.KindMap) == 0 {
+		return c
+	}
+	there := c.Clone()
+	there.KindMap = kindMap
+	return there
+}
+
 func withKindMap(above []map[string]config.MappedKind, file *rule.File) []map[string]config.MappedKind {
 	if file == nil {
 		return above

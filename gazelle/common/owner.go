@@ -142,6 +142,7 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 	}
 	key := args.Rel + ownerKindsKey(kinds)
 	return Cached(args.Config, "owners", key, func() *Owners {
+		args.Config = withFolderKinds(args.Config, args.Rel)
 		f := newOwnerFinder(args, kinds)
 		in := starlarkScope{file: newStarlarkFile(args.Rel, args.File.File), vars: make(map[string]starlarkValue), top: true}
 		f.run(args.File.File.Stmt, in)

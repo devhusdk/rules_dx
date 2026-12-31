@@ -55,8 +55,9 @@ func fileBuildPath(f *rule.File) string {
 }
 
 func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (restore func()) {
-	return replaceKinds(args.Config, args.File, kinds, func(written, original string) string {
-		if foreign, taken := foreignKind(args.Config, args.File, written); taken {
+	c := withFolderKinds(args.Config, args.Rel)
+	return replaceKinds(c, args.File, kinds, func(written, original string) string {
+		if foreign, taken := foreignKind(c, args.File, written); taken {
 			return foreign
 		}
 		return original
@@ -64,6 +65,9 @@ func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (
 }
 
 func UnmapKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindInfo) (restore func()) {
+	if file != nil {
+		c = withFolderKinds(c, file.Pkg)
+	}
 	return replaceKinds(c, file, kinds, func(_, original string) string { return original })
 }
 

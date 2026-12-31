@@ -276,7 +276,17 @@ fn table_last() -> Vec<(&'static str, How)> {
         ("vale", Staged),
         (
             "yamlfmt",
-            Arg(|binary, file, config| yamlfmt_check(binary, &[file], Some(config), false)),
+            Arg(|binary, file, config| {
+                yamlfmt_check(
+                    binary,
+                    &[file],
+                    Some(config),
+                    YamlfmtDefaults {
+                        line_ending: false,
+                        document_start: false,
+                    },
+                )
+            }),
         ),
         (
             "yamllint",

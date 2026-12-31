@@ -13,8 +13,8 @@
 			"fingerprint": {
 				"linux_arm64": "a8ec96ad0f6a64f632b00a36e93adf26237a45f2634c6aa3d39050a4965a4a5d",
 				"linux_x86_64": "b617bb51563a1f5b6ee22e338b17a31efa41db50381bc62312cc755894c0ed06",
-				"windows_arm64": "5c10254ad7f0baface9bdc80ee27ab672fc5799c0ddae9389de66f8f8ad5f651",
-				"windows_x86_64": "20c31524b5398a5032e4ceb15f06c96a930e6577f41c124f75ba73c1054c72c6"
+				"windows_arm64": "2aac9631f5b2b43e414477cea309c576ebf0747b4d146ceb83f40016beedb01b",
+				"windows_x86_64": "47ec3cb8a1347553f093603bd87758982516cc43df46a8221e2a521e81b3af45"
 			},
 			"release": "prebuilt-capnp-1cf168658a1b",
 			"sha256": {
@@ -38,7 +38,7 @@
 			"fingerprint": {
 				"linux_arm64": "56333d0fcc7559f18a69e90858096e13e8d7d1ac8269f9daff20cc734846409d",
 				"linux_x86_64": "4c5de0f7cfaa325a81b225ca7cc6894c3af918ca28857b34a4435e0509e54f25",
-				"windows_x86_64": "9eefb234720e7d9c6efc5a4efc0ab01f233d3ca3475708253fe2b72c1ba7e8a2"
+				"windows_x86_64": "7dfab4af631940c4bcc6a415e2ec712d4ea114ccb94293df01deeefc805b674e"
 			},
 			"release": "prebuilt-deadnix-2f4f6dbea2c6",
 			"sha256": {
@@ -61,8 +61,8 @@
 			"fingerprint": {
 				"linux_arm64": "9742f4204e3d293589d91a691b6e398c4a24bb996cdd30ade8f376e4a4b8b52a",
 				"linux_x86_64": "0795812f5be16d0f0be8d8ef301868c696588a1bc409bfe67190d43ece578714",
-				"windows_arm64": "a4492444516bf353fd7a11a01196f6572dfb0195096738b7bd3285df10d31771",
-				"windows_x86_64": "a9e97dc665f4857ec17387563ec15cbb1691fba8def1c6eb5b0bf625e23d016a"
+				"windows_arm64": "72275c3e83027844ba79ac089035565bb4270096b33282f0ee72714c2c8cac10",
+				"windows_x86_64": "42f78e8e23f0b9eb0a470cce11457759bd59847056fa4b75bbe51410b6e26573"
 			},
 			"release": "prebuilt-flatc-9d4073ac9a98",
 			"sha256": {
@@ -133,7 +133,7 @@
 			"fingerprint": {
 				"linux_arm64": "000bed94c26bc9fc993a60c01b939ae844c3cce35b53dd61feaa204328fdff8a",
 				"linux_x86_64": "7721b791e962a93ce21794c14cb01644a3a3b73e9b7bfa4f5023f488c7f656f1",
-				"windows_x86_64": "87f37e80f220baf7fd1be52caeafcfb87b926bf2c54b7a9159264aefcf0902a2"
+				"windows_x86_64": "a7bff660d9c2823e295e16c6e3d9d552c0c6a6bac4ec1edc966b87ace1c54c02"
 			},
 			"release": "prebuilt-ldc2-3f308ccbab96",
 			"sha256": {
@@ -162,10 +162,10 @@
 				"linux_aarch64_musl": "62aa4d9403ea769b010a7302686df5259d3b0c78aee2c6bd4b8498f470123cdf",
 				"linux_x86_64_gnu.2.28": "1f65386de96c343e6e3ac88eb5526bf345cea4c8d15e922ec25244a4c6c39a9c",
 				"linux_x86_64_musl": "0fd781f1eb4fe09e30ebf10fa8a4971cf03ae4b1f2af6c5de3bea982921830d0",
-				"windows_aarch64_msvc": "1c1fb8d1c179a9dd28f088f7611a144451f249578e711332eb078f666965962a",
-				"windows_aarch64_msvc_static_crt": "f0224a4a958441a996ed0bbede0174053caba70a59c15d7b988a38f90afc4fda",
-				"windows_x86_64_msvc": "50d9b432b462bced8241bc1cdd61ace512f4470129d6c8e9ecd68724c3d567b0",
-				"windows_x86_64_msvc_static_crt": "4ca1e9a710f2d0d115822983b6c1ce440cca8216f7c002c6dba96a0f8125cff3"
+				"windows_aarch64_msvc": "1df1a3fa56e3482d73a87efab5c49c6eba5c62b76fc6e18872bf658b53849083",
+				"windows_aarch64_msvc_static_crt": "e03de80e37b07589069b44e5850e4930d61722e7137aa69de210a32f3ef159c1",
+				"windows_x86_64_msvc": "4600f0a1f7b23962ecd635e35df7881355e170104572cc8878ff52809358f5bc",
+				"windows_x86_64_msvc_static_crt": "67db8585bf63908379f46c9cd987d8048d9cee348b42f8be644822f21aef51b0"
 			},
 			"inputs_sha256": "b916c4d45efe71e0e676d200d0958f740597bed8566acfc25764a0a2906eb195",
 			"release": "prebuilt-llvm_runtimes-cafff4ce0035",
@@ -269,7 +269,7 @@
 			"fingerprint": {
 				"linux_arm64": "0e90c20ac59e1553e71e4de6598c73f935f112ae479148849e5ac2afb1affabc",
 				"linux_x86_64": "a389ef40fbad7bfd688ac1e472b9e884fec917e33f310e2f872117e67605e245",
-				"windows_x86_64": "5b369e4db88df160aefa8c125b09917461d0317061b91ff0bce14051df4ad116"
+				"windows_x86_64": "c7077edf656ab2ac5a46dda52dc2702dfe93d00904f77d6b592276eb50438683"
 			},
 			"release": "prebuilt-progenitor-1f74cb07e0dd",
 			"sha256": {
@@ -282,7 +282,7 @@
 			"fingerprint": {
 				"linux_arm64": "0e24d529ec29639f7ae710fa6b9cf2caea96c17dcde934eaec8f526a5af3420a",
 				"linux_x86_64": "a61c6e4371a31f9ba5ab2d82ce1933a306afde776a53f8457c42cc12c3179c92",
-				"windows_x86_64": "6bb8044bf24823ecde48608c83fc5170e5b01ed064429a5151537dd26f37a178"
+				"windows_x86_64": "1545ae2546a5c0ca91cbad9bafd8e3f9e8b8c61d8384309f035a911c1e38fbdc"
 			},
 			"release": "prebuilt-selene-6e317cc26cb0",
 			"sha256": {
@@ -304,8 +304,8 @@
 			"fingerprint": {
 				"linux_arm64": "3244792d1717613531ef443b6561f796efb70034ff2b5314c4c79383af47bfce",
 				"linux_x86_64": "1c5f9790157535a2818c7422b2776f611866299b88f2117d5aa47ac8f87b1414",
-				"windows_arm64": "299a28ed5860f21e77d22af5359d0d7a552371e2085c7647db30733904ce265e",
-				"windows_x86_64": "60750894fab7de83f0bb39f9a623b5bc31186924f05ddbd9a388e5a080250725"
+				"windows_arm64": "a99894acd16b8c2335434a227a18a65cdf17dea92ce909c2ac0482ac2540ba6c",
+				"windows_x86_64": "2623a247ad8a78865ce3a9dd09776a1360d015adc2be01d122c741524682c5e7"
 			},
 			"release": "prebuilt-taplo-7a068894755a",
 			"sha256": {
@@ -319,8 +319,8 @@
 			"fingerprint": {
 				"linux_arm64": "199b9504a3936809bde873cdb22454dcbdfbdd8ccadaf050e6f1f83fdabea9e8",
 				"linux_x86_64": "578296b5f89d7ed3219cf6b0044e26322450076ac371d31accbee2de4daf78c7",
-				"windows_arm64": "ad5eef64f6fe4798d18f27f4fd530d99a7ab905db39b8789b71dd0a573f6c99a",
-				"windows_x86_64": "ed2edf76c4e0240721a2a98c79a3043463e1a82f57a1b0ec16e92e095d547b46"
+				"windows_arm64": "f11668103a7fbf94a461fd8f2ac512f69af9e80119cfa1c8777f56da0db74a39",
+				"windows_x86_64": "33e1937c40ccd3c5b4c733b2b8dfccdbd201fc64cfd535babd103bc83e99ae2b"
 			},
 			"release": "prebuilt-thrift-ee46c36734ce",
 			"sha256": {
@@ -334,7 +334,7 @@
 			"fingerprint": {
 				"linux_arm64": "98f450553b6641ddaa6ea81383ffc6c8697afb1fdea26a49c4788bec6b8e4513",
 				"linux_x86_64": "2bb2ebc3184f2d70badbc79700625b963c3597691dd60cdfb087a2406a43d709",
-				"windows_x86_64": "bfcdb5fd52de59d8790081dda5c023adf118a281b3b95cdf8155436041b19f7d"
+				"windows_x86_64": "82041280b364989be05d3714a50606f642579cf33bae73ba98beb8b7356f6ea4"
 			},
 			"release": "prebuilt-topiary-69497893cbc7",
 			"sha256": {
@@ -345,7 +345,7 @@
 		},
 		"tree_sitter": {
 			"fingerprint": {
-				"windows_arm64": "9ef43297b7c0c7e0aba871ef4576236015dbcf6f317988a4a6cd58d95ba3f545"
+				"windows_arm64": "df043f02737d03544eb4bf6679393b42bd1f2dd499ab72ca1ce5fea412eed6eb"
 			},
 			"release": "prebuilt-tree_sitter-a9e3b71856bf",
 			"sha256": {
@@ -354,7 +354,7 @@
 		},
 		"tree_sitter_pkl": {
 			"fingerprint": {
-				"windows_arm64": "b1f27d49c80aa3d6296c976454879152b65a5b30a562e10862cebd0823fd3e79"
+				"windows_arm64": "852b03956a47f6adc8963024b749a5b845b65eec199da61d14cf05a17a3d5379"
 			},
 			"release": "prebuilt-tree_sitter_pkl-a776dce692d8",
 			"sha256": {

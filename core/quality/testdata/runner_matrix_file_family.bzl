@@ -1541,6 +1541,28 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_yaml_format_own_config_unix_endings_pass",
+        capability = "format",
+        tool = "yamlfmt",
+        binary = "@dx_tools//:yamlfmt",
+        source_class = "yaml",
+        config = ":yamlfmt_cfg/own_indent/.yamlfmt",
+        generated = {
+            "matrix/yamlfmt_own_config.yaml": "service:\n    name: api\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_yaml_format_own_config_crlf_pass",
+        capability = "format",
+        tool = "yamlfmt",
+        binary = "@dx_tools//:yamlfmt",
+        source_class = "yaml",
+        config = ":yamlfmt_cfg/crlf/.yamlfmt",
+        generated = {
+            "matrix/yamlfmt_own_crlf.yaml": "service:\r\n  name: api\r\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_workflow_format_pass",
         capability = "format",
         tool = "yamlfmt",

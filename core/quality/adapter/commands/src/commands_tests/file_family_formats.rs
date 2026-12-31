@@ -1,16 +1,16 @@
 use super::{BIN, argv_strings, assert_argv, assert_order};
 use crate::commands::{
-    CHKTEX_FORMAT, PERLCRITIC_FORMAT, PKL_CHECK_EXPRESSION, asciidoctor_check, bicep_format_check,
-    bicep_format_fix, bicep_lint_check, buf_breaking_check, buf_build_check, buf_format_check,
-    buf_format_fix, buf_lint_check, chktex_check, cue_check, cue_fix, cue_vet, dart_analyze,
-    dart_format_check, dart_format_fix, dart_summary_analyze, djlint_check, djlint_format_check,
-    djlint_format_fix, docstrfmt_check, docstrfmt_fix, elvis_check, erlfmt_check, erlfmt_fix,
-    fortitude_check, gersemi_check, gersemi_fix, jsonnet_lint_check, jsonnetfmt_check,
-    jsonnetfmt_fix, julia_format_check, julia_format_fix, latexindent_check, latexindent_fix,
-    mbake_check, mbake_fix, mix_format_check, mix_format_fix, modfmt_check, modfmt_fix,
-    nixfmt_check, nixfmt_fix, opa_check, opa_fmt_check, opa_fmt_fix, ormolu_check, ormolu_fix,
-    perlcritic_check, perltidy_check, perltidy_fix, pkl_check, pkl_eval, pkl_fix, pkl_lsp_check,
-    qmlformat_check, qmlformat_fix, qmllint_check, regal_lint, rubocop_format_check,
+    CHKTEX_FORMAT, PERLCRITIC_FORMAT, PKL_CHECK_EXPRESSION, YamlfmtDefaults, asciidoctor_check,
+    bicep_format_check, bicep_format_fix, bicep_lint_check, buf_breaking_check, buf_build_check,
+    buf_format_check, buf_format_fix, buf_lint_check, chktex_check, cue_check, cue_fix, cue_vet,
+    dart_analyze, dart_format_check, dart_format_fix, dart_summary_analyze, djlint_check,
+    djlint_format_check, djlint_format_fix, docstrfmt_check, docstrfmt_fix, elvis_check,
+    erlfmt_check, erlfmt_fix, fortitude_check, gersemi_check, gersemi_fix, jsonnet_lint_check,
+    jsonnetfmt_check, jsonnetfmt_fix, julia_format_check, julia_format_fix, latexindent_check,
+    latexindent_fix, mbake_check, mbake_fix, mix_format_check, mix_format_fix, modfmt_check,
+    modfmt_fix, nixfmt_check, nixfmt_fix, opa_check, opa_fmt_check, opa_fmt_fix, ormolu_check,
+    ormolu_fix, perlcritic_check, perltidy_check, perltidy_fix, pkl_check, pkl_eval, pkl_fix,
+    pkl_lsp_check, qmlformat_check, qmlformat_fix, qmllint_check, regal_lint, rubocop_format_check,
     rubocop_format_fix, rubocop_lint_fix, selene_check, shfmt_check, shfmt_fix, stylua_check,
     stylua_fix, swift_format_check, swift_format_fix, swift_lint, swiftlint, terraform_check,
     terraform_fix, tinymist_lint, topiary_check, topiary_fix, typstyle_check, typstyle_fix,
@@ -771,7 +771,15 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
     );
     let yaml = Path::new("/scratch/Sample.yaml");
     assert_argv(
-        &yamlfmt_check(Path::new(BIN), &[yaml], None, false),
+        &yamlfmt_check(
+            Path::new(BIN),
+            &[yaml],
+            None,
+            YamlfmtDefaults {
+                line_ending: true,
+                document_start: false,
+            },
+        ),
         &["-lint", "-q"],
         &[
             ("-formatter", "scan_folded_as_literal=true"),
@@ -779,7 +787,15 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
         ],
     );
     assert_argv(
-        &yamlfmt_fix(Path::new(BIN), &[yaml], None, false),
+        &yamlfmt_fix(
+            Path::new(BIN),
+            &[yaml],
+            None,
+            YamlfmtDefaults {
+                line_ending: true,
+                document_start: false,
+            },
+        ),
         &[],
         &[
             ("-formatter", "scan_folded_as_literal=true"),
@@ -788,7 +804,15 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
     );
     let conf = Path::new("/scratch/conf.yaml");
     assert_argv(
-        &yamlfmt_check(Path::new(BIN), &[yaml], Some(conf), false),
+        &yamlfmt_check(
+            Path::new(BIN),
+            &[yaml],
+            Some(conf),
+            YamlfmtDefaults {
+                line_ending: false,
+                document_start: false,
+            },
+        ),
         &["-lint", "-q"],
         &[
             ("-conf", "/scratch/conf.yaml"),
@@ -796,7 +820,15 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
         ],
     );
     assert_argv(
-        &yamlfmt_fix(Path::new(BIN), &[yaml], Some(conf), false),
+        &yamlfmt_fix(
+            Path::new(BIN),
+            &[yaml],
+            Some(conf),
+            YamlfmtDefaults {
+                line_ending: false,
+                document_start: false,
+            },
+        ),
         &[],
         &[
             ("-conf", "/scratch/conf.yaml"),
@@ -804,7 +836,15 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
         ],
     );
     assert_argv(
-        &yamlfmt_check(Path::new(BIN), &[yaml], None, true),
+        &yamlfmt_check(
+            Path::new(BIN),
+            &[yaml],
+            None,
+            YamlfmtDefaults {
+                line_ending: true,
+                document_start: true,
+            },
+        ),
         &["-lint", "-q"],
         &[
             ("-formatter", "scan_folded_as_literal=true"),
@@ -813,7 +853,15 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
         ],
     );
     assert_argv(
-        &yamlfmt_fix(Path::new(BIN), &[yaml], Some(conf), true),
+        &yamlfmt_fix(
+            Path::new(BIN),
+            &[yaml],
+            Some(conf),
+            YamlfmtDefaults {
+                line_ending: false,
+                document_start: true,
+            },
+        ),
         &[],
         &[
             ("-conf", "/scratch/conf.yaml"),
@@ -839,7 +887,11 @@ fn yaml_tools_take_a_file_name_that_starts_with_a_dash() {
         );
         for document_start in [false, true] {
             for build in [yamlfmt_check, yamlfmt_fix] {
-                let made = build(Path::new(BIN), &[file], config, document_start);
+                let defaults = YamlfmtDefaults {
+                    line_ending: config.is_none(),
+                    document_start,
+                };
+                let made = build(Path::new(BIN), &[file], config, defaults);
                 assert_order(&made, &["--", "-a.yaml"]);
             }
         }

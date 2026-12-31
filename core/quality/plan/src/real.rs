@@ -154,8 +154,24 @@ fn deadnix_reports(tool: &RealTool) -> Result<(bool, bool), RunnerError> {
     Ok((reports("lambda-arg"), reports("lambda-pattern-names")))
 }
 
-fn yamlfmt_document_start(tool: &RealTool) -> bool {
-    tool.args.iter().any(|arg| arg == "document_start")
+// Why: yamlfmt ends lines with CRLF on Windows and LF elsewhere unless it is told which.
+fn yamlfmt_defaults(tool: &RealTool) -> Result<commands::YamlfmtDefaults, RunnerError> {
+    let own = match (tool.config_rel.as_deref(), tool.bound_config()) {
+        (None, _) => "",
+        (Some(_), Some(bytes)) => std::str::from_utf8(bytes)
+            .map_err(|err| execution("yamlfmt", format!("config is not UTF-8: {err}")))?,
+        (Some(rel), None) => {
+            return Err(execution("yamlfmt", format!("config {rel} is not staged")));
+        }
+    };
+    let chooses_line_ending = own
+        .lines()
+        .filter_map(|line| line.split('#').next())
+        .any(|line| line.contains("line_ending"));
+    Ok(commands::YamlfmtDefaults {
+        line_ending: !chooses_line_ending,
+        document_start: tool.args.iter().any(|arg| arg == "document_start"),
+    })
 }
 
 fn resolves_launcher(tool_id: &str) -> bool {

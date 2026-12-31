@@ -180,12 +180,18 @@ pub fn terraform_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TERRAFORM_FIX_ARGS, files, "")
 }
 
-fn yamlfmt_defaults(config: Option<&Path>, document_start: bool) -> &'static [&'static str] {
-    match (config.is_some(), document_start) {
-        (true, false) => YAMLFMT_CONFIG_ARGS,
-        (true, true) => YAMLFMT_DOCUMENT_START_ARGS,
-        (false, false) => YAMLFMT_DEFAULT_ARGS,
-        (false, true) => YAMLFMT_DEFAULT_DOCUMENT_START_ARGS,
+#[derive(Clone, Copy, Debug)]
+pub struct YamlfmtDefaults {
+    pub line_ending: bool,
+    pub document_start: bool,
+}
+
+fn yamlfmt_defaults(defaults: YamlfmtDefaults) -> &'static [&'static str] {
+    match (defaults.line_ending, defaults.document_start) {
+        (false, false) => YAMLFMT_CONFIG_ARGS,
+        (false, true) => YAMLFMT_DOCUMENT_START_ARGS,
+        (true, false) => YAMLFMT_DEFAULT_ARGS,
+        (true, true) => YAMLFMT_DEFAULT_DOCUMENT_START_ARGS,
     }
 }
 
@@ -194,14 +200,14 @@ pub fn yamlfmt_check(
     binary: &Path,
     files: &[&Path],
     config: Option<&Path>,
-    document_start: bool,
+    defaults: YamlfmtDefaults,
 ) -> Invocation {
     optional_flag(
         binary,
         YAMLFMT_CHECK_ARGS,
         "-conf",
         config,
-        yamlfmt_defaults(config, document_start),
+        yamlfmt_defaults(defaults),
         files,
         "",
     )
@@ -212,14 +218,14 @@ pub fn yamlfmt_fix(
     binary: &Path,
     files: &[&Path],
     config: Option<&Path>,
-    document_start: bool,
+    defaults: YamlfmtDefaults,
 ) -> Invocation {
     optional_flag(
         binary,
         YAMLFMT_FIX_ARGS,
         "-conf",
         config,
-        yamlfmt_defaults(config, document_start),
+        yamlfmt_defaults(defaults),
         files,
         "",
     )

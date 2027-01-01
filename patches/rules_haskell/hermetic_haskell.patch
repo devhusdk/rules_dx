@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2574, tweag/rules_haskell#2586, held (tweag/rules_haskell)
 Why: Links and package database actions declare every file they read and pass the C toolchain's flags, and the cc wrapper is the Python one on Windows too, so GHC builds with a hermetic C toolchain
 
 diff --git a/haskell/defs.bzl b/haskell/defs.bzl

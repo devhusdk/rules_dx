@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#485
 Why: `rb_bundle_install` compiled native extensions only for the platform of the Ruby that installs them. A build for Linux on another CPU now passes `--target-rbconfig`, takes the headers and `libruby` of the target Ruby from the runtime toolchain and the C++ toolchain of the target platform, and fails on an extension for another CPU
 diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
 index 36ae42c..2c15e39 100644

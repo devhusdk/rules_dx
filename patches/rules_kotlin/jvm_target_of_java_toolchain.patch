@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_kotlin)
+Upstream: bazel-contrib/rules_kotlin#1894
 Why: A Kotlin toolchain without a `jvm_target` compiles Kotlin and Java sources for the target version of the Java toolchain, so `--java_language_version` holds for them too and a Java `record` compiles in a Kotlin target
 diff --git a/kotlin/internal/toolchains.bzl b/kotlin/internal/toolchains.bzl
 index fb701c6..c2cbae3 100644

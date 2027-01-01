@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#2090
 Why: The scalac worker took a compiler option that starts with `--`, such as `--unchecked`, for one of its own arguments, so that option and all after it never reached scalac.
 --- a/scala/private/rule_impls.bzl
 +++ b/scala/private/rule_impls.bzl

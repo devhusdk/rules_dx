@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_cuda)
+Upstream: bazel-contrib/rules_cuda#576
 
 --- a/cuda/private/templates/registry.bzl
 +++ b/cuda/private/templates/registry.bzl

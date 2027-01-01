@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#684
 Why: from .NET 10 a web application serves the Blazor scripts from the Microsoft.AspNetCore.App.Internal.Assets pack, so without it _framework/blazor.web.js returns 404.
 --- a/dotnet/private/BUILD.bazel
 +++ b/dotnet/private/BUILD.bazel

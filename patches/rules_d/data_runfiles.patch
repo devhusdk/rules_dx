@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_d)
+Upstream: bazel-contrib/rules_d#308
 Why: d_binary and d_test drop the runfiles of their data targets, so a program in data runs without its own files
 diff --git a/d/private/rules/binary.bzl b/d/private/rules/binary.bzl
 --- a/d/private/rules/binary.bzl

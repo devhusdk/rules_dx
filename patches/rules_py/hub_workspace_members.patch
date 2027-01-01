@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_py)
+Upstream: aspect-build/rules_py#1827
 Why: A uv workspace whose root declares `[dependency-groups]` and does not depend on its members offered only the closure of the root, so a target of a member failed with `no such package`. Every dep_group now also offers what each member of the lock needs, except a member listed under `conflicts`
 
 diff --git a/docs/uv.md b/docs/uv.md

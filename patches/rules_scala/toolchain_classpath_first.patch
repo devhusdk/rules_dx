@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#2080
 Why: A dependency that brings the Maven scala-library put it ahead of the toolchain one on the compile classpath, so strict deps asked for it
 --- a/scala/private/phases/phase_collect_jars.bzl
 +++ b/scala/private/phases/phase_collect_jars.bzl

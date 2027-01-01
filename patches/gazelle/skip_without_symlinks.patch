@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/bazel-gazelle)
+Upstream: bazel-contrib/bazel-gazelle#2601
 Why: Windows refuses to create a symlink for a user without that right, with error 1314, unless developer mode is on. `testtools.CreateFiles` then failed `TestFollow`, which needs a real symlink, so the test now reports itself as skipped there, as `testenv.MustHaveSymlink` does in Go's own tests (held for bazel-contrib/bazel-gazelle)
 --- a/v2/testtools/files.go
 +++ b/v2/testtools/files.go

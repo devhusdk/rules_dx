@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#487
 Why: Ruby on Windows cannot list a directory whose path has 260 characters or more, and a runfiles tree in a sandbox leaves few for the gems.
 --- a/ruby/private/bundle_install.bzl
 +++ b/ruby/private/bundle_install.bzl

@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_kotlin)
+Upstream: bazel-contrib/rules_kotlin#1895
 Why: a Maven or Gradle module with more than one package has one library for each, and its tests use the `internal` members of all of them
 diff --git a/kotlin/internal/jvm/associates.bzl b/kotlin/internal/jvm/associates.bzl
 --- a/kotlin/internal/jvm/associates.bzl

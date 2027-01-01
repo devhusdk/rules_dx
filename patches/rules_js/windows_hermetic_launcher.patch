@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_js)
+Upstream: aspect-build/rules_js#3134
 Why: On Windows a `js_binary` always gets the hermetic launcher, a native `.exe` that needs no bash and no batch file. When there is no runfiles tree, that launcher finds node, npm, the entry point and the coverage reporter through the runfiles manifest; when the runfiles directory itself is missing, it uses the tree of the test that starts it or builds one from the manifest, as the bash launcher does; a console event such as Ctrl-C leaves the program its cleanup and its exit code; and `bazel test` and `bazel run` start in the output tree. Not reported upstream yet; drop when a rules_js release does all of this
 diff --git a/docs/hermetic_launcher.md b/docs/hermetic_launcher.md
 index 5064769..62a8cd7 100644

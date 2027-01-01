@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#91
 Why: `julia_library` and `pkg.from_manifest` take `cpu_target`, so the packages of the Julia tools rules_dx ships are precompiled for `generic` alone and not once more for each CPU target of the toolchain, which makes their `JuliaPrecompile` actions shorter
 --- a/julia/pkg/extensions.bzl
 +++ b/julia/pkg/extensions.bzl

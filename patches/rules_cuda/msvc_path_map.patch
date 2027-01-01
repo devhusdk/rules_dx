@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_cuda)
+Upstream: bazel-contrib/rules_cuda#574
 Why: cl.exe behind nvcc writes no timestamp and no absolute or configuration directory, and the random seed names no configuration directory, so a Windows object is the same in every configuration and checkout
 
 diff --git a/cuda/private/actions/compile.bzl b/cuda/private/actions/compile.bzl

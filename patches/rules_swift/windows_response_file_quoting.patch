@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_swift)
+Upstream: bazelbuild/rules_swift#2090
 Why: On Windows the worker no longer doubles the backslashes of an argument in a response file. The Swift tools read them literally there, so `-coverage-prefix-map` and `-file-prefix-map` named a directory with doubled backslashes, matched no path, and coverage reports named absolute sources. Not posted upstream yet; drop when a rules_swift release has it
 --- a/tools/worker/swift_runner.cc
 +++ b/tools/worker/swift_runner.cc

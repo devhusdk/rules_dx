@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2573
 Why: GHC and the configure script of a package compile C and C++ code with the headers and libraries of the system instead of those of the toolchain
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl

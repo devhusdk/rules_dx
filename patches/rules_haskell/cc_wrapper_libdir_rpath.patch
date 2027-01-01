@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2584
 Why: GHC resolves the links to its libdir, so a shared library held a path in Bazel's repository contents cache, which differs between machines; name the libdir relative to $ORIGIN, for the execroot and for runfiles
 --- a/haskell/private/cc_wrapper.py.tpl
 +++ b/haskell/private/cc_wrapper.py.tpl

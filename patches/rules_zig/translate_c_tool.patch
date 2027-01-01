@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_zig)
+Upstream: hermeticbuild/rules_zig#772
 Why: zig translate-c compiles its translator on every run with an empty cache, 40 to 90 seconds, and for the CPU of the machine it runs on, so a cache of it is of no use to another machine; the toolchain builds the translator once for the baseline CPU and the actions run it without the compiler
 
 diff --git a/zig/private/common/translate_c.bzl b/zig/private/common/translate_c.bzl

@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/hermetic-llvm)
+Upstream: hermeticbuild/hermetic-llvm#1185
 Why: The Windows toolchain archives ship 50 tools as symlinks to `llvm.exe`, and with symlinks off Bazel unpacks each as a full copy, 8 GB of one binary, so the fetch on a Windows host replaces the copies with hard links
 --- a/extensions/llvm_toolchain_minimal.bzl
 +++ b/extensions/llvm_toolchain_minimal.bzl

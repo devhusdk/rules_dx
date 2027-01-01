@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_cuda)
+Upstream: bazel-contrib/rules_cuda#573
 Why: With LLVM coverage maps, clang maps lines to the files nvcc generates, so the coverage collector needs them to report CUDA sources
 
 diff --git a/cuda/private/actions/compile.bzl b/cuda/private/actions/compile.bzl

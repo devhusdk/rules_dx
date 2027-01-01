@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_perl)
+Upstream: bazel-contrib/rules_perl#151
 Why: a perl_test runs its script by an absolute path, so a test that compares `__FILE__`, a caller or a warning with `t/name.t` fails, though it passes under `prove`
 diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
 --- a/perl/private/entrypoint.pl

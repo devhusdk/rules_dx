@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#97
 Why: the @__DIR__ a precompiled package stores is under the launcher, which the built app cannot open, so the package tree also needs a name that is the same in the build and at run time (/proc/self/fd/199 on Linux)
 --- a/julia/private/RulesJuliaInit.jl
 +++ b/julia/private/RulesJuliaInit.jl

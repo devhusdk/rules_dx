@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#489
 Why: the Windows launcher of `rb_binary` named a script of the main repository by a path relative to the working directory, so it stopped with `LoadError` when started anywhere but the runfiles root. It now looks the script up in the runfiles, as it does for other repositories, and runs the copy in the runfiles tree where there is one: the manifest names the source file, which without symlinks is a different file from the one in the tree
 diff -ruN a/ruby/private/binary/binary.cmd.tpl b/ruby/private/binary/binary.cmd.tpl
 --- a/ruby/private/binary/binary.cmd.tpl

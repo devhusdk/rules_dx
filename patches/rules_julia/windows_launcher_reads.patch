@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#94
 Why: cmd.exe reads a batch file from disk again for every line and scans it for every `call` or `goto` label, about 3300 reads for one start. Each read can give up the CPU, so on a machine with busy CPUs a start waited 30 s and more. The launcher finds its files in one pass over the manifest now
 --- a/julia/private/binary_wrapper.bat.tpl
 +++ b/julia/private/binary_wrapper.bat.tpl

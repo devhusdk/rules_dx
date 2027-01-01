@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_py)
+Upstream: aspect-build/rules_py#1826
 Why: pytest takes a configuration file above the runfiles tree, such as the workspace pyproject.toml where no sandbox hides it. It applies options the target does not declare, and on Windows fails collecting the files Bazel removes beside it. The targets of `//python/tests:test_pytest_config` check it
 
 diff --git a/py/private/pytest_main.py b/py/private/pytest_main.py

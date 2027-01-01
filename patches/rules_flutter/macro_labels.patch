@@ -1,4 +1,4 @@
-Upstream: held (aran/rules_flutter)
+Upstream: aran/rules_flutter#41
 Why: The Android, iOS and macOS macros name `@rules_flutter` labels as strings, which resolve in the repository of the calling BUILD file. A module that reaches the macros through a wrapper such as rules_dx cannot see `rules_flutter`, so its app fails to load. `Label` resolves them in `rules_flutter`.
 
 diff -ruN a/flutter/android.bzl b/flutter/android.bzl

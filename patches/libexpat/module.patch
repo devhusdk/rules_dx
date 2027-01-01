@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/bazel-central-registry)
+Upstream: bazelbuild/bazel-central-registry#12707
 Why: the registry stops at 2.9.0, which has unfixed advisories, and exports no licence text.
 --- /dev/null
 +++ b/MODULE.bazel

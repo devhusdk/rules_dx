@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#95
 Why: julia_library drops the runfiles of its data targets, so a program in data runs without its own files
 diff --git a/julia/private/julia.bzl b/julia/private/julia.bzl
 --- a/julia/private/julia.bzl

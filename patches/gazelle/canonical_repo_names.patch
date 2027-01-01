@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/bazel-gazelle)
+Upstream: bazel-contrib/bazel-gazelle#2608, bazel-contrib/bazel-gazelle#2609
 Why: The build files of a Go module name rules_go, Gazelle and Protobuf by the names in Gazelle's own `MODULE.bazel`, which are unknown when another module reexports `go_deps` or calls `go_repository`, so every module from `@rules_dx//go:extensions.bzl` failed to load; those labels, and the ones that `go_repository` writes for `package_metadata` and `rules_license`, are now canonical
 --- a/cmd/fetch_repo/BUILD.bazel
 +++ b/cmd/fetch_repo/BUILD.bazel

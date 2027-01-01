@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#244, bazelbuild/rules_rust#4693
 Why: A `-sys` crate such as `pcre2-sys` asked the pkg-config of the host for its library, so the build depended on what the machine had installed, or failed on the host path the script printed. pkg-config now fails inside build scripts, unless a target allows non-hermetic paths or sets `PKG_CONFIG`, so such a crate builds its vendored sources
 --- a/cargo/private/cargo_build_script.bzl
 +++ b/cargo/private/cargo_build_script.bzl

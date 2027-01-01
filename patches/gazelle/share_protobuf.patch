@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/bazel-gazelle)
+Upstream: bazel-contrib/bazel-gazelle#2609
 Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so a program that also imports `google.golang.org/protobuf` from a `go_deps` that another module reexports got every package twice and failed to link; every other instance now declares these modules as aliases for the shared ones, and an isolated instance, which left them out, can import them with `use_repo`
 --- a/internal/BUILD.bazel
 +++ b/internal/BUILD.bazel

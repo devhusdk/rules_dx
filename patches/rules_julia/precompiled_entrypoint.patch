@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#92
 Why: Every program compiled the start-up code of its entrypoint before its main script ran, about a third of the CPU time of a small test. That code is a package now, precompiled at build time and loaded from its cache
 --- a/julia/private/BUILD.bazel
 +++ b/julia/private/BUILD.bazel

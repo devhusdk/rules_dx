@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_swift)
+Upstream: bazelbuild/rules_swift#2091
 Why: the macOS toolchain repository exports no label for the libFuzzer and AddressSanitizer of the swift.org package, so a target cannot link them. Xcode ships no libFuzzer. Drop when a rules_swift release declares them
 
 diff --git a/swift/internal/extensions/toolchain.BUILD b/swift/internal/extensions/toolchain.BUILD

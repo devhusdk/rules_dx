@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#2082, held (bazel-contrib/rules_scala)
 Why: Building the plugins printed scalac and javac warnings: calls deprecated in Scala 2.13, a match scalac cannot see is complete, and Java 8 bytecode for a tool that only runs on the build JDK
 diff --git a/src/java/io/bazel/rulesscala/coverage/instrumenter/BUILD b/src/java/io/bazel/rulesscala/coverage/instrumenter/BUILD
 --- a/src/java/io/bazel/rulesscala/coverage/instrumenter/BUILD

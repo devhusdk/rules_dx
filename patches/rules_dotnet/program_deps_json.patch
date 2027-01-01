@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#682
 Why: WebApplicationFactory starts an application only with its deps.json beside the test, where a build by MSBuild copies it for every referenced program, and a known content root.
 
 --- a/dotnet/private/rules/common/binary.bzl

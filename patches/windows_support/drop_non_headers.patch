@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/windows_support)
+Upstream: hermeticbuild/windows_support#36
 Why: `@windows_sdk` drops the MIDL, WMI and schema sources (`.idl`, `.acf`, `.odl`, `.mof`, `.xml`, `.xsd`) from its `ucrt`, `shared`, `um` and `winrt` include directories, so each clang-cl compile carries about 1070 fewer SDK files
 
 diff --git a/windows/private/extensions/windows_sdk.bzl b/windows/private/extensions/windows_sdk.bzl

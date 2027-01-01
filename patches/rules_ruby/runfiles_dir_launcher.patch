@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#489
 diff -ruN a/ruby/private/binary/binary.cmd.tpl b/ruby/private/binary/binary.cmd.tpl
 --- a/ruby/private/binary/binary.cmd.tpl
 +++ b/ruby/private/binary/binary.cmd.tpl

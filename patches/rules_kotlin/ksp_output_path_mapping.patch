@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_kotlin)
+Upstream: bazel-contrib/rules_kotlin#1892
 Why: the KSP2 action supports path mapping, so its output JARs are File arguments that Bazel maps, not path strings that name a directory the action does not have
 diff --git a/kotlin/internal/jvm/compile.bzl b/kotlin/internal/jvm/compile.bzl
 --- a/kotlin/internal/jvm/compile.bzl

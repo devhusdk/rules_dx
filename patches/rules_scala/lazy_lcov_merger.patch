@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#2081
 Why: a test downloads the coverage output generator only when coverage collects it
 diff --git a/scala/private/rules/scala_junit_test.bzl b/scala/private/rules/scala_junit_test.bzl
 --- a/scala/private/rules/scala_junit_test.bzl

@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_zig)
+Upstream: hermeticbuild/rules_zig#771, held (hermeticbuild/rules_zig)
 Why: Zig writes the time of the build to PE headers, and the GUID and times of a PDB that the rules do not output, so two builds give different bytes
 diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
 index faba682..8adb396 100644

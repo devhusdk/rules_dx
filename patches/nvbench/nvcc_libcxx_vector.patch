@@ -1,4 +1,4 @@
-Upstream: held (NVIDIA/nvbench)
+Upstream: NVIDIA/nvbench#521
 Why: nvcc 13.4 cannot compile std::vector insert or erase with libc++, devhusdk/rules_dx#23517
 
 --- a/nvbench/option_parser.cu

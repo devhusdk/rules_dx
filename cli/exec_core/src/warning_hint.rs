@@ -2,7 +2,7 @@ use crate::bazel_hint::Hint;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_bep::FailedAction;
 use dx_error::code::ErrorCode;
-use dx_families::{WarningRow, warning_rows};
+use dx_families::{AllowValue, AllowWarnings, WarningRow, warning_rows};
 use dx_process_core::bazel_prints::event_text;
 use dx_tool_sys::text::strip_ansi;
 use regex::Regex;
@@ -22,6 +22,7 @@ struct Failure {
 #[derive(Default)]
 struct Answer {
     advice: BTreeSet<&'static str>,
+    allow: BTreeSet<String>,
     external: bool,
     flags: BTreeMap<&'static str, BTreeSet<String>>,
     own: bool,
@@ -89,11 +90,9 @@ fn is_external(label: &str) -> bool {
 }
 
 fn rows_of(failure: &Failure) -> Vec<&'static WarningRow> {
-    let rows = warning_rows().iter().filter(|row| {
-        row.actions
-            .iter()
-            .any(|start| failure.mnemonic.starts_with(start))
-    });
+    let rows = warning_rows()
+        .iter()
+        .filter(|row| row.covers(&failure.mnemonic));
     let Some(kind) = failure.kind.as_ref() else {
         return rows.collect();
     };
@@ -168,6 +167,7 @@ impl Answer {
         if flags.is_empty() || flags.len() < warnings_in(row, &failure.output) {
             self.partly = true;
             self.advice.extend(row.advice.as_deref());
+            self.allow.extend(row.allow.as_ref().map(allow_all));
         }
         if !flags.is_empty() {
             self.flags
@@ -195,6 +195,7 @@ impl Answer {
             ));
         }
         steps.extend(self.advice.into_iter().map(str::to_owned));
+        steps.extend(self.allow);
         if self.external {
             steps.push("update or patch the external dependency that has warnings".to_owned());
         }
@@ -208,13 +209,50 @@ impl Answer {
     }
 }
 
-fn setting(attribute: &str, flags: &BTreeSet<String>) -> String {
-    let shown = flags
+fn allow_all(allow: &AllowWarnings) -> String {
+    let setting = value_of(&allow.attribute, &allow.value);
+    let others = allow
+        .rule_attributes
         .iter()
-        .take(SHOWN_FLAGS)
-        .map(|flag| format!("\"{flag}\""))
+        .map(|(other, rules)| {
+            format!(
+                ", or {} on a {}",
+                value_of(other, &allow.value),
+                rules.join(" or ")
+            )
+        })
         .collect::<Vec<_>>()
-        .join(", ");
+        .concat();
+    let end = if others.is_empty() { "" } else { "," };
+    format!(
+        "until you can fix the code, set {setting} on the target{others}{end} to let all its warnings pass"
+    )
+}
+
+fn value_of(attribute: &str, value: &AllowValue) -> String {
+    match value {
+        AllowValue::Flags(flags) => format!("`{attribute} = [{}]`", quoted(flags)),
+        AllowValue::Switch(_) => format!("`{attribute} = False`"),
+        AllowValue::Target { attributes, rule } => {
+            let inside = attributes
+                .iter()
+                .map(|(name, text)| format!("`{name} = \"{text}\"`"))
+                .collect::<Vec<_>>();
+            format!(
+                "`{attribute}` to a `{rule}` target with {}",
+                inside.join(" and ")
+            )
+        }
+    }
+}
+
+fn quoted<'text>(texts: impl IntoIterator<Item = &'text String>) -> String {
+    let quoted = texts.into_iter().map(|text| format!("\"{text}\""));
+    quoted.collect::<Vec<_>>().join(", ")
+}
+
+fn setting(attribute: &str, flags: &BTreeSet<String>) -> String {
+    let shown = quoted(flags.iter().take(SHOWN_FLAGS));
     let more = match flags.len().saturating_sub(SHOWN_FLAGS) {
         0 => String::new(),
         left => format!(" and {left} more"),

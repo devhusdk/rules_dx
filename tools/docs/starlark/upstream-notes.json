@@ -95,16 +95,9 @@
 				"rules": ["csharp_binary", "csharp_library", "csharp_test"]
 			},
 			{
-				"attribute": "warnings_as_errors",
-				"type": "BOOLEAN",
-				"default": "True",
-				"doc": "Whether every compiler warning is an error. It is on when you leave it out. This is not the list of warning codes that rules_dotnet takes.",
-				"rules": ["csharp_binary", "csharp_library", "csharp_test"]
-			},
-			{
 				"attribute": "treat_warnings_as_errors",
 				"default": "True",
-				"doc": "Use `warnings_as_errors` instead. When you leave this out, it follows `warnings_as_errors`. When you set both, this one wins.",
+				"doc": "Whether every compiler warning is an error. It is on when you leave it out.",
 				"rules": ["csharp_binary", "csharp_library", "csharp_test"]
 			},
 			{
@@ -121,16 +114,9 @@
 				"rules": ["fsharp_binary", "fsharp_library", "fsharp_test"]
 			},
 			{
-				"attribute": "warnings_as_errors",
-				"type": "BOOLEAN",
-				"default": "True",
-				"doc": "Whether every compiler warning is an error. It is on when you leave it out. This is not the list of warning codes that rules_dotnet takes.",
-				"rules": ["fsharp_binary", "fsharp_library", "fsharp_test"]
-			},
-			{
 				"attribute": "treat_warnings_as_errors",
 				"default": "True",
-				"doc": "Use `warnings_as_errors` instead. When you leave this out, it follows `warnings_as_errors`. When you set both, this one wins.",
+				"doc": "Whether every compiler warning is an error. It is on when you leave it out.",
 				"rules": ["fsharp_binary", "fsharp_library", "fsharp_test"]
 			},
 			{
@@ -142,7 +128,7 @@
 		"//cc:defs.bzl": [
 			{
 				"attribute": "copts",
-				"note": "rules_dx puts warning flags such as `-Wall` and `-Wextra` before your list, so your flags win. Warnings are errors unless you set `warnings_as_errors = False`.",
+				"note": "rules_dx puts warning flags such as `-Wall` and `-Wextra` before your list, so your flags win. Warnings are errors. To let all warnings pass, set `-Wno-error`.",
 				"rules": ["cc_binary", "cc_library", "cc_test"]
 			},
 			{
@@ -169,7 +155,7 @@
 		"//cuda:defs.bzl": [
 			{
 				"attribute": "copts",
-				"note": "rules_dx adds nvcc warning flags and `-Werror=all-warnings,cross-execution-space-call` to your list. Set `warnings_as_errors = False` to leave out the `-Werror` flag.",
+				"note": "rules_dx adds nvcc warning flags and `-Werror=all-warnings` before your list. To let all warnings pass, set `-w`.",
 				"rules": ["cuda_library", "cuda_objects"]
 			},
 			{
@@ -181,14 +167,14 @@
 		"//d:defs.bzl": [
 			{
 				"attribute": "dopts",
-				"note": "rules_dx adds `-w` and `-de` to your list. Set `warnings_as_errors = False` to leave out both. `-release` and `-boundscheck=off` need `allow_unchecked_dopts = True`.",
+				"note": "rules_dx puts `-w` before your list. To let all warnings pass, set `-wi`. `-release` and `-boundscheck=off` need `allow_unchecked_dopts = True`.",
 				"rules": ["d_binary", "d_library", "d_test"]
 			}
 		],
 		"//go:defs.bzl": [
 			{
 				"attribute": "copts",
-				"note": "With `cgo = True`, rules_dx adds `-Werror` to your list. Set `warnings_as_errors = False` to leave it out.",
+				"note": "With `cgo = True`, rules_dx puts `-Werror` before your list. To let all warnings pass, set `-Wno-error`.",
 				"rules": ["go_binary", "go_library", "go_test"]
 			},
 			{
@@ -200,14 +186,14 @@
 		"//haskell:defs.bzl": [
 			{
 				"attribute": "ghcopts",
-				"note": "rules_dx adds `-Weverything` without a few noisy warnings, and `-Werror` to your list. Set `warnings_as_errors = False` to leave out `-Werror`.",
+				"note": "rules_dx puts `-Weverything` without a few noisy warnings, and `-Werror` before your list. To let all warnings pass, set `-Wwarn`.",
 				"rules": ["haskell_binary", "haskell_library", "haskell_test"]
 			}
 		],
 		"//java:defs.bzl": [
 			{
 				"attribute": "javacopts",
-				"note": "rules_dx adds `-Xlint:all,-processing,-serial`, `-parameters`, `-Werror` and Error Prone checks to your list. Set `warnings_as_errors = False` to leave out `-Werror` and turn the checks that rules_dx turns on into warnings. Checks that are errors in Error Prone itself, such as `ReturnValueIgnored`, still fail.",
+				"note": "rules_dx adds `-Xlint:all,-processing,-serial`, `-parameters`, `-Werror` and Error Prone checks before your list. To let all warnings pass, set `-Werror:none` and `-XepAllErrorsAsWarnings`.",
 				"rules": ["java_binary", "java_library", "java_test"]
 			},
 			{
@@ -309,7 +295,7 @@
 		"//julia:defs.bzl": [
 			{
 				"attribute": "julia_flags",
-				"note": "rules_dx adds `--depwarn=error` and `--warn-overwrite=yes` to your list. Set `warnings_as_errors = False` to leave out both.",
+				"note": "rules_dx puts `--depwarn=error` and `--warn-overwrite=yes` before your list. To leave out both, set `--depwarn=no` and `--warn-overwrite=no`.",
 				"rules": ["julia_binary", "julia_test"]
 			}
 		],
@@ -317,7 +303,7 @@
 			{
 				"attribute": "kotlinc_opts",
 				"default": "",
-				"doc": "Kotlinc options to use when compiling this target. When you leave it out, rules_dx uses its own options, not those of the toolchain. Warnings are errors with either one, unless you set `warnings_as_errors = False`.",
+				"doc": "Kotlinc options to use when compiling this target. When you leave it out, rules_dx uses its own options, not those of the toolchain. Warnings are errors unless the options set `warn`.",
 				"rules": ["kotlin_binary", "kotlin_library", "kotlin_test"]
 			},
 			{
@@ -329,14 +315,14 @@
 		"//python:defs.bzl": [
 			{
 				"attribute": "interpreter_options",
-				"note": "rules_dx adds `-Werror` to your list. Set `warnings_as_errors = False` to leave it out.",
+				"note": "rules_dx puts `-Werror` before your list. To let all warnings pass, set `-Wdefault`.",
 				"rules": ["python_test"]
 			}
 		],
 		"//rust:defs.bzl": [
 			{
 				"attribute": "rustc_flags",
-				"note": "rules_dx adds `-Dwarnings` to your list. Set `warnings_as_errors = False` to leave it out.",
+				"note": "rules_dx puts `-Dwarnings` before your list. To let all warnings pass, set `--warn=warnings`.",
 				"rules": [
 					"rust_binary",
 					"rust_library",
@@ -367,7 +353,7 @@
 		"//scala:defs.bzl": [
 			{
 				"attribute": "scalacopts",
-				"note": "rules_dx adds `-deprecation`, `-feature` and `-Werror` to your list. Set `warnings_as_errors = False` to leave out `-Werror`.",
+				"note": "rules_dx puts `-deprecation`, `-feature` and `-Werror` before your list. To let all warnings pass, set `-Werror:false`.",
 				"rules": ["scala_binary", "scala_library", "scala_test"]
 			}
 		],

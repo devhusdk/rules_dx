@@ -115,9 +115,9 @@ scala_library(
 scala_library(
     name = "scala_missing_dep",
     srcs = ["ScalaMissingDep.scala"],
+    scalacopts = ["-Werror:false"],
     tags = ["manual"],
     unused_dependency_checker_mode = "off",
-    warnings_as_errors = False,
     deps = [":sc_wrapper"],
 )
 
@@ -131,8 +131,11 @@ scala_library(
 java_library(
     name = "java_ignored",
     srcs = ["JavaIgnored.java"],
+    javacopts = [
+        "-Werror:none",
+        "-XepAllErrorsAsWarnings",
+    ],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 kotlin_library(
@@ -144,8 +147,8 @@ kotlin_library(
 scala_library(
     name = "scala_ignored",
     srcs = ["ScalaIgnored.scala"],
+    scalacopts = ["-Werror:false"],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 starlark_library(

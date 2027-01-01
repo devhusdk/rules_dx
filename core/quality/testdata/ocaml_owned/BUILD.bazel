@@ -41,29 +41,41 @@ ocaml_module(
 ocaml_module(
     name = "dirty",
     src = "dirty.ml",
+    opts = [
+        "-warn-error",
+        "-a",
+    ],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 ocaml_module(
     name = "ignored",
     src = "ignored.ml",
+    opts = [
+        "-warn-error",
+        "-a",
+    ],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 ocaml_module(
     name = "partial_pattern",
     src = "partial_pattern.ml",
+    opts = [
+        "-warn-error",
+        "-a",
+    ],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 ocaml_test(
     name = "dirty_test",
     main = "dirty.ml",
+    opts = [
+        "-warn-error",
+        "-a",
+    ],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 check_target_result_test(

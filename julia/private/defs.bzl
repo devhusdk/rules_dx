@@ -5,7 +5,7 @@ load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//julia/private:platforms.bzl", JULIA_SUPPORT = "PLATFORM_SUPPORT")
 load("//julia/private:source_specs.bzl", "JULIA_SOURCE_SPECS")
@@ -23,7 +23,7 @@ JULIA_STRICT_FLAGS = ["--depwarn=error", "--warn-overwrite=yes"]
 
 def julia_run_kwargs(kwargs):
     """Returns kwargs with the strict run flags and the Julia platform guard appended."""
-    return dx_language_kwargs(dx_warnings_flags(kwargs, "julia_flags", JULIA_STRICT_FLAGS), compatible_with = JULIA_COMPATIBLE_WITH)
+    return dx_language_kwargs(dx_prepend_flags(kwargs, "julia_flags", JULIA_STRICT_FLAGS), compatible_with = JULIA_COMPATIBLE_WITH)
 
 _DX_JULIA_EXEC_PROVIDES = DX_EXEC_PROVIDES + [JuliaInfo]
 

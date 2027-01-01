@@ -112,7 +112,7 @@ starlark_test(
                         "net8.0",
                         "net10.0",
                     ],
-                    "warnings_as_errors": False,
+                    "treat_warnings_as_errors": False,
                 },
             ),
             {

@@ -210,6 +210,7 @@ pub struct License {
 
 #[derive(Deserialize)]
 struct Manifest {
+    allow_warnings: Option<AllowWarnings>,
     #[serde(default)]
     commands: BTreeMap<String, String>,
     docs: Option<DocsFiles>,
@@ -268,12 +269,44 @@ struct Setup {
     licenses: Vec<License>,
 }
 
+#[derive(Debug, Clone, Eq, PartialEq, Deserialize)]
+pub struct AllowWarnings {
+    pub attribute: String,
+    #[serde(default)]
+    pub rule_attributes: BTreeMap<String, Vec<String>>,
+    pub value: AllowValue,
+}
+
+impl AllowWarnings {
+    #[inline]
+    #[must_use]
+    pub fn attribute_of(&self, rule: &str) -> &str {
+        self.rule_attributes
+            .iter()
+            .find(|(_, rules)| rules.iter().any(|listed| listed == rule))
+            .map_or(&self.attribute, |(attribute, _)| attribute)
+    }
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum AllowValue {
+    Flags(Vec<String>),
+    Switch(bool),
+    Target {
+        attributes: BTreeMap<String, String>,
+        rule: String,
+    },
+}
+
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct WarningRow {
     pub actions: Vec<String>,
     pub advice: Option<String>,
+    #[serde(skip)]
+    pub allow: Option<AllowWarnings>,
     pub attribute: String,
     pub attributes: BTreeMap<String, String>,
     pub errors: Vec<String>,
@@ -281,6 +314,14 @@ pub struct WarningRow {
     pub rules: String,
     pub signs: Vec<String>,
     pub warning: Option<String>,
+}
+
+impl WarningRow {
+    #[inline]
+    #[must_use]
+    pub fn covers(&self, mnemonic: &str) -> bool {
+        self.actions.iter().any(|start| mnemonic.starts_with(start))
+    }
 }
 
 #[inline]
@@ -317,6 +358,32 @@ pub fn command(lang: &str, tool: &str) -> Option<&'static str> {
         .get(lang)
         .and_then(|table| table.get(tool))
         .map(String::as_str)
+}
+
+#[inline]
+#[must_use]
+pub fn allow_warnings(rule_file: &str, mnemonic: Option<&str>) -> Option<&'static AllowWarnings> {
+    let language = rule_owners(rule_file).language?;
+    let own = manifests()
+        .iter()
+        .find(|manifest| manifest.name == language)?;
+    let compiler = mnemonic
+        .filter(|name| !own.warnings.iter().any(|row| row.covers(name)))
+        .and_then(|name| {
+            manifests().iter().find(|manifest| {
+                manifest
+                    .warnings
+                    .iter()
+                    .any(|row| row.rules.is_empty() && row.covers(name))
+            })
+        })
+        .unwrap_or(own);
+    compiler.allow_warnings.as_ref()
+}
+
+fn manifests() -> &'static [Manifest] {
+    static ALL: OnceLock<Vec<Manifest>> = OnceLock::new();
+    ALL.get_or_init(shipped)
 }
 
 fn commands() -> &'static BTreeMap<String, BTreeMap<String, String>> {
@@ -689,8 +756,7 @@ impl<'table> RuleOwners<'table> {
 #[inline]
 #[must_use]
 pub fn rule_owners(file: &str) -> RuleOwners<'static> {
-    static ALL: OnceLock<Vec<Manifest>> = OnceLock::new();
-    owners_of(ALL.get_or_init(shipped), core_inert(), file)
+    owners_of(manifests(), core_inert(), file)
 }
 
 fn owners_of<'table>(
@@ -732,12 +798,20 @@ fn owners_of<'table>(
 #[must_use]
 pub fn warning_rows() -> &'static [WarningRow] {
     static ALL: OnceLock<Vec<WarningRow>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        shipped()
-            .into_iter()
-            .flat_map(|manifest| manifest.warnings)
-            .collect()
-    })
+    ALL.get_or_init(|| rows_of(shipped()))
+}
+
+fn rows_of(manifests: Vec<Manifest>) -> Vec<WarningRow> {
+    manifests
+        .into_iter()
+        .flat_map(|manifest| {
+            let allow = manifest.allow_warnings;
+            manifest.warnings.into_iter().map(move |row| WarningRow {
+                allow: allow.clone(),
+                ..row
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

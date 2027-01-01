@@ -10,7 +10,7 @@ load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_cand
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform.bzl", "moved_platform_transition", "platform_transition")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//python/private/quality:checks.bzl", "PYTHON_CHECKS", "PYTHON_SOURCE_SPECS", "python_library_checks")
@@ -217,7 +217,7 @@ def _python_test(name, *, kind, srcs = None, main = None, runner = "pytest", vis
         visibility = ["//visibility:private"],
     )
     kwargs["deps"] = kwargs.get("deps", []) + [":" + name + "_sitecustomize"]
-    kwargs = dx_warnings_flags(kwargs, "interpreter_options", ["-Werror"])
+    kwargs = dx_prepend_flags(kwargs, "interpreter_options", ["-Werror"])
     if runner == "plain":
         kwargs = dx_append_flags(kwargs, "interpreter_options", ["-Xdx_plain_runner"])
         main = python_main(kind, name, main, srcs)
@@ -228,7 +228,7 @@ def _python_test(name, *, kind, srcs = None, main = None, runner = "pytest", vis
         dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, checks = PYTHON_CHECKS, visibility = visibility, extra_forward_kwargs = emulation | _stubs(kwargs), upstream_env = True, **kwargs)
 
 def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):
-    """Wrapper over py_pytest_test, or py_test for the plain runner, which fails when main defines tests that it never runs. Either runner points tempfile at TEST_TMPDIR. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+    """Wrapper over py_pytest_test, or py_test for the plain runner, which fails when main defines tests that it never runs. Either runner points tempfile at TEST_TMPDIR. The interpreter runs with -Werror before the interpreter_options. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
     _python_test(name, kind = "python_test", srcs = srcs, main = main, runner = runner, visibility = visibility, **kwargs)
 
 # Why: the platforms of python_fuzz in python/lang.json, which holds the reason (Atheris).

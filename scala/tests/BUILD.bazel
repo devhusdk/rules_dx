@@ -13,8 +13,6 @@ load(":scalafix_tests.bzl", "scala_scalafix_tests")
 load(":skip_notes_tests.bzl", "scala_skip_notes_tests")
 load(":toolchain_tests.bzl", "scala_scalac_workers_tests", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_unused_not_downgraded_tests", "scala_version_resolves_tests")
 
-_ON = {"warnings_as_errors": True}
-
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
@@ -70,7 +68,7 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "empty gains lint and fatal warnings",
-            scala_scalacopts_with_warnings_as_errors(_ON)["scalacopts"],
+            scala_scalacopts_with_warnings_as_errors({})["scalacopts"],
             [
                 "-Werror",
                 "-deprecation",
@@ -79,10 +77,7 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "the flags of the user come last",
-            scala_scalacopts_with_warnings_as_errors(dict(
-                _ON,
-                scalacopts = ["-explain"],
-            ))["scalacopts"],
+            scala_scalacopts_with_warnings_as_errors({"scalacopts": ["-explain"]})["scalacopts"],
             [
                 "-Werror",
                 "-deprecation",
@@ -91,32 +86,16 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
-            "turned off keeps lint",
-            scala_scalacopts_with_warnings_as_errors({"warnings_as_errors": False})["scalacopts"],
-            [
-                "-deprecation",
-                "-feature",
-            ],
-        ),
-        expect_equal(
             "Java gains lint and errors",
-            scala_scalacopts_with_warnings_as_errors(_ON)["javacopts"],
+            scala_scalacopts_with_warnings_as_errors({})["javacopts"],
             [
                 "-Werror",
                 "-Xlint:all,-processing,-serial",
             ],
         ),
         expect_equal(
-            "turned off keeps the Java lint",
-            scala_scalacopts_with_warnings_as_errors({"warnings_as_errors": False})["javacopts"],
-            ["-Xlint:all,-processing,-serial"],
-        ),
-        expect_equal(
             "other kwargs survive",
-            scala_scalacopts_with_warnings_as_errors(dict(
-                _ON,
-                deps = [":hello_lib"],
-            ))["deps"],
+            scala_scalacopts_with_warnings_as_errors({"deps": [":hello_lib"]})["deps"],
             [":hello_lib"],
         ),
     ],

@@ -4,7 +4,7 @@ load("@rules_scala//scala:jars_to_labels.bzl", "JarsToLabelsInfo")
 load("@rules_scala//scala:providers.bzl", "ScalaInfo")
 load("@rules_scala//scala:scala.bzl", _scala_binary = "scala_binary", _scala_library = "scala_library", _scala_test = "scala_test")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
-load("//core:wrapper.bzl", "dx_language_spec", "dx_prepend_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_language_spec", "dx_prepend_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
@@ -45,7 +45,7 @@ def _scala_upstream_kwargs(kwargs):
 
 def scala_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over scala_library."""
-    dx_wrap(name, _scala_library, _scala_library_forward, srcs, visibility = visibility, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = _scala_upstream_kwargs(kwargs), **dx_without_warnings_attr(kwargs))
+    dx_wrap(name, _scala_library, _scala_library_forward, srcs, visibility = visibility, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = _scala_upstream_kwargs(kwargs), **kwargs)
 
 _TWIRL_WCONF = "-Wconf:msg=%s:s" % "|".join([
     "[Uu]nused import",
@@ -65,11 +65,11 @@ def twirl_library(name, *, srcs, template_package = "", imports = [], visibility
         **{key: kwargs[key] for key in ("compatible_with", "restricted_to", "target_compatible_with", "testonly") if key in kwargs},
     )
     kwargs = dx_prepend_flags(kwargs, "scalacopts", [_TWIRL_WCONF])
-    dx_wrap(name, _scala_library, _scala_library_forward, [name + "_sources"], visibility = visibility, quality_srcs = srcs, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = _scala_upstream_kwargs(kwargs), **dx_without_warnings_attr(kwargs))
+    dx_wrap(name, _scala_library, _scala_library_forward, [name + "_sources"], visibility = visibility, quality_srcs = srcs, checks = SCALA_CHECKS, outputs = {"docs": scala_library_docs}, upstream_kwargs = _scala_upstream_kwargs(kwargs), **kwargs)
 
 def scala_binary(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over scala_binary. -Werror is on unless warnings_as_errors is False."""
-    dx_wrap_binary(name, _scala_binary, _scala_forward_binary, srcs, visibility = visibility, checks = SCALA_CHECKS, upstream_kwargs = _scala_upstream_kwargs(kwargs), **dx_without_warnings_attr(kwargs))
+    """Minimal wrapper over scala_binary. -Werror comes before the scalacopts."""
+    dx_wrap_binary(name, _scala_binary, _scala_forward_binary, srcs, visibility = visibility, checks = SCALA_CHECKS, upstream_kwargs = _scala_upstream_kwargs(kwargs), **kwargs)
     java_deploy_jar_target(name, visibility, kwargs)
 
 def scala_test(name, *, srcs = None, visibility = None, **kwargs):
@@ -85,7 +85,7 @@ def scala_test(name, *, srcs = None, visibility = None, **kwargs):
         visibility = visibility,
         checks = SCALA_CHECKS,
         upstream_kwargs = junit_console_kwargs(_scala_upstream_kwargs(kwargs)),
-        **dx_without_warnings_attr(kwargs),
+        **kwargs,
     )
 
 def scala_fuzz_test(name, *, srcs = None, target_class = None, deps = None, visibility = None, tags = None, **kwargs):

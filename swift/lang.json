@@ -59,6 +59,10 @@
 		]
 	},
 	"pins": ["pins.json"],
+	"allow_warnings": {
+		"attribute": "copts",
+		"value": ["-no-warnings-as-errors"]
+	},
 	"warnings": [
 		{
 			"actions": ["SwiftCompile", "SwiftDeriveFiles"],
@@ -67,7 +71,7 @@
 				"error: .*because its parameter uses an internal type",
 				"error: .*due to missing import of defining module"
 			],
-			"advice": "to accept one Swift warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target"
+			"advice": "to accept one Swift warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` on the target too"
 		}
 	],
 	"quality": {

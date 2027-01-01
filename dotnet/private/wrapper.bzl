@@ -1,7 +1,7 @@
 """Forward specs, defaults and target framework fan-out shared by the C# and F# wrappers."""
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "DotnetBinaryInfo", "StaticWebAssetsInfo")
-load("//core:wrapper.bzl", "dx_forward_spec", "dx_lcov_merger_attr", "dx_setdefaults", "dx_warnings_as_errors")
+load("//core:wrapper.bzl", "dx_forward_spec", "dx_lcov_merger_attr", "dx_setdefaults")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dotnet/private/coverage:coverage.bzl", "dx_dotnet_coverage_aspect", "dx_dotnet_coverage_attrs", "dx_dotnet_coverage_tools", "dx_dotnet_test_coverage")
@@ -63,15 +63,14 @@ def dotnet_test_forward_spec(extra_attrs = {}):
 
 def dotnet_with_defaults(name, kwargs):
     """Returns kwargs with default target_frameworks, root_namespace after the target the user wrote and warnings as errors, and internals_visible_to matching wrapped binaries and tests by target name."""
-    rest, warnings_as_errors = dx_warnings_as_errors(kwargs, True, False)
-    friends = rest.get("internals_visible_to")
+    friends = kwargs.get("internals_visible_to")
     if type(friends) == "list":
         upstream = []
         for friend in friends:
             assembly, comma, key = friend.partition(",")
             upstream.append(assembly + "_upstream" + comma + key)
-        rest = rest | {"internals_visible_to": friends + upstream}
-    return dx_setdefaults(rest, {"root_namespace": name.replace(" ", "_"), "target_frameworks": [DOTNET_FRAMEWORK], "treat_warnings_as_errors": warnings_as_errors})
+        kwargs = kwargs | {"internals_visible_to": friends + upstream}
+    return dx_setdefaults(kwargs, {"root_namespace": name.replace(" ", "_"), "target_frameworks": [DOTNET_FRAMEWORK], "treat_warnings_as_errors": True})
 
 def dotnet_content_root(kwargs):
     """Returns kwargs with DOTNET_CONTENTROOT in env, so a binary with content_files or static_web_assets finds them beside its assembly from any working directory; the caller's own value wins."""

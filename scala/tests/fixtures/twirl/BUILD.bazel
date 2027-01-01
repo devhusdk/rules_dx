@@ -83,20 +83,21 @@ _XML = {
             "no-lint",
             "no-typecheck",
         ],
-        warnings_as_errors = warnings_as_errors,
         deps = [
             ":models" + version_suffix(version),
             api,
         ] + _XML.get(version, []),
     )
     for version, api in _API.items()
-    for suffix, scalacopts, warnings_as_errors in [
-        ("", [], None),
-        ("_allowed", [], False),
+    for suffix, scalacopts in [
+        ("", []),
+        (
+            "_allowed",
+            ["-Werror:false"],
+        ),
         (
             "_silenced",
             ["-Wconf:cat=deprecation:s"],
-            None,
         ),
     ]
 ]

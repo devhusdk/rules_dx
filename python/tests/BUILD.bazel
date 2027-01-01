@@ -64,9 +64,9 @@ python_test(
 python_test(
     name = "test_warnings_allowed",
     srcs = ["test_warnings_allowed.py"],
+    interpreter_options = ["-Wdefault"],
     main = "test_warnings_allowed.py",
     runner = "plain",
-    warnings_as_errors = False,
 )
 
 python_test(

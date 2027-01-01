@@ -32,13 +32,13 @@ underscores, such as `@maven//:com_google_guava_guava`.
 
 ### Writing targets
 
-Warnings fail the build. In Scala 2 that includes using a class from a dependency
-you didn't list in `deps`. Turn off one kind on a target with `scalacopts`, such as
-`scalacopts = ["-Wconf:cat=deprecation:s"]`. Add `-Wconf:any:wv` to see the
-category of each Scala 2 warning. `warnings_as_errors = False` lets a target build
-until you have fixed them. Java
-sources get the same lint as `java_library`, and other attributes pass to
-`rules_scala`.
+Warnings fail the build. In Scala 2 that includes using a class from a
+dependency you didn't list in `deps`. Turn off one kind on a target with
+`scalacopts`, such as `scalacopts = ["-Wconf:cat=deprecation:s"]`. Add
+`-Wconf:any:wv` to see the category of each Scala 2 warning. To let all warnings
+of a target pass, set `scalacopts = ["-Werror:false"]`. Java sources get the
+same lint as `java_library`; let their warnings pass with
+`javacopts = ["-Werror:none"]`. Other attributes pass to `rules_scala`.
 
 ### Programs from an sbt project
 

@@ -1,7 +1,8 @@
-use super::warnings_as_errors;
+use super::{allow_all, warnings_as_errors};
 use dx_bep::FailedAction;
-use dx_families::warning_rows;
+use dx_families::{AllowValue, AllowWarnings, warning_rows};
 use regex::Regex;
+use std::collections::BTreeMap;
 
 const FLAGS: &[(&str, &str, &str, &str)] = &[
     (
@@ -867,14 +868,59 @@ fn turn_off(settings: &str) -> String {
     )
 }
 
-fn advice_of(mnemonic: &str, kind: &str) -> &'static str {
-    warning_rows()
+fn advice_of(mnemonic: &str, kind: &str) -> String {
+    let row = warning_rows()
         .iter()
         .filter(|row| row.actions.iter().any(|start| mnemonic.starts_with(start)))
         .filter(|row| kind.starts_with(&row.rules))
         .max_by_key(|row| row.rules.len())
-        .and_then(|row| row.advice.as_deref())
-        .expect("advice")
+        .expect("a row");
+    let allow = allow_all(row.allow.as_ref().expect("a setting for all warnings"));
+    row.advice
+        .as_ref()
+        .map_or_else(|| allow.clone(), |advice| format!("{advice}; {allow}"))
+}
+
+#[test]
+fn a_setting_for_all_warnings_reads_like_a_build_file() {
+    for (value, rule_attributes, want) in [
+        (
+            AllowValue::Flags(vec!["-a".to_owned(), "-b".to_owned()]),
+            BTreeMap::new(),
+            r#"`opts = ["-a", "-b"]` on the target"#,
+        ),
+        (
+            AllowValue::Flags(vec!["-w".to_owned()]),
+            BTreeMap::from([(
+                "own_opts".to_owned(),
+                vec!["toy_binary".to_owned(), "toy_test".to_owned()],
+            )]),
+            r#"`opts = ["-w"]` on the target, or `own_opts = ["-w"]` on a toy_binary or toy_test,"#,
+        ),
+        (
+            AllowValue::Switch(false),
+            BTreeMap::new(),
+            "`opts = False` on the target",
+        ),
+        (
+            AllowValue::Target {
+                attributes: BTreeMap::from([("warn".to_owned(), "report".to_owned())]),
+                rule: "options".to_owned(),
+            },
+            BTreeMap::new(),
+            r#"`opts` to a `options` target with `warn = "report"` on the target"#,
+        ),
+    ] {
+        let allow = AllowWarnings {
+            attribute: "opts".to_owned(),
+            rule_attributes,
+            value,
+        };
+        assert_eq!(
+            allow_all(&allow),
+            format!("until you can fix the code, set {want} to let all its warnings pass")
+        );
+    }
 }
 
 #[test]

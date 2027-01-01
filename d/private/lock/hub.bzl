@@ -98,7 +98,7 @@ def build_file(package, libs = {}):
         lines.append("    string_srcs = %s," % string_srcs)
     lines += [
         '    visibility = ["//visibility:public"],',
-        "    warnings_as_errors = False,",
+        '    dopts = ["-wi"],',
         ")",
         "",
     ]

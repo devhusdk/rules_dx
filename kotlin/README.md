@@ -146,7 +146,8 @@ kotlin_library(
 )
 ```
 
-`warnings_as_errors = False` lets a target build until you have fixed them.
+To let all warnings of a target pass, set `warn = "report"` instead of
+`x_warning_level`.
 
 `kotlin_test` without `test_class` runs every top-level test class in `srcs`.
 Java sources get the same lint as `java_library`; change it with a
@@ -181,7 +182,7 @@ common --@rules_dx//kotlin:kotlinc_opts=//:kotlinc_opts
 ```
 
 Your target replaces the rules_dx defaults, which include `-Xjsr305=strict`.
-Warnings still fail the build.
+Warnings still fail the build, unless you set `warn`.
 
 For one target, set `kotlinc_opts` to a `kotlinc_options` target. It applies
 instead of the project options. Add `base = "@rules_dx//kotlin:kotlinc_opts"` to

@@ -41,7 +41,7 @@ def _python_prebuilt_extension(name, library, module_name, visibility, kwargs):
         **kwargs,
     )
 
-_COMPILE_ATTRS = ["conlyopts", "copts", "cxxopts", "defines", "features", "hdrs", "includes", "linkopts", "local_defines", "treat_warnings_as_errors", "warnings_as_errors"]
+_COMPILE_ATTRS = ["conlyopts", "copts", "cxxopts", "defines", "features", "hdrs", "includes", "linkopts", "local_defines", "treat_warnings_as_errors"]
 
 _INIT_HEADER = """#pragma once
 

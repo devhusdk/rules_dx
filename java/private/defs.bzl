@@ -2,7 +2,7 @@
 
 load("@rules_java//java:defs.bzl", _java_binary = "java_binary", _java_library = "java_library", _java_test = "java_test")
 load("//core:outputs.bzl", "dx_pick_kwargs")
-load("//core:wrapper.bzl", "dx_language_spec", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_language_spec", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench")
@@ -34,7 +34,7 @@ def _java_entry_kwargs_or_fail(name, srcs, kwargs, attr):
 def java_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over java_library."""
     upstream_kwargs = java_android_kwargs(srcs, java_javacopts_with_warnings_as_errors(java_release_kwargs(kwargs)))
-    dx_wrap(name, _java_library, _java_library_forward, srcs, visibility = visibility, checks = JAVA_CHECKS, outputs = {"docs": jvm_library_docs}, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
+    dx_wrap(name, _java_library, _java_library_forward, srcs, visibility = visibility, checks = JAVA_CHECKS, outputs = {"docs": jvm_library_docs}, upstream_kwargs = upstream_kwargs, **kwargs)
 
 def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
     """Declares <name>_deploy.jar for a wrapped JVM binary whose real rule is <name>_upstream."""
@@ -62,7 +62,7 @@ def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
 def java_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wrapper over java_binary that infers main_class."""
     upstream_kwargs = _java_entry_kwargs_or_fail(name, srcs, java_javacopts_with_warnings_as_errors(java_release_kwargs(kwargs)), "main_class")
-    dx_wrap_binary(name, _java_binary, _java_forward_binary, srcs, visibility = visibility, checks = JAVA_CHECKS, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
+    dx_wrap_binary(name, _java_binary, _java_forward_binary, srcs, visibility = visibility, checks = JAVA_CHECKS, upstream_kwargs = upstream_kwargs, **kwargs)
     java_deploy_jar_target(name, visibility, kwargs)
 
 def java_test(name, *, srcs = None, visibility = None, **kwargs):
@@ -84,7 +84,7 @@ def java_test(name, *, srcs = None, visibility = None, **kwargs):
         visibility = visibility,
         checks = JAVA_CHECKS,
         upstream_kwargs = junit_console_kwargs(upstream_kwargs),
-        **dx_without_warnings_attr(kwargs),
+        **kwargs,
     )
 
 def java_jmh_test(name, *, runtime_deps, **kwargs):

@@ -19,7 +19,7 @@ load("//core:no_coverage.bzl", "WASM_COVERAGE_KWARGS")
 load("//core:platform.bzl", "LIBRARY_MIN_OS_SUFFIX", "msvc_crt_static_flag")
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_with_tag", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_with_tag", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
@@ -77,10 +77,8 @@ def _libstdcxx_forward(rustc_flags = None):
     }
 
 def _rust_warnings_as_errors(kwargs):
-    """Returns kwargs with -Dwarnings and the cc treat_warnings_as_errors link feature unless warnings_as_errors is off."""
-    rest, rustc_flags = dx_warnings_as_errors(kwargs, ["-Dwarnings"])
-    _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    return dx_append_flags(dx_prepend_flags(rest, "rustc_flags", rustc_flags), "features", features)
+    """Returns kwargs with -Dwarnings before the rustc_flags and the cc treat_warnings_as_errors link feature."""
+    return dx_append_flags(dx_prepend_flags(kwargs, "rustc_flags", ["-Dwarnings"]), "features", ["treat_warnings_as_errors"])
 
 def rust_libstdcxx_upstream(kwargs, link):
     """Returns upstream kwargs that build only below the forwarder on libstdc++ platforms, and that link one C runtime."""
@@ -308,7 +306,6 @@ def rust_build_script(name, crate_name = None, allow_unsafe_code = False, **kwar
     features += [f for f in _NO_COVERAGE_FEATURES if f not in features]
     compatible_with = kwargs.get("target_compatible_with")
     rust_lint_tests(name + "_", kwargs, compatible_with = compatible_with)
-    kwargs, rustc_flags = dx_warnings_as_errors(with_lint_hosts(name, kwargs), ["-Dwarnings"])
     dx_declare_checked(
         _cargo_build_script,
         name = name,
@@ -317,7 +314,7 @@ def rust_build_script(name, crate_name = None, allow_unsafe_code = False, **kwar
         checks_compatible_with = compatible_with,
         crate_name = rust_crate_name(name, crate_name),
         features = features,
-        **dx_prepend_flags(kwargs, "rustc_flags", rustc_flags),
+        **dx_prepend_flags(with_lint_hosts(name, kwargs), "rustc_flags", ["-Dwarnings"]),
     )
 
 def _with_linkopts(name, kwargs, testonly = None):

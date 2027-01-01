@@ -17,6 +17,12 @@ cuda_warning_test(
     warning = "conversion",
 )
 
+cuda_warning_test(
+    name = "cross",
+    src = "cross.cu",
+    warning = "error #20011-D",
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [

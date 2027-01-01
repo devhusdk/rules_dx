@@ -198,10 +198,10 @@ java_test(
 java_test(
     name = "jmh_runner_test",
     srcs = ["src/dx/bench/JmhRunnerTest.java"],
+    javacopts = ["-Werror:none"],
     main_class = "dx.bench.JmhRunnerTest",
     plugins = ["//java/private/jmh:processor"],
     use_testrunner = False,
-    warnings_as_errors = False,
     deps = [
         "//java/private/jmh:runner",
         "@maven//:org_openjdk_jmh_jmh_core",
@@ -730,13 +730,13 @@ java_library(
     name = "relaxed_warning",
     testonly = True,
     srcs = ["//java/tests/fixtures/java_warnings:RawType.java"],
+    javacopts = ["-Werror:none"],
     tags = [
         "manual",
         "negative-fixture",
         "no-lint",
         "no-typecheck",
     ],
-    warnings_as_errors = False,
 )
 
 build_test(
@@ -746,8 +746,6 @@ build_test(
 )
 
 module_srcs(name = "module_srcs")
-
-_ON = {"warnings_as_errors": True}
 
 _LINT = [
     "-Xlint:all,-processing,-serial",
@@ -760,19 +758,16 @@ dx_wrapper_contract_tests(
     extra_checks = [
         expect_equal(
             "empty gains lint, -parameters, -Werror and the Error Prone errors",
-            java_javacopts_with_warnings_as_errors(_ON)["javacopts"],
+            java_javacopts_with_warnings_as_errors({})["javacopts"],
             _LINT + ["-Werror"],
         ),
         expect_true(
             "an empty catch fails the build",
-            "-Xep:EmptyCatch:ERROR" in java_javacopts_with_warnings_as_errors(_ON)["javacopts"],
+            "-Xep:EmptyCatch:ERROR" in java_javacopts_with_warnings_as_errors({})["javacopts"],
         ),
         expect_equal(
             "the user's own options come last, so they win",
-            java_javacopts_with_warnings_as_errors(dict(
-                _ON,
-                javacopts = ["-Xep:EmptyCatch:OFF"],
-            ))["javacopts"],
+            java_javacopts_with_warnings_as_errors({"javacopts": ["-Xep:EmptyCatch:OFF"]})["javacopts"],
             _LINT + [
                 "-Werror",
                 "-Xep:EmptyCatch:OFF",
@@ -787,6 +782,14 @@ dx_wrapper_contract_tests(
             "a target with its own platform classes takes no --release",
             java_release_kwargs({"bootclasspath": "//my:classes"}),
             {"bootclasspath": "//my:classes"},
+        ),
+        expect_equal(
+            "plain javac takes no option of JavaBuilder",
+            javac_options([
+                "-Werror:none",
+                "-XepAllErrorsAsWarnings",
+            ]),
+            ["-XepAllErrorsAsWarnings"],
         ),
         expect_equal(
             "plain javac takes the toolchain's --release without its source and target",
@@ -825,16 +828,8 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
-            "attribute is consumed",
-            java_javacopts_with_warnings_as_errors(_ON).get("warnings_as_errors"),
-            None,
-        ),
-        expect_equal(
             "other kwargs survive",
-            java_javacopts_with_warnings_as_errors(dict(
-                _ON,
-                deps = [":hello_lib"],
-            ))["deps"],
+            java_javacopts_with_warnings_as_errors({"deps": [":hello_lib"]})["deps"],
             [":hello_lib"],
         ),
         expect_equal(
@@ -1302,7 +1297,7 @@ dx_wrapper_contract_tests(
                 "M",
                 ["src/main/java/hello/M.java"],
                 "java/x",
-                java_javacopts_with_warnings_as_errors(_ON),
+                java_javacopts_with_warnings_as_errors({}),
                 "main_class",
             )["javacopts"],
             _LINT + ["-Werror"],

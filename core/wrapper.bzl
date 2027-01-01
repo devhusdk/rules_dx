@@ -712,20 +712,11 @@ def dx_dict(value):
     """Returns a dict attribute that may be None or a select() as one that takes | with a dict."""
     return value if type(value) == "select" else dict(value or {})
 
-def dx_warnings_as_errors(kwargs, on, off = []):
-    """Returns kwargs without warnings_as_errors and on, or off when it is False."""
+def dx_warnings_as_errors(kwargs, flags):
+    """Returns kwargs without warnings_as_errors, and flags unless it is False. Only languages whose compiler has no flag that lets every warning through have the attribute."""
     out = dict(kwargs)
     setting = out.pop("warnings_as_errors", None)
-    return out, (off if setting == False else on)
-
-def dx_warnings_flags(kwargs, attr, on, off = []):
-    """Returns kwargs without warnings_as_errors and with the on or off flags before the user's at attr."""
-    rest, flag = dx_warnings_as_errors(kwargs, on, off)
-    return dx_prepend_flags(rest, attr, flag)
-
-def dx_without_warnings_attr(kwargs):
-    """Returns kwargs without warnings_as_errors."""
-    return {key: value for key, value in kwargs.items() if key != "warnings_as_errors"}
+    return out, ([] if setting == False else flags)
 
 def dx_setdefaults(kwargs, defaults):
     """Returns a copy of kwargs with each absent default key set."""

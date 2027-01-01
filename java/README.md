@@ -262,9 +262,8 @@ java_library(
 Turn off one javac warning with `javacopts = ["-Xlint:-rawtypes"]`, and one Error
 Prone check with `javacopts = ["-Xep:StringSplitter:OFF"]`.
 
-`warnings_as_errors = False` lets a target build until you have fixed its warnings.
-Checks that are errors in Error Prone itself still fail, such as
-`ReturnValueIgnored` for an ignored `toUpperCase()` result.
+To let all warnings of a target pass, set
+`javacopts = ["-Werror:none", "-XepAllErrorsAsWarnings"]`.
 
 ## JDK
 

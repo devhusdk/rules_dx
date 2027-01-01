@@ -78,6 +78,7 @@
 		"@rules_cc//cc/private/rules_impl:cc_test.bzl",
 		"@rules_cc//cc/private/rules_impl:objc_library.bzl"
 	],
+	"allow_warnings": { "attribute": "copts", "value": ["-Wno-error"] },
 	"warnings": [
 		{
 			"actions": ["CppCompile", "CppDepsScanning", "ObjcCompile"],
@@ -92,7 +93,7 @@
 				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
 				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"
 			},
-			"advice": "a GCC or Clang warning marked only `[-Werror]` has no flag; MSVC takes the number of a warning in `copts`, such as `copts = [\"/wd4101\"]`"
+			"advice": "a GCC or Clang warning marked only `[-Werror]` has no flag; on the Apple toolchain the setting for all warnings also needs `features = [\"-treat_warnings_as_errors\"]`; MSVC takes `/wd` and the number of a warning in `copts`, such as `copts = [\"/wd4101\"]`, and `/WX-` for all warnings"
 		}
 	],
 	"quality": {

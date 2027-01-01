@@ -373,3 +373,103 @@ fn parse_manifests(texts: &[&str]) -> Result<Vec<Manifest>, serde_json::Error> {
 fn the_shipped_language_table_parses() {
     assert!(shipped_table().is_some_and(|table| !table.languages.is_empty()));
 }
+
+#[test]
+fn a_rule_file_names_the_setting_that_allows_all_warnings_of_its_language() {
+    for (file, rule, mnemonic, attribute) in [
+        ("//cc:defs.bzl", "cc_library", None, Some("copts")),
+        (
+            "//kotlin:defs.bzl",
+            "kotlin_test",
+            None,
+            Some("kotlinc_opts"),
+        ),
+        (
+            "//erlang:defs.bzl",
+            "erlang_app",
+            None,
+            Some("warnings_as_errors"),
+        ),
+        ("//lua:defs.bzl", "lua_library", None, None),
+        ("//app:own.bzl", "own_rule", Some("Javac"), None),
+        (
+            "//scala:defs.bzl",
+            "scala_library",
+            Some("Scalac"),
+            Some("scalacopts"),
+        ),
+        (
+            "//scala:defs.bzl",
+            "scala_library",
+            Some("Javac"),
+            Some("javacopts"),
+        ),
+        (
+            "//scala:defs.bzl",
+            "scala_library",
+            Some("Unknown"),
+            Some("scalacopts"),
+        ),
+        (
+            "//kotlin:defs.bzl",
+            "kotlin_library",
+            Some("Javac"),
+            Some("kotlinc_opts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_library",
+            Some("CudaCompile"),
+            Some("copts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_binary",
+            Some("CudaCompile"),
+            Some("cuda_copts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_test",
+            Some("CudaCompile"),
+            Some("cuda_copts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_bench",
+            Some("CudaCompile"),
+            Some("cuda_copts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_binary",
+            Some("CppCompile"),
+            Some("copts"),
+        ),
+    ] {
+        assert_eq!(
+            allow_warnings(file, mnemonic).map(|allow| allow.attribute_of(rule)),
+            attribute,
+            "{rule} {mnemonic:?}"
+        );
+    }
+}
+
+#[test]
+fn the_warning_rows_of_a_language_share_its_setting_for_all_warnings() {
+    let allow = AllowWarnings {
+        attribute: "opts".to_owned(),
+        rule_attributes: BTreeMap::new(),
+        value: AllowValue::Flags(vec!["-w".to_owned()]),
+    };
+    let manifests = parse_manifests(&[
+        r#"{"name": "a", "allow_warnings": {"attribute": "opts", "value": ["-w"]}, "warnings": [{"actions": ["A"]}, {"actions": ["B"]}]}"#,
+        r#"{"name": "b", "warnings": [{"actions": ["C"]}]}"#,
+    ])
+    .expect("manifests");
+    let allows: Vec<_> = rows_of(manifests)
+        .into_iter()
+        .map(|row| row.allow)
+        .collect();
+    assert_eq!(allows, [Some(allow.clone()), Some(allow), None]);
+}

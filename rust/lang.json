@@ -183,6 +183,10 @@
 		"//rust/private:upstream.bzl",
 		"@rules_rust//rust/private:rust.bzl"
 	],
+	"allow_warnings": {
+		"attribute": "rustc_flags",
+		"value": ["--warn=warnings"]
+	},
 	"warnings": [
 		{
 			"actions": ["Rustc"],
@@ -190,8 +194,7 @@
 			"attribute": "rustc_flags",
 			"flags": {
 				"`-D ([\\w-]+)` implied by `-D warnings`": "-A$1"
-			},
-			"advice": "until you can fix the code, set `warnings_as_errors = False` on the target"
+			}
 		},
 		{
 			"actions": ["Rustdoc"],

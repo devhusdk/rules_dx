@@ -80,7 +80,7 @@ def _checks():
         expect_equal("a package without string imports reads only interface files", _globbed(_library(_PLAIN).kwargs["string_srcs"]), (["lib/**/*.di"], None, True)),
         expect_equal("a package without settings versions only itself", _library(_PLAIN).kwargs["versions"].args, [["Have_base"], []]),
         expect_equal("a package is public", _library(_PLAIN).kwargs["visibility"], ["//visibility:public"]),
-        expect_equal("a package keeps its warnings as warnings", _library(_PLAIN).kwargs["warnings_as_errors"], False),
+        expect_equal("a package keeps its warnings as warnings", _library(_PLAIN).kwargs["dopts"], ["-wi"]),
         expect_equal("a package of only dependencies builds one empty module", _library(_GROUP).kwargs["srcs"], ["package_group.d"]),
         expect_equal("an excluded file is no source", _globbed(_library(_SETTINGS).kwargs["srcs"]), (["source/**/*.d"], ["source/app.d"], True)),
         expect_equal("the versions follow the one of the package", _library(_SETTINGS).kwargs["versions"].args, [["Have_web_d_http"], ["Static"]]),

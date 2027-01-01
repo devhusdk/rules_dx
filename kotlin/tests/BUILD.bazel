@@ -3,7 +3,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal", "label_string")
-load("//kotlin/private:kwargs.bzl", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_class", "kotlin_test_entry_error", "kotlin_test_entry_kwargs")
+load("//kotlin/private:kwargs.bzl", "kotlin_test_class", "kotlin_test_entry_error", "kotlin_test_entry_kwargs", "kotlin_upstream_kwargs")
 load(":skip_notes_tests.bzl", "kotlin_skip_notes_tests")
 
 _NO_TEST_CLASS = "kotlin_test //kotlin/x:foo: cannot infer test_class from srcs; set test_class."
@@ -14,36 +14,28 @@ dx_wrapper_contract_tests(
     extra_checks = [
         expect_equal(
             "empty gains warnings-as-errors",
-            kotlin_kotlinc_opts_with_warnings_as_errors("x", {})["kotlinc_opts"],
-            str(label_string("//kotlin/private:warnings_as_errors")),
+            kotlin_upstream_kwargs("x", {})["kotlinc_opts"],
+            str(label_string("//kotlin/private:strict_opts")),
         ),
         expect_equal(
             "explicit opts are wrapped",
-            kotlin_kotlinc_opts_with_warnings_as_errors(
+            kotlin_upstream_kwargs(
                 "x",
                 {"kotlinc_opts": "//custom:opts"},
             )["kotlinc_opts"],
             ":x_kotlinc_opts",
         ),
         expect_equal(
-            "attribute alone declares the options rule",
-            kotlin_kotlinc_opts_with_warnings_as_errors(
-                "x",
-                {"warnings_as_errors": False},
-            )["kotlinc_opts"],
-            ":x_kotlinc_opts",
-        ),
-        expect_equal(
             "none opts gain warnings-as-errors",
-            kotlin_kotlinc_opts_with_warnings_as_errors(
+            kotlin_upstream_kwargs(
                 "x",
                 {"kotlinc_opts": None},
             )["kotlinc_opts"],
-            str(label_string("//kotlin/private:warnings_as_errors")),
+            str(label_string("//kotlin/private:strict_opts")),
         ),
         expect_equal(
             "other kwargs survive",
-            kotlin_kotlinc_opts_with_warnings_as_errors(
+            kotlin_upstream_kwargs(
                 "x",
                 {"deps": [":hello_lib"]},
             )["deps"],
@@ -131,9 +123,9 @@ dx_wrapper_contract_tests(
                 "FooTest",
                 ["src/test/kotlin/hello/FooTest.kt"],
                 "p",
-                kotlin_kotlinc_opts_with_warnings_as_errors("FooTest", {}),
+                kotlin_upstream_kwargs("FooTest", {}),
             )["kotlinc_opts"],
-            str(label_string("//kotlin/private:warnings_as_errors")),
+            str(label_string("//kotlin/private:strict_opts")),
         ),
     ] + [
         expect_equal(
@@ -236,7 +228,8 @@ test_suite(
         "//kotlin/tests/fixtures/bench:incompatible_bench_inner_test",
         "//kotlin/tests/fixtures/bench:sum_bench_flag_test",
         "//kotlin/tests/fixtures/custom_opts:opt_in_test",
-        "//kotlin/tests/fixtures/custom_opts:warnings_as_errors_test",
+        "//kotlin/tests/fixtures/custom_opts:opts_test",
+        "//kotlin/tests/fixtures/custom_opts:warn_tests",
         "//kotlin/tests/fixtures/fuzz:parse_fuzz_run_test",
         "//kotlin/tests/fixtures/junit/src/test/kotlin/junit:hello_jupiter_coverage_test",
         "//kotlin/tests/fixtures/junit/src/test/kotlin/junit:hello_jupiter_test",

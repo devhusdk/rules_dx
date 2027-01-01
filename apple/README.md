@@ -105,8 +105,9 @@ The app is written to `bazel-bin/<package>/<name>.ipa`, next to
   [oldest iOS version](../platforms/README.md#set-the-oldest-os-version), such as
   `{"ios": "18.0"}`. Tests and XCFrameworks take it too.
 - `resources`, `infoplists`: you get a default `Info.plist`.
-- `warnings_as_errors`: `True` by default for `srcs`, on apps, tests and macOS
-  apps.
+
+Warnings in `srcs` fail the build. Put code that has warnings in a
+[`cc_objc_library`](../cc/README.md#warnings) and list it in `deps`.
 
 An app needs `library`, `frameworks` or `entry`. The build also fails when an
 archive doesn't match the platform or `min_os`.

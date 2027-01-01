@@ -137,8 +137,8 @@ dx.tools(language = "csharp", format = ["-csharpier"])
   Start from `core/quality/configs/roslyn/config.globalconfig`, and see the
   [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 - `csc` reports compiler diagnostics (`CS*`). Warnings fail the build. Turn off
-  one with `nowarn`, such as `nowarn = ["CS0219"]`. `warnings_as_errors = False`
-  lets a target build until you have fixed them.
+  one with `nowarn`, such as `nowarn = ["CS0219"]`. To let all warnings of a
+  target pass, set `treat_warnings_as_errors = False`.
 
 ### Run or turn off one check
 

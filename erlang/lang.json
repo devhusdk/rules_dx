@@ -40,6 +40,7 @@
 		]
 	},
 	"pins": ["pins.json"],
+	"allow_warnings": { "attribute": "warnings_as_errors", "value": false },
 	"warnings": [
 		{
 			"actions": ["ERLC"],

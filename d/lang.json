@@ -65,6 +65,7 @@
 		"@rules_d//d/private/rules:library.bzl",
 		"@rules_d//d/private/rules:test.bzl"
 	],
+	"allow_warnings": { "attribute": "dopts", "value": ["-wi"] },
 	"quality": {
 		"bzl": "d/private/quality:d.bzl",
 		"file_extensions": [".d"]

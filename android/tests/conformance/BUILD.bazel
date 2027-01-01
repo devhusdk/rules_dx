@@ -1,6 +1,6 @@
 load("//core:defs.bzl", "starlark_library")
 load("//java:defs.bzl", "java_library")
-load("//kotlin:defs.bzl", "kotlin_library")
+load("//kotlin:defs.bzl", "kotlin_library", "kotlinc_options")
 load("//tools/testing:android_rebuilt_identical.bzl", "android_rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "java_format_subject", "java_lint_subject")
@@ -34,12 +34,18 @@ java_library(
     tags = ["manual"],
 )
 
+kotlinc_options(
+    name = "report_warnings",
+    base = "//kotlin:kotlinc_opts",
+    warn = "report",
+)
+
 kotlin_library(
     name = "kotlin_typecheck_dirty",
     srcs = ["KotlinTypecheckDirty.kt"],
+    kotlinc_opts = ":report_warnings",
     platforms = ["android"],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 dx_typecheck_error_test(

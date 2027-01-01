@@ -13,7 +13,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_resources_attr", "dx_test_resources_execution_info", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_resources_attr", "dx_test_resources_execution_info", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//ocaml/private/quality:checks.bzl", "OCAML_CHECKS", "OCAML_SOURCE_SPECS")
@@ -310,8 +310,8 @@ def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, 
     dx_declare_library(forward_rule, name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, checks = OCAML_CHECKS, outputs = _OUTPUTS, **(dx_wrap_forward_kwargs(kwargs) | options | forward_extra))
 
 def _strict_kwargs(kwargs):
-    strict = dx_warnings_flags(kwargs, "opts", WARNINGS_AS_ERRORS_OPTS)
-    return dict(strict, opts = bin_annot_opts(WARNING_OPTS + strict["opts"]))
+    strict = dx_prepend_flags(kwargs, "opts", WARNING_OPTS + WARNINGS_AS_ERRORS_OPTS)
+    return dict(strict, opts = bin_annot_opts(strict["opts"]))
 
 def _compile_kwargs(kwargs, src, sig, instrument_coverage, coverage_ppx):
     """Returns the kwargs a rule that compiles src needs: sig, the warning set and coverage."""

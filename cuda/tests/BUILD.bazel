@@ -382,7 +382,7 @@ _NVCC_STRICT = [
     "--display-error-number",
 ]
 
-_NVCC_WERROR = "-Werror=all-warnings,cross-execution-space-call"
+_NVCC_WERROR = "-Werror=all-warnings"
 
 strict_flags_test(
     name = "strict_flags_test",
@@ -397,27 +397,6 @@ strict_flags_test(
     ),
     target_compatible_with = CUDA_COMPATIBLE_WITH,
     target_under_test = "//cuda/tests/fixtures/saxpy",
-)
-
-cuda_library(
-    name = "warnings_allowed",
-    srcs = ["//cuda/tests/fixtures/saxpy:saxpy.cu"],
-    hdrs = [
-        "//cuda/tests/fixtures/saxpy:saxpy.cuh",
-        "//cuda/tests/fixtures/saxpy:saxpy.h",
-    ],
-    gpu_archs = ["sm_89"],
-    tags = ["manual"],
-    warnings_as_errors = False,
-)
-
-strict_flags_test(
-    name = "warnings_allowed_flags_test",
-    size = "small",
-    absent = [_NVCC_WERROR],
-    present = _NVCC_STRICT,
-    target_compatible_with = CUDA_COMPATIBLE_WITH,
-    target_under_test = ":warnings_allowed",
 )
 
 cuda_library(

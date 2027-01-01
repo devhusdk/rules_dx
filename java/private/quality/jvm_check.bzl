@@ -28,7 +28,7 @@ JavacCheckInfo = provider(
     fields = JVM_CHECK_FIELDS,
 )
 
-_JAVABUILDER_ONLY_PREFIXES = ["-XepDisableAllChecks", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
+_JAVABUILDER_ONLY_PREFIXES = ["-Werror:", "-XepDisableAllChecks", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
 
 _LEVEL_FLAGS = ["-source", "--source", "-target", "--target"]
 

@@ -20,7 +20,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_prepend_flags", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
@@ -305,23 +305,22 @@ _STRICT_C_WARNINGS = _strict_select("c")
 
 _MSVC_CL = Label("@rules_cc//cc/compiler:msvc-cl")
 
-def _werror(kwargs):
-    """Returns -Werror for the compilers whose toolchain has no treat_warnings_as_errors feature: LLVM and GCC."""
-    if kwargs.get("warnings_as_errors") == False:
-        return []
-    return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]})
+# Why: the LLVM and GCC toolchains have no treat_warnings_as_errors feature.
+_WERROR = select({_MSVC_CL: [], "//conditions:default": ["-Werror"]})
+
+_WERROR_FEATURES = ["treat_warnings_as_errors"]
 
 def _cc_compile_kwargs(name, kwargs, testonly):
-    rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    rest = kwargs
     repeated = []
     if sets_copts(rest):
         # Why: rules_cc puts cxxopts and conlyopts after copts, so the warnings dx adds for one language would undo the copts of the user.
         repeated = [WARNING_COPTS]
         rest = warning_copts(name, rest, testonly)
-    rest = dx_prepend_flags(rest, "copts", _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + _werror(kwargs))
+    rest = dx_prepend_flags(rest, "copts", _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + _WERROR)
     rest = dx_prepend_flags(rest, "cxxopts", _STRICT_CXX_WARNINGS + repeated)
     rest = dx_prepend_flags(rest, "conlyopts", _STRICT_C_WARNINGS + repeated)
-    return dx_append_flags(rest, "features", [CL_PATH_MAP_FEATURE] + flag)
+    return dx_append_flags(rest, "features", [CL_PATH_MAP_FEATURE] + _WERROR_FEATURES)
 
 def _runtime_dlls(runtime_dlls):
     return {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}
@@ -362,10 +361,10 @@ def cc_shared_library(name, *, visibility = None, exports_filter = None, shared_
 
 def declare_cc_objc_library(name, checks = None, outputs = None, **kwargs):
     """Declares a cc_objc_library, with check targets when checks maps each kind to its check rule and the targets of outputs."""
-    rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    rest = kwargs
     if sets_copts(rest):
         rest = warning_copts(name, rest, kwargs.get("testonly"), always_splits = True)
-    dx_declare_library(_objc_library, name = name, checks = checks, outputs = outputs, **dx_append_flags(rest, "features", flag))
+    dx_declare_library(_objc_library, name = name, checks = checks, outputs = outputs, **dx_append_flags(rest, "features", _WERROR_FEATURES))
 
 def cc_objc_library(name, visibility = None, **kwargs):
     """The upstream objc_library under the caller's name, so rules_apple and rules_swift see it unchanged."""

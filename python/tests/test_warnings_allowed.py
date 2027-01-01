@@ -1,4 +1,4 @@
-"""python_test with warnings_as_errors = False lets warnings through."""
+"""python_test with its own -W option lets warnings through."""
 
 import sys
 import warnings

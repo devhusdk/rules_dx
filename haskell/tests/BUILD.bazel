@@ -78,7 +78,6 @@ dx_wrapper_contract_tests(
             "user ghcopts follow the default warnings and -Werror",
             haskell_upstream_kwargs({
                 "ghcopts": ["-O2"],
-                "warnings_as_errors": True,
             })["ghcopts"],
             DEFAULT_GHCOPTS + [
                 "-Werror",
@@ -88,18 +87,13 @@ dx_wrapper_contract_tests(
         expect_equal(
             "user ghcopts follow the library warnings",
             haskell_upstream_kwargs(
-                {
-                    "ghcopts": ["-O2"],
-                    "warnings_as_errors": False,
-                },
+                {"ghcopts": ["-O2"]},
                 library = True,
             )["ghcopts"],
-            DEFAULT_LIBRARY_GHCOPTS + ["-O2"] + PANIC_FREE_GHCOPTS,
-        ),
-        expect_equal(
-            "the attribute is not passed upstream",
-            "warnings_as_errors" in haskell_upstream_kwargs({"warnings_as_errors": False}),
-            False,
+            DEFAULT_LIBRARY_GHCOPTS + [
+                "-Werror",
+                "-O2",
+            ] + PANIC_FREE_GHCOPTS,
         ),
         expect_equal(
             "other kwargs pass through",
@@ -232,7 +226,7 @@ write_file(
         "binary": DEFAULT_GHCOPTS,
         "library": DEFAULT_LIBRARY_GHCOPTS,
         "library_strict": haskell_upstream_kwargs(
-            {"warnings_as_errors": True},
+            {},
             library = True,
         )["ghcopts"],
         "panic_free": PANIC_FREE_GHCOPTS,

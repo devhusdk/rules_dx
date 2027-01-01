@@ -2,7 +2,7 @@
 
 load("@rules_java//java:defs.bzl", "JavaInfo", "java_import", _java_library = "java_library")
 load("//core:fuzz_bench.bzl", "DEFAULT_SIZE", "dx_public_tags", "merge_tags", "split_test_kwargs")
-load("//core:wrapper.bzl", "dx_upstream_tags")
+load("//core:wrapper.bzl", "dx_prepend_flags", "dx_upstream_tags")
 
 visibility(["//kotlin/private", "//scala/private"])
 
@@ -10,6 +10,10 @@ _JMH = [Label("@dx_jmh_core//jar"), Label("@dx_jmh_jopt_simple//jar"), Label("@d
 _GENERATOR = Label("@dx_prebuilt//:jmh_generate")
 _PROCESSOR = Label("//java/private/jmh:processor")
 _RUNNER = Label("//java/private/jmh:runner")
+
+# Why: the Java sources that the JMH processor generates have warnings.
+_WARNINGS_ALLOWED = ["-Werror:none"]
+
 _TEST_KWARGS = ("size", "timeout", "args", "env", "flaky", "jvm_flags", "data", "visibility")
 
 def _split(name, tags, kwargs):
@@ -24,7 +28,7 @@ def _split(name, tags, kwargs):
 def jmh_bench(name, library, test, srcs, deps, tags, kwargs):
     """Declares the JMH library, the runner and the dx-bench test."""
     library_kwargs, run, _ = _split(name, tags, kwargs)
-    library_kwargs.setdefault("warnings_as_errors", False)
+    library_kwargs = dx_prepend_flags(library_kwargs, "javacopts", _WARNINGS_ALLOWED)
     library(
         name = name + "_bin",
         srcs = srcs,

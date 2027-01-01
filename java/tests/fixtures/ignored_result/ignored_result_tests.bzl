@@ -8,10 +8,11 @@ visibility("private")
 
 _FAILING = {
     "default": {},
-    "warnings": {"warnings_as_errors": False},
+    "compiler_warnings": {"javacopts": ["-Werror:none"]},
 }
 
 _BUILDING = {
+    "all": {"javacopts": ["-XepAllErrorsAsWarnings"]},
     "off": {"javacopts": ["-Xep:ReturnValueIgnored:OFF"]},
     "off_second_name": {"javacopts": ["-Xep:CheckReturnValue:OFF"]},
 }

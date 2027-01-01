@@ -1,7 +1,7 @@
 """Keyword-argument defaults shared by the java wrappers."""
 
 load("@rules_java//java/common/rules:java_helper.bzl", "helper")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_prepend_flags", "dx_src_path", "dx_warnings_as_errors", "dx_warnings_flags")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_prepend_flags", "dx_src_path")
 
 visibility(["//java/tests", "//kotlin/private", "//scala/private"])
 
@@ -27,13 +27,9 @@ JAVA_ERROR_PRONE_CHECKS = [
     "ThrowSpecificExceptions",
 ]
 
-_ERROR_PRONE_DEFAULT_ERRORS = ["ReturnValueIgnored"]
-
 def java_javacopts_with_warnings_as_errors(kwargs):
-    """Returns kwargs with -Xlint:all, the Error Prone checks and -Werror on javacopts, before the user's own javacopts. warnings_as_errors = False drops -Werror and reports those checks as warnings, except the ones Error Prone itself makes errors."""
-    _, severity = dx_warnings_as_errors(kwargs, "ERROR", "WARN")
-    out = dx_warnings_flags(kwargs, "javacopts", ["-Werror"])
-    return dx_prepend_flags(out, "javacopts", ["-Xlint:" + JAVA_LINT, "-parameters"] + ["-Xep:%s:%s" % (check, "ERROR" if check in _ERROR_PRONE_DEFAULT_ERRORS else severity) for check in JAVA_ERROR_PRONE_CHECKS])
+    """Returns kwargs with -Xlint:all, the Error Prone checks and -Werror on javacopts, before the user's own javacopts."""
+    return dx_prepend_flags(kwargs, "javacopts", ["-Xlint:" + JAVA_LINT, "-parameters"] + ["-Xep:%s:ERROR" % check for check in JAVA_ERROR_PRONE_CHECKS] + ["-Werror"])
 
 _LANGUAGE_17 = Label("//java/private/toolchain/hub:language_17")
 

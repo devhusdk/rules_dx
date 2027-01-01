@@ -383,7 +383,7 @@ impl Settings {
             self.manual(
                 file,
                 "compiler warnings, which fail the build here",
-                "fix them, or set `warnings_as_errors = False` on the BUILD target",
+                "fix them, or set `treat_warnings_as_errors = False` on the BUILD target",
             );
         }
         for element in elements {

@@ -7,7 +7,7 @@ scala_library(
     name = "unused",
     srcs = ["Unused.scala"],
     scala_version = "3.3.9",
-    warnings_as_errors = False,
+    scalacopts = ["-Werror:false"],
 )
 
 starlark_library(

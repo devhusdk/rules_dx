@@ -12,7 +12,7 @@ load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_resources", "dx_without_resource_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
-load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_resources_attr", "dx_test_resources_execution_info", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_resources_attr", "dx_test_resources_execution_info", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
@@ -402,7 +402,7 @@ def rust_wasm_bindgen_test(
         crate_root = kwargs.pop("crate_root", None)
         if crate_root == None and type(srcs) == "list" and len(srcs) == 1:
             crate_root = srcs[0]
-        binary = {key: kwargs.pop(key) for key in ("deps", "proc_macro_deps", "crate_name", "compile_data", "rustc_env", "rustc_env_files", "aliases", "warnings_as_errors", "lint_config") if key in kwargs}
+        binary = {key: kwargs.pop(key) for key in ("deps", "proc_macro_deps", "crate_name", "compile_data", "rustc_env", "rustc_env_files", "aliases", "lint_config") if key in kwargs}
         binary |= {key: kwargs[key] for key in ("crate_features", "rustc_flags") if key in kwargs}
         if crate_root != None:
             binary["crate_root"] = crate_root
@@ -417,4 +417,4 @@ def rust_wasm_bindgen_test(
             test_crate = checked,
         )
         crate = ":" + wasm
-    _rust_browser_test(name, crate, checked, visibility = visibility, **dx_without_warnings_attr(kwargs))
+    _rust_browser_test(name, crate, checked, visibility = visibility, **kwargs)

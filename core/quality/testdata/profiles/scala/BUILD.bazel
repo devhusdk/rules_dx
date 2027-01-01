@@ -16,15 +16,15 @@ exports_files([
 scala_library(
     name = "strict",
     srcs = ["Strict.scala"],
+    scalacopts = ["-Werror:false"],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 scala_library(
     name = "ignored",
     srcs = ["Ignored.scala"],
+    scalacopts = ["-Werror:false"],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 starlark_library(

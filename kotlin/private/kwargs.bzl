@@ -1,6 +1,6 @@
 """Keyword-argument defaults shared by the kotlin wrappers."""
 
-load("//core:wrapper.bzl", "dx_src_path", "dx_without_warnings_attr")
+load("//core:wrapper.bzl", "dx_src_path")
 
 visibility(["//kotlin/tests"])
 
@@ -15,23 +15,21 @@ _KOTLIN_TEST_ROOTS = [
 
 def kotlin_rule_kwargs(kwargs):
     """Returns kwargs without the ones only the options rules read."""
-    out = dx_without_warnings_attr(kwargs)
-    out.pop("opt_in", None)
-    return out
+    return {key: value for key, value in kwargs.items() if key != "opt_in"}
 
 def kotlin_has_own_opts(kwargs):
-    return kwargs.get("kotlinc_opts") != None or kwargs.get("warnings_as_errors") != None or bool(kwargs.get("opt_in"))
+    return kwargs.get("kotlinc_opts") != None or bool(kwargs.get("opt_in"))
 
 def kotlin_has_own_javac_opts(kwargs):
     return kwargs.get("javac_opts") != None or kwargs.get("kotlinc_opts") != None
 
-def kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs):
+def kotlin_upstream_kwargs(name, kwargs):
     """Returns kwargs with kotlinc_opts and javac_opts routed through the shared defaults or per-target options rules."""
     out = kotlin_rule_kwargs(kwargs)
     if kotlin_has_own_opts(kwargs):
         out["kotlinc_opts"] = ":" + name + "_kotlinc_opts"
     else:
-        out["kotlinc_opts"] = str(Label("//kotlin/private:warnings_as_errors"))
+        out["kotlinc_opts"] = str(Label("//kotlin/private:strict_opts"))
     out["javac_opts"] = ":" + name + "_javac_opts" if kotlin_has_own_javac_opts(kwargs) else str(Label("//kotlin/private:javac_lint"))
     return out
 

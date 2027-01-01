@@ -1,7 +1,7 @@
 """Keyword-argument defaults shared by the haskell wrappers."""
 
 load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
-load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
+load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//haskell/private/toolchain:pins.bzl", "CELLS")
 
 visibility("public")
@@ -39,18 +39,14 @@ DEFAULT_LIBRARY_GHCOPTS = ["-Weverything"] + _GHCOPTS_OFF
 
 DEFAULT_GHCOPTS = DEFAULT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"]
 
-_WARNINGS_AS_ERRORS_GHCOPTS = ["-Werror"]
-
 # Why: GHC 9.12 panics in its preprocess step when -Werror promotes a misplaced LANGUAGE or OPTIONS_GHC pragma, so that one warning stays a warning; the compile check still reports it as a finding.
 # Upstream: held (ghc/ghc)
 PANIC_FREE_GHCOPTS = ["-Wwarn=misplaced-pragmas"]
 
 def haskell_upstream_kwargs(kwargs, library = False):
-    """Returns the rules_haskell kwargs with the default warnings, the warnings-as-errors flag, the user ghcopts and the panic-free tail."""
-    upstream, warning_flags = dx_warnings_as_errors(kwargs, _WARNINGS_AS_ERRORS_GHCOPTS)
+    """Returns the rules_haskell kwargs with the default warnings as errors, the user ghcopts and the panic-free tail."""
     defaults = DEFAULT_LIBRARY_GHCOPTS if library else DEFAULT_GHCOPTS
-    upstream["ghcopts"] = defaults + warning_flags + (upstream.get("ghcopts") or []) + PANIC_FREE_GHCOPTS
-    return upstream
+    return kwargs | {"ghcopts": defaults + ["-Werror"] + (kwargs.get("ghcopts") or []) + PANIC_FREE_GHCOPTS}
 
 def haskell_kwargs(kwargs):
     """Returns kwargs with the Haskell platform guard appended."""

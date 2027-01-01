@@ -1,9 +1,18 @@
 Upstream: held (bazel-contrib/rules_kotlin)
-Why: `kt_kotlinc_options` takes a `base`, whose value every option left at its default keeps, so a target changes one option of an existing set without copying the others
+Why: `kt_kotlinc_options` takes a `base`, whose value every option left at its default keeps, so a target changes one option of an existing set without copying the others. `warn` has no value unless it is set, so a `warn = "report"` is not taken for the default
 diff --git a/src/main/starlark/core/options/opts.kotlinc.bzl b/src/main/starlark/core/options/opts.kotlinc.bzl
 index f8596c8..b957167 100755
 --- a/src/main/starlark/core/options/opts.kotlinc.bzl
 +++ b/src/main/starlark/core/options/opts.kotlinc.bzl
+@@ -189,7 +189,7 @@ _KOPTS_ALL = {
+     ),
+     "warn": struct(
+         args = dict(
+-            default = "report",
++            default = "",
+             doc = "Control warning behaviour.",
+             values = ["off", "report", "error"],
+         ),
 @@ -718,13 +718,23 @@ KotlincOptions = provider(
  )
  

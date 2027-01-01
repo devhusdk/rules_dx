@@ -47,26 +47,30 @@ haskell_library(
 haskell_library(
     name = "dirty",
     srcs = ["Dirty.hs"],
-    ghcopts = ["-Wall"],
+    ghcopts = [
+        "-Wall",
+        "-Wwarn",
+    ],
     tags = ["manual"],
-    warnings_as_errors = False,
     deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
     name = "ignored",
     srcs = ["Ignored.hs"],
-    ghcopts = ["-Wall"],
+    ghcopts = [
+        "-Wall",
+        "-Wwarn",
+    ],
     tags = ["manual"],
-    warnings_as_errors = False,
     deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
     name = "redundant",
     srcs = ["Redundant.hs"],
+    ghcopts = ["-Wwarn"],
     tags = ["manual"],
-    warnings_as_errors = False,
     deps = ["//haskell/lib:base"],
 )
 
@@ -129,8 +133,8 @@ haskell_binary(
 haskell_library(
     name = "partial",
     srcs = ["Partial.hs"],
+    ghcopts = ["-Wwarn"],
     tags = ["manual"],
-    warnings_as_errors = False,
     deps = ["//haskell/lib:base"],
 )
 

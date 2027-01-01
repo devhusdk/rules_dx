@@ -2,7 +2,7 @@
 
 load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
-load("//core:wrapper.bzl", "dx_language_kwargs", "dx_platform_kwargs", "dx_prepend_flags", "dx_warnings_as_errors", "dx_without_warnings_attr")
+load("//core:wrapper.bzl", "dx_language_kwargs", "dx_platform_kwargs", "dx_prepend_flags", "dx_warnings_as_errors")
 load("//erlang/private/toolchain:pins.bzl", "CELLS")
 load(":compile.bzl", "erlc_opts_kwargs")
 
@@ -47,7 +47,8 @@ def _split_warning_flags(kwargs, test):
 def erlang_erlc_kwargs(kwargs, defaults, test = False):
     """Returns erlang_kwargs with the strict erlc flags before and the defaults around the user's erlc_opts."""
     if kwargs.get("beam_files") != None:
-        return erlang_kwargs(dx_without_warnings_attr(kwargs))
+        rest, _ = dx_warnings_as_errors(kwargs, [])
+        return erlang_kwargs(rest)
     rest, flags = _split_warning_flags(erlc_opts_kwargs(kwargs, defaults), test)
     return erlang_kwargs(dx_prepend_flags(rest, "erlc_opts", flags))
 

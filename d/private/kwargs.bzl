@@ -2,7 +2,7 @@
 
 load("//core:entry.bzl", "dx_rejection")
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
-load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_flags")
+load("//core:wrapper.bzl", "dx_language_kwargs", "dx_prepend_flags")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 
 visibility("public")
@@ -36,4 +36,4 @@ def d_kwargs(kind, name, kwargs):
         fail(rejection)
     out = dict(kwargs)
     out.pop("allow_unchecked_dopts", None)
-    return dx_language_kwargs(dx_warnings_flags(out, "dopts", ["-w"]), D_COMPATIBLE_WITH)
+    return dx_language_kwargs(dx_prepend_flags(out, "dopts", ["-w"]), D_COMPATIBLE_WITH)

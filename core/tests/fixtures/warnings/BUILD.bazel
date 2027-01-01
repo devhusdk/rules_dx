@@ -1,41 +1,63 @@
-load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "starlark_library")
-load("//rust:defs.bzl", "rust_build_script", "rust_library")
-load(":defs.bzl", "printed_warning_test", "relaxed_warning_tests", "warning_tests")
+load("//kotlin:defs.bzl", "kotlinc_options")
+load(":defs.bzl", "printed_warning_test", "warning_tests")
 
-warning_tests(
-    name = "warnings",
-    cases = {
-        "cc_unused": (cc_library, "unused.cc", "", "CppCompile", "error: unused variable 'unused'"),
-        "rust_unused": (rust_library, "unused.rs", "", "Rustc", "error: unused variable: `unused`"),
-        "rust_script_unused": (rust_build_script, "unused_script.rs", "_", "Rustc", "error: unused variable: `unused`"),
-    },
+kotlinc_options(
+    name = "no_deprecation",
+    base = "//kotlin:kotlinc_opts",
+    x_warning_level = {"DEPRECATION": "disabled"},
 )
 
-relaxed_warning_tests(name = "relaxed")
+kotlinc_options(
+    name = "report",
+    base = "//kotlin:kotlinc_opts",
+    warn = "report",
+)
+
+warning_tests(name = "warnings")
 
 printed_warning_test(name = "erlang_printed_warning_test")
 
 filegroup(
     name = "unchecked",
     srcs = [
+        "DeprecatedCall.kt",
+        "DeprecatedCall.scala",
         "DeprecatedCall.swift",
         "EmptyCatch.java",
         "IgnoredResult.java",
+        "IgnoredValue.fs",
+        "PartialMatch.fs",
+        "PartialMatch.scala",
+        "RawType.java",
+        "RedundantCast.java",
+        "UncheckedCast.kt",
+        "UnreadVariable.cs",
         "UnusedBinding.swift",
         "UnusedImport.hs",
         "UnusedLocal.hs",
+        "UnusedVariable.cs",
         "cast.cc",
+        "directive.go",
+        "literal.go",
+        "literal.m",
         "no_spec.erl",
+        "overflow.f90",
         "printed_spec.erl",
         "relaxed_spec.erl",
+        "undefined_call.ex",
+        "unknown_param.d",
         "unreachable.rs",
+        "unreachable_script.rs",
+        "unset_result.f90",
         "unused.cc",
+        "unused.m",
         "unused.rs",
         "unused_argument.ml",
         "unused_rec.ml",
         "unused_script.rs",
         "unused_variable.erl",
+        "unused_variable.ex",
     ],
     tags = [
         "negative-fixture",

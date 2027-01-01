@@ -3,6 +3,7 @@ load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
 load("//java/private:kwargs.bzl", "java_select_at_17")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":javac_opts.bzl", "kotlin_javac_options")
+load(":kotlinc_opts.bzl", "kotlin_strict_options")
 
 package(default_visibility = ["//kotlin:__subpackages__"])
 
@@ -15,11 +16,10 @@ kt_kotlinc_options(
     x_jsr_305 = "strict",
 )
 
-kt_kotlinc_options(
-    name = "warnings_as_errors",
+kotlin_strict_options(
+    name = "strict_opts",
     base = "//kotlin:kotlinc_opts",
     visibility = ["//visibility:public"],
-    warn = "error",
 )
 
 kt_javac_options(
@@ -51,8 +51,8 @@ starlark_library(
         "defs.bzl",
         "docs_testing.bzl",
         "javac_opts.bzl",
+        "kotlinc_opts.bzl",
         "kwargs.bzl",
-        "opt_in.bzl",
         "proto.bzl",
         "toolchains.BUILD.bazel",
     ],

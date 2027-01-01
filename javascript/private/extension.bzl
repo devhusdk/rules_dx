@@ -24,7 +24,7 @@ _javascript_extension_forward = dx_library_forward_rule(
     ),
 )
 
-_COMPILE_ATTRS = ["conlyopts", "copts", "cxxopts", "defines", "features", "hdrs", "includes", "linkopts", "local_defines", "treat_warnings_as_errors", "warnings_as_errors"]
+_COMPILE_ATTRS = ["conlyopts", "copts", "cxxopts", "defines", "features", "hdrs", "includes", "linkopts", "local_defines", "treat_warnings_as_errors"]
 
 def javascript_extension(name, srcs = None, deps = None, visibility = None, module_name = None, library = None, types = None, **kwargs):
     """Builds a Node.js addon, <module_name>.node, from C or C++ sources, or from a shared library another target builds."""

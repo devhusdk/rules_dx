@@ -48,9 +48,9 @@ scala_library(
     name = "unused_lib",
     srcs = ["Unused.scala"],
     aspect_hints = [":unused"],
+    scalacopts = ["-Werror:false"],
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
-    warnings_as_errors = False,
 )
 
 scala_library(
@@ -58,23 +58,23 @@ scala_library(
     srcs = ["Unused3.scala"],
     aspect_hints = [":unused"],
     scala_version = "3.3.9",
+    scalacopts = ["-Werror:false"],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 scala_library(
     name = "imports_lib",
     srcs = ["Imports.scala"],
+    scalacopts = ["-Werror:false"],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 scala_library(
     name = "imports3_lib",
     srcs = ["Imports3.scala"],
     scala_version = "3.3.9",
+    scalacopts = ["-Werror:false"],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 scala_library(

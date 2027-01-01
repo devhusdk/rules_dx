@@ -97,7 +97,7 @@ fsharp_library(
         "negative-fixture",
         "no-typecheck",
     ],
-    warnings_as_errors = False,
+    treat_warnings_as_errors = False,
 )
 
 fsharp_library(

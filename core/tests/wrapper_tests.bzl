@@ -223,29 +223,14 @@ def wrapper_shape_kwargs_tests(name):
                 None,
             ),
             expect_equal(
-                "warnings_as_errors true picks on",
-                dx_warnings_as_errors({"warnings_as_errors": True, "deps": [":a"]}, ["-Werror"], ["-w"]),
-                ({"deps": [":a"]}, ["-Werror"]),
-            ),
-            expect_equal(
-                "warnings_as_errors false picks off",
-                dx_warnings_as_errors({"warnings_as_errors": False}, ["-Werror"], ["-w"]),
-                ({}, ["-w"]),
-            ),
-            expect_equal(
-                "warnings_as_errors unset picks on",
-                dx_warnings_as_errors({}, ["-Werror"])[1],
-                ["-Werror"],
-            ),
-            expect_equal(
-                "warnings_as_errors none picks on",
-                dx_warnings_as_errors({"warnings_as_errors": None}, ["-Werror"])[1],
-                ["-Werror"],
-            ),
-            expect_equal(
-                "warnings_as_errors removes the key when unset",
-                dx_warnings_as_errors({"warnings_as_errors": None}, ["-Werror"])[0],
-                {},
+                "warnings_as_errors chooses the flags and leaves the kwargs",
+                [dx_warnings_as_errors({"deps": [":a"]} | setting, ["-Werror"]) for setting in [
+                    {"warnings_as_errors": True},
+                    {"warnings_as_errors": None},
+                    {},
+                    {"warnings_as_errors": False},
+                ]],
+                [({"deps": [":a"]}, ["-Werror"])] * 3 + [({"deps": [":a"]}, [])],
             ),
             expect_equal(
                 "append flags with a select sets a missing key",

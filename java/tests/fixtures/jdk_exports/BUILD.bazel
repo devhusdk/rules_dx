@@ -7,11 +7,13 @@ java_test(
     name = "jdk_exports_test",
     size = "small",
     srcs = ["src/dx/exports/UsesJdkInternals.java"],
-    javacopts = [_EXPORT],
+    javacopts = [
+        _EXPORT,
+        "-Werror:none",
+    ],
     jvm_flags = [_EXPORT],
     main_class = "dx.exports.UsesJdkInternals",
     use_testrunner = False,
-    warnings_as_errors = False,
 )
 
 starlark_library(

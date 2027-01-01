@@ -57,6 +57,7 @@
 		"@rules_fortran//fortran/private:fortran_library.bzl",
 		"@rules_fortran//fortran/private:fortran_test.bzl"
 	],
+	"allow_warnings": { "attribute": "warnings_as_errors", "value": false },
 	"warnings": [
 		{
 			"actions": ["FortranCompile", "FortranModules"],
@@ -69,7 +70,7 @@
 			"flags": {
 				"(?:warning|portability): .*\\[-W([^\\],=\\s]+)\\]": "-Wno-$1"
 			},
-			"advice": "a Flang warning with no name in brackets has no flag; until you can fix the code, set `warnings_as_errors = False` on the target"
+			"advice": "a Flang warning with no name in brackets has no flag"
 		}
 	],
 	"quality": {

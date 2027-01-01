@@ -95,6 +95,7 @@
 		]
 	},
 	"pins": ["pins.json"],
+	"allow_warnings": { "attribute": "opts", "value": ["-warn-error", "-a"] },
 	"warnings": [
 		{
 			"actions": ["CompileOCamlModule", "CompileOcamlSignature"],
@@ -103,8 +104,7 @@
 			"flags": {
 				"Error \\(alert (\\w+)": "-alert=-$1",
 				"Error \\(warning (\\d+)": "-w=-$1"
-			},
-			"advice": "until you can fix the code, set `warnings_as_errors = False` on the target"
+			}
 		}
 	],
 	"quality": {

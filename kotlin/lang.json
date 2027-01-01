@@ -23,6 +23,16 @@
 		"@rules_kotlin//kotlin/internal/jvm:kt_jvm_library.bzl",
 		"@rules_kotlin//kotlin/internal/jvm:kt_jvm_test.bzl"
 	],
+	"allow_warnings": {
+		"attribute": "kotlinc_opts",
+		"value": {
+			"rule": "kotlinc_options",
+			"attributes": {
+				"base": "@rules_dx//kotlin:kotlinc_opts",
+				"warn": "report"
+			}
+		}
+	},
 	"warnings": [
 		{
 			"actions": ["KotlinCompile"],
@@ -31,8 +41,7 @@
 		},
 		{
 			"actions": ["KotlinKapt"],
-			"signs": ["-Werror specified"],
-			"advice": "for warnings of a Kotlin annotation processor, set `warnings_as_errors = False` on the target"
+			"signs": ["-Werror specified"]
 		},
 		{
 			"actions": ["Javac"],

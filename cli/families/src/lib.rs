@@ -210,6 +210,7 @@ pub struct License {
 
 #[derive(Deserialize)]
 struct Manifest {
+    allow_warnings: Option<AllowWarnings>,
     #[serde(default)]
     commands: BTreeMap<String, String>,
     docs: Option<DocsFiles>,
@@ -268,12 +269,31 @@ struct Setup {
     licenses: Vec<License>,
 }
 
+#[derive(Debug, Clone, Eq, PartialEq, Deserialize)]
+pub struct AllowWarnings {
+    pub attribute: String,
+    pub value: AllowValue,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum AllowValue {
+    Flags(Vec<String>),
+    Switch(bool),
+    Target {
+        attributes: BTreeMap<String, String>,
+        rule: String,
+    },
+}
+
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct WarningRow {
     pub actions: Vec<String>,
     pub advice: Option<String>,
+    #[serde(skip)]
+    pub allow: Option<AllowWarnings>,
     pub attribute: String,
     pub attributes: BTreeMap<String, String>,
     pub errors: Vec<String>,
@@ -317,6 +337,22 @@ pub fn command(lang: &str, tool: &str) -> Option<&'static str> {
         .get(lang)
         .and_then(|table| table.get(tool))
         .map(String::as_str)
+}
+
+#[inline]
+#[must_use]
+pub fn allow_warnings(rule_file: &str) -> Option<&'static AllowWarnings> {
+    let language = rule_owners(rule_file).language?;
+    manifests()
+        .iter()
+        .find(|manifest| manifest.name == language)?
+        .allow_warnings
+        .as_ref()
+}
+
+fn manifests() -> &'static [Manifest] {
+    static ALL: OnceLock<Vec<Manifest>> = OnceLock::new();
+    ALL.get_or_init(shipped)
 }
 
 fn commands() -> &'static BTreeMap<String, BTreeMap<String, String>> {
@@ -689,8 +725,7 @@ impl<'table> RuleOwners<'table> {
 #[inline]
 #[must_use]
 pub fn rule_owners(file: &str) -> RuleOwners<'static> {
-    static ALL: OnceLock<Vec<Manifest>> = OnceLock::new();
-    owners_of(ALL.get_or_init(shipped), core_inert(), file)
+    owners_of(manifests(), core_inert(), file)
 }
 
 fn owners_of<'table>(
@@ -732,12 +767,20 @@ fn owners_of<'table>(
 #[must_use]
 pub fn warning_rows() -> &'static [WarningRow] {
     static ALL: OnceLock<Vec<WarningRow>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        shipped()
-            .into_iter()
-            .flat_map(|manifest| manifest.warnings)
-            .collect()
-    })
+    ALL.get_or_init(|| rows_of(shipped()))
+}
+
+fn rows_of(manifests: Vec<Manifest>) -> Vec<WarningRow> {
+    manifests
+        .into_iter()
+        .flat_map(|manifest| {
+            let allow = manifest.allow_warnings;
+            manifest.warnings.into_iter().map(move |row| WarningRow {
+                allow: allow.clone(),
+                ..row
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

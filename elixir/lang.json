@@ -50,6 +50,7 @@
 		"target": "@dx_elixir//:toolchain"
 	},
 	"pins": ["pins.json"],
+	"allow_warnings": { "attribute": "warnings_as_errors", "value": false },
 	"warnings": [
 		{
 			"actions": ["ELIXIRC"],
@@ -59,7 +60,7 @@
 			"flags": {
 				"is undefined \\(module (\\S+) is not available": "$1"
 			},
-			"advice": "Elixir has a setting only for calls to a missing module; until you can fix the code, set `warnings_as_errors = False` on the target"
+			"advice": "Elixir has a setting only for calls to a missing module"
 		}
 	],
 	"quality": {

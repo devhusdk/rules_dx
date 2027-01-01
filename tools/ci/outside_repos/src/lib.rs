@@ -10,7 +10,10 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::Instant;
 
-use dx_module_bazel::local_rules_dx;
+use dx_families::{AllowValue, AllowWarnings};
+use dx_module_bazel::{
+    Call, ModuleFile, NewAttribute, loaded_calls, local_rules_dx, starlark_string,
+};
 use dx_process_core::capture::{DEFAULT_TIMEOUT, format_duration, run_checked};
 use dx_process_core::lifecycle::{Descendants, ProcessTree};
 use serde::{Deserialize, Serialize};
@@ -22,7 +25,6 @@ pub const STEP_TIMEOUT: Duration = Duration::from_secs(3600);
 pub const REPO_TIMEOUT: Duration = Duration::from_secs(18_000);
 
 const DUMP_GRACE: Duration = Duration::from_secs(3);
-const ALLOWANCE: &str = "    warnings_as_errors = False,";
 const BUILD: &[&str] = &["build", "--output=json"];
 const INCOMPLETE_COLLECTION: &str = "incomplete_collection";
 const BUILD_PAST_FAILURES: &[&str] = &["build", "--output=json", "--", "--keep_going"];
@@ -1784,23 +1786,95 @@ fn allow_rule(root: &Path, rule: &str) -> Result<Option<String>, String> {
     };
     let dir = root.join(package);
     for candidate in std::iter::once(name).chain(name.strip_suffix("_test_app")) {
-        let named = format!("    name = \"{candidate}\",\n");
         for file in ["BUILD.bazel", "BUILD"] {
             let path = dir.join(file);
             if !path.is_file() {
                 continue;
             }
             let text = read(&path)?;
-            if text.contains(&named) {
-                if !text.contains(&format!("{named}{ALLOWANCE}\n")) {
-                    let allowed = text.replacen(&named, &format!("{named}{ALLOWANCE}\n"), 1);
-                    write(&path, allowed.as_bytes())?;
-                }
-                return Ok(None);
+            let build = ModuleFile::parse_build(&text)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            let call = build
+                .calls()
+                .iter()
+                .find(|call| call.str("name") == Some(candidate));
+            if let Some(call) = call {
+                return match allowed(&text, &build, call, candidate) {
+                    Ok(allowed) => write(&path, allowed.as_bytes()).map(|()| None),
+                    Err(error) => Ok(Some(format!("{rule}: {error}"))),
+                };
             }
         }
     }
     Ok(Some(format!("no BUILD file declares {rule}")))
+}
+
+fn allowed(text: &str, build: &ModuleFile, call: &Call, name: &str) -> Result<String, String> {
+    let loaded = loaded_calls(text).map_err(|error| error.to_string())?;
+    let (file, AllowWarnings { attribute, value }) = loaded
+        .iter()
+        .find(|(_, rule)| *rule == call.name)
+        .and_then(|(file, _)| {
+            Some((
+                file,
+                dx_families::allow_warnings(file.get(file.find("//")?..)?)?,
+            ))
+        })
+        .ok_or_else(|| {
+            format!(
+                "dx knows no setting that allows the warnings of {}",
+                call.name
+            )
+        })?;
+    let options = format!("{name}_warnings");
+    let setting = match value {
+        AllowValue::Flags(flags) => {
+            let flags: Vec<String> = flags.iter().map(|flag| starlark_string(flag)).collect();
+            format!("[{}]", flags.join(", "))
+        }
+        AllowValue::Switch(on) => if *on { "True" } else { "False" }.to_owned(),
+        AllowValue::Target { .. } => starlark_string(&format!(":{options}")),
+    };
+    let written = call
+        .named
+        .iter()
+        .zip(&call.named_spans)
+        .find(|((key, _), _)| key == attribute)
+        .and_then(|(_, span)| Some((span.end, text.get(span.clone())?)));
+    if let Some((end, written)) = written {
+        if written.ends_with(&setting) {
+            return Ok(text.to_owned());
+        }
+        if !matches!(value, AllowValue::Flags(_)) {
+            return Err(format!("its {attribute} is set to another value"));
+        }
+        let mut allowed = text.to_owned();
+        allowed.insert_str(end, &format!(" + {setting}"));
+        return Ok(allowed);
+    }
+    let allowed = build
+        .add_attributes(&[NewAttribute {
+            line: call.line,
+            name: attribute.clone(),
+            text: setting,
+        }])
+        .map_err(|error| error.to_string())?;
+    let AllowValue::Target { attributes, rule } = value else {
+        return Ok(allowed);
+    };
+    let load = if loaded.iter().any(|(_, known)| known == rule) {
+        String::new()
+    } else {
+        format!("load(\"{file}\", \"{rule}\")\n")
+    };
+    let inside: Vec<String> = attributes
+        .iter()
+        .map(|(key, set)| format!("    {key} = {},", starlark_string(set)))
+        .collect();
+    Ok(format!(
+        "{load}{allowed}\n{rule}(\n    name = \"{options}\",\n{}\n)\n",
+        inside.join("\n")
+    ))
 }
 
 fn add_line(path: &Path, line: &str) -> Result<(), String> {

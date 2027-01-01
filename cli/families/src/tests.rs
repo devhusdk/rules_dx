@@ -373,3 +373,38 @@ fn parse_manifests(texts: &[&str]) -> Result<Vec<Manifest>, serde_json::Error> {
 fn the_shipped_language_table_parses() {
     assert!(shipped_table().is_some_and(|table| !table.languages.is_empty()));
 }
+
+#[test]
+fn a_rule_file_names_the_setting_that_allows_all_warnings_of_its_language() {
+    for (file, attribute) in [
+        ("//cc:defs.bzl", Some("copts")),
+        ("//kotlin:defs.bzl", Some("kotlinc_opts")),
+        ("//erlang:defs.bzl", Some("warnings_as_errors")),
+        ("//lua:defs.bzl", None),
+        ("//app:own.bzl", None),
+    ] {
+        assert_eq!(
+            allow_warnings(file).map(|allow| allow.attribute.as_str()),
+            attribute,
+            "{file}"
+        );
+    }
+}
+
+#[test]
+fn the_warning_rows_of_a_language_share_its_setting_for_all_warnings() {
+    let allow = AllowWarnings {
+        attribute: "opts".to_owned(),
+        value: AllowValue::Flags(vec!["-w".to_owned()]),
+    };
+    let manifests = parse_manifests(&[
+        r#"{"name": "a", "allow_warnings": {"attribute": "opts", "value": ["-w"]}, "warnings": [{"actions": ["A"]}, {"actions": ["B"]}]}"#,
+        r#"{"name": "b", "warnings": [{"actions": ["C"]}]}"#,
+    ])
+    .expect("manifests");
+    let allows: Vec<_> = rows_of(manifests)
+        .into_iter()
+        .map(|row| row.allow)
+        .collect();
+    assert_eq!(allows, [Some(allow.clone()), Some(allow), None]);
+}

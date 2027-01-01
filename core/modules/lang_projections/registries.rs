@@ -83,6 +83,7 @@ pub(super) fn families_languages_json(
             "setup",
             "commands",
             "test_layout",
+            "allow_warnings",
             "warnings",
         ] {
             if !manifest[key].is_null() {

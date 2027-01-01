@@ -730,6 +730,106 @@ mod tests {
         assert_eq!(dx_testing::read(&kept), "threads\n");
     }
 
+    const APP: &str = r#"load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
+load("//app:own.bzl", "own_rule")
+
+cc_library(
+    name = "greeter",
+)
+
+erlang_app(
+    name = "other",
+)
+
+own_rule(
+    name = "own",
+)
+"#;
+
+    fn app(build: &str) -> String {
+        format!(
+            "mkdir -p app\n[ -f app/BUILD.bazel ] || cat > app/BUILD.bazel << 'EOF'\n{build}EOF\n"
+        )
+    }
+
+    fn file(name: &str, text: &str) -> String {
+        format!("cat > app/{name} << 'EOF'\n{text}EOF\n")
+    }
+
+    #[test]
+    fn a_target_gets_the_setting_of_its_language() {
+        let asks = r#"{"event":"error","code":"warnings_as_errors","message":"bazel failed"}"#;
+        let failure =
+            json!({"event": "build_failure", "target": "//app:x", "message": "compile failed"})
+                .to_string();
+        let calls = |load: &str, attributes: &str, more: &str| {
+            format!("{load}\nRULE(\n    name = \"x\",\n{attributes})\n{more}")
+        };
+        let options = r#"
+kotlinc_options(
+    name = "x_warnings",
+    base = "@rules_dx//kotlin:kotlinc_opts",
+    warn = "report",
+)
+"#;
+        for (lang, rule, own, want, more) in [
+            (
+                "haskell",
+                "haskell_library",
+                "    ghcopts = [\"-O2\"],\n",
+                "    ghcopts = [\"-O2\"] + [\"-Wwarn\"],\n",
+                "",
+            ),
+            (
+                "java",
+                "java_library",
+                "",
+                "    javacopts = [\"-Werror:none\", \"-XepAllErrorsAsWarnings\"],\n",
+                "",
+            ),
+            (
+                "csharp",
+                "csharp_library",
+                "",
+                "    treat_warnings_as_errors = False,\n",
+                "",
+            ),
+            (
+                "kotlin",
+                "kotlin_library",
+                "",
+                "    kotlinc_opts = \":x_warnings\",\n",
+                options,
+            ),
+        ] {
+            let load = format!("load(\"@rules_dx//{lang}:defs.bzl\", \"{rule}\")\n");
+            let options_load = if more.is_empty() {
+                String::new()
+            } else {
+                format!("load(\"@rules_dx//{lang}:defs.bzl\", \"kotlinc_options\")\n")
+            };
+            let before = calls(&load, own, "").replace("RULE", rule);
+            let after = calls(&format!("{options_load}{load}"), want, more).replace("RULE", rule);
+            let mut fixture = fixture(
+                "outside-allowed",
+                &format!(
+                    "{}{}if ! diff app/want app/BUILD.bazel >&2; then\n{}fi\n",
+                    app(&before),
+                    file("want", &after),
+                    only("build", &[&failure, asks, RED], 1)
+                ),
+            );
+            fixture.repo.allow_warnings = Some("x has warnings".to_owned());
+            let report = report_of(&fixture);
+            assert_eq!(
+                report["repos"][0]["passed"],
+                json!(true),
+                "{lang}: {report}"
+            );
+        }
+    }
+
     #[test]
     fn a_target_that_fails_on_a_warning_is_allowed_to_warn() {
         let asks = r#"{"event":"error","code":"warnings_as_errors","message":"bazel failed"}"#;
@@ -744,17 +844,17 @@ mod tests {
         let test_app = failure("//app:greeter_test_app");
         let deploy_jar = failure("//app:greeter_deploy.jar");
         let unknown = failure("//app:absent_upstream");
+        let own = failure("//app:own");
         let consequence = json!({"event": "build_failure", "target": "//app:absent", "category": "target_not_built"})
             .to_string();
-        let allowed = |count: u32| {
-            format!("[ \"$(grep -c 'warnings_as_errors = False' app/BUILD.bazel)\" -lt {count} ]")
-        };
+        let missing = |setting: &str| format!("! grep -q '{setting}' app/BUILD.bazel");
+        let first = r#"copts = \["-Wno-error"\]"#;
         let fails = |lines: &[&str]| only("build", lines, 1);
         let both = format!(
             "if {}; then\n{}elif {}; then\n{}fi\n",
-            allowed(1),
+            missing(first),
             fails(&[&greeter, &consequence, asks, RED]),
-            allowed(2),
+            missing("warnings_as_errors = False"),
             fails(&[&second, asks, RED]),
         );
         for (body, want) in [
@@ -762,7 +862,7 @@ mod tests {
             (
                 format!(
                     "if {}; then\n{}fi\n",
-                    allowed(1),
+                    missing(first),
                     fails(&[&of_test_app, &test_app, &deploy_jar, asks, RED])
                 ),
                 None,
@@ -777,13 +877,12 @@ mod tests {
                 fails(&[&unknown, asks, RED]),
                 Some("no BUILD file declares //app:absent"),
             ),
+            (
+                fails(&[&own, asks, RED]),
+                Some("dx knows no setting that allows the warnings of own_rule"),
+            ),
         ] {
-            let mut fixture = fixture(
-                "outside-warnings",
-                &format!(
-                    "mkdir -p app\n[ -f app/BUILD.bazel ] || printf 'a(\\n    name = \"greeter\",\\n)\\n\\nb(\\n    name = \"other\",\\n)\\n' > app/BUILD.bazel\n{body}"
-                ),
-            );
+            let mut fixture = fixture("outside-warnings", &format!("{}{body}", app(APP)));
             fixture.repo.allow_warnings = Some("greeter has warnings".to_owned());
             let report = report_of(&fixture);
             if let Some(want) = want {

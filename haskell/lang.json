@@ -78,6 +78,7 @@
 	},
 	"pins": ["pins.json"],
 	"rule_files": ["@rules_haskell//haskell:defs.bzl"],
+	"allow_warnings": { "attribute": "ghcopts", "value": ["-Wwarn"] },
 	"warnings": [
 		{
 			"actions": ["HaskellBuild"],
@@ -87,7 +88,7 @@
 			"flags": {
 				", -?Werror=([\\w-]+)\\]": "-Wno-$1"
 			},
-			"advice": "a GHC warning marked only `[-Werror]` has no flag; until you can fix the code, set `warnings_as_errors = False` on the target"
+			"advice": "a GHC warning marked only `[-Werror]` has no flag"
 		}
 	],
 	"quality": {

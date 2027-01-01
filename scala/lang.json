@@ -25,6 +25,7 @@
 		"@rules_scala//scala/private:rules/scala_library.bzl",
 		"@rules_scala//scala/private:rules/scala_test.bzl"
 	],
+	"allow_warnings": { "attribute": "scalacopts", "value": ["-Werror:false"] },
 	"warnings": [
 		{
 			"actions": ["Scalac"],

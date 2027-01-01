@@ -25,6 +25,7 @@
 		"@rules_dotnet//dotnet/private/rules/fsharp:library.bzl",
 		"@rules_dotnet//dotnet/private/rules/fsharp:test.bzl"
 	],
+	"allow_warnings": { "attribute": "treat_warnings_as_errors", "value": false },
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
 		"file_extensions": [".fs", ".fsx"]

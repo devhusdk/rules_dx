@@ -249,7 +249,9 @@ cc_library(
 ```
 
 Your flags come after the defaults, so they win. The others still fail the build.
-`warnings_as_errors = False` lets a target build until you have fixed them.
+To let all warnings of a target pass, set `copts = ["-Wno-error"]`, or `["/WX-"]`
+for MSVC. An Objective-C target, or any target on the Apple toolchain, also needs
+`features = ["-treat_warnings_as_errors"]`.
 
 ### Warnings in headers
 

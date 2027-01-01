@@ -98,7 +98,7 @@ or in the folder it is for
 (malformed XML doc), FS3559 (inferred `obj`), FS3560 (copy-and-update of every
 field) and FS3582 (function shadowing a union case). Warnings fail
 the build. Turn off one with `nowarn`, such as `nowarn = ["FS1182"]`.
-`warnings_as_errors = False` lets a target build until you have fixed them. See the
+To let all warnings of a target pass, set `treat_warnings_as_errors = False`. See the
 [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Run or turn off one check

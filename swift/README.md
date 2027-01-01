@@ -171,8 +171,10 @@ Your targets use Swift 6 with `-warnings-as-errors`,
 features such as `ExistentialAny` and `InternalImportsByDefault`.
 
 To keep one warning group from failing the build, set
-`copts = ["-Wwarning", "DeprecatedDeclaration"]`. The build still prints it, and
-`dx typecheck` still fails on it. Swift can't turn off one group for a target.
+`copts = ["-Wwarning", "DeprecatedDeclaration"]`. This only turns the error back
+into a warning: the build still prints it, and `dx typecheck` still fails on it.
+Swift can't turn off one group for a target. To let all warnings of a target pass,
+set `copts = ["-no-warnings-as-errors"]`.
 
 Loosen one target:
 
@@ -184,7 +186,6 @@ swift_library(
         "-swift.enable_v6",
         "-swift.upcoming.ExistentialAny",
     ],
-    warnings_as_errors = False,
 )
 ```
 

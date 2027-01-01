@@ -227,8 +227,9 @@ don't reuse those names.
 Every warning is an error: `+a` minus 4, 40, 42, 44, 45 and 70. zanuda runs every
 lint except `exc_failwith`, `mutability_check`, `top_file_license` and the two
 `on_offer_*` lints. Turn off one warning on a target with `opts`, such as
-`opts = ["-w", "-27"]`. Set `warnings_as_errors = False` for third-party code, or
-`-no-...` in `opts` to turn off a toolchain option.
+`opts = ["-w", "-27"]`. To let all warnings of a target pass, set
+`opts = ["-warn-error", "-a"]`. To turn off a toolchain option, set `-no-...` in
+`opts`.
 
 ## Coverage
 

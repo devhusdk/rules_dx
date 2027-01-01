@@ -103,7 +103,8 @@ On Linux this needs a C++ toolchain, which the dx preset gives you. With
 
 `julia_binary` and `julia_test` run with `--depwarn=error` and
 `--warn-overwrite=yes`. Turn one off with `julia_flags`, such as
-`julia_flags = ["--depwarn=no"]`. `warnings_as_errors = False` drops both.
+`julia_flags = ["--depwarn=no"]`. To drop both, set
+`julia_flags = ["--depwarn=no", "--warn-overwrite=no"]`.
 
 | Command        | Tool                                 | Override flag                        |
 | -------------- | ------------------------------------ | ------------------------------------ |

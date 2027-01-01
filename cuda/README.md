@@ -67,8 +67,8 @@ cuda_library(
 
 `--diag-suppress` takes an nvcc number, such as `error #177-D`. `-Xcompiler`
 passes a flag to the host compiler. On `cuda_binary` and `cuda_test`, put both in
-`cuda_copts`. `warnings_as_errors = False` keeps every warning from failing the
-build. `--use_fast_math` and `--expt-relaxed-constexpr` are not allowed.
+`cuda_copts`. To let all warnings of a target pass, set `-w` there; it also hides
+them. `--use_fast_math` and `--expt-relaxed-constexpr` are not allowed.
 
 `clang_tidy` also fails when you ignore the status returned by a CUDA, cuBLAS,
 cuFFT or cuRAND call, except calls a CUDA header renames by macro, such as

@@ -2,7 +2,7 @@ Upstream: bazelbuild/rules_java#407
 Why: Module dependencies list the individual `@rules_cc//cc/common` `bzl_library` targets instead of the deprecated `@rules_cc//cc/common:common`, so analysis prints no deprecation warnings
 --- a/java/bazel/rules/BUILD.bazel
 +++ b/java/bazel/rules/BUILD.bazel
-@@ -32,7 +32,9 @@
+@@ -32,7 +32,9 @@ bzl_library(
          "//java/private:internals",
          "@bazel_skylib//lib:paths",
          "@rules_cc//cc:find_cc_toolchain_bzl",
@@ -15,44 +15,38 @@ Why: Module dependencies list the individual `@rules_cc//cc/common` `bzl_library
  
 --- a/java/common/rules/BUILD
 +++ b/java/common/rules/BUILD
-@@ -60,7 +60,9 @@
+@@ -60,7 +60,7 @@ bzl_library(
          ":rule_util_bzl",
          "//java/private:internals",
          "@bazel_skylib//lib:paths",
 -        "@rules_cc//cc/common",
-+        "@rules_cc//cc/common:cc_common",
-+        "@rules_cc//cc/common:cc_helper",
 +        "@rules_cc//cc/common:cc_info",
      ],
  )
  
-@@ -79,7 +81,9 @@
+@@ -79,7 +79,7 @@ bzl_library(
          "//java/private:java_info_bzl",
          "//java/private:native_bzl",
          "@bazel_skylib//lib:paths",
 -        "@rules_cc//cc/common",
-+        "@rules_cc//cc/common:cc_common",
-+        "@rules_cc//cc/common:cc_helper",
 +        "@rules_cc//cc/common:cc_info",
      ],
  )
  
 --- a/java/common/rules/impl/BUILD
 +++ b/java/common/rules/impl/BUILD
-@@ -34,7 +34,9 @@
+@@ -34,7 +34,7 @@ bzl_library(
          "//java/common/rules:java_helper_bzl",
          "@bazel_skylib//lib:paths",
          "@rules_cc//cc:find_cc_toolchain_bzl",
 -        "@rules_cc//cc/common",
 +        "@rules_cc//cc/common:cc_common",
-+        "@rules_cc//cc/common:cc_helper",
-+        "@rules_cc//cc/common:cc_info",
      ],
  )
  
 --- a/java/private/BUILD
 +++ b/java/private/BUILD
-@@ -30,7 +30,9 @@
+@@ -30,7 +30,9 @@ bzl_library(
          "@bazel_skylib//lib:paths",
          "@bazel_skylib//rules:common_settings",
          "@rules_cc//cc:find_cc_toolchain_bzl",
@@ -63,13 +57,11 @@ Why: Module dependencies list the individual `@rules_cc//cc/common` `bzl_library
      ],
  )
  
-@@ -48,7 +50,9 @@
+@@ -48,7 +50,7 @@ bzl_library(
      deps = [
          ":native_bzl",
          "//java/common:semantics_bzl",
 -        "@rules_cc//cc/common",
-+        "@rules_cc//cc/common:cc_common",
-+        "@rules_cc//cc/common:cc_helper",
 +        "@rules_cc//cc/common:cc_info",
      ],
  )

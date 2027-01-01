@@ -399,6 +399,25 @@ Give each extra version a `name`. Pick one for a build with
 `--@rules_dx//rust:toolchain=<name>`, or make it the default with
 `rust.use_toolchain(name = "nightly")`.
 
+The bundled version builds for arm64 macOS and iOS with the flags below. A
+version of your own does not get them, also when it has no `name` and so
+replaces the bundled one. Without them, a large binary can fail to link with
+`__eh_frame section too large`. With them, the backtrace of a panic can stop
+early and lose every frame of your own code, `main` included. Panics still
+unwind and can be caught. Add them if your binary hits the link error:
+
+```starlark
+rust.toolchain(
+    extra_exec_rustc_flags = {"aarch64-apple-darwin": ["-Cforce-unwind-tables=no"]},
+    extra_rustc_flags = {
+        "aarch64-apple-darwin": ["-Cforce-unwind-tables=no"],
+        "aarch64-apple-ios": ["-Cforce-unwind-tables=no"],
+        "aarch64-apple-ios-sim": ["-Cforce-unwind-tables=no"],
+    },
+    version = "1.98.0",
+)
+```
+
 ### Compiler flags
 
 For one target, set `rustc_flags`. For all of them, use `.bazelrc`:

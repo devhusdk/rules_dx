@@ -14,7 +14,7 @@ PACKAGES = [
         "name": "dune",
         "sha256": DUNE.sha256,
         "url": DUNE.urls[0],
-        "version": "3.24.2",
+        "version": DUNE.version,
     },
 ] + [
     package | {"dir": name, "name": name}

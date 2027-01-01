@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_zig#769
+Upstream: none (rules_dx only: upstream closed hermeticbuild/rules_zig#769, as Zig itself has to map the paths)
 Why: Zig writes absolute paths to the debug info and has no flag that maps them, so on Linux the rules name the execution root /proc/self/cwd, which is the same in every sandbox
 
 diff --git a/zig/private/BUILD.bazel b/zig/private/BUILD.bazel

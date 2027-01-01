@@ -10,7 +10,7 @@ OCAML_VERSION = _PINS["version"]
 
 def _archive(name):
     pin = _PINS["archives"][name]
-    return struct(sha256 = pin["sha256"], strip_prefix = pin.get("strip_prefix", ""), urls = pin["urls"])
+    return struct(sha256 = pin["sha256"], strip_prefix = pin.get("strip_prefix", ""), urls = pin["urls"], version = pin.get("version"))
 
 DUNE = _archive("dune")
 

@@ -1,11 +1,11 @@
 {
   "archives": {
     "dune": {
-      "version": "3.24.2",
-      "sha256": "472798691b0216daf538709f0f4703b3617ef24ad0866c9096068baaba4d762a",
-      "strip_prefix": "dune-3.24.2",
+      "version": "3.26.0",
+      "sha256": "f842dbd9df5378f4b901de4ee9893a1d293eac32f06d1c674f90808ef990cd69",
+      "strip_prefix": "dune-3.26.0",
       "urls": [
-        "https://github.com/ocaml/dune/releases/download/3.24.2/dune-3.24.2.tbz"
+        "https://github.com/ocaml/dune/releases/download/3.26.0/dune-3.26.0.tbz"
       ]
     },
     "dx_ocaml_src": {

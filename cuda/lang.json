@@ -65,12 +65,18 @@
 		"@rules_cuda//cuda/private:rules/cuda_library.bzl",
 		"@rules_cuda//cuda/private:rules/cuda_objects.bzl"
 	],
-	"allow_warnings": { "attribute": "copts", "value": ["-w"] },
+	"allow_warnings": {
+		"attribute": "copts",
+		"rule_attributes": {
+			"cuda_copts": ["cuda_binary", "cuda_test", "cuda_bench"]
+		},
+		"value": ["-w"]
+	},
 	"warnings": [
 		{
 			"actions": ["CudaCompile"],
 			"signs": ["\\[-Werror", "error #\\d+(?:-D)?:"],
-			"advice": "or turn one off with `--diag-suppress=<number>`, or `-Xcompiler=-Wno-<name>` for a warning marked `[-Werror,-W<name>]` or `[-Werror=<name>]`, in the `copts` of a cuda_library or the `cuda_copts` of a cuda_binary or cuda_test"
+			"advice": "or turn one off with `--diag-suppress=<number>`, or `-Xcompiler=-Wno-<name>` for a warning marked `[-Werror,-W<name>]` or `[-Werror=<name>]`, in the `copts` of a cuda_library or the `cuda_copts` of a cuda_binary, cuda_test or cuda_bench"
 		}
 	],
 	"quality": {

@@ -35,10 +35,10 @@ cc_library(
 )
 ```
 
-Other warnings still fail the build. The guide of each language names its option.
-It also names the setting that lets all warnings of a target pass, such as
-`copts = ["-Wno-error"]` for C++. Erlang, Elixir and Fortran have no compiler flag
-for that; set `warnings_as_errors = False` there.
+Other warnings still fail the build. The guide of each language names its
+option. It also names the setting that lets all warnings of a target pass, such
+as `copts = ["-Wno-error"]` for C++. Erlang, Elixir and Fortran have no compiler
+flag for that; set `warnings_as_errors = False` there.
 
 ## Compiler warnings in a folder
 

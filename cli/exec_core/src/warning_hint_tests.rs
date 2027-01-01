@@ -883,29 +883,42 @@ fn advice_of(mnemonic: &str, kind: &str) -> String {
 
 #[test]
 fn a_setting_for_all_warnings_reads_like_a_build_file() {
-    for (value, want) in [
+    for (value, rule_attributes, want) in [
         (
             AllowValue::Flags(vec!["-a".to_owned(), "-b".to_owned()]),
-            r#"`opts = ["-a", "-b"]`"#,
+            BTreeMap::new(),
+            r#"`opts = ["-a", "-b"]` on the target"#,
         ),
-        (AllowValue::Switch(false), "`opts = False`"),
+        (
+            AllowValue::Flags(vec!["-w".to_owned()]),
+            BTreeMap::from([(
+                "own_opts".to_owned(),
+                vec!["toy_binary".to_owned(), "toy_test".to_owned()],
+            )]),
+            r#"`opts = ["-w"]` on the target, or `own_opts = ["-w"]` on a toy_binary or toy_test,"#,
+        ),
+        (
+            AllowValue::Switch(false),
+            BTreeMap::new(),
+            "`opts = False` on the target",
+        ),
         (
             AllowValue::Target {
                 attributes: BTreeMap::from([("warn".to_owned(), "report".to_owned())]),
                 rule: "options".to_owned(),
             },
-            r#"`opts` to a `options` target with `warn = "report"`"#,
+            BTreeMap::new(),
+            r#"`opts` to a `options` target with `warn = "report"` on the target"#,
         ),
     ] {
         let allow = AllowWarnings {
             attribute: "opts".to_owned(),
+            rule_attributes,
             value,
         };
         assert_eq!(
             allow_all(&allow),
-            format!(
-                "until you can fix the code, set {want} on the target to let all its warnings pass"
-            )
+            format!("until you can fix the code, set {want} to let all its warnings pass")
         );
     }
 }

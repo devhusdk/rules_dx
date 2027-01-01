@@ -376,17 +376,81 @@ fn the_shipped_language_table_parses() {
 
 #[test]
 fn a_rule_file_names_the_setting_that_allows_all_warnings_of_its_language() {
-    for (file, attribute) in [
-        ("//cc:defs.bzl", Some("copts")),
-        ("//kotlin:defs.bzl", Some("kotlinc_opts")),
-        ("//erlang:defs.bzl", Some("warnings_as_errors")),
-        ("//lua:defs.bzl", None),
-        ("//app:own.bzl", None),
+    for (file, rule, mnemonic, attribute) in [
+        ("//cc:defs.bzl", "cc_library", None, Some("copts")),
+        (
+            "//kotlin:defs.bzl",
+            "kotlin_test",
+            None,
+            Some("kotlinc_opts"),
+        ),
+        (
+            "//erlang:defs.bzl",
+            "erlang_app",
+            None,
+            Some("warnings_as_errors"),
+        ),
+        ("//lua:defs.bzl", "lua_library", None, None),
+        ("//app:own.bzl", "own_rule", Some("Javac"), None),
+        (
+            "//scala:defs.bzl",
+            "scala_library",
+            Some("Scalac"),
+            Some("scalacopts"),
+        ),
+        (
+            "//scala:defs.bzl",
+            "scala_library",
+            Some("Javac"),
+            Some("javacopts"),
+        ),
+        (
+            "//scala:defs.bzl",
+            "scala_library",
+            Some("Unknown"),
+            Some("scalacopts"),
+        ),
+        (
+            "//kotlin:defs.bzl",
+            "kotlin_library",
+            Some("Javac"),
+            Some("kotlinc_opts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_library",
+            Some("CudaCompile"),
+            Some("copts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_binary",
+            Some("CudaCompile"),
+            Some("cuda_copts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_test",
+            Some("CudaCompile"),
+            Some("cuda_copts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_bench",
+            Some("CudaCompile"),
+            Some("cuda_copts"),
+        ),
+        (
+            "//cuda:defs.bzl",
+            "cuda_binary",
+            Some("CppCompile"),
+            Some("copts"),
+        ),
     ] {
         assert_eq!(
-            allow_warnings(file).map(|allow| allow.attribute.as_str()),
+            allow_warnings(file, mnemonic).map(|allow| allow.attribute_of(rule)),
             attribute,
-            "{file}"
+            "{rule} {mnemonic:?}"
         );
     }
 }
@@ -395,6 +459,7 @@ fn a_rule_file_names_the_setting_that_allows_all_warnings_of_its_language() {
 fn the_warning_rows_of_a_language_share_its_setting_for_all_warnings() {
     let allow = AllowWarnings {
         attribute: "opts".to_owned(),
+        rule_attributes: BTreeMap::new(),
         value: AllowValue::Flags(vec!["-w".to_owned()]),
     };
     let manifests = parse_manifests(&[

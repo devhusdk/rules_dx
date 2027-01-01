@@ -760,9 +760,6 @@ own_rule(
     #[test]
     fn a_target_gets_the_setting_of_its_language() {
         let asks = r#"{"event":"error","code":"warnings_as_errors","message":"bazel failed"}"#;
-        let failure =
-            json!({"event": "build_failure", "target": "//app:x", "message": "compile failed"})
-                .to_string();
         let calls = |load: &str, attributes: &str, more: &str| {
             format!("{load}\nRULE(\n    name = \"x\",\n{attributes})\n{more}")
         };
@@ -773,10 +770,12 @@ kotlinc_options(
     warn = "report",
 )
 "#;
-        for (lang, rule, own, want, more) in [
+        for (lang, rule, target, mnemonic, own, want, more) in [
             (
                 "haskell",
                 "haskell_library",
+                "x_upstream",
+                "HaskellBuildLibrary",
                 "    ghcopts = [\"-O2\"],\n",
                 "    ghcopts = [\"-O2\"] + [\"-Wwarn\"],\n",
                 "",
@@ -784,6 +783,8 @@ kotlinc_options(
             (
                 "java",
                 "java_library",
+                "x_upstream",
+                "Javac",
                 "",
                 "    javacopts = [\"-Werror:none\", \"-XepAllErrorsAsWarnings\"],\n",
                 "",
@@ -791,6 +792,8 @@ kotlinc_options(
             (
                 "csharp",
                 "csharp_library",
+                "x_upstream",
+                "CSharpCompile",
                 "",
                 "    treat_warnings_as_errors = False,\n",
                 "",
@@ -798,11 +801,83 @@ kotlinc_options(
             (
                 "kotlin",
                 "kotlin_library",
+                "x_upstream",
+                "KotlinCompile",
                 "",
                 "    kotlinc_opts = \":x_warnings\",\n",
                 options,
             ),
+            (
+                "scala",
+                "scala_library",
+                "x_upstream",
+                "Javac",
+                "",
+                "    javacopts = [\"-Werror:none\", \"-XepAllErrorsAsWarnings\"],\n",
+                "",
+            ),
+            (
+                "cuda",
+                "cuda_library",
+                "x_upstream",
+                "CudaCompile",
+                "",
+                "    copts = [\"-w\"],\n",
+                "",
+            ),
+            (
+                "cuda",
+                "cuda_binary",
+                "x_cuda_upstream",
+                "CudaCompile",
+                "",
+                "    cuda_copts = [\"-w\"],\n",
+                "",
+            ),
+            (
+                "cuda",
+                "cuda_binary",
+                "x_upstream",
+                "CppCompile",
+                "",
+                "    copts = [\"-Wno-error\"],\n",
+                "",
+            ),
+            (
+                "cuda",
+                "cuda_test",
+                "x_cuda_upstream",
+                "CudaCompile",
+                "",
+                "    cuda_copts = [\"-w\"],\n",
+                "",
+            ),
+            (
+                "cuda",
+                "cuda_bench",
+                "x_bin_cuda_upstream",
+                "CudaCompile",
+                "",
+                "    cuda_copts = [\"-w\"],\n",
+                "",
+            ),
+            (
+                "java",
+                "java_bench",
+                "x_bin_upstream",
+                "Javac",
+                "",
+                "    javacopts = [\"-Werror:none\", \"-XepAllErrorsAsWarnings\"],\n",
+                "",
+            ),
         ] {
+            let failure = json!({
+                "event": "build_failure",
+                "target": format!("//app:{target}"),
+                "action": {"mnemonic": mnemonic},
+                "message": "compile failed",
+            })
+            .to_string();
             let load = format!("load(\"@rules_dx//{lang}:defs.bzl\", \"{rule}\")\n");
             let options_load = if more.is_empty() {
                 String::new()
@@ -825,7 +900,7 @@ kotlinc_options(
             assert_eq!(
                 report["repos"][0]["passed"],
                 json!(true),
-                "{lang}: {report}"
+                "{rule} {mnemonic}: {report}"
             );
         }
     }

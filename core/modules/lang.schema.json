@@ -25,6 +25,11 @@
 			"required": ["attribute", "value"],
 			"properties": {
 				"attribute": { "type": "string", "minLength": 1 },
+				"rule_attributes": {
+					"type": "object",
+					"minProperties": 1,
+					"additionalProperties": { "$ref": "#/$defs/strings", "minItems": 1 }
+				},
 				"value": {
 					"oneOf": [
 						{ "$ref": "#/$defs/strings", "minItems": 1 },

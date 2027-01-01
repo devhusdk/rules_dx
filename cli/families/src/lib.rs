@@ -272,7 +272,20 @@ struct Setup {
 #[derive(Debug, Clone, Eq, PartialEq, Deserialize)]
 pub struct AllowWarnings {
     pub attribute: String,
+    #[serde(default)]
+    pub rule_attributes: BTreeMap<String, Vec<String>>,
     pub value: AllowValue,
+}
+
+impl AllowWarnings {
+    #[inline]
+    #[must_use]
+    pub fn attribute_of(&self, rule: &str) -> &str {
+        self.rule_attributes
+            .iter()
+            .find(|(_, rules)| rules.iter().any(|listed| listed == rule))
+            .map_or(&self.attribute, |(attribute, _)| attribute)
+    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Deserialize)]
@@ -301,6 +314,14 @@ pub struct WarningRow {
     pub rules: String,
     pub signs: Vec<String>,
     pub warning: Option<String>,
+}
+
+impl WarningRow {
+    #[inline]
+    #[must_use]
+    pub fn covers(&self, mnemonic: &str) -> bool {
+        self.actions.iter().any(|start| mnemonic.starts_with(start))
+    }
 }
 
 #[inline]
@@ -341,13 +362,23 @@ pub fn command(lang: &str, tool: &str) -> Option<&'static str> {
 
 #[inline]
 #[must_use]
-pub fn allow_warnings(rule_file: &str) -> Option<&'static AllowWarnings> {
+pub fn allow_warnings(rule_file: &str, mnemonic: Option<&str>) -> Option<&'static AllowWarnings> {
     let language = rule_owners(rule_file).language?;
-    manifests()
+    let own = manifests()
         .iter()
-        .find(|manifest| manifest.name == language)?
-        .allow_warnings
-        .as_ref()
+        .find(|manifest| manifest.name == language)?;
+    let compiler = mnemonic
+        .filter(|name| !own.warnings.iter().any(|row| row.covers(name)))
+        .and_then(|name| {
+            manifests().iter().find(|manifest| {
+                manifest
+                    .warnings
+                    .iter()
+                    .any(|row| row.rules.is_empty() && row.covers(name))
+            })
+        })
+        .unwrap_or(own);
+    compiler.allow_warnings.as_ref()
 }
 
 fn manifests() -> &'static [Manifest] {

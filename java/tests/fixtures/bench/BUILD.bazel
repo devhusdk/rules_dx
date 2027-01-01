@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_bench")
 load("@rules_dx//java/tests:jmh_tests.bzl", "jmh_compile_flag_test", "jmh_inner_attr_test", "jmh_runtime_classpath_test")
+load(":bench_warnings_tests.bzl", "bench_warnings_tests")
 
 java_bench(
     name = "sum_bench",
@@ -40,7 +41,12 @@ jmh_runtime_classpath_test(
     bench = "sum_bench",
 )
 
+bench_warnings_tests(name = "bench")
+
 starlark_library(
     name = "starlark_files",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "bench_warnings_tests.bzl",
+    ],
 )

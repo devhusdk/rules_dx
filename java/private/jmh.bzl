@@ -3,6 +3,7 @@
 load("@rules_java//java:defs.bzl", "JavaInfo", "java_import", _java_library = "java_library")
 load("//core:fuzz_bench.bzl", "DEFAULT_SIZE", "dx_public_tags", "merge_tags", "split_test_kwargs")
 load("//core:wrapper.bzl", "dx_prepend_flags", "dx_upstream_tags")
+load(":kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS")
 
 visibility(["//kotlin/private", "//scala/private"])
 
@@ -12,7 +13,7 @@ _PROCESSOR = Label("//java/private/jmh:processor")
 _RUNNER = Label("//java/private/jmh:runner")
 
 # Why: the Java sources that the JMH processor generates have warnings.
-_WARNINGS_ALLOWED = ["-Werror:none"]
+_WARNINGS_ALLOWED = ["-Werror:none"] + ["-Xep:%s:WARN" % check for check in JAVA_ERROR_PRONE_CHECKS if check != "ReturnValueIgnored"]
 
 _TEST_KWARGS = ("size", "timeout", "args", "env", "flaky", "jvm_flags", "data", "visibility")
 

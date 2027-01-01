@@ -172,7 +172,7 @@ _CASES = {
     "scala": _scala("2.13.18"),
     "scala3": _scala("3.3.9"),
     "scala_java": struct(
-        all = {"javacopts": ["-Werror:none"]},
+        all = {"javacopts": ["-Werror:none", "-XepAllErrorsAsWarnings"]},
         default = ({"srcs": ["RawType.java"]}, "[rawtypes]"),
         mnemonic = "Javac",
         one = {"javacopts": ["-Xlint:-rawtypes"]},

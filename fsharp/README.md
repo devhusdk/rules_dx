@@ -96,9 +96,9 @@ or in the folder it is for
 
 `fsc` reports compiler `FS` diagnostics, plus FS1182 (unused value), FS3390
 (malformed XML doc), FS3559 (inferred `obj`), FS3560 (copy-and-update of every
-field) and FS3582 (function shadowing a union case). Warnings fail
-the build. Turn off one with `nowarn`, such as `nowarn = ["FS1182"]`.
-To let all warnings of a target pass, set `treat_warnings_as_errors = False`. See the
+field) and FS3582 (function shadowing a union case). Warnings fail the build.
+Turn off one with `nowarn`, such as `nowarn = ["FS1182"]`. To let all warnings
+of a target pass, set `treat_warnings_as_errors = False`. See the
 [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Run or turn off one check

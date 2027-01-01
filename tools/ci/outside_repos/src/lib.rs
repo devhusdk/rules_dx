@@ -291,6 +291,7 @@ struct Event {
     #[serde(default)]
     failing_cases: Vec<FailingCase>,
     category: Option<String>,
+    action: Option<Action>,
     effect: Option<String>,
     reason: Option<String>,
     phase: Option<String>,
@@ -299,6 +300,11 @@ struct Event {
     skipped: Vec<Skipped>,
     exit_code: Option<i32>,
     results_complete: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct Action {
+    mnemonic: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -943,17 +949,20 @@ impl Runner {
                 .any(|event| event.code.as_deref() == Some("warnings_as_errors"));
             let mut added = false;
             if result.passed && asked {
-                for target in events
+                for (target, mnemonic) in events
                     .iter()
                     .filter(|event| {
                         event.name == "build_failure"
                             && event.category.as_deref() != Some("target_not_built")
                     })
-                    .filter_map(|event| event.target.as_deref())
+                    .filter_map(|event| {
+                        let mnemonic = event.action.as_ref().and_then(|a| a.mnemonic.as_deref());
+                        Some((event.target.as_deref()?, mnemonic))
+                    })
                 {
                     let rule = rule_of(target);
-                    if allowed.insert(rule.to_owned()) {
-                        result.failure = allow_rule(&workspace.repo(), rule)?;
+                    if allowed.insert((rule.to_owned(), mnemonic.map(str::to_owned))) {
+                        result.failure = allow_rule(&workspace.repo(), rule, mnemonic)?;
                         result.passed = result.failure.is_none();
                         added = result.passed;
                     }
@@ -1777,7 +1786,7 @@ fn rule_of(target: &str) -> &str {
         .map_or(target, |(rule, _part)| rule)
 }
 
-fn allow_rule(root: &Path, rule: &str) -> Result<Option<String>, String> {
+fn allow_rule(root: &Path, rule: &str, mnemonic: Option<&str>) -> Result<Option<String>, String> {
     let Some((package, name)) = rule
         .strip_prefix("//")
         .and_then(|label| label.split_once(':'))
@@ -1785,7 +1794,9 @@ fn allow_rule(root: &Path, rule: &str) -> Result<Option<String>, String> {
         return Ok(Some(format!("{rule} is not a target of the repository")));
     };
     let dir = root.join(package);
-    for candidate in std::iter::once(name).chain(name.strip_suffix("_test_app")) {
+    let inner = ["_test_app", "_cuda", "_bin_cuda", "_bin"];
+    let outer = inner.iter().filter_map(|part| name.strip_suffix(part));
+    for candidate in std::iter::once(name).chain(outer) {
         for file in ["BUILD.bazel", "BUILD"] {
             let path = dir.join(file);
             if !path.is_file() {
@@ -1799,7 +1810,7 @@ fn allow_rule(root: &Path, rule: &str) -> Result<Option<String>, String> {
                 .iter()
                 .find(|call| call.str("name") == Some(candidate));
             if let Some(call) = call {
-                return match allowed(&text, &build, call, candidate) {
+                return match allowed(&text, &build, call, mnemonic) {
                     Ok(allowed) => write(&path, allowed.as_bytes()).map(|()| None),
                     Err(error) => Ok(Some(format!("{rule}: {error}"))),
                 };
@@ -1809,15 +1820,20 @@ fn allow_rule(root: &Path, rule: &str) -> Result<Option<String>, String> {
     Ok(Some(format!("no BUILD file declares {rule}")))
 }
 
-fn allowed(text: &str, build: &ModuleFile, call: &Call, name: &str) -> Result<String, String> {
+fn allowed(
+    text: &str,
+    build: &ModuleFile,
+    call: &Call,
+    mnemonic: Option<&str>,
+) -> Result<String, String> {
     let loaded = loaded_calls(text).map_err(|error| error.to_string())?;
-    let (file, AllowWarnings { attribute, value }) = loaded
+    let (file, allow) = loaded
         .iter()
         .find(|(_, rule)| *rule == call.name)
         .and_then(|(file, _)| {
             Some((
                 file,
-                dx_families::allow_warnings(file.get(file.find("//")?..)?)?,
+                dx_families::allow_warnings(file.get(file.find("//")?..)?, mnemonic)?,
             ))
         })
         .ok_or_else(|| {
@@ -1826,13 +1842,15 @@ fn allowed(text: &str, build: &ModuleFile, call: &Call, name: &str) -> Result<St
                 call.name
             )
         })?;
-    let options = format!("{name}_warnings");
+    let AllowWarnings { value, .. } = allow;
+    let attribute = allow.attribute_of(&call.name);
+    let options = format!("{}_warnings", call.str("name").unwrap_or_default());
     let setting = match value {
         AllowValue::Flags(flags) => {
             let flags: Vec<String> = flags.iter().map(|flag| starlark_string(flag)).collect();
             format!("[{}]", flags.join(", "))
         }
-        AllowValue::Switch(on) => if *on { "True" } else { "False" }.to_owned(),
+        AllowValue::Switch(_) => "False".to_owned(),
         AllowValue::Target { .. } => starlark_string(&format!(":{options}")),
     };
     let written = call
@@ -1855,7 +1873,7 @@ fn allowed(text: &str, build: &ModuleFile, call: &Call, name: &str) -> Result<St
     let allowed = build
         .add_attributes(&[NewAttribute {
             line: call.line,
-            name: attribute.clone(),
+            name: attribute.to_owned(),
             text: setting,
         }])
         .map_err(|error| error.to_string())?;

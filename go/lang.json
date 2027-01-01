@@ -67,7 +67,7 @@
 				"\\[-Werror,-W([^\\],=\\s]+)": "-Wno-$1",
 				"\\[-Werror=([^\\],=\\s]+)": "-Wno-$1"
 			},
-			"advice": "a Clang warning marked only `[-Werror]` has no flag"
+			"advice": "a Clang warning marked only `[-Werror]` has no flag; if you put `-Werror` in `cxxopts`, remove it there, because C++ files do not get `copts`"
 		}
 	],
 	"quality": {

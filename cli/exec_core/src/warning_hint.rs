@@ -90,11 +90,9 @@ fn is_external(label: &str) -> bool {
 }
 
 fn rows_of(failure: &Failure) -> Vec<&'static WarningRow> {
-    let rows = warning_rows().iter().filter(|row| {
-        row.actions
-            .iter()
-            .any(|start| failure.mnemonic.starts_with(start))
-    });
+    let rows = warning_rows()
+        .iter()
+        .filter(|row| row.covers(&failure.mnemonic));
     let Some(kind) = failure.kind.as_ref() else {
         return rows.collect();
     };
@@ -212,24 +210,40 @@ impl Answer {
 }
 
 fn allow_all(allow: &AllowWarnings) -> String {
-    let attribute = &allow.attribute;
-    let setting = match &allow.value {
+    let setting = value_of(&allow.attribute, &allow.value);
+    let others = allow
+        .rule_attributes
+        .iter()
+        .map(|(other, rules)| {
+            format!(
+                ", or {} on a {}",
+                value_of(other, &allow.value),
+                rules.join(" or ")
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let end = if others.is_empty() { "" } else { "," };
+    format!(
+        "until you can fix the code, set {setting} on the target{others}{end} to let all its warnings pass"
+    )
+}
+
+fn value_of(attribute: &str, value: &AllowValue) -> String {
+    match value {
         AllowValue::Flags(flags) => format!("`{attribute} = [{}]`", quoted(flags)),
-        AllowValue::Switch(on) => {
-            format!("`{attribute} = {}`", if *on { "True" } else { "False" })
-        }
+        AllowValue::Switch(_) => format!("`{attribute} = False`"),
         AllowValue::Target { attributes, rule } => {
             let inside = attributes
                 .iter()
-                .map(|(name, value)| format!("`{name} = \"{value}\"`"))
+                .map(|(name, text)| format!("`{name} = \"{text}\"`"))
                 .collect::<Vec<_>>();
             format!(
                 "`{attribute}` to a `{rule}` target with {}",
                 inside.join(" and ")
             )
         }
-    };
-    format!("until you can fix the code, set {setting} on the target to let all its warnings pass")
+    }
 }
 
 fn quoted<'text>(texts: impl IntoIterator<Item = &'text String>) -> String {

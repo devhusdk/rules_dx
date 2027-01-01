@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/hermetic-llvm)
+Upstream: hermeticbuild/hermetic-llvm#1184
 Why: The `update_osx_sdk` program moves from `//tools` to `//tools/update_osx_sdk`, because every C++ build loads `//tools` for the compiler and linker, and its `load` of `@rules_python` made a build without Python targets fetch rules_python
 
 diff --git a/tools/BUILD.bazel b/tools/BUILD.bazel

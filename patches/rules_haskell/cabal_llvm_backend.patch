@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2575
 Why: A Cabal package compiles without the LLVM backend of the toolchain, so GHC cannot compile it for a CPU that needs `llc` and `opt`
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl

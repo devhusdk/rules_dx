@@ -1,4 +1,4 @@
-Upstream: held (lukasoyen/bazel_linux_packages)
+Upstream: lukasoyen/bazel_linux_packages#277, held (lukasoyen/bazel_linux_packages)
 Why: With a committed lock, a project downloaded and kept the package lists of its Ubuntu release (59 MB) only to read four values the module extension already has, and kept every package archive (54 MB) in a `_download` repository beside the installed tree. The extension now passes those values on, `deb_install` downloads and unpacks the packages itself and keeps no archive, and an unpacked `Packages.xz` is deleted
 diff --git a/apt/extensions.bzl b/apt/extensions.bzl
 index bb2b7cf..4c26bea 100644

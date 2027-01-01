@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#486
 Why: the toolchain builds its interpreter for the exec platform, so on Windows a select named ruby.exe in the Linux Ruby of an image and the image did not start
 diff --git a/ruby/private/download/BUILD.tpl b/ruby/private/download/BUILD.tpl
 --- a/ruby/private/download/BUILD.tpl

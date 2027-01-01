@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#242, bazelbuild/rules_rust#4691
 Why: cc-rs before 1.0.89 links libstdc++ on linux, which a libc++ toolchain does not have.
 
 --- a/cargo/private/cargo_build_script.bzl

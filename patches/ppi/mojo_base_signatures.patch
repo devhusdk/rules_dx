@@ -1,4 +1,4 @@
-Upstream: held (Perl-Critic/PPI)
+Upstream: Perl-Critic/PPI#501
 Why: PPI reads `use Mojo::Base ..., -signatures` signatures as prototypes, so perlcritic reports ProhibitSubroutinePrototypes on every subroutine of a Mojolicious app.
 
 --- a/PPI/lib/PPI/Statement/Include.pm

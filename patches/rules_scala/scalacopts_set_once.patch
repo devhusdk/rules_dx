@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#2086
 Why: Scala 3 rejects an option that is set twice, so a target could not set an option that its toolchain or a macro around it sets too. In a `select()` a macro cannot see the repeat.
 --- a/scala/private/phases/phase_scalacopts.bzl
 +++ b/scala/private/phases/phase_scalacopts.bzl

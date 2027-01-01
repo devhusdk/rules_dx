@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2583
 Why: Template Haskell links local modules without the C++ toolchain library directories, so packages with C++ failed to link.
 
 diff --git a/haskell/private/actions/compile.bzl b/haskell/private/actions/compile.bzl

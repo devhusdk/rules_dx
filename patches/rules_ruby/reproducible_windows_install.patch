@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#497
 --- a/ruby/private/bundle_install/bundle_install.cmd.tpl
 +++ b/ruby/private/bundle_install/bundle_install.cmd.tpl
 @@ -3,6 +3,19 @@

@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_android)
+Upstream: bazelbuild/rules_android#635
 Why: aapt2 on Windows names nested asset entries with backslashes (https://issuetracker.google.com/issues/120436372), so an app cannot open them
 
 --- a/src/tools/java/com/google/devtools/build/android/aapt2/ResourceLinker.java	2026-12-30 10:07:50.678790917 +0000

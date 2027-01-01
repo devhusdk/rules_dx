@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#681
 Why: the tools of rules_dotnet build with the project's own SDK when that is .NET 10 or newer, instead of always downloading a second SDK of 211 MB
 diff --git a/dotnet/extensions.bzl b/dotnet/extensions.bzl
 index 3f7071e..6b7a2c9 100644

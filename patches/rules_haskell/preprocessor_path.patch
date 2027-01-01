@@ -1,5 +1,5 @@
 Put the directories of `tools` on PATH for GHC, so `-pgmF <name>` in a source pragma runs them.
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2580
 --- a/haskell/private/actions/compile.bzl
 +++ b/haskell/private/actions/compile.bzl
 @@ -321,6 +321,10 @@

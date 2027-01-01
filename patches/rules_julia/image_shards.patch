@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#93
 Why: compiles a system image on Linux in eight parts, one after another. Compiled at once, the image needed 6.1 GB on aarch64 and 4.3 GB on x86_64; in parts it needs 3.4 GB on aarch64 and 3.5 GB on x86_64 and takes as long. Julia itself starts the threads for all parts together, which needs all their memory at once and writes other machine code in every build, so a preloaded library orders them. The driver re-runs itself with that library, now also where the host refuses to fix addresses (the default Docker seccomp profile), and fails if the library is not loaded. Other systems compile the image at once as before.
 --- a/julia/private/BUILD.bazel
 +++ b/julia/private/BUILD.bazel

@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_go)
+Upstream: bazel-contrib/rules_go#4911, bazel-contrib/rules_go#4907
 Why: `GoStdlib` and `GoStdlibList` are path mapped with cgo too, so configurations that differ only in their output directory share one build of the standard library. Bazel does not map environment variables, so the ones that name output directories are passed as arguments, with a placeholder for each directory and a file in it whose path Bazel maps. A directory that holds no input is kept as it is. The package list for `gopackagesdriver` gets the real path of the cache directory in a step after the mapped action. `//patches/rules_go/tests:stdlib_path_mapping_test` checks the arguments, `stdlib_output_dirs_test` the placeholders and `stdlib_package_list_test` the paths in the package list
 --- a/go/private/actions/stdlib.bzl
 +++ b/go/private/actions/stdlib.bzl

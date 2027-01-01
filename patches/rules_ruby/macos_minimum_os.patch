@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#494
 Why: `BundleInstall` and `GemInstall` get `MACOSX_DEPLOYMENT_TARGET` from `--macos_minimum_os`, so the native extensions of a gem are built for the minimum macOS version of the build and not for the version of the SDK. The `env` attribute of `rb_bundle_install` still wins
 diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
 --- a/ruby/private/bundle_install.bzl

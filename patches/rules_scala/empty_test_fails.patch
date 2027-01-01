@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#2085
 Why: `org.scalatest.tools.Runner` prints "No tests were executed." and exits 0, so a target whose suites register no test passed. The runner counts without the filters, so a filter that matches nothing stays green.
 --- a/src/java/io/bazel/rulesscala/scala_test/BUILD
 +++ b/src/java/io/bazel/rulesscala/scala_test/BUILD

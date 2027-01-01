@@ -1,6 +1,6 @@
 Pass GHC its libdir relative to the working directory, so that interface
 files do not record the resolved path of the toolchain.
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2584
 
 diff -ru a/haskell/cabal.bzl b/haskell/cabal.bzl
 --- a/haskell/cabal.bzl	2026-12-30 09:48:31.361419782 +0000

@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#239, bazelbuild/rules_rust#4689, held (hermeticbuild/rules_rust)
 Why: `cargo_build_script` asks rustc for the `CARGO_CFG_*` values with the `extra_rustc_flag(s)` settings (`extra_exec_rustc_flag(s)` in exec), as the crates are compiled. Without them a build script did not see `-Ctarget-feature=+crt-static`, so cc-rs passed `/MD` while `CFLAGS` had `/MT`. It also moves to the `crt_static_features` of `rust_binary` when those settings set `+crt-static`, so its C and C++ flags pick the static MSVC CRT also when no Rust binary above it has
 --- a/cargo/private/cargo_build_script.bzl
 +++ b/cargo/private/cargo_build_script.bzl

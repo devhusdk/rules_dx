@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_go)
+Upstream: bazel-contrib/rules_go#4912
 Why: gopackagesdriver answers a pattern with libraries and tests only, so a main package that is a go_binary with its own srcs is missing from the load.
 
 --- a/go/tools/gopackagesdriver/bazel_json_builder.go

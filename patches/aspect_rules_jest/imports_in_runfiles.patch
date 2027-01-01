@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_jest)
+Upstream: aspect-build/rules_jest#391
 Why: Jest 30 resolves an import to its real path, so an imported file reads its neighbours from `bazel-bin` instead of the runfiles, and a file removed from `data` is still found. Upstream keeps only relative imports in the runfiles, and only under coverage, so an alias loads the same file twice; drop when a release keeps every import of a workspace file in the runfiles
 
 --- a/jest/private/jest_config_template.mjs

@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_go)
+Upstream: bazel-contrib/rules_go#4913
 Why: A `go_test` whose sources hold no test, benchmark, fuzz target or example with output fails instead of passing with "no tests to run". The generated main decides it at build time, so empty shards, filters without a match and skipped tests still pass. A target with a `TestMain`, or with a test file that build constraints exclude, isn't empty. `//go/tests/conformance:empty_test` and the targets of `//go/tests/fixtures/empty` check it
 --- a/go/tools/builders/generate_test_main.go
 +++ b/go/tools/builders/generate_test_main.go

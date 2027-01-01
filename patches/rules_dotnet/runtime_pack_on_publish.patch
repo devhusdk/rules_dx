@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#680
 Why: Every binary downloaded the runtime pack of its platform, though only a self-contained or ReadyToRun publish reads it
 --- a/dotnet/private/transitions/common.bzl
 +++ b/dotnet/private/transitions/common.bzl

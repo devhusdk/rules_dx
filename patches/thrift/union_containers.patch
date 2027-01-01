@@ -1,4 +1,4 @@
-Upstream: held (apache/thrift)
+Upstream: apache/thrift#4427
 Why: The Rust code of a list, set or map of a union does not compile. The read code of a list or set always boxes the union, but only a type that is declared after its use is a Box, and the read code of a map gives the union the name of the map.
 --- a/compiler/cpp/src/thrift/generate/t_rs_generator.cc
 +++ b/compiler/cpp/src/thrift/generate/t_rs_generator.cc

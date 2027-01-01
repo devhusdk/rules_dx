@@ -1,4 +1,4 @@
-Upstream: held (aran/rules_dart)
+Upstream: aran/rules_dart#26
 Why: a locked package can depend on the package the lock belongs to, as `test_core` and `coverage` depend on `args` in the workspace of `args`. `pubspec.lock` never lists that package, and `resolve` refuses a name the lock does not list, so the build had no way through. The root module's lock now serves it from `<name>` in the lock's Bazel package
 
 --- a/dart/pub/extensions.bzl

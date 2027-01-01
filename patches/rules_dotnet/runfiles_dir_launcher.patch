@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#685
 diff -ruN a/dotnet/private/devserver.bat.tpl b/dotnet/private/devserver.bat.tpl
 --- a/dotnet/private/devserver.bat.tpl
 +++ b/dotnet/private/devserver.bat.tpl

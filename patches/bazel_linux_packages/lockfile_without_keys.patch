@@ -1,4 +1,4 @@
-Upstream: held (lukasoyen/bazel_linux_packages)
+Upstream: lukasoyen/bazel_linux_packages#275
 Why: The lockfile stored a `key` for every package and dependency that only joins its name, version and architecture. The key is now computed when the lockfile is read, so the file states each fact once and secret scanners do not report package ids as API keys
 diff --git a/apt/private/lockfile.bzl b/apt/private/lockfile.bzl
 --- a/apt/private/lockfile.bzl

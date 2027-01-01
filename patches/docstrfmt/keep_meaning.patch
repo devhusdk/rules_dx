@@ -1,4 +1,4 @@
-Upstream: LilSpazJoekp/docstrfmt#266, held (LilSpazJoekp/docstrfmt)
+Upstream: LilSpazJoekp/docstrfmt#266, LilSpazJoekp/docstrfmt#267, held (LilSpazJoekp/docstrfmt)
 Why: formatting changed what documents say, so keep indents, targets and csv-table lines, and refuse the rest
 
 --- a/site-packages/docstrfmt/docstrfmt.py

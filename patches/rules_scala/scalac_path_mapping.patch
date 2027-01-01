@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/rules_scala#1664, held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#1664, bazel-contrib/rules_scala#2083
 Why: Scalac writes the paths of its jars to the `.sdeps` file, so two configurations of one target had different outputs and shared no cache entry. All paths in its arguments are `File`s, except those in compiler options, where the target root of SemanticDB is one. The mapped path of the compiler is the same for every Scala version, so a startup argument names the version, or versions would stop each other's workers.
 --- a/scala/private/rule_impls.bzl
 +++ b/scala/private/rule_impls.bzl

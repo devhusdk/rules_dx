@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#243, bazelbuild/rules_rust#4692
 Why: A coverage build of a C++ or Qt program that links a `rust_static_library` fails on Windows with `unresolved external symbol __llvm_profile_runtime`. rustc leaves `profiler_builtins` out of a static library, and `link.exe` has no driver that adds a profiler runtime, so a `rust_static_library` for the MSVC ABI passes `profiler_builtins` on to the final link of a coverage build
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 index 5d7f57f..9c9dc3a 100644

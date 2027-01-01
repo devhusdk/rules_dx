@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_swift)
+Upstream: bazelbuild/rules_swift#2089
 Why: `swift_binary` passes `-parse-as-library` for a single source not named `main.swift`, so a script like a SwiftPM snippet cannot have top-level code. The `swift.top_level_code` feature turns the flag off.
 --- a/swift/swift_binary.bzl
 +++ b/swift/swift_binary.bzl

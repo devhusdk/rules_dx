@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#90
 Why: Bazel names the configuration in output paths, so a package had one cache entry for each configuration, such as the exec and the target one of a tool. The `JuliaPrecompile` action is path mapped, and the drivers keep the output path out of what they write.
 --- a/julia/private/artifact.bzl
 +++ b/julia/private/artifact.bzl

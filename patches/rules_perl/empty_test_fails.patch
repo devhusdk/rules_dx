@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_perl)
+Upstream: bazel-contrib/rules_perl#152
 Why: a perl_test that loads Test::More and registers no test passes, and so does one that loses a failed test because the script or a forked child ends in `POSIX::_exit(0)`, a signal or `exec`
 diff --git a/perl/private/BUILD.bazel b/perl/private/BUILD.bazel
 --- a/perl/private/BUILD.bazel

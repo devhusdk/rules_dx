@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_d)
+Upstream: bazel-contrib/rules_d#309
 Why: A compiler flag can name the minimum macOS version, which LDC writes into every object file
 diff --git a/d/toolchain.bzl b/d/toolchain.bzl
 --- a/d/toolchain.bzl

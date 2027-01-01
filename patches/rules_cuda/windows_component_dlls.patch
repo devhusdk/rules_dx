@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_cuda)
+Upstream: bazel-contrib/rules_cuda#575
 Why: A Windows binary that links cuBLAS, cuFFT or cuRAND starts only when their DLLs are next to it, and system_provided leaves them out
 
 --- a/cuda/private/templates/BUILD.cublas

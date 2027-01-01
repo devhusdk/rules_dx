@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2572
 Why: Cabal picked the newer version of a package that GHC ships over the version a haskell_cabal_library depends on.
 
 diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl

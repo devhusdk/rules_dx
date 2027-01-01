@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#488
 Why: `rb_bundle_install` compiles native extensions for the platform of the Ruby that installs them. A build for another platform succeeded with extensions that cannot load there. It now fails and names the gems and both platforms. Gems without native extensions still install
 --- a/ruby/private/BUILD
 +++ b/ruby/private/BUILD

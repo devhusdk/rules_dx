@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_go)
+Upstream: bazel-contrib/rules_go#4903
 Why: `go/extensions.bzl` has a `bzl_library`, so the documentation of a module that loads `go_sdk` can be built
 --- a/go/BUILD.bazel
 +++ b/go/BUILD.bazel

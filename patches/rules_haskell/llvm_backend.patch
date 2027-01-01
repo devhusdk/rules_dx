@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2575
 Why: `haskell_toolchain` takes `llc` and `opt`, with which GHC compiles through its LLVM backend
 --- a/haskell/toolchain.bzl
 +++ b/haskell/toolchain.bzl

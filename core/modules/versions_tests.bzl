@@ -55,7 +55,7 @@ def versions_contract_tests(name):
         ],
         file_blocks = {
             "//:MODULE.bazel": [
-                "rust.toolchain(version = \"" + _RUST_VERSION + "\")",
+                "    version = \"" + _RUST_VERSION + "\",\n)\nuse_repo(rust, ",
                 "dx_pins.archive(\n    name = \"cuda_redistrib_json\",\n    key = \"redist_manifest\",\n    pins = \"//cuda:pins.json\",\n)",
             ],
             "//tools/bazelrc:src/lib.rs": [

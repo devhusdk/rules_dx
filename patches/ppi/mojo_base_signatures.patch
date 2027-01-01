@@ -3,13 +3,75 @@ Why: PPI reads `use Mojo::Base ..., -signatures` signatures as prototypes, so pe
 
 --- a/PPI/lib/PPI/Statement/Include.pm
 +++ b/PPI/lib/PPI/Statement/Include.pm
-@@ -291,6 +291,9 @@
+@@ -291,6 +291,11 @@ sub feature_mods {
  		my $wants_signatures = grep /-signatures/, $self->_decompose_arguments;
  		return { signatures => $wants_signatures ? "perl" : 0 };
  	}
-+	elsif ( $module eq "Mojo::Base" and grep /-signatures/, $self->_decompose_arguments ) {
-+		return { signatures => "perl" };
++	elsif ( $module eq "Mojo::Base" ) {
++		return { signatures => "perl" }
++		  if $on_or_off
++		  and grep $_ eq "-signatures", $self->_decompose_arguments;
 +	}
  	elsif ( $module eq "Modern::Perl" ) {
  		my $v = $self->module_version->$_call_if_object("literal") || 0;
  		return { signatures => $v >= 2023 ? "perl" : 0 };
+@@ -310,20 +315,22 @@ sub _decompose_arguments {
+ 	my ($self) = @_;
+ 	my @args = $self->arguments;
+ 	while ( grep ref, @args ) {
+-		@args = map $self->_decompose_argument($_), @args;
++		@args = map ref $_ ? $self->_decompose_argument($_) : $_, @args;
+ 	}
+ 	return @args;
+ }
+ 
+ sub _decompose_argument {
+ 	my ( $self, $arg ) = @_;
+-	return $arg->children
++	return $arg->schildren
+ 	  if $arg->isa("PPI::Structure::List")
+ 	  or $arg->isa("PPI::Statement::Expression");
+ 	my $as_text = $arg->can("literal") || $arg->can("string");
+ 	return $as_text->($arg) if $as_text;
+ 	return if $arg->isa("PPI::Token::Operator")
+ 	  or $arg->content eq ",";
++	# the parent class can be any expression
++	return if $self->module eq "Mojo::Base";
+ 	warn "possibly unrecognized feature because of unknown arg decompose"
+ 	 . " type: '$arg' : " . ref $arg;
+ 	return;
+--- a/PPI/lib/PPI/Token/Quote/Interpolate.pm
++++ b/PPI/lib/PPI/Token/Quote/Interpolate.pm
+@@ -47,7 +47,8 @@ our @ISA = qw{
+ sub string {
+ 	my $self     = shift;
+ 	my @sections = $self->_sections;
+-	my $str      = $sections[0];
++	return unless    #
++	  my $str = $sections[0];
+ 	substr( $self->{content}, $str->{position}, $str->{size} );	
+ }
+ 
+--- a/PPI/lib/PPI/Token/Quote/Single.pm
++++ b/PPI/lib/PPI/Token/Quote/Single.pm
+@@ -64,6 +64,7 @@ my %UNESCAPE = (
+ sub literal {
+ 	# Unescape \\ and \' ONLY
+ 	my $str = $_[0]->string;
++	return if !defined $str;
+ 	$str =~ s/(\\.)/$UNESCAPE{$1} || $1/ge;
+ 	return $str;
+ }
+--- a/PPI/lib/PPI/Token/_QuoteEngine/Full.pm
++++ b/PPI/lib/PPI/Token/_QuoteEngine/Full.pm
+@@ -384,7 +384,9 @@ sub _fill_braced {
+ # In a scalar context, get the number of sections
+ # In an array context, get the section information
+ sub _sections {
+-	wantarray ? @{$_[0]->{sections}} : scalar @{$_[0]->{sections}}
++	# an operator at the end of the document has no sections yet
++	my @sections = @{ $_[0]->{sections} || [] };
++	return @sections;
+ }
+ 
+ # Get a section's content
